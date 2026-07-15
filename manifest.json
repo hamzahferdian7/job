@@ -1,0 +1,16 @@
+{
+  "name": "Barokah CNC Madura",
+  "short_name": "Barokah CNC Madura",
+  "description": "Dashboard Job Order Laser Cutting & CNC",
+  "id": "/?app=job-bcm",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#131316",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "icons": [
+    { "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

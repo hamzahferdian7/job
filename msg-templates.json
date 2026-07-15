@@ -1,0 +1,29 @@
+{
+    "instruksi_produksi": {
+        "text": "🏭 *INSTRUKSI PRODUKSI*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n👤 *Pelanggan:* {nama_pelanggan}\n🏠 *Alamat:* {alamat}\n🔧 *Material:* {material}\n📦 *Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n📎 _File SVG terlampir. Konversi ke DXF lalu import ke sistem dashboard._"
+    },
+    "preview_pelanggan": {
+        "text": "Assalamualaikum, berikut preview desain Anda:\n\n🧾 *No. Order:* {nomor_order}\n🔧 *Material:* {material}\n\nMohon dicek kembali ukuran, jumlah & motif. Balas pesan ini jika ada revisi atau ketik *SETUJU* jika sudah sesuai pesanan. 😊"
+    },
+    "qc_selesai": {
+        "text": "✅ *QC SELESAI*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *{nomor_order}*\n👤 *{nama_pelanggan}*\n🔧 {material}\n📅 Deadline: {deadline}\n\n📦 _Barang siap untuk dijemput._"
+    },
+    "tanya_tagihan_besar": {
+        "text": "*Pertanyaan dari tim Finishing*\n\nGarapan atas nama {nama_pelanggan} dg nomor order {nomor_order} tercantum kekurangan pembayaran senilai {sisa_tagihan}. apakah sudah lunas? tolong segera konfirmasi"
+    },
+    "tanya_tagihan_kecil": {
+        "text": "*Pertanyaan dari tim Finishing*\n\nGarapan atas nama {nama_pelanggan} tercantum kekurangan pembayaran senilai {sisa_tagihan}. apakah mau dijadikan diskon (dianggap lunas)?"
+    },
+    "pelunasan_otomatis": {
+        "text": "✅ *PELUNASAN TERDETEKSI OTOMATIS*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n👤 *Pelanggan:* {nama_pelanggan} \n\nSisa tagihan *{sisa_tagihan}* terdeteksi telah lunas via bukti TF.\n\n_(Dideteksi dari WA sales {nama_sales}, tolong diperiksa kembali)_"
+    },
+    "notif_selesai_pelanggan": {
+        "text": "Pesanan {nomor_order} selesai, Siap dijemput."
+    },
+    "kirim_sq": {
+        "text": "📋 *Rincian Anggaran Biaya*\nNo: *{nomor_sq}*\n\nKepada Yth,\n*{nama_pelanggan}*\n\nTotal Penawaran: *{total_penawaran}*\n\n_Terima kasih atas kepercayaan Anda. 🙏_"
+    },
+    "kirim_nota": {
+        "text": "🧾 *NOTA JOB ORDER*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n👤 *Pelanggan:* {nama_pelanggan}\n🔧 *Material:* {material}\n📅 *Estimasi Selesai:* {deadline}\n\n💰 *Total:* {total_harga}\n💵 *DP:* {dp}\n📌 *Sisa:* {sisa_tagihan}\n\n_Terima kasih telah mempercayakan pesanan Anda kepada kami. 🙏_\n\n*Barokah CNC Madura*\nJasa Laser Cutting & CNC Router"
+    }
+}

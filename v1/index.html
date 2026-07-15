@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Job Dashboard - LaserCut Pro</title>
+<link rel="icon" href="http://192.168.1.254/favicon.png">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f172a; --bg2: #1e293b; --bg3: #334155;
+  --text: #f1f5f9; --text2: #94a3b8; --text3: #64748b;
+  --accent: #3b82f6; --accent2: #2563eb;
+  --green: #22c55e; --green-bg: #052e16;
+  --yellow: #eab308; --yellow-bg: #422006;
+  --red: #ef4444; --red-bg: #450a0a;
+  --orange: #f97316; --orange-bg: #431407;
+  --purple: #a855f7; --purple-bg: #2e1065;
+  --cyan: #06b6d4; --cyan-bg: #083344;
+  --pink: #ec4899; --pink-bg: #500724;
+  --lime: #84cc16; --lime-bg: #1a2e05;
+  --teal: #14b8a6; --teal-bg: #042f2e;
+  --indigo: #6366f1; --indigo-bg: #1e1b4b;
+  --radius: 12px; --shadow: 0 4px 24px rgba(0,0,0,.3);
+}
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+.header { background: var(--bg2); border-bottom: 1px solid var(--bg3); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; position: sticky; top: 0; z-index: 100; }
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo svg { width: 32px; height: 32px; }
+.logo h1 { font-size: 1.15rem; font-weight: 700; }
+.logo span { color: var(--accent); }
+.logo .sub { font-size: .72rem; color: var(--text3); margin-left: 8px; padding: 2px 8px; background: var(--bg3); border-radius: 4px; }
+.header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.header-actions a { color: var(--text2); font-size: .85rem; padding: 6px 14px; border-radius: 8px; transition: all .2s; text-decoration: none; }
+.header-actions a:hover { background: var(--bg3); color: var(--text); }
+
+.btn { padding: 8px 18px; border: none; border-radius: 8px; font-size: .85rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all .2s; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent2); }
+.btn-success { background: var(--green); color: #fff; }
+.btn-success:hover { background: #16a34a; }
+.btn-danger { background: var(--red); color: #fff; }
+.btn-danger:hover { background: #dc2626; }
+.btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--bg3); }
+.btn-ghost:hover { background: var(--bg3); color: var(--text); }
+.btn-sm { padding: 5px 12px; font-size: .8rem; }
+.btn-xs { padding: 3px 8px; font-size: .75rem; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.container { max-width: 1440px; margin: 0 auto; padding: 20px; }
+
+/* Stats strip - compact horizontal */
+.stats { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.stat-card { background: var(--bg2); border-radius: 8px; padding: 8px 14px; border: 1px solid var(--bg3); display: flex; align-items: center; gap: 8px; flex: 1; min-width: 100px; }
+.stat-card.stat-sm { flex: 0 0 auto; min-width: 0; padding: 6px 10px; }
+.stat-card.stat-sm .value { font-size: .95rem; }
+.stat-card.stat-sm .label { font-size: .6rem; }
+.stat-card.stat-lg { flex: 2; }
+.stat-card .label { font-size: .65rem; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; }
+.stat-card .value { font-size: 1.1rem; font-weight: 700; }
+.stat-card .sub { font-size: .65rem; color: var(--text3); }
+.stat-card .stat-info { display: flex; flex-direction: column; }
+
+/* Main row: donut 2/3 + calendar 1/3 */
+.chart-row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-card { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); padding: 24px; }
+.chart-card h3 { font-size: .9rem; color: var(--text2); margin-bottom: 16px; text-align: center; }
+.chart-container { display: flex; align-items: center; justify-content: center; gap: 32px; }
+.donut-wrap { position: relative; flex-shrink: 0; }
+.donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+.donut-center .dc-val { font-size: 2.2rem; font-weight: 700; }
+.donut-center .dc-lbl { font-size: .75rem; color: var(--text3); }
+.chart-legend { font-size: .8rem; display: flex; flex-direction: column; gap: 6px; }
+.legend-item { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: background .15s; }
+.legend-item:hover { background: var(--bg3); }
+.legend-item.active { background: var(--bg3); outline: 2px solid var(--accent); }
+.legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+.legend-label { color: var(--text2); flex: 1; white-space: nowrap; }
+.legend-count { font-weight: 600; min-width: 24px; text-align: right; }
+
+/* Calendar card */
+.calendar-card { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); padding: 16px; display: flex; flex-direction: column; }
+.calendar-card h3 { font-size: .85rem; color: var(--text2); margin-bottom: 10px; text-align: center; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-head { padding: 4px; font-size: .62rem; color: var(--text3); font-weight: 600; }
+.cal-day { padding: 3px 2px; border-radius: 6px; min-height: 32px; background: var(--bg); font-size: .68rem; cursor: default; }
+.cal-day.has-jobs { cursor: pointer; }
+.cal-day.has-jobs:hover { outline: 1px solid var(--accent); }
+.cal-day.today { background: rgba(59,130,246,.15); border: 1px solid var(--accent); }
+.cal-day .day-num { font-weight: 500; color: var(--text2); margin-bottom: 1px; }
+.cal-day.today .day-num { font-weight: 700; color: var(--accent); }
+.cal-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 1px; }
+.cal-dot { width: 5px; height: 5px; border-radius: 50%; }
+.cal-count { font-size: .5rem; color: var(--text3); }
+
+/* Job list panel - shown when clicking legend/calendar */
+.job-list-panel { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); margin-bottom: 20px; animation: modalIn .2s; }
+.job-list-header { padding: 12px 20px; border-bottom: 1px solid var(--bg3); display: flex; justify-content: space-between; align-items: center; }
+.job-list-header h3 { font-size: .9rem; }
+.job-list-body { max-height: 50vh; overflow-y: auto; }
+.job-item { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid rgba(51,65,85,.3); transition: background .15s; cursor: pointer; }
+.job-item:hover { background: rgba(59,130,246,.06); }
+.job-item:last-child { border-bottom: none; }
+.job-item .ji-color { width: 4px; height: 32px; border-radius: 3px; flex-shrink: 0; }
+.job-item .ji-main { flex: 1; min-width: 0; }
+.job-item .ji-title { font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job-item .ji-sub { font-size: .72rem; color: var(--text3); }
+.job-item .ji-right { text-align: right; flex-shrink: 0; }
+.job-item .ji-badge { font-size: .7rem; }
+.job-item .ji-date { font-size: .7rem; color: var(--text3); margin-top: 2px; }
+.job-item.cnc-item { opacity: .85; }
+.job-item.cnc-item .ji-color { border: 1px dashed var(--text3); background: transparent !important; }
+
+.table-wrap { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-weight: 600; color: var(--text2); text-transform: uppercase; font-size: .72rem; letter-spacing: .5px; white-space: nowrap; position: sticky; top: 0; }
+tbody td { padding: 11px 14px; border-bottom: 1px solid rgba(51,65,85,.4); vertical-align: middle; }
+tbody tr { transition: background .15s; }
+tbody tr:hover { background: rgba(59,130,246,.06); }
+tbody tr.overdue { background: rgba(239,68,68,.06); }
+tbody tr.cnc-row { background: rgba(148,163,184,.06); }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: .73rem; font-weight: 600; white-space: nowrap; }
+.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.badge-dp { background: var(--cyan-bg); color: var(--cyan); } .badge-dp::before { background: var(--cyan); }
+.badge-desain { background: var(--purple-bg); color: var(--purple); } .badge-desain::before { background: var(--purple); }
+.badge-review { background: var(--yellow-bg); color: var(--yellow); } .badge-review::before { background: var(--yellow); }
+.badge-revisi { background: var(--orange-bg); color: var(--orange); } .badge-revisi::before { background: var(--orange); }
+.badge-antri { background: rgba(100,116,139,.15); color: var(--text2); } .badge-antri::before { background: var(--text2); }
+.badge-cutting { background: rgba(59,130,246,.15); color: var(--accent); } .badge-cutting::before { background: var(--accent); animation: pulse 1.5s infinite; }
+.badge-finishing { background: var(--pink-bg); color: var(--pink); } .badge-finishing::before { background: var(--pink); }
+.badge-qc { background: var(--indigo-bg); color: var(--indigo); } .badge-qc::before { background: var(--indigo); }
+.badge-pickup { background: var(--teal-bg); color: var(--teal); } .badge-pickup::before { background: var(--teal); animation: pulse 1.5s infinite; }
+.badge-dijemput { background: var(--lime-bg); color: var(--lime); } .badge-dijemput::before { background: var(--lime); }
+.badge-selesai { background: var(--green-bg); color: var(--green); } .badge-selesai::before { background: var(--green); }
+.badge-cnc { background: rgba(148,163,184,.12); color: var(--text2); border: 1px dashed var(--text3); } .badge-cnc::before { background: var(--text3); }
+.badge-lunas { background: var(--green-bg); color: var(--green); font-size: .72rem; }
+.badge-belum { background: var(--red-bg); color: var(--red); font-size: .72rem; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+.prio { width: 4px; height: 28px; border-radius: 3px; display: inline-block; }
+.prio-urgent { background: var(--red); } .prio-high { background: var(--orange); }
+.prio-normal { background: var(--accent); } .prio-low { background: var(--green); }
+
+.progress-wrap { display: flex; align-items: center; gap: 8px; }
+.progress-bar { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; min-width: 60px; }
+.progress-bar .fill { height: 100%; border-radius: 3px; transition: width .4s; }
+.progress-pct { font-size: .73rem; color: var(--text2); min-width: 32px; }
+
+.deadline { font-size: .8rem; }
+.deadline.overdue-text { color: var(--red); font-weight: 600; }
+.deadline.today { color: var(--orange); font-weight: 600; }
+.deadline.soon { color: var(--yellow); }
+
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; backdrop-filter: blur(4px); }
+.modal { background: var(--bg2); border-radius: var(--radius); width: 100%; max-width: 720px; border: 1px solid var(--bg3); box-shadow: var(--shadow); animation: modalIn .2s; }
+@keyframes modalIn { from { opacity: 0; transform: translateY(-20px); } }
+.modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--bg3); }
+.modal-header h2 { font-size: 1.05rem; }
+.modal-close { background: none; border: none; color: var(--text2); font-size: 1.4rem; cursor: pointer; }
+.modal-close:hover { color: var(--text); }
+.modal-body { padding: 24px; max-height: 70vh; overflow-y: auto; }
+.modal-footer { padding: 14px 24px; border-top: 1px solid var(--bg3); display: flex; gap: 8px; justify-content: flex-end; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group.full { grid-column: 1 / -1; }
+.form-group label { font-size: .78rem; color: var(--text2); font-weight: 500; }
+.form-group input, .form-group select, .form-group textarea {
+  background: var(--bg); border: 1px solid var(--bg3); border-radius: 8px; padding: 9px 12px;
+  color: var(--text); font-size: .85rem; outline: none; font-family: inherit;
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
+.form-group textarea { resize: vertical; min-height: 60px; }
+
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.detail-item { padding: 10px; background: var(--bg); border-radius: 8px; }
+.detail-item .dl { font-size: .7rem; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 2px; }
+.detail-item .dv { font-size: .88rem; }
+.detail-full { grid-column: 1 / -1; }
+
+.timeline { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--bg3); }
+.timeline h3 { font-size: .88rem; margin-bottom: 12px; color: var(--text2); }
+.tl-item { display: flex; gap: 12px; padding-bottom: 14px; position: relative; }
+.tl-item:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--bg3); }
+.tl-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--bg3); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: .65rem; color: var(--text3); }
+.tl-dot.done { background: var(--green); color: #fff; }
+.tl-dot.current { background: var(--accent); color: #fff; animation: pulse 1.5s infinite; }
+.tl-content .tl-title { font-size: .82rem; font-weight: 600; }
+.tl-content .tl-date { font-size: .7rem; color: var(--text3); }
+
+.kanban { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 16px; }
+.kanban-col { min-width: 220px; max-width: 260px; flex-shrink: 0; background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); }
+.kanban-col-header { padding: 10px 12px; border-bottom: 1px solid var(--bg3); display: flex; justify-content: space-between; align-items: center; }
+.kanban-col-header h3 { font-size: .75rem; text-transform: uppercase; letter-spacing: .5px; color: var(--text2); }
+.kanban-col-header .count { background: var(--bg3); padding: 2px 8px; border-radius: 10px; font-size: .7rem; }
+.kanban-cards { padding: 8px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.kanban-card { background: var(--bg); border-radius: 8px; padding: 10px; cursor: pointer; border: 1px solid transparent; transition: all .15s; }
+.kanban-card:hover { border-color: var(--accent); }
+.kanban-card .kc-title { font-size: .82rem; font-weight: 600; margin-bottom: 3px; }
+.kanban-card .kc-customer { font-size: .72rem; color: var(--text2); margin-bottom: 5px; }
+.kanban-card .kc-meta { display: flex; justify-content: space-between; font-size: .7rem; color: var(--text3); }
+.kanban-card.cnc-card { border: 1px dashed var(--text3); }
+
+.empty { text-align: center; padding: 60px 20px; color: var(--text3); }
+.empty p { font-size: .9rem; }
+
+.toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 12px 20px; border-radius: 10px; font-size: .85rem; font-weight: 500; color: #fff; animation: toastIn .3s; box-shadow: var(--shadow); }
+.toast-success { background: #16a34a; } .toast-error { background: #dc2626; } .toast-info { background: var(--accent2); }
+@keyframes toastIn { from { opacity: 0; transform: translateX(30px); } }
+
+.loading-overlay { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 9999; flex-direction: column; gap: 16px; }
+.spinner { width: 40px; height: 40px; border: 3px solid var(--bg3); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .chart-row { grid-template-columns: 1fr; }
+  .stats { flex-wrap: wrap; }
+  .stat-card { min-width: 80px; }
+  .chart-container { flex-direction: column; }
+  .form-grid, .detail-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  .header, .toolbar, .btn, .modal-overlay, .toast-container, .chart-card { display: none !important; }
+  body { background: #fff; color: #000; }
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <span style="color:var(--text2);font-size:.85rem">Memuat dashboard...</span>
+</div>
+
+<header class="header">
+  <div class="logo">
+    <svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="17" stroke="#3b82f6" stroke-width="2"/><path d="M10 18h16M18 10v16" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="18" r="5" fill="#3b82f6" opacity=".3"/><circle cx="18" cy="18" r="2" fill="#3b82f6"/></svg>
+    <h1><span>Laser</span>Cut Pro</h1>
+    <span class="sub">Job Dashboard</span>
+  </div>
+  <div class="header-actions">
+    <a href="http://192.168.1.254/">&#8592; Invoice App</a>
+    <a href="http://192.168.1.254/jobs">&#9881; CNC Jobs</a>
+    <button class="btn btn-primary" onclick="openAddModal()">+ Job Baru</button>
+    <button class="btn btn-ghost btn-sm" onclick="logout()" title="Logout" style="color:var(--red)">Logout</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Stats strip -->
+  <div class="stats" id="statsRow"></div>
+
+  <!-- Chart row: Distribusi + Kalender -->
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>Distribusi Status</h3>
+      <div class="chart-container">
+        <div class="donut-wrap"><canvas id="donutChart" width="200" height="200"></canvas><div class="donut-center"><div class="dc-val" id="donutTotal">0</div><div class="dc-lbl">Total Job</div></div></div>
+        <div class="chart-legend" id="chartLegend"></div>
+      </div>
+    </div>
+    <div class="calendar-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <button class="btn btn-ghost btn-xs" id="calPrev" onclick="calNav(-1)">&#9664;</button>
+        <h3 id="calTitle" style="margin:0"></h3>
+        <button class="btn btn-ghost btn-xs" id="calNext" onclick="calNav(1)">&#9654;</button>
+      </div>
+      <div id="calendarMini"></div>
+    </div>
+  </div>
+
+  <!-- Job list panel - shown when clicking legend item or calendar date -->
+  <div id="jobListPanel"></div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<!-- Login Overlay -->
+<div id="loginOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:var(--bg);align-items:center;justify-content:center;">
+  <div style="background:var(--bg2);border:1px solid var(--bg3);border-radius:16px;padding:40px;width:100%;max-width:380px;box-shadow:var(--shadow);">
+    <div style="text-align:center;margin-bottom:24px;">
+      <svg width="48" height="48" viewBox="0 0 36 36" style="margin-bottom:12px"><circle cx="18" cy="18" r="16" fill="none" stroke="#3b82f6" stroke-width="2"/><path d="M10 18 L26 18 M18 12 L18 24 M12 14 L24 22 M24 14 L12 22" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <h2 style="font-size:1.3rem;font-weight:700;">Job Dashboard</h2>
+      <p style="color:var(--text3);font-size:.85rem;margin-top:4px;">Login dengan akun Invoice App</p>
+    </div>
+    <form id="loginForm" onsubmit="doLogin(event)">
+      <div style="margin-bottom:14px;">
+        <label style="font-size:.8rem;color:var(--text2);display:block;margin-bottom:4px;">Username</label>
+        <input type="text" id="loginUser" required style="width:100%;padding:10px 14px;border-radius:8px;border:1px solid var(--bg3);background:var(--bg);color:var(--text);font-size:.95rem;outline:none;" autocomplete="username">
+      </div>
+      <div style="margin-bottom:20px;">
+        <label style="font-size:.8rem;color:var(--text2);display:block;margin-bottom:4px;">Password</label>
+        <input type="password" id="loginPass" required style="width:100%;padding:10px 14px;border-radius:8px;border:1px solid var(--bg3);background:var(--bg);color:var(--text);font-size:.95rem;outline:none;" autocomplete="current-password">
+      </div>
+      <div id="loginError" style="display:none;color:var(--red);font-size:.85rem;margin-bottom:12px;text-align:center;"></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:.95rem;" id="loginBtn">Login</button>
+    </form>
+  </div>
+</div>
+
+<script>
+// ===== CONFIG - Pointing to invoice backend via nginx =====
+const API_BASE = 'http://192.168.1.254';
+const API = API_BASE + '/api/joborders';
+const API_CLIENTS = API_BASE + '/api/clients';
+const API_CNC = API_BASE + '/api/joborders/cnc-jobs';
+let TOKEN = localStorage.getItem('job_token') || '';
+let jobs = [];
+let cncJobs = []; // All CNC Jobs from Jobs table
+
+// Map CNC status to dashboard status
+function cncToDashboard(cncStatus) {
+  if (cncStatus === 'PENDING') return 'ANTRI_CUTTING';
+  if (['IN_PROGRESS','PAUSED','ALARM','ERROR'].includes(cncStatus)) return 'PROSES_CUTTING';
+  if (cncStatus === 'DONE') return 'SELESAI';
+  return null;
+}
+function getCncByDashboard(dashStatus) {
+  return cncJobs.filter(c => cncToDashboard(c.status) === dashStatus);
+}
+let clients = [];
+let currentView = 'table';
+let searchTimer = null;
+
+const STATUSES = [
+  { id: 'DP_MASUK',       label: 'DP Masuk',             badge: 'dp',       pct: 5,   color: '#06b6d4', icon: '\u{1F4B0}' },
+  { id: 'PROSES_DESAIN',  label: 'Proses Desain',        badge: 'desain',   pct: 15,  color: '#a855f7', icon: '\u{1F3A8}' },
+  { id: 'REVIEW_DESAIN',  label: 'Ditinjau Pelanggan',   badge: 'review',   pct: 25,  color: '#eab308', icon: '\u{1F441}' },
+  { id: 'REVISI_DESAIN',  label: 'Perlu Edit',           badge: 'revisi',   pct: 35,  color: '#f97316', icon: '\u{270F}\u{FE0F}' },
+  { id: 'ANTRI_CUTTING',  label: 'Antri Cutting',        badge: 'antri',    pct: 45,  color: '#94a3b8', icon: '\u{23F3}' },
+  { id: 'PROSES_CUTTING', label: 'Proses Cutting',       badge: 'cutting',  pct: 60,  color: '#3b82f6', icon: '\u{1F525}' },
+  { id: 'FINISHING',      label: 'Finishing',             badge: 'finishing', pct: 75,  color: '#ec4899', icon: '\u{1F527}' },
+  { id: 'QC',             label: 'Quality Control',      badge: 'qc',       pct: 85,  color: '#6366f1', icon: '\u{1F50D}' },
+  { id: 'SIAP_JEMPUT',    label: 'Siap Dijemput',        badge: 'pickup',   pct: 92,  color: '#14b8a6', icon: '\u{1F4E6}' },
+  { id: 'DIJEMPUT',       label: 'Sudah Dijemput',       badge: 'dijemput', pct: 97,  color: '#84cc16', icon: '\u{1F69A}' },
+  { id: 'SELESAI',        label: 'Selesai',              badge: 'selesai',  pct: 100, color: '#22c55e', icon: '\u{2705}' },
+];
+const PRIORITIES = [
+  { id: 'urgent', label: 'Urgent', cls: 'prio-urgent' },
+  { id: 'high',   label: 'Tinggi', cls: 'prio-high' },
+  { id: 'normal', label: 'Normal', cls: 'prio-normal' },
+  { id: 'low',    label: 'Rendah', cls: 'prio-low' },
+];
+const MATERIALS = ['Stainless Steel','Plat Baja Hitam','Aluminium','Galvanis','Kuningan','Tembaga','Akrilik','Lainnya'];
+
+// ===== AUTH =====
+function headers() { return { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }; }
+
+async function apiFetch(url, opts = {}) {
+  opts.headers = { ...headers(), ...opts.headers };
+  const res = await fetch(url, opts);
+  if (res.status === 401 || res.status === 403) {
+    TOKEN = '';
+    localStorage.removeItem('job_token');
+    showLogin('Sesi habis. Silakan login ulang.');
+    throw new Error('Unauthorized');
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(err.error || 'Request failed');
+  }
+  return res.json();
+}
+
+// ===== UTILS =====
+function formatDate(d) { if (!d) return '-'; return new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function formatCurrency(n) { if (!n && n !== 0) return '-'; return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+function daysDiff(dateStr) { if (!dateStr) return Infinity; const now = new Date(); now.setHours(0,0,0,0); const d = new Date(dateStr); d.setHours(0,0,0,0); return Math.ceil((d - now) / 86400000); }
+function getStatus(id) { return STATUSES.find(s => s.id === id) || STATUSES[0]; }
+function progressColor(pct) { if (pct >= 90) return 'var(--green)'; if (pct >= 60) return 'var(--accent)'; if (pct >= 30) return 'var(--yellow)'; return 'var(--orange)'; }
+function esc(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function toast(msg, type = 'success') { const el = document.createElement('div'); el.className = `toast toast-${type}`; el.textContent = msg; document.getElementById('toasts').appendChild(el); setTimeout(() => el.remove(), 3000); }
+
+// ===== DONUT CHART =====
+let lastBreakdown = {};
+function drawDonut(breakdown, total) {
+  lastBreakdown = breakdown;
+  const canvas = document.getElementById('donutChart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const size = 260;
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
+  ctx.scale(dpr, dpr); ctx.clearRect(0, 0, size, size);
+  const cx = size / 2, cy = size / 2, radius = 105, lineWidth = 36;
+  document.getElementById('donutTotal').textContent = total;
+
+  if (total === 0) {
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = lineWidth; ctx.stroke();
+    document.getElementById('chartLegend').innerHTML = '<div style="color:var(--text3);font-size:.78rem;text-align:center;padding:20px">Belum ada data</div>';
+    return;
+  }
+  let legendHtml = '', startAngle = -Math.PI / 2;
+  STATUSES.forEach(s => {
+    const count = breakdown[s.id] || 0;
+    if (count === 0) { legendHtml += `<div class="legend-item" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color};opacity:.3"></div><span class="legend-label">${s.label}</span><span class="legend-count" style="color:var(--text3)">0</span></div>`; return; }
+    const sliceAngle = (count / total) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, startAngle, startAngle + sliceAngle);
+    ctx.strokeStyle = s.color; ctx.lineWidth = lineWidth; ctx.lineCap = 'butt'; ctx.stroke();
+    startAngle += sliceAngle;
+    legendHtml += `<div class="legend-item" data-status="${s.id}" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label">${s.label}</span><span class="legend-count">${count}</span></div>`;
+  });
+  document.getElementById('chartLegend').innerHTML = legendHtml;
+}
+
+// ===== LOAD DATA =====
+async function loadStats() {
+  try {
+    const s = await apiFetch(`${API}/stats`);
+    document.getElementById('statsRow').innerHTML = `
+      <div class="stat-card stat-sm" style="border-color:var(--yellow);cursor:pointer" onclick="showCncByRawStatus('PAUSED')"><div class="value" style="color:var(--yellow)">${s.cncPaused||0}</div><div class="stat-info"><div class="label">Pause</div></div></div>
+      <div class="stat-card stat-sm" style="border-color:var(--orange);cursor:pointer" onclick="showCncByRawStatus('ALARM')"><div class="value" style="color:var(--orange)">${s.cncAlarm||0}</div><div class="stat-info"><div class="label">Alarm</div></div></div>
+      <div class="stat-card stat-sm" style="border-color:var(--red);cursor:pointer" onclick="showCncByRawStatus('ERROR')"><div class="value" style="color:var(--red)">${s.cncError||0}</div><div class="stat-info"><div class="label">Error</div></div></div>
+      <div class="stat-card stat-sm" style="cursor:pointer" onclick="showDeletedJobs()"><div class="value" style="color:var(--text3)">${s.deletedCount||0}</div><div class="stat-info"><div class="label">Delete</div></div></div>
+      <div class="stat-card"><div class="value" style="color:var(--accent)">${s.total}</div><div class="stat-info"><div class="label">Total</div><div class="sub">${s.active} aktif</div></div></div>
+      <div class="stat-card"><div class="value" style="color:var(--red)">${s.overdue}</div><div class="stat-info"><div class="label">Overdue</div></div></div>
+      <div class="stat-card"><div class="value" style="color:var(--teal)">${s.readyPickup}</div><div class="stat-info"><div class="label">Siap Jemput</div></div></div>
+      <div class="stat-card"><div class="value" style="color:var(--green)">${s.done}</div><div class="stat-info"><div class="label">Selesai</div></div></div>
+      <div class="stat-card stat-lg"><div class="value" style="font-size:.95rem;color:var(--yellow)">${formatCurrency(s.totalOmzet)}</div><div class="stat-info"><div class="label">Omzet</div></div></div>
+      <div class="stat-card stat-lg"><div class="value" style="font-size:.95rem;color:var(--red)">${formatCurrency(s.belumLunas)}</div><div class="stat-info"><div class="label">Tagihan</div></div></div>
+    `;
+    drawDonut(s.statusBreakdown, s.total);
+  } catch (e) { console.error('Stats error:', e); }
+}
+
+async function loadClients() {
+  try { clients = await apiFetch(API_CLIENTS); } catch (e) { clients = []; }
+}
+
+async function loadCncJobs() {
+  try { cncJobs = await apiFetch(API_CNC); } catch (e) { cncJobs = []; }
+}
+
+async function loadJobs() {
+  try {
+    const [res] = await Promise.all([apiFetch(`${API}?limit=500`), loadCncJobs()]);
+    jobs = res.data || [];
+
+    const today = new Date(); today.setHours(0,0,0,0);
+    jobs.sort((a, b) => {
+      const aO = a.status !== 'SELESAI' && a.deadline && new Date(a.deadline) < today ? 0 : 1;
+      const bO = b.status !== 'SELESAI' && b.deadline && new Date(b.deadline) < today ? 0 : 1;
+      if (aO !== bO) return aO - bO;
+      return new Date(a.deadline || '2099-01-01') - new Date(b.deadline || '2099-01-01');
+    });
+    renderMiniCalendar();
+  } catch (e) { console.error('Load error:', e); toast('Gagal memuat data: ' + e.message, 'error'); }
+}
+
+function showLogin(msg) {
+  document.getElementById('loginOverlay').style.display = 'flex';
+  document.getElementById('loadingOverlay').style.display = 'none';
+  if (msg) {
+    const el = document.getElementById('loginError');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('loginBtn');
+  const errEl = document.getElementById('loginError');
+  btn.disabled = true; btn.textContent = 'Logging in...';
+  errEl.style.display = 'none';
+  try {
+    const res = await fetch(API_BASE + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Login gagal');
+    TOKEN = data.token;
+    localStorage.setItem('job_token', TOKEN);
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('loadingOverlay').style.display = 'flex';
+    init();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Login';
+  }
+}
+
+function logout() {
+  TOKEN = '';
+  localStorage.removeItem('job_token');
+  showLogin();
+}
+
+async function init() {
+  if (!TOKEN) { showLogin(); return; }
+
+  await loadClients();
+  await Promise.all([loadStats(), loadJobs()]);
+  document.getElementById('loadingOverlay').style.display = 'none';
+
+  // Socket.io realtime
+  try {
+    const script = document.createElement('script');
+    script.src = API_BASE + '/socket.io/socket.io.js';
+    script.onload = () => {
+      const socket = io(API_BASE);
+      socket.on('joborder_updated', () => { loadJobs(); loadStats(); });
+      socket.on('job_updated', () => { loadCncJobs().then(() => { loadStats(); if (activeStatusFilter) showJobsByStatus(activeStatusFilter); }); });
+      socket.on('job:update', () => { loadCncJobs().then(() => { loadStats(); if (activeStatusFilter) showJobsByStatus(activeStatusFilter); }); });
+    };
+    document.head.appendChild(script);
+  } catch (e) { console.log('Socket.io not available'); }
+}
+
+// ===== RENDER =====
+let activeStatusFilter = null;
+
+function renderView() {
+  // just keep job list panel if open
+}
+
+let calYear, calMonth;
+// Init calendar to current month
+(function() { const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth(); })();
+
+function calNav(dir) {
+  calMonth += dir;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderMiniCalendar();
+}
+
+function renderMiniCalendar() {
+  const now = new Date();
+  const curYear = now.getFullYear(), curMonth = now.getMonth();
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const viewDate = new Date(calYear, calMonth, 1);
+  const monthName = viewDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  document.getElementById('calTitle').textContent = monthName;
+
+  // Hide next arrow if viewing current month
+  const isCurrentMonth = calYear === curYear && calMonth === curMonth;
+  document.getElementById('calNext').style.visibility = isCurrentMonth ? 'hidden' : 'visible';
+
+  // Collect all jobs (job orders + cnc) by deadline date
+  const jobsByDate = {};
+  jobs.forEach(j => {
+    if (j.deadline) {
+      if (!jobsByDate[j.deadline]) jobsByDate[j.deadline] = [];
+      jobsByDate[j.deadline].push({ type: 'jo', data: j, status: j.status });
+    }
+  });
+  // CNC jobs use createdAt as reference
+  cncJobs.forEach(cj => {
+    const d = (cj.createdAt || '').split('T')[0];
+    if (d) {
+      if (!jobsByDate[d]) jobsByDate[d] = [];
+      jobsByDate[d].push({ type: 'cnc', data: cj, status: cncToDashboard(cj.status) });
+    }
+  });
+
+  let html = '<div class="cal-grid">';
+  ['Min','Sen','Sel','Rab','Kam','Jum','Sab'].forEach(d => { html += `<div class="cal-head">${d}</div>`; });
+  for (let i = 0; i < firstDay; i++) html += '<div></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dayItems = jobsByDate[dateStr] || [];
+    const isToday = calYear === curYear && calMonth === curMonth && d === now.getDate();
+    const hasJobs = dayItems.length > 0;
+    html += `<div class="cal-day${isToday ? ' today' : ''}${hasJobs ? ' has-jobs' : ''}" ${hasJobs ? `onclick="showJobsByDate('${dateStr}')"` : ''}>
+      <div class="day-num">${d}</div>`;
+    if (hasJobs) {
+      const uniqueStatuses = [...new Set(dayItems.map(i => i.status))];
+      html += '<div class="cal-dots">';
+      uniqueStatuses.slice(0, 4).forEach(st => {
+        const s = getStatus(st);
+        html += `<span class="cal-dot" style="background:${s.color}"></span>`;
+      });
+      if (dayItems.length > 4) html += `<span class="cal-count">+${dayItems.length - 4}</span>`;
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  document.getElementById('calendarMini').innerHTML = html;
+}
+
+// Show jobs filtered by status (from legend click)
+function showJobsByStatus(statusId) {
+  // Toggle active
+  if (activeStatusFilter === statusId) {
+    activeStatusFilter = null;
+    document.getElementById('jobListPanel').innerHTML = '';
+    document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+    return;
+  }
+  activeStatusFilter = statusId;
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.toggle('active', el.dataset.status === statusId));
+
+  const st = getStatus(statusId);
+  // Job orders with this status
+  const matchedJobs = jobs.filter(j => j.status === statusId);
+  // CNC jobs mapped to this status
+  const matchedCnc = getCncByDashboard(statusId);
+  renderJobList(`${st.icon} ${st.label}`, st.color, matchedJobs, matchedCnc);
+}
+
+// Show jobs by calendar date
+function showJobsByDate(dateStr) {
+  activeStatusFilter = null;
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+
+  const dateLabel = new Date(dateStr).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const matchedJobs = jobs.filter(j => j.deadline === dateStr);
+  const matchedCnc = cncJobs.filter(cj => (cj.createdAt || '').startsWith(dateStr));
+  renderJobList(dateLabel, 'var(--accent)', matchedJobs, matchedCnc);
+}
+
+function renderJobList(title, color, jobList, cncList) {
+  let html = `<div class="job-list-panel">
+    <div class="job-list-header">
+      <h3 style="color:${color}">${title} <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${jobList.length + cncList.length})</span></h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button>
+    </div><div class="job-list-body">`;
+
+  if (jobList.length === 0 && cncList.length === 0) {
+    html += '<div style="padding:24px;text-align:center;color:var(--text3)">Tidak ada job di status ini</div>';
+  }
+
+  jobList.forEach(j => {
+    const st = getStatus(j.status);
+    const dd = daysDiff(j.deadline);
+    const dlText = j.deadline ? formatDate(j.deadline) : '-';
+    const overdue = j.status !== 'SELESAI' && dd < 0;
+    html += `<div class="job-item" onclick="openDetail(${j.id})">
+      <div class="ji-color" style="background:${st.color}"></div>
+      <div class="ji-main">
+        <div class="ji-title">${esc(j.job_name)}</div>
+        <div class="ji-sub">${esc(j.customer_name)} ${j.material_type ? '&middot; ' + esc(j.material_type) : ''} ${j.thickness ? j.thickness + 'mm' : ''}</div>
+      </div>
+      <div class="ji-right">
+        <span class="badge badge-${j.is_paid ? 'lunas' : 'belum'} ji-badge">${j.is_paid ? 'Lunas' : 'Belum'}</span>
+        <div class="ji-date${overdue ? ' overdue-text' : ''}">${dlText}${overdue ? ' (terlambat)' : ''}</div>
+      </div>
+    </div>`;
+  });
+
+  cncList.forEach(cj => {
+    const cm = CNC_STATUS_MAP[cj.status] || { label: cj.status, badge: 'cnc' };
+    // Convert filepath backslashes to forward slashes for display
+    const fp = (cj.filepath || '').replace(/\\/g, '/');
+    const dir = fp ? fp.substring(0, fp.lastIndexOf('/')) : '';
+    html += `<div class="job-item cnc-item" onclick="window.open('${API_BASE}/jobs','_blank')">
+      <div class="ji-color" style="border:1px dashed var(--text3)"></div>
+      <div class="ji-main">
+        <div class="ji-title">${esc(cj.filename || 'File CNC')}</div>
+        <div class="ji-sub">${esc(cj.client_name || '-')} ${cj.material ? '&middot; ' + esc(cj.material) : ''} ${cj.thickness ? cj.thickness + 'mm' : ''}</div>
+        ${dir ? `<div style="font-size:.65rem;color:var(--text3);margin-top:2px;font-family:monospace;opacity:.7">${esc(dir)}</div>` : ''}
+      </div>
+      <div class="ji-right">
+        <span class="badge badge-${cm.badge} ji-badge">${cm.label}</span>
+        <div class="ji-date">${formatDate(cj.createdAt)}</div>
+      </div>
+    </div>`;
+  });
+
+  html += '</div></div>';
+  document.getElementById('jobListPanel').innerHTML = html;
+  document.getElementById('jobListPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeJobList() {
+  activeStatusFilter = null;
+  document.getElementById('jobListPanel').innerHTML = '';
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+}
+
+// Show CNC jobs by raw CNC status (PAUSED, ALARM, ERROR)
+function showCncByRawStatus(rawStatus) {
+  activeStatusFilter = null;
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+  const labels = { PAUSED: 'Pause', ALARM: 'Alarm', ERROR: 'Error' };
+  const colors = { PAUSED: 'var(--yellow)', ALARM: 'var(--orange)', ERROR: 'var(--red)' };
+  const matched = cncJobs.filter(cj => cj.status === rawStatus);
+  renderJobList(labels[rawStatus] || rawStatus, colors[rawStatus] || 'var(--text2)', [], matched);
+}
+
+// Show deleted job orders
+async function showDeletedJobs() {
+  activeStatusFilter = null;
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+  try {
+    const res = await apiFetch(`${API}?status=DELETE&limit=100`);
+    const deleted = res.data || [];
+    renderJobList('Job Dihapus', 'var(--text3)', deleted, []);
+  } catch (e) { toast('Gagal memuat data: ' + e.message, 'error'); }
+}
+
+// CNC status display config
+const CNC_STATUS_MAP = {
+  PENDING:     { label: 'Antri Cutting',   badge: 'antri' },
+  IN_PROGRESS: { label: 'Proses Cutting',  badge: 'cutting' },
+  PAUSED:      { label: 'Pause',           badge: 'review' },
+  ALARM:       { label: 'Alarm',           badge: 'revisi' },
+  ERROR:       { label: 'Error',           badge: 'revisi' },
+  DONE:        { label: 'Selesai',         badge: 'selesai' },
+};
+// Old renderTable/renderKanban/renderCncRow removed - now using job list panel via legend/calendar click
+
+// ===== CLIENT DROPDOWN =====
+function clientSelectHtml(selectedId) {
+  let opts = '<option value="">-- Pilih atau ketik manual --</option>';
+  clients.forEach(c => {
+    if (c.status === 'DELETE') return;
+    opts += `<option value="${c.id}" ${c.id == selectedId ? 'selected' : ''}>${esc(c.name)} - ${esc(c.phone || '')}</option>`;
+  });
+  return opts;
+}
+
+// ===== FORM =====
+function formHtml(j = {}) {
+  const isEdit = !!j.id;
+  const matOpts = MATERIALS.map(m => `<option value="${m}" ${j.material_type === m ? 'selected' : ''}>${m}</option>`).join('');
+  const statusOpts = STATUSES.map(s => `<option value="${s.id}" ${j.status === s.id ? 'selected' : ''}>${s.icon} ${s.label}</option>`).join('');
+  const prioOpts = PRIORITIES.map(p => `<option value="${p.id}" ${j.priority === p.id ? 'selected' : ''}>${p.label}</option>`).join('');
+  return `
+  <div class="form-grid">
+    <div class="form-group full"><label>Pelanggan (dari database)</label><select id="fClient" onchange="fillClient()">${clientSelectHtml(j.client_id)}</select></div>
+    <div class="form-group"><label>Nama Pelanggan *</label><input id="fName" value="${esc(j.customer_name || '')}" required></div>
+    <div class="form-group"><label>No. Telepon</label><input id="fPhone" value="${esc(j.customer_phone || '')}"></div>
+    <div class="form-group"><label>Email</label><input id="fEmail" value="${esc(j.customer_email || '')}"></div>
+    <div class="form-group"><label>Alamat</label><input id="fAddress" value="${esc(j.customer_address || '')}"></div>
+    <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px"><label style="font-weight:700">Detail Pekerjaan</label></div>
+    <div class="form-group"><label>Nama Pekerjaan *</label><input id="fJob" value="${esc(j.job_name || '')}" required></div>
+    <div class="form-group"><label>Material</label><select id="fMaterial">${matOpts}</select></div>
+    <div class="form-group"><label>Ketebalan (mm)</label><input id="fThick" type="number" step="0.1" value="${j.thickness || ''}"></div>
+    <div class="form-group"><label>Ukuran</label><input id="fSize" value="${esc(j.size || '')}"></div>
+    <div class="form-group"><label>Qty</label><input id="fQty" type="number" value="${j.qty || ''}"></div>
+    <div class="form-group"><label>Prioritas</label><select id="fPrio">${prioOpts}</select></div>
+    <div class="form-group full"><label>Catatan</label><textarea id="fNotes">${esc(j.notes || '')}</textarea></div>
+    <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px"><label style="font-weight:700">Jadwal & Pembayaran</label></div>
+    <div class="form-group"><label>Tanggal Masuk</label><input id="fDateIn" type="date" value="${j.date_in || new Date().toISOString().split('T')[0]}"></div>
+    <div class="form-group"><label>Deadline *</label><input id="fDeadline" type="date" value="${j.deadline || ''}" required></div>
+    ${isEdit ? `<div class="form-group"><label>Status</label><select id="fStatus">${statusOpts}</select></div>` : ''}
+    <div class="form-group"><label>Total Harga (Rp)</label><input id="fPrice" type="number" value="${j.total_price || ''}"></div>
+    <div class="form-group"><label>Jumlah DP (Rp)</label><input id="fDp" type="number" value="${j.dp_amount || ''}"></div>
+    <div class="form-group"><label>Pembayaran</label><select id="fPaid"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select></div>
+    <div class="form-group full"><label>File Desain (nama/link)</label><input id="fDesign" value="${esc(j.design_file || '')}"></div>
+  </div>`;
+}
+
+function fillClient() {
+  const id = document.getElementById('fClient').value;
+  if (!id) return;
+  const c = clients.find(x => x.id == id);
+  if (!c) return;
+  document.getElementById('fName').value = c.name || '';
+  document.getElementById('fPhone').value = c.phone || '';
+  document.getElementById('fEmail').value = c.email || '';
+  document.getElementById('fAddress').value = c.address || '';
+}
+
+function getFormData(isEdit) {
+  const data = {
+    client_id: document.getElementById('fClient').value || null,
+    customer_name: document.getElementById('fName').value.trim(),
+    customer_phone: document.getElementById('fPhone').value.trim(),
+    customer_email: document.getElementById('fEmail').value.trim(),
+    customer_address: document.getElementById('fAddress').value.trim(),
+    job_name: document.getElementById('fJob').value.trim(),
+    material_type: document.getElementById('fMaterial').value,
+    thickness: document.getElementById('fThick').value || null,
+    size: document.getElementById('fSize').value.trim(),
+    qty: document.getElementById('fQty').value || 1,
+    priority: document.getElementById('fPrio').value,
+    notes: document.getElementById('fNotes').value.trim(),
+    date_in: document.getElementById('fDateIn').value,
+    deadline: document.getElementById('fDeadline').value,
+    total_price: document.getElementById('fPrice').value || 0,
+    dp_amount: document.getElementById('fDp').value || 0,
+    is_paid: document.getElementById('fPaid').value === '1',
+    design_file: document.getElementById('fDesign').value.trim(),
+  };
+  if (isEdit) data.status = document.getElementById('fStatus').value;
+  return data;
+}
+
+// ===== MODAL =====
+function openModal(html) {
+  const ov = document.createElement('div'); ov.className = 'modal-overlay';
+  ov.innerHTML = html;
+  ov.addEventListener('click', e => { if (e.target === ov) closeModal(); });
+  document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+}
+function closeModal() { document.querySelector('.modal-overlay')?.remove(); document.body.style.overflow = ''; }
+
+function openAddModal() {
+  openModal(`<div class="modal">
+    <div class="modal-header"><h2>+ Tambah Job Baru</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">${formHtml()}</div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Batal</button><button class="btn btn-primary" onclick="saveNew()">Simpan</button></div>
+  </div>`);
+}
+
+async function saveNew() {
+  const data = getFormData(false);
+  if (!data.customer_name || !data.job_name || !data.deadline) { toast('Isi field wajib!', 'error'); return; }
+  try {
+    await apiFetch(API, { method: 'POST', body: JSON.stringify(data) });
+    closeModal(); await Promise.all([loadJobs(), loadStats()]); toast('Job baru berhasil ditambahkan!');
+  } catch (e) { toast('Gagal: ' + e.message, 'error'); }
+}
+
+async function openEdit(id) {
+  const j = jobs.find(x => x.id === id);
+  if (!j) return;
+  openModal(`<div class="modal">
+    <div class="modal-header"><h2>Edit: ${esc(j.order_number)}</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">${formHtml(j)}</div>
+    <div class="modal-footer">
+      <button class="btn btn-danger btn-sm" onclick="deleteJob(${j.id})">Hapus</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost" onclick="closeModal()">Batal</button>
+      <button class="btn btn-primary" onclick="saveEdit(${j.id})">Simpan</button>
+    </div>
+  </div>`);
+}
+
+async function saveEdit(id) {
+  const data = getFormData(true);
+  if (!data.customer_name || !data.job_name || !data.deadline) { toast('Isi field wajib!', 'error'); return; }
+  try {
+    await apiFetch(`${API}/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+    closeModal(); await Promise.all([loadJobs(), loadStats()]); toast('Job berhasil diperbarui!');
+  } catch (e) { toast('Gagal: ' + e.message, 'error'); }
+}
+
+async function deleteJob(id) {
+  if (!confirm('Yakin hapus job ini?')) return;
+  try {
+    await apiFetch(`${API}/${id}`, { method: 'DELETE' });
+    closeModal(); await Promise.all([loadJobs(), loadStats()]); toast('Job dihapus.', 'info');
+  } catch (e) { toast('Gagal: ' + e.message, 'error'); }
+}
+
+async function advanceStatus(id) {
+  try {
+    const res = await apiFetch(`${API}/${id}/advance`, { method: 'PUT', body: JSON.stringify({}) });
+    const st = getStatus(res.status);
+    await Promise.all([loadJobs(), loadStats()]); toast(`Status -> ${st.icon} ${st.label}`);
+  } catch (e) { toast('Gagal: ' + e.message, 'error'); }
+}
+
+// DETAIL
+async function openDetail(id) {
+  let j;
+  try { j = await apiFetch(`${API}/${id}`); } catch (e) { toast('Gagal memuat detail', 'error'); return; }
+  const st = getStatus(j.status);
+  const sisa = (parseFloat(j.total_price) || 0) - (parseFloat(j.dp_amount) || 0);
+
+  let tlHtml = '';
+  const currentIdx = STATUSES.findIndex(s => s.id === j.status);
+  const historyEntries = j.history || [];
+  tlHtml = `<div class="timeline"><h3>Riwayat Status</h3>`;
+  STATUSES.forEach((s, i) => {
+    const entry = historyEntries.find(h => h.to_status === s.id);
+    const isDone = i < currentIdx;
+    const isCurrent = i === currentIdx;
+    tlHtml += `<div class="tl-item">
+      <div class="tl-dot ${isDone ? 'done' : isCurrent ? 'current' : ''}">${isDone ? '\u2713' : isCurrent ? '\u25CF' : (i+1)}</div>
+      <div class="tl-content">
+        <div class="tl-title" style="color:${isDone ? 'var(--green)' : isCurrent ? 'var(--accent)' : 'var(--text3)'}">${s.icon} ${s.label}</div>
+        <div class="tl-date">${entry ? formatDate(entry.createdAt) + (entry.changed_by ? ' oleh ' + esc(entry.changed_by) : '') : (!isDone && !isCurrent ? 'Belum tercapai' : '')}</div>
+      </div>
+    </div>`;
+  });
+  tlHtml += '</div>';
+
+  openModal(`<div class="modal">
+    <div class="modal-header"><h2>${st.icon} ${esc(j.job_name)}</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
+        <span class="badge badge-${st.badge}" style="font-size:.85rem;padding:6px 14px">${st.label}</span>
+        <span class="badge ${j.is_paid ? 'badge-lunas' : 'badge-belum'}" style="font-size:.85rem;padding:6px 14px">${j.is_paid ? 'LUNAS' : 'BELUM LUNAS'}</span>
+        <span style="font-family:monospace;color:var(--text3);font-size:.78rem">${esc(j.order_number)}</span>
+      </div>
+      <div style="margin-bottom:14px"><div class="progress-wrap"><div class="progress-bar" style="height:10px"><div class="fill" style="width:${st.pct}%;background:${progressColor(st.pct)}"></div></div><span class="progress-pct" style="font-size:.9rem;font-weight:600">${st.pct}%</span></div></div>
+      <div class="detail-grid">
+        <div class="detail-item"><div class="dl">Pelanggan</div><div class="dv"><strong>${esc(j.customer_name)}</strong></div></div>
+        <div class="detail-item"><div class="dl">Telepon</div><div class="dv">${esc(j.customer_phone || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Email</div><div class="dv">${esc(j.customer_email || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Alamat</div><div class="dv">${esc(j.customer_address || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Material</div><div class="dv">${esc(j.material_type || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Ketebalan</div><div class="dv">${j.thickness ? j.thickness + ' mm' : '-'}</div></div>
+        <div class="detail-item"><div class="dl">Ukuran</div><div class="dv">${esc(j.size || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Qty</div><div class="dv">${j.qty || '-'}</div></div>
+        <div class="detail-item"><div class="dl">Prioritas</div><div class="dv">${(PRIORITIES.find(p => p.id === j.priority) || PRIORITIES[2]).label}</div></div>
+        <div class="detail-item"><div class="dl">File Desain</div><div class="dv">${esc(j.design_file || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Tanggal Masuk</div><div class="dv">${formatDate(j.date_in)}</div></div>
+        <div class="detail-item"><div class="dl">Deadline</div><div class="dv">${formatDate(j.deadline)}</div></div>
+        <div class="detail-item"><div class="dl">Total Harga</div><div class="dv" style="font-weight:700;color:var(--yellow)">${formatCurrency(j.total_price)}</div></div>
+        <div class="detail-item"><div class="dl">DP</div><div class="dv">${formatCurrency(j.dp_amount)}</div></div>
+        <div class="detail-item"><div class="dl">Sisa Tagihan</div><div class="dv" style="color:${sisa > 0 && !j.is_paid ? 'var(--red)' : 'var(--green)'}">${j.is_paid ? 'Rp 0 (Lunas)' : formatCurrency(sisa > 0 ? sisa : 0)}</div></div>
+        ${j.Invoice ? `<div class="detail-item"><div class="dl">Invoice Terkait</div><div class="dv"><a href="${API_BASE}/invoices/${j.Invoice.id}" style="color:var(--accent)" target="_blank">${esc(j.Invoice.invoice_number)}</a> - ${j.Invoice.status}</div></div>` : ''}
+        ${j.notes ? `<div class="detail-item detail-full"><div class="dl">Catatan</div><div class="dv">${esc(j.notes)}</div></div>` : ''}
+      </div>
+      ${tlHtml}
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="printJob(${j.id})">Cetak</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost" onclick="closeModal()">Tutup</button>
+      <button class="btn btn-primary" onclick="closeModal();openEdit(${j.id})">Edit</button>
+      ${j.status !== 'SELESAI' ? `<button class="btn btn-success btn-sm" onclick="closeModal();advanceStatus(${j.id})">&#9654; Naikkan Status</button>` : ''}
+    </div>
+  </div>`);
+}
+
+function printJob(id) {
+  const j = jobs.find(x => x.id === id);
+  if (!j) return;
+  const st = getStatus(j.status);
+  const sisa = (parseFloat(j.total_price) || 0) - (parseFloat(j.dp_amount) || 0);
+  const win = window.open('', '_blank');
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Job ${j.order_number}</title>
+    <style>body{font-family:Arial,sans-serif;padding:30px;color:#333}h1{font-size:1.4rem}table{width:100%;border-collapse:collapse;margin:16px 0}td{padding:8px 12px;border:1px solid #ddd;font-size:.9rem}td:first-child{font-weight:600;background:#f5f5f5;width:35%}.hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:20px}</style>
+  </head><body>
+    <div class="hdr"><div><h1>LaserCut Pro</h1><p>Job Order Sheet</p></div><div style="text-align:right"><strong>${esc(j.order_number)}</strong><br>${formatDate(j.date_in)}</div></div>
+    <table>
+      <tr><td>Pelanggan</td><td>${esc(j.customer_name)}</td></tr>
+      <tr><td>Telepon</td><td>${esc(j.customer_phone || '-')}</td></tr>
+      <tr><td>Pekerjaan</td><td>${esc(j.job_name)}</td></tr>
+      <tr><td>Material</td><td>${esc(j.material_type || '-')} ${j.thickness ? '/ ' + j.thickness + 'mm' : ''}</td></tr>
+      <tr><td>Ukuran</td><td>${esc(j.size || '-')}</td></tr>
+      <tr><td>Qty</td><td>${j.qty || '-'}</td></tr>
+      <tr><td>Deadline</td><td>${formatDate(j.deadline)}</td></tr>
+      <tr><td>Status</td><td>${st.label}</td></tr>
+      <tr><td>Total Harga</td><td>${formatCurrency(j.total_price)}</td></tr>
+      <tr><td>DP</td><td>${formatCurrency(j.dp_amount)}</td></tr>
+      <tr><td>Sisa</td><td>${j.is_paid ? 'LUNAS' : formatCurrency(sisa > 0 ? sisa : 0)}</td></tr>
+      ${j.notes ? `<tr><td>Catatan</td><td>${esc(j.notes)}</td></tr>` : ''}
+    </table>
+    <p style="margin-top:40px;font-size:.8rem;color:#999">Dicetak: ${new Date().toLocaleString('id-ID')}</p>
+    <script>window.print()<\/script>
+  </body></html>`);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if (e.key === 'n' && e.ctrlKey) { e.preventDefault(); openAddModal(); }
+});
+
+init();
+</script>
+</body>
+</html>

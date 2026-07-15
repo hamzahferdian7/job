@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portal Asisten Sales — Barokah CNC</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Barokah CNC Madura">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--bg2:#1a1d27;--bg3:#252836;--bg4:#2e3245;
+  --text:#e8eaf0;--text2:#9ca3c0;--text3:#636880;
+  --accent:#8b5cf6;--accent2:#7c3aed;
+  --green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--orange:#f97316;
+  --radius:10px;--shadow:0 2px 12px rgba(0,0,0,.4);
+}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;font-size:.9rem;min-height:100vh}
+
+/* ── Light mode ── */
+body.light{
+  --bg:#f0f2f7;--bg2:#ffffff;--bg3:#e2e6ef;--bg4:#d0d6e8;
+  --text:#1a1d27;--text2:#4a5170;--text3:#8892b0;
+  --shadow:0 2px 12px rgba(0,0,0,.1);
+}
+
+/* ── Topbar ── */
+.topbar{background:var(--bg2);border-bottom:1px solid var(--bg3);padding:0 20px;height:54px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.topbar-left{display:flex;align-items:center;gap:10px}
+.topbar-left .logo{font-weight:700;font-size:1rem}
+.topbar-left .sub{color:var(--text2);font-size:.78rem}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.user-badge{background:var(--bg3);border-radius:20px;padding:5px 12px;font-size:.8rem;color:var(--text2)}
+.user-badge span{color:var(--text);font-weight:600}
+.btn{padding:10px 18px;border:none;border-radius:8px;cursor:pointer;font-size:.85rem;font-weight:600;transition:opacity .2s}
+.btn:hover{opacity:.85}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-success{background:var(--green);color:#fff}
+.btn-sm{padding:6px 14px;font-size:.78rem;border-radius:6px}
+.btn-ghost{background:transparent;border:1px solid var(--bg3);color:var(--text2)}
+.btn-theme{background:var(--bg3);border:1px solid var(--bg4);color:var(--text2);border-radius:6px;padding:5px 10px;font-size:.95rem;cursor:pointer;line-height:1;transition:background .2s}
+.btn-theme:hover{background:var(--bg4)}
+
+/* ── Main container ── */
+.main{padding:20px;max-width:900px;margin:0 auto}
+.section-title{font-size:.78rem;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin:20px 0 10px}
+
+/* ── SQ Cards ── */
+.sq-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .2s}
+.sq-card:hover{border-color:var(--accent)}
+.sq-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sq-num{font-weight:700;font-size:.9rem}
+.sq-name{color:var(--text2);font-size:.82rem;margin-top:2px}
+.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.7rem;font-weight:600}
+.badge-penawaran{background:rgba(236,72,153,.2);color:#f472b6}
+.badge-deal{background:rgba(34,197,94,.2);color:#4ade80}
+.badge-expired{background:rgba(107,114,128,.2);color:#9ca3af}
+.sq-meta{margin-top:8px;font-size:.78rem;color:var(--text2);display:flex;gap:14px;flex-wrap:wrap}
+.sq-meta span{display:flex;align-items:center;gap:4px}
+
+/* ── Modal ── */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--bg3);border-radius:14px;width:100%;max-width:780px;box-shadow:0 8px 32px rgba(0,0,0,.5);margin:auto}
+.modal-header{padding:18px 20px 14px;border-bottom:1px solid var(--bg3);display:flex;align-items:center;justify-content:space-between}
+.modal-header h2{font-size:1rem}
+.modal-close{background:none;border:none;color:var(--text2);font-size:1.4rem;cursor:pointer;line-height:1;padding:0 4px}
+.modal-close:hover{color:var(--text)}
+.modal-body{padding:20px}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--bg3);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+
+/* ── Form ── */
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:.78rem;color:var(--text2);margin-bottom:5px}
+.form-group input,.form-group select,.form-group textarea{width:100%;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:10px 12px;color:var(--text);font-size:.88rem;outline:none;transition:border-color .2s}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--accent)}
+.form-group textarea{resize:vertical;min-height:70px}
+
+/* ── Items Table ── */
+.items-tbl{width:100%;border-collapse:collapse;font-size:.8rem;margin:10px 0}
+.items-tbl th{background:var(--bg3);padding:6px 8px;text-align:left;font-weight:600;color:var(--text2)}
+.items-tbl td{padding:5px 8px;border-bottom:1px solid var(--bg3)}
+.items-tbl input{background:var(--bg);border:1px solid var(--bg3);border-radius:4px;padding:5px 8px;color:var(--text);font-size:.8rem;width:100%;outline:none;box-sizing:border-box}
+.items-tbl input:focus{border-color:var(--accent)}
+.items-tbl select{background:var(--bg);border:1px solid var(--bg3);border-radius:4px;padding:5px;color:var(--text);font-size:.8rem;outline:none}
+.items-tbl td.dim-filled{width:50px}
+.items-tbl td.tebal-filled{width:28px}
+.items-tbl td.dim-half{max-width:50%}
+.items-tbl td.col-qty{width:42px;white-space:nowrap}
+.items-tbl td.col-fixed{width:1px;white-space:nowrap}
+.items-tbl td.col-hcm2{width:70px}
+.items-tbl td.col-hpcs,.items-tbl td.col-tot{white-space:nowrap}
+
+/* ── Detail Grid ── */
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.detail-item .dl{font-size:.72rem;color:var(--text3);margin-bottom:2px}
+.detail-item .dv{font-size:.85rem}
+.detail-item.full{grid-column:1/-1}
+
+/* ── Image upload ── */
+.ref-upload{border:2px dashed var(--bg4);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s;position:relative;margin-top:8px}
+.ref-upload:hover{border-color:var(--accent)}
+.ref-upload input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ref-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ref-thumbs img{height:80px;width:80px;object-fit:cover;border-radius:5px;border:1px solid var(--bg3);cursor:pointer}
+.ref-thumbs .ref-remove{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;border:none;border-radius:50%;width:18px;height:18px;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ref-thumb-wrap{position:relative;display:inline-block}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;right:24px;padding:12px 18px;border-radius:10px;font-size:.85rem;font-weight:500;z-index:999;animation:slideIn .3s ease;max-width:320px}
+.toast.success{background:#166534;color:#bbf7d0;border:1px solid #15803d}
+.toast.error{background:#7f1d1d;color:#fecaca;border:1px solid #991b1b}
+@keyframes slideIn{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+body.light .toast.success{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+body.light .toast.error{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+
+.empty-state{text-align:center;padding:40px 20px;color:var(--text3)}
+.empty-state p{margin-top:6px;font-size:.82rem}
+.loading-text{color:var(--text3);font-size:.85rem;text-align:center;padding:30px}
+
+/* ── Filter Bar ── */
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.filter-bar select{background:var(--bg);border:1px solid var(--bg3);border-radius:6px;padding:6px 10px;color:var(--text);font-size:.8rem;outline:none}
+.filter-bar select:focus{border-color:var(--accent)}
+.fbtn{background:var(--bg3);border:none;color:var(--text2);padding:6px 12px;border-radius:6px;font-size:.78rem;cursor:pointer;font-weight:500;transition:all .2s}
+.fbtn:hover{background:var(--bg4);color:var(--text)}
+.fbtn.active{background:var(--accent);color:#fff}
+.sq-card .sq-sales{font-size:.72rem;color:var(--accent);font-weight:600;margin-top:3px}
+
+/* ── Responsive ── */
+@media(max-width:600px){
+  .topbar{padding:0 12px;flex-wrap:wrap;height:auto;padding:8px 12px}
+  .topbar-right{gap:8px}
+  .detail-grid{grid-template-columns:1fr}
+  .modal-body{padding:14px}
+  .items-tbl{font-size:.75rem}
+}
+
+/* ── Visual polish: portal motion layer ── */
+:root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(139,92,246,.30);--laser-cyan:rgba(6,182,212,.24);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(139,92,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.055)}
+body.light{--surface-hi:rgba(255,255,255,.76);--surface-line:rgba(15,23,42,.10);--laser-blue:rgba(124,58,237,.15);--laser-cyan:rgba(14,116,144,.12);--laser-green:rgba(22,163,74,.10);--focus-ring:0 0 0 3px rgba(124,58,237,.16);--lift-shadow:0 14px 30px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.07)}
+body{position:relative;isolation:isolate;overflow-x:hidden;background:linear-gradient(135deg,rgba(139,92,246,.10) 0%,transparent 34%,rgba(20,184,166,.08) 68%,transparent 100%),linear-gradient(180deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 88%,#0ea5e9 12%) 100%)}
+body::before,body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0}
+body::before{background-image:linear-gradient(115deg,transparent 0 45%,rgba(139,92,246,.08) 49%,transparent 54%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:220% 220%,42px 42px,42px 42px;animation:assistantGridDrift 24s linear infinite;opacity:.58}
+body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.052),transparent);background-size:34vw 100%;background-position:-42vw 0;animation:assistantSweep 10s ease-in-out infinite;opacity:.38}
+body.light::before{opacity:.34}
+body.light::after{opacity:.24}
+#appScreen{position:relative;z-index:1}
+@keyframes assistantGridDrift{from{background-position:0 0,0 0,0 0}to{background-position:220% 0,42px 42px,42px 42px}}
+@keyframes assistantSweep{0%,24%{background-position:-42vw 0}56%,100%{background-position:112vw 0}}
+.topbar,.sq-card,.modal,.detail-item,.filter-bar{border-color:var(--surface-line);background:linear-gradient(180deg,var(--surface-hi),transparent 72%),color-mix(in srgb,var(--bg2) 94%,var(--accent) 6%);box-shadow:var(--shadow),0 0 0 1px rgba(255,255,255,.025)}
+.topbar{backdrop-filter:blur(14px) saturate(1.12)}
+.topbar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--laser-blue),var(--laser-cyan),var(--laser-green),transparent);animation:assistantTrace 4.8s ease-in-out infinite}
+@keyframes assistantTrace{0%,100%{opacity:.35;transform:scaleX(.55)}50%{opacity:1;transform:scaleX(1)}}
+.btn,.btn-theme,.fbtn{position:relative;overflow:hidden;transition:transform .16s ease,box-shadow .16s ease,background .16s ease,border-color .16s ease,color .16s ease,opacity .16s ease}
+.btn::after,.btn-theme::after,.fbtn::after{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 36%,rgba(255,255,255,.22) 50%,transparent 66%);transform:translateX(-130%);transition:transform .55s ease;pointer-events:none}
+.btn:hover,.btn-theme:hover,.fbtn:hover{opacity:1;transform:translateY(-1px);box-shadow:var(--focus-ring)}
+.btn:hover::after,.btn-theme:hover::after,.fbtn:hover::after{transform:translateX(130%)}
+.btn-primary{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
+.btn-success{background:linear-gradient(135deg,#16a34a,#14b8a6)}
+.sq-card,.ref-upload{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease}
+.sq-card{position:relative;overflow:hidden}
+.sq-card::before{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 40%,rgba(255,255,255,.08) 50%,transparent 60%);transform:translateX(-130%);transition:transform .7s ease;pointer-events:none}
+.sq-card:hover,.ref-upload:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 58%,var(--bg3));box-shadow:var(--lift-shadow)}
+.sq-card:hover::before{transform:translateX(130%)}
+.modal-overlay{background:linear-gradient(135deg,rgba(2,6,23,.76),rgba(15,23,42,.58)),rgba(0,0,0,.58);backdrop-filter:blur(10px) saturate(1.15)}
+body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10px) saturate(1.05)}
+.modal{animation:assistantModalIn .22s cubic-bezier(.2,.8,.2,1),assistantGlow .9s ease both}
+@keyframes assistantModalIn{from{transform:translateY(10px) scale(.985);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes assistantGlow{from{box-shadow:0 0 0 rgba(139,92,246,0),var(--shadow)}to{box-shadow:0 18px 60px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.07),0 0 36px rgba(139,92,246,.12)}}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus,.items-tbl input:focus,.items-tbl select:focus,.filter-bar select:focus{box-shadow:var(--focus-ring)}
+.ref-thumbs img{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+.ref-thumbs img:hover{transform:scale(1.025);filter:saturate(1.08) contrast(1.03);box-shadow:0 10px 26px rgba(0,0,0,.25)}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent),#06b6d4);border-radius:8px}
+::selection{background:rgba(139,92,246,.35);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+</style>
+</head>
+<body>
+
+<!-- APP SCREEN -->
+<div id="appScreen" style="display:none">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div>
+        <div class="logo">📋 Asisten Sales</div>
+        <div class="sub">Barokah CNC Madura</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-badge">Halo, <span id="userName">—</span></div>
+      <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema">☀️</button>
+      <button class="btn btn-ghost btn-sm" onclick="showProfile()">Profil</button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Keluar</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <button class="btn btn-primary" onclick="openSQForm()" id="btnNewSQ" style="width:100%;margin-bottom:16px;padding:14px;font-size:1rem">+ Penawaran Baru</button>
+    <!-- Ringkasan Komisi -->
+    <div id="commSummary" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"></div>
+    <div class="section-title" id="sqTitle">Daftar Penawaran Saya</div>
+    <div class="filter-bar" id="filterBar">
+      <select id="filterNama" onchange="applyFilters()"><option value="">Semua Asisten</option></select>
+      <button class="fbtn active" onclick="setStatusFilter('all',this)">Semua</button>
+      <button class="fbtn" onclick="setStatusFilter('recent',this)">Terbaru</button>
+      <button class="fbtn" onclick="setStatusFilter('deal',this)">DEAL</button>
+      <button class="fbtn" onclick="setStatusFilter('pending',this)">Belum Deal</button>
+      <button class="fbtn" onclick="setStatusFilter('unpaid',this)">⏳ Belum Cair</button>
+      <button class="fbtn" onclick="setStatusFilter('paid',this)">✅ Sudah Cair</button>
+    </div>
+    <div id="sqList"><div class="loading-text">Memuat penawaran...</div></div>
+  </div>
+</div>
+
+<!-- MODAL OVERLAY -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<script>
+/**
+ * Portal Asisten Sales — Barokah CNC
+ *
+ * Fitur:
+ * - Buat SQ (Penawaran): input nama, HP, alamat, material, ukuran, gambar referensi
+ * - List SQ milik sendiri + shared (filter dari backend)
+ * - Detail SQ: info lengkap, HP di-mask (****5678)
+ * - Edit & hapus SQ (owner only)
+ * - TIDAK ada: kirim WA, load kontak, jadikan nota, stats, job list
+ *
+ * Keamanan data pelanggan:
+ * - No HP di-mask oleh backend: asisten hanya lihat 4 digit terakhir
+ * - Full number tetap tersimpan di DB
+ * - Admin mode: HP tampil full (backend tidak mask untuk admin)
+ */
+
+// ── Constants ──────────────────────────────────────────────────────────────
+const JAPI = '/japi';
+const API_SQ = JAPI + '/salesquotations';
+const API_JOB_REQUESTS = JAPI + '/assistant-job-requests.php';
+const API_UPLOAD_REF = JAPI + '/upload-sq-ref';
+const MATERIALS = ['Stainless Steel', 'Plat Baja Hitam', 'Galvanis', 'Lainnya'];
+const API_PRICES = JAPI + '/prices';
+
+// ── Price DB ──────────────────────────────────────────────────────────────
+let _priceDB = [];
+let _priceDBLoaded = false;
+async function loadPriceDB() {
+  try {
+    const res = await apiFetch(API_PRICES);
+    _priceDB = (res.data || []).map(p => ({
+      material: p.material, tebal: parseFloat(p.tebal),
+      jasa: parseInt(p.harga_jasa), bahan: parseInt(p.harga_bahan),
+    }));
+    _priceDBLoaded = true;
+  } catch(e) { _priceDB = []; }
+}
+function lookupPrice(material, tebal, tipe) {
+  const db = _priceDB;
+  const exact = db.find(p => p.material === material && p.tebal === tebal);
+  if (exact) return tipe === 'jasa' ? exact.jasa : exact.bahan;
+  const byTebal = db.find(p => p.tebal === tebal);
+  if (byTebal) return tipe === 'jasa' ? byTebal.jasa : byTebal.bahan;
+  return 0;
+}
+/** parseFloat yang handle koma Indonesia (22,4 → 22.4) */
+function pf(v) { return parseFloat(String(v).replace(',', '.')) || 0; }
+
+function calcQtRow(i) {
+  const it = qtItems[i]; if (!it) return;
+  const p = pf(it.panjang);
+  const l = pf(it.lebar);
+  const q = parseInt(it.qty) || 1;
+  const h = pf(it.harga_cm2);
+  it.harga_pcs = Math.round(p * l * h);
+  it.total = it.harga_pcs * q;
+  // Sync harga_m2 agar kompatibel dengan sistem utama
+  it.harga_m2 = h ? Math.round(h * 10000) : 0;
+}
+function autoQtPrice(i) {
+  const mat = document.getElementById('qtMaterial')?.value || '';
+  const bahan = document.getElementById('qtBahan')?.value || '';
+  const tebal = pf(qtItems[i]?.tebal);
+  const tipe = bahan === 'pelanggan' ? 'jasa' : 'bahan';
+  const price = lookupPrice(mat, tebal, tipe);
+  if (price) qtItems[i].harga_cm2 = price / 10000;
+  calcQtRow(i);
+}
+function recalcAllQt() {
+  qtItems.forEach((_, i) => autoQtPrice(i));
+  renderQtRows();
+}
+function formatRpShort(v) {
+  v = parseFloat(v) || 0;
+  if (v >= 1000000) return (v/1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'jt';
+  if (v >= 1000) return (v/1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k';
+  return v.toString();
+}
+
+// ── AI Scan Ukuran ────────────────────────────────────────────────────────
+const OR_KEY = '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';
+
+function resizeForOCR(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      const scale = 0.95;
+      w = Math.round(w * scale); h = Math.round(h * scale);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(c.toDataURL('image/jpeg', 0.92));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function extractUkuran(text) {
+  const sizes = [];
+  const re = /(\d+[.,]?\d*)\s*[xX×]\s*(\d+[.,]?\d*)(?:\s*[xX×]\s*(\d+[.,]?\d*))?/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const p = parseFloat(m[1].replace(',', '.'));
+    const t = parseFloat(m[2].replace(',', '.'));
+    const tb = m[3] ? parseFloat(m[3].replace(',', '.')) : null;
+    if (p > 0 && t > 0 && p < 10000 && t < 10000) {
+      const item = { panjang: p, tinggi: t };
+      if (tb && tb > 0 && tb < 100) item.tebal = tb;
+      sizes.push(item);
+    }
+  }
+  return sizes;
+}
+
+async function ocrWithOpenRouter(dataUrl) {
+  const base64 = dataUrl.split(',')[1];
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + OR_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'openai/gpt-4o-mini',
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + base64 } },
+          { type: 'text', text: `Anda adalah "Agent Barokah CNC", asisten cerdas untuk jasa laser cutting plat besi/galvanis/stainless/aluminium.
+
+TUGAS: Ekstrak SEMUA komponen ukuran dari gambar ini (bisa tulisan tangan, catatan, tabel, desain teknis).
+
+ATURAN EKSTRAKSI:
+- **Panjang** = dimensi sumbu X (horizontal), dalam CM.
+- **Tinggi** = dimensi sumbu Y (vertikal), dalam CM.
+- **Tebal** = ketebalan plat/material, dalam MM. Biasanya angka kecil (0.5-20). Ciri: ditulis "3mm", "t=3", "tebal 3".
+- **Qty** = kuantitas/jumlah. Ciri: "11X", "x2", "2pcs", "2 buah", "qty:2".
+
+SINGKATAN DIMENSI:
+- P/panjang = Panjang → field "panjang"
+- T/tinggi = Tinggi → field "tinggi"
+- L/lebar: jika berpasangan P → L=Tinggi; jika berpasangan T → L=Panjang
+
+CARA MEMBACA:
+- "120x80" → panjang=120, tinggi=80
+- "120x80x3" → panjang=120, tinggi=80, tebal=3
+- "120 x 80 3mm 2x" → panjang=120, tinggi=80, tebal=3, qty=2
+- Angka dengan "mm" dan nilai <25 = TEBAL
+- Jika dimensi dalam mm (1200mm), konversi ke CM (120)
+- HANYA ekstrak yang tertulis di gambar
+
+HANYA balas JSON array tanpa markdown/codeblock.
+Format: [{"panjang":120,"tinggi":80,"tebal":3,"qty":2}]
+Jika tidak ada ukuran: []` }
+        ]
+      }]
+    })
+  });
+  if (res.status === 402 || res.status === 429) throw new Error('SALDO_HABIS');
+  if (!res.ok) throw new Error('AI_HTTP_' + res.status);
+  const data = await res.json();
+  if (data.error?.code === 402 || data.error?.message?.includes('insufficient')) throw new Error('SALDO_HABIS');
+  if (data.error) throw new Error('AI_ERROR: ' + (data.error.message || JSON.stringify(data.error)));
+  const content = data.choices?.[0]?.message?.content || '[]';
+  const clean = content.replace(/```[a-z]*\n?/g, '').replace(/```/g, '').trim();
+  try {
+    const parsed = JSON.parse(clean);
+    if (Array.isArray(parsed)) return parsed.map(s => ({
+      panjang: s.panjang || s.length || s.width || s.p || 0,
+      tinggi:  s.tinggi  || s.lebar || s.height || s.t || s.l || 0,
+      tebal:   s.tebal   || s.thickness || s.tb || undefined,
+      qty:     s.qty     || s.jumlah || s.quantity || undefined,
+    }));
+    return parsed;
+  } catch (e) {
+    const nums = clean.match(/\d+[.,]?\d*/g);
+    if (nums && nums.length >= 2) {
+      const pairs = [];
+      for (let i = 0; i < nums.length - 1; i += 2) {
+        pairs.push({ panjang: parseFloat(nums[i]), tinggi: parseFloat(nums[i+1]) });
+      }
+      return pairs;
+    }
+    return [];
+  }
+}
+
+async function scanUkuranQt(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay';
+  ov.id = 'ocrOverlay';
+  ov.style.cssText = 'z-index:10001';
+  ov.innerHTML = `<div style="background:var(--bg2);border-radius:var(--radius);padding:32px 40px;text-align:center;margin-top:20vh">
+    <div class="spinner" style="margin:0 auto 16px"></div>
+    <div id="ocrStatus" style="color:var(--text2);font-size:.9rem">Membaca ukuran dengan AI...</div>
+  </div>`;
+  document.body.appendChild(ov);
+
+  try {
+    const dataUrl = await resizeForOCR(file);
+    let sizes = [];
+
+    try {
+      const aiSizes = await ocrWithOpenRouter(dataUrl);
+      if (Array.isArray(aiSizes)) sizes = aiSizes.filter(s => s.panjang > 0 && s.tinggi > 0);
+    } catch (e) {
+      if (e.message === 'SALDO_HABIS') {
+        toast('Saldo AI habis. Hubungi admin untuk isi ulang saldo AI', 'error', 5000);
+        return;
+      }
+      console.warn('OpenRouter error:', e);
+      // Fallback: coba extract manual dari text
+      toast('AI tidak tersedia, coba lagi nanti', 'error');
+      return;
+    }
+
+    if (sizes.length > 0) {
+      // Hapus baris kosong pertama
+      if (qtItems.length === 1 && !qtItems[0].panjang && !qtItems[0].lebar) {
+        qtItems.splice(0, 1);
+      }
+      const tebalValues = sizes.filter(s => s.tebal).map(s => s.tebal);
+      const uniqueTebals = [...new Set(tebalValues)];
+      const sharedTebal = uniqueTebals.length === 1 ? String(uniqueTebals[0]) : '';
+      sizes.forEach(s => {
+        qtItems.push({
+          panjang: String(s.panjang),
+          lebar: String(s.tinggi),
+          tebal: s.tebal ? String(s.tebal) : sharedTebal,
+          qty: s.qty && s.qty > 0 ? s.qty : 1,
+          opsi: 'bahan', harga_cm2: '', total: 0
+        });
+      });
+      qtItems.forEach((_, i) => autoQtPrice(i));
+      renderQtRows();
+      toast(`Ditemukan ${sizes.length} ukuran`, 'success');
+    } else {
+      toast('Tidak dapat mendeteksi ukuran dari gambar', 'error');
+    }
+  } catch (e) {
+    console.error('OCR error:', e);
+    toast('Error saat proses scan: ' + e.message, 'error');
+  } finally {
+    document.getElementById('ocrOverlay')?.remove();
+  }
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let token = '';
+let currentUser = null;
+let isAdminMode = false;
+let sqListData = [];
+let editingSQId = null;
+let qtItems = [{ panjang: '', lebar: '', tebal: '', qty: 1, opsi: 'bahan', harga_cm2: '', total: 0 }];
+let _sqRefImages = [];
+let _statusFilter = 'all'; // all, recent, deal, pending
+let _commConfigs = []; // commission configs for all users
+let _salesChoices = [];
+let _selectedAssistForSales = '';
+let _jobRequests = [];
+let _jobRequestBySq = {};
+
+// ── Token Resolution (sama dengan pattern desainer) ────────────────────────
+// Prioritas: ast_token (asisten login) → admin token dari sessionStorage
+(function resolveToken() {
+  const _adminFromSession = sessionStorage.getItem('admin_token_for_asisten') || '';
+  const _adminFromLocal = localStorage.getItem('job_token') || '';
+  token = localStorage.getItem('ast_token') || '';
+  currentUser = JSON.parse(localStorage.getItem('ast_user') || 'null');
+  if (!token) {
+    token = _adminFromSession || _adminFromLocal;
+    currentUser = token
+      ? JSON.parse(sessionStorage.getItem('admin_user_for_asisten') || localStorage.getItem('job_user') || 'null')
+      : null;
+    isAdminMode = !!token;
+  }
+})();
+
+// ── Theme ──────────────────────────────────────────────────────────────────
+/** Inisialisasi tema dari localStorage */
+function initTheme() {
+  const saved = localStorage.getItem('ast_theme') || 'dark';
+  applyTheme(saved, false);
+}
+/** Terapkan tema (dark/light) ke body */
+function applyTheme(t, save = true) {
+  document.body.classList.toggle('light', t === 'light');
+  const btn = document.getElementById('themeToggle');
+  if (btn) btn.textContent = t === 'light' ? '🌙' : '☀️';
+  if (save) localStorage.setItem('ast_theme', t);
+}
+/** Toggle tema dark ↔ light */
+function toggleTheme() {
+  const current = localStorage.getItem('ast_theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+/** Cek token, render UI, load data SQ */
+function init() {
+  initTheme();
+  if (token && currentUser) {
+    showApp();
+  } else {
+    window.location.href = '/';
+  }
+}
+
+/** Tampilkan app screen, set nama user, load SQ list */
+function showApp() {
+  document.getElementById('appScreen').style.display = 'block';
+  loadPriceDB();
+  const name = currentUser?.name || currentUser?.username || '—';
+  document.getElementById('userName').textContent = isAdminMode ? '👑 ' + name : name;
+  // Admin mode: judul berbeda, tombol buat SQ hidden
+  if (isAdminMode) {
+    document.getElementById('sqTitle').textContent = 'Daftar Penawaran Asisten';
+    document.getElementById('btnNewSQ').style.display = 'none';
+  } else {
+    // Asisten biasa: sembunyikan filter nama (hanya lihat SQ sendiri)
+    document.getElementById('filterNama').style.display = 'none';
+  }
+  loadSalesChoices();
+  loadJobRequests();
+  loadSQList();
+  loadCommConfigs();
+  loadCommActual();
+}
+
+/** Load commission configs untuk menampilkan estimasi komisi */
+async function loadCommConfigs() {
+  try {
+    const res = await apiFetch('/japi/commissions.php?config=1');
+    _commConfigs = res.data || [];
+  } catch(e) { _commConfigs = []; }
+}
+
+/** Load data komisi aktual dari DB (tabel Commissions) */
+let _commActual = {}; // key: job_id → { amount, status }
+async function loadCommActual() {
+  try {
+    const res = await apiFetch('/japi/commissions.php');
+    if (res?.data) {
+      _commActual = {};
+      res.data.forEach(c => {
+        _commActual[c.job_id] = {
+          amount: parseFloat(c.commission_amount) || 0,
+          status: c.status, // 'earned' atau 'paid'
+        };
+      });
+    }
+    renderCommSummary();
+  } catch(e) { _commActual = {}; }
+}
+
+/** Hitung estimasi komisi dari total_price SQ */
+function calcCommEstimate(salesName, totalPrice) {
+  if (!totalPrice || totalPrice <= 0) return null;
+  const cfg = _commConfigs.find(c => c.user_name === salesName || c.username === salesName);
+  if (!cfg || parseFloat(cfg.value) <= 0) return null;
+  let amount = cfg.type === 'percentage'
+    ? Math.round(totalPrice * parseFloat(cfg.value) / 100)
+    : parseFloat(cfg.value);
+  const maxAmt = cfg.max_amount ? parseFloat(cfg.max_amount) : 0;
+  if (maxAmt > 0 && amount > maxAmt) amount = maxAmt;
+  return { amount, type: cfg.type, value: parseFloat(cfg.value), max: maxAmt };
+}
+
+// ── Logout ─────────────────────────────────────────────────────────────────
+/** Hapus token dan redirect ke login */
+function doLogout() {
+  if (isAdminMode) {
+    sessionStorage.removeItem('admin_token_for_asisten');
+    sessionStorage.removeItem('admin_user_for_asisten');
+    window.close();
+    setTimeout(() => { window.location.href = '/'; }, 300);
+  } else {
+    token = ''; currentUser = null;
+    localStorage.removeItem('ast_token');
+    localStorage.removeItem('ast_user');
+    window.location.href = '/';
+  }
+}
+
+/** Tampilkan halaman blokir WiFi — JANGAN hapus token agar bisa auto-retry */
+function showWifiBlock() {
+  document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:40px;background:#131316;color:#e0e0e0;flex-direction:column;gap:20px">
+    <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#f44336" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
+      <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
+      <path d="M10.71 5.05A16 16 0 0 1 22.56 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/>
+      <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+    </svg>
+    <h2 style="color:#f44336;font-size:1.3rem;margin:0">Akses Hanya via WiFi Bengkel</h2>
+    <p style="color:#999;font-size:.9rem;line-height:1.5;max-width:360px">Akun Anda tidak diizinkan mengakses via internet.<br>Hubungkan ke <strong>WiFi jaringan bengkel</strong> lalu tekan Coba Lagi.</p>
+    <button id="btnRetryWifi" onclick="_retryWifi()" style="background:#7c3aed;color:#fff;border:none;padding:10px 28px;border-radius:8px;font-size:.95rem;cursor:pointer;margin-top:4px">Coba Lagi</button>
+    <button onclick="localStorage.clear();location.reload()" style="background:transparent;color:#999;border:1px solid #444;padding:6px 20px;border-radius:8px;font-size:.82rem;cursor:pointer">Ganti Akun</button>
+    <p style="color:#666;font-size:.75rem;margin-top:4px">Hubungi admin jika memerlukan akses via internet.</p></div>`;
+}
+async function _retryWifi() {
+  const btn = document.getElementById('btnRetryWifi');
+  if (btn) { btn.disabled = true; btn.textContent = 'Memeriksa...'; }
+  const t = token || localStorage.getItem('ast_token');
+  if (!t) { location.reload(); return; }
+  try {
+    const r = await fetch('/japi/auth/login?action=check-access', { headers: { 'Authorization': 'Bearer ' + t } });
+    if (r.ok) { location.reload(); return; }
+  } catch(e) {}
+  if (btn) { btn.disabled = false; btn.textContent = 'Coba Lagi'; }
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+/** Escape HTML special characters */
+function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+/** Format angka ke Rupiah: Rp 1.500.000 */
+function formatRp(n) {
+  if (!n && n !== 0) return '-';
+  return 'Rp ' + Math.round(Number(n)).toLocaleString('id-ID');
+}
+
+/** Format tanggal ke id-ID: 1 Mar 2026 */
+function fmtDate(d) {
+  if (!d) return '-';
+  return new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Mask nomor HP: hanya tampilkan 4 digit terakhir — ****5678 */
+function maskPhone(phone) {
+  if (!phone) return '-';
+  if (phone.startsWith('****')) return phone; // sudah di-mask backend
+  const digits = phone.replace(/\D/g, '');
+  return digits.length > 4 ? '****' + digits.slice(-4) : phone;
+}
+
+/** Tampilkan toast notification */
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+/** Fetch dengan auth header */
+async function apiFetch(url, opts = {}) {
+  const headers = { 'Authorization': 'Bearer ' + token, ...(opts.headers || {}) };
+  if (opts.body && typeof opts.body === 'string') headers['Content-Type'] = 'application/json';
+  const res = await fetch(url, { ...opts, headers });
+  if (res.status === 401 || res.status === 403) {
+    const err = await res.json().catch(() => ({}));
+    if (err.error === 'internet_blocked') { showWifiBlock(); return; }
+    if (res.status === 401) { doLogout(); return; }
+    throw new Error(err.error || 'Akses ditolak');
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request gagal');
+  return data;
+}
+
+async function loadSalesChoices() {
+  try {
+    const res = await apiFetch(API_JOB_REQUESTS + '?sales_choices=1');
+    _salesChoices = res.data || [];
+  } catch (e) { _salesChoices = []; }
+}
+
+async function loadJobRequests(render = false) {
+  try {
+    const res = await apiFetch(API_JOB_REQUESTS + '?status=all');
+    _jobRequests = res.data || [];
+    _jobRequestBySq = {};
+    _jobRequests.forEach(r => { _jobRequestBySq[r.sq_id] = r; });
+    if (render) applyFilters();
+  } catch (e) {
+    _jobRequests = [];
+    _jobRequestBySq = {};
+  }
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+/** Buka modal dengan konten HTML */
+function openModal(html) {
+  document.getElementById('modalContent').innerHTML = html;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+/** Tutup modal */
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.getElementById('modalContent').innerHTML = '';
+}
+
+// ── Load SQ List ───────────────────────────────────────────────────────────
+/** GET /japi/sq.php → daftar SQ milik asisten (difilter backend) */
+async function loadSQList() {
+  const el = document.getElementById('sqList');
+  try {
+    // Admin: hanya SQ dari asisten (bukan sales)
+    const url = isAdminMode ? API_SQ + '?asisten_only=1' : API_SQ;
+    const data = await apiFetch(url);
+    if (!data) return;
+    await loadJobRequests(false);
+    sqListData = data.data || [];
+    // Populate filter nama dropdown dari data
+    populateNameFilter(sqListData);
+    applyFilters();
+  } catch (e) {
+    el.innerHTML = '<div class="empty-state">Gagal memuat: ' + esc(e.message) + '</div>';
+  }
+}
+
+/** Isi dropdown filter nama dari data SQ */
+function populateNameFilter(list) {
+  const sel = document.getElementById('filterNama');
+  if (!sel) return;
+  const names = [...new Set(list.map(sq => sq.sales_name).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Semua Asisten</option>' +
+    names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+}
+
+/** Set filter status dan re-render */
+function setStatusFilter(f, btn) {
+  _statusFilter = f;
+  // Toggle active class
+  document.querySelectorAll('.filter-bar .fbtn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  applyFilters();
+}
+
+/** Apply semua filter (nama + status) dan render */
+function applyFilters() {
+  const nameFilter = document.getElementById('filterNama')?.value || '';
+  let filtered = [...sqListData];
+
+  // Filter by nama asisten
+  if (nameFilter) {
+    filtered = filtered.filter(sq => sq.sales_name === nameFilter);
+  }
+
+  // Filter by status
+  if (_statusFilter === 'deal') {
+    filtered = filtered.filter(sq => sq.status === 'DEAL');
+  } else if (_statusFilter === 'pending') {
+    filtered = filtered.filter(sq => sq.status === 'PENAWARAN');
+  } else if (_statusFilter === 'recent') {
+    filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  } else if (_statusFilter === 'unpaid') {
+    filtered = filtered.filter(sq => {
+      const c = sq.converted_jo_id ? _commActual[sq.converted_jo_id] : null;
+      return c && c.status === 'earned';
+    });
+  } else if (_statusFilter === 'paid') {
+    filtered = filtered.filter(sq => {
+      const c = sq.converted_jo_id ? _commActual[sq.converted_jo_id] : null;
+      return c && c.status === 'paid';
+    });
+  }
+
+  renderSQList(filtered);
+  renderCommSummary();
+}
+
+/** Render ringkasan komisi */
+function renderCommSummary() {
+  const el = document.getElementById('commSummary');
+  if (!el) return;
+  let earned = 0, paid = 0, earnedCount = 0, paidCount = 0;
+  Object.values(_commActual).forEach(c => {
+    if (c.status === 'earned') { earned += c.amount; earnedCount++; }
+    else if (c.status === 'paid') { paid += c.amount; paidCount++; }
+  });
+  if (earnedCount + paidCount === 0) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  el.innerHTML = `
+    <div style="flex:1;padding:10px 14px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:8px;min-width:120px">
+      <div style="font-size:.68rem;color:#f59e0b;text-transform:uppercase;font-weight:600">⏳ Belum Cair</div>
+      <div style="font-size:1.1rem;font-weight:800;color:#f59e0b">${formatRp(earned)}</div>
+      <div style="font-size:.65rem;color:var(--text3)">${earnedCount} nota</div>
+    </div>
+    <div style="flex:1;padding:10px 14px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:8px;min-width:120px">
+      <div style="font-size:.68rem;color:#22c55e;text-transform:uppercase;font-weight:600">✅ Sudah Cair</div>
+      <div style="font-size:1.1rem;font-weight:800;color:#22c55e">${formatRp(paid)}</div>
+      <div style="font-size:.65rem;color:var(--text3)">${paidCount} nota</div>
+    </div>`;
+}
+
+/** Render daftar SQ sebagai kartu responsif */
+function renderSQList(list) {
+  const el = document.getElementById('sqList');
+  if (!list.length) {
+    const msg = _statusFilter !== 'all'
+      ? 'Tidak ada penawaran dengan filter ini.'
+      : 'Belum ada penawaran. Klik tombol di atas untuk membuat penawaran baru.';
+    el.innerHTML = '<div class="empty-state"><p>' + msg + '</p></div>';
+    return;
+  }
+  // Urutkan: jika filter "recent" → by date desc, lainnya → PENAWARAN dulu, lalu DEAL, lalu EXPIRED
+  let sorted;
+  if (_statusFilter === 'recent') {
+    sorted = [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  } else {
+    const order = { PENAWARAN: 0, DEAL: 1, EXPIRED: 2 };
+    sorted = [...list].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  // Cek apakah ada multi asisten (tampilkan nama jika > 1 unique sales_name)
+  const uniqueNames = new Set(sqListData.map(sq => sq.sales_name).filter(Boolean));
+  const showSalesName = uniqueNames.size > 1 || isAdminMode;
+
+  let html = '';
+  sorted.forEach(sq => {
+    const total = parseFloat(sq.total_price) || 0;
+    const phone = maskPhone(sq.customer_phone);
+    const isDeal = sq.status === 'DEAL';
+    const isExpired = sq.status === 'EXPIRED';
+    const badgeClass = isDeal ? 'badge-deal' : isExpired ? 'badge-expired' : 'badge-penawaran';
+    const badgeLabel = isDeal ? 'DEAL' : isExpired ? 'EXPIRED' : 'PENAWARAN';
+    const dealInfo = isDeal && sq.converted_jo_id ? ' → Nota #' + sq.converted_jo_id : '';
+    const request = _jobRequestBySq[sq.id];
+    const targetSales = sq.assist_for_sales || request?.target_sales_name || '';
+
+    html += `<div class="sq-card" onclick="openSQDetail(${sq.id})">
+      <div class="sq-card-top">
+        <div>
+          <div class="sq-num">${esc(sq.quote_number)}</div>
+          <div class="sq-name">${esc(sq.customer_name)} (${esc(phone)})</div>
+          ${showSalesName && sq.sales_name ? `<div class="sq-sales">oleh ${esc(sq.sales_name)}</div>` : ''}
+          ${targetSales ? `<div class="sq-sales">asisten untuk ${esc(targetSales)}</div>` : ''}
+        </div>
+        <span class="badge ${badgeClass}">${badgeLabel}${esc(dealInfo)}</span>
+      </div>
+      <div class="sq-meta">
+        <span>${fmtDate(sq.createdAt)}</span>
+        ${sq.material_type ? `<span>${esc(sq.material_type)}</span>` : ''}
+        ${total > 0 ? `<span style="color:var(--yellow);font-weight:600">${formatRp(total)}</span>` : ''}
+        ${request && request.status === 'PENDING' ? `<span style="color:#f59e0b;font-weight:700">Menunggu ACC ${esc(request.target_sales_name)}</span>` : ''}
+        ${(() => {
+          // Komisi: prioritas data DB (sudah tercatat), fallback estimasi dari config
+          const jobId = sq.converted_jo_id;
+          const dbComm = jobId ? _commActual[jobId] : null;
+          if (dbComm) {
+            const isPaid = dbComm.status === 'paid';
+            return `<span style="display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:10px;background:${isPaid ? 'rgba(34,197,94,.15)' : 'rgba(245,158,11,.15)'};color:${isPaid ? '#22c55e' : '#f59e0b'}" title="${isPaid ? 'Komisi sudah dicairkan' : 'Komisi belum dicairkan'}">${isPaid ? '✅' : '⏳'} ${formatRp(dbComm.amount)}</span>`;
+          }
+          // Belum ada di DB: tampilkan estimasi (jika DEAL & belum lunas)
+          if (isDeal && total > 0) {
+            const ce = calcCommEstimate(sq.assistant_name || sq.sales_name, total);
+            return ce ? `<span style="color:var(--text3);font-size:.75rem" title="Estimasi (belum lunas)">💰 ~${formatRp(ce.amount)}</span>` : '';
+          }
+          return '';
+        })()}
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+// ── SQ Detail ──────────────────────────────────────────────────────────────
+/** Modal detail SQ: info lengkap, HP di-mask, TANPA tombol kirim WA */
+async function openSQDetail(id) {
+  try {
+    const sq = await apiFetch(`${API_SQ}/${id}`);
+    if (!sq) return;
+
+    let items = [];
+    try {
+      const parsed = JSON.parse(sq.ukuran_items || sq.size || '[]');
+      items = parsed?.items || (Array.isArray(parsed) ? parsed : []);
+    } catch (e) {}
+
+    const total = parseFloat(sq.total_price) || 0;
+    const date = fmtDate(sq.createdAt);
+    const phone = maskPhone(sq.customer_phone);
+    const bahanLabels = { perusahaan: 'Dari Perusahaan', pelanggan: 'Dari Pelanggan', campuran: 'Campuran' };
+    const bahanDari = sq.bahan_dari || sq.bahan_status || '';
+    const isPenawaran = sq.status === 'PENAWARAN';
+    const request = _jobRequestBySq[sq.id];
+    const targetSales = sq.assist_for_sales || request?.target_sales_name || '';
+
+    // Tabel detail ukuran
+    let itemsHtml = '';
+    if (items.length) {
+      itemsHtml = '<div style="margin-top:14px;border-top:1px solid var(--bg3);padding-top:12px"><h3 style="font-size:.85rem;color:var(--text2);margin-bottom:8px">Detail Ukuran</h3><div style="overflow-x:auto"><table class="items-tbl"><thead><tr><th>No</th><th>Panjang</th><th>Tinggi</th><th>Tebal</th><th>Qty</th><th>Harga/cm²</th><th>Harga/pcs</th><th>Total</th></tr></thead><tbody>';
+      items.forEach((it, i) => {
+        const hcm2 = pf(it.harga_cm2);
+        const hPcs = (pf(it.panjang) && pf(it.lebar) && hcm2) ? Math.round(pf(it.panjang)*pf(it.lebar)*hcm2) : (it.harga_pcs || 0);
+        const tot = hPcs * (parseInt(it.qty) || 1);
+        itemsHtml += `<tr><td>${i + 1}</td><td>${it.panjang ? it.panjang + ' cm' : '-'}</td><td>${it.lebar ? it.lebar + ' cm' : '-'}</td><td>${it.tebal ? it.tebal + ' mm' : '-'}</td><td>${it.qty || '-'}</td><td style="color:var(--text2)">${hcm2 ? hcm2 : '-'}</td><td style="color:var(--text2)">${hPcs ? formatRpShort(hPcs) : '-'}</td><td style="font-weight:600;color:var(--yellow)">${tot ? formatRp(tot) : '-'}</td></tr>`;
+      });
+      itemsHtml += '</tbody></table></div></div>';
+    }
+
+    // Referensi / Motif images
+    let refHtml = '';
+    if (sq.referensi_motif) {
+      try {
+        const imgs = JSON.parse(sq.referensi_motif);
+        if (Array.isArray(imgs) && imgs.length) {
+          const thumbs = imgs.map(src => `<img src="${esc(src)}" onclick="window.open('${esc(src)}','_blank')" style="height:80px;width:80px;object-fit:cover;border-radius:5px;border:1px solid var(--bg3);cursor:pointer">`).join('');
+          refHtml = `<div class="detail-item full"><div class="dl">Referensi / Motif</div><div class="dv" style="display:flex;flex-wrap:wrap;gap:8px">${thumbs}</div></div>`;
+        }
+      } catch (e) {
+        refHtml = `<div class="detail-item full"><div class="dl">Referensi / Motif</div><div class="dv" style="white-space:pre-wrap">${esc(sq.referensi_motif)}</div></div>`;
+      }
+    }
+
+    openModal(`
+      <div class="modal-header"><h2>Detail Penawaran</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <strong style="font-size:1.1rem">${esc(sq.quote_number)}</strong>
+          <span class="badge badge-${sq.status === 'DEAL' ? 'deal' : sq.status === 'EXPIRED' ? 'expired' : 'penawaran'}" style="padding:4px 10px">${esc(sq.status)}</span>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-item"><div class="dl">Pelanggan</div><div class="dv">${esc(sq.customer_name)}</div></div>
+          <div class="detail-item"><div class="dl">Telepon</div><div class="dv">${esc(phone)}</div></div>
+          <div class="detail-item full"><div class="dl">Alamat</div><div class="dv">${esc(sq.customer_address || '-')}</div></div>
+          ${sq.sales_name ? `<div class="detail-item"><div class="dl">Asisten</div><div class="dv">${esc(sq.assistant_name || sq.sales_name)}</div></div>` : ''}
+          ${targetSales ? `<div class="detail-item"><div class="dl">Sales Tujuan</div><div class="dv">${esc(targetSales)}</div></div>` : ''}
+          ${request ? `<div class="detail-item"><div class="dl">Pengajuan Job</div><div class="dv" style="color:${request.status === 'PENDING' ? '#f59e0b' : '#22c55e'}">${request.status === 'PENDING' ? 'Menunggu ACC ' + esc(request.target_sales_name) : esc(request.status)}</div></div>` : ''}
+          <div class="detail-item"><div class="dl">Material</div><div class="dv">${esc(sq.material_type || '-')}</div></div>
+          ${bahanDari ? `<div class="detail-item"><div class="dl">Bahan Dari</div><div class="dv">${esc(bahanLabels[bahanDari] || bahanDari)}</div></div>` : ''}
+          <div class="detail-item"><div class="dl">Tanggal</div><div class="dv">${date}</div></div>
+          <div class="detail-item"><div class="dl">Total</div><div class="dv" style="font-weight:700;color:var(--yellow)">${formatRp(total)}</div></div>
+          ${sq.diskon > 0 ? `<div class="detail-item"><div class="dl">Diskon</div><div class="dv" style="color:var(--green)">- ${formatRp(sq.diskon)}</div></div>` : ''}
+          ${(() => {
+            const jobId = sq.converted_jo_id;
+            const dbComm = jobId ? _commActual[jobId] : null;
+            if (dbComm) {
+              const clr = dbComm.status === 'paid' ? '#22c55e' : '#f59e0b';
+              const lbl = dbComm.status === 'paid' ? 'Sudah Dibayar' : 'Belum Dibayar';
+              return `<div class="detail-item"><div class="dl">Komisi</div><div class="dv" style="font-weight:700;color:${clr}">${formatRp(dbComm.amount)} <span style="font-size:.72rem;font-weight:400">(${lbl})</span></div></div>`;
+            }
+            if (sq.status === 'DEAL' && total > 0) {
+              const ce = calcCommEstimate(sq.assistant_name || sq.sales_name, total);
+              return ce ? `<div class="detail-item"><div class="dl">Komisi</div><div class="dv" style="color:var(--text3)">~${formatRp(ce.amount)} <span style="font-size:.72rem">(estimasi, belum lunas)</span></div></div>` : '';
+            }
+            return '';
+          })()}
+          ${sq.notes ? `<div class="detail-item full"><div class="dl">Catatan</div><div class="dv">${esc(sq.notes)}</div></div>` : ''}
+          ${refHtml}
+        </div>
+        ${itemsHtml}
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost btn-sm" onclick="closeModal()">Tutup</button>
+        ${isPenawaran && !isAdminMode ? `<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSQ(${sq.id})">Hapus</button>` : ''}
+        ${isPenawaran && !isAdminMode ? `<button class="btn btn-ghost btn-sm" onclick="editSQ(${sq.id})">Edit</button>` : ''}
+        ${isPenawaran && !isAdminMode && !request ? `<button class="btn btn-primary btn-sm" onclick="openJobRequestForm(${sq.id})">Ajukan Job</button>` : ''}
+        ${isPenawaran && !isAdminMode && request?.status === 'PENDING' ? `<button class="btn btn-ghost btn-sm" disabled>Menunggu ACC ${esc(request.target_sales_name)}</button>` : ''}
+      </div>
+    `);
+  } catch (e) {
+    toast('Gagal memuat detail: ' + e.message, 'error');
+  }
+}
+
+async function openJobRequestForm(sqId) {
+  let sq = sqListData.find(x => String(x.id) === String(sqId));
+  if (!sq) sq = await apiFetch(`${API_SQ}/${sqId}`);
+  if (!sq) return;
+  if (!_salesChoices.length) await loadSalesChoices();
+  const currentTarget = sq.assist_for_sales || _selectedAssistForSales || '';
+  const targetSelect = currentTarget
+    ? `<input id="jrTargetSales" value="${esc(currentTarget)}" disabled>`
+    : `<select id="jrTargetSales"><option value="">-- Pilih sales tujuan --</option>${_salesChoices.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}</select>`;
+  const grand = Math.max(0, (parseFloat(sq.total_price) || 0) - (parseFloat(sq.diskon) || 0));
+  openModal(`
+    <div class="modal-header"><h2>Ajukan Job</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <div class="detail-grid" style="margin-bottom:14px">
+        <div class="detail-item"><div class="dl">SQ</div><div class="dv">${esc(sq.quote_number)}</div></div>
+        <div class="detail-item"><div class="dl">Pelanggan</div><div class="dv">${esc(sq.customer_name)}</div></div>
+        <div class="detail-item"><div class="dl">Total</div><div class="dv" style="font-weight:700;color:var(--yellow)">${formatRp(grand)}</div></div>
+        <div class="detail-item"><div class="dl">Sales Tujuan</div><div class="dv">${esc(currentTarget || '-')}</div></div>
+      </div>
+      <div class="form-group"><label>Sales Tujuan *</label>${targetSelect}</div>
+      <div class="form-group"><label>DP diterima Joko (Rp) *</label><input id="jrDpAmount" inputmode="numeric" placeholder="Contoh: 500000"></div>
+      <div class="form-group"><label>Metode *</label><select id="jrMethod"><option value="transfer">Transfer</option><option value="tunai">Tunai</option></select></div>
+      <div class="form-group"><label>Bukti DP *</label><input id="jrProof" type="file" accept="image/*"></div>
+      <div class="form-group"><label>Catatan</label><textarea id="jrNotes" placeholder="Opsional"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Batal</button>
+      <button class="btn btn-primary btn-sm" id="btnSubmitJobRequest" onclick="submitJobRequest(${sqId})">Kirim Pengajuan</button>
+    </div>
+  `);
+}
+
+async function submitJobRequest(sqId) {
+  const target = document.getElementById('jrTargetSales')?.value.trim() || '';
+  const amountRaw = document.getElementById('jrDpAmount')?.value.trim() || '';
+  const amount = parseFloat(amountRaw.replace(/\./g, '').replace(',', '.')) || 0;
+  const method = document.getElementById('jrMethod')?.value || 'transfer';
+  const proof = document.getElementById('jrProof')?.files?.[0] || null;
+  const notes = document.getElementById('jrNotes')?.value.trim() || '';
+  if (!target) { toast('Sales tujuan wajib dipilih', 'error'); return; }
+  if (amount <= 0) { toast('Nominal DP wajib diisi', 'error'); return; }
+  if (!proof) { toast('Bukti DP wajib diupload', 'error'); return; }
+
+  const btn = document.getElementById('btnSubmitJobRequest');
+  if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
+  try {
+    const fd = new FormData();
+    fd.append('sq_id', sqId);
+    fd.append('target_sales_name', target);
+    fd.append('dp_amount', amount);
+    fd.append('method', method);
+    fd.append('notes', notes);
+    fd.append('proof', proof);
+    const res = await fetch(API_JOB_REQUESTS, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal mengirim pengajuan');
+    closeModal();
+    toast('Pengajuan job terkirim. Menunggu ACC ' + target);
+    await loadSQList();
+  } catch (e) {
+    toast('Gagal: ' + e.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Kirim Pengajuan'; }
+  }
+}
+
+// ── SQ Form (Buat / Edit) ──────────────────────────────────────────────────
+/** Buka form SQ baru atau edit SQ yang ada */
+async function chooseAssistSales() {
+  if (!_salesChoices.length) await loadSalesChoices();
+  if (!_salesChoices.length) {
+    toast('Daftar sales tujuan belum tersedia', 'error');
+    return '';
+  }
+  return new Promise(resolve => {
+    const name = currentUser?.name || currentUser?.username || 'JOKO';
+    openModal(`
+      <div class="modal-header"><h2>Halo ${esc(name)}</h2><button class="modal-close" onclick="window._assistSalesResolver&&window._assistSalesResolver('')">&times;</button></div>
+      <div class="modal-body">
+        <div style="font-size:.95rem;font-weight:700;margin-bottom:12px">Sekarang kamu jadi asisten sales siapa?</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+          ${_salesChoices.map(s => `<button class="btn btn-ghost" style="justify-content:center;padding:12px" onclick="window._assistSalesResolver('${String(s.name).replace(/'/g, "\\'")}')">${esc(s.name)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-ghost btn-sm" onclick="window._assistSalesResolver&&window._assistSalesResolver('')">Batal</button></div>
+    `);
+    window._assistSalesResolver = value => {
+      const done = window._assistSalesResolver;
+      window._assistSalesResolver = null;
+      closeModal();
+      if (done) resolve(value || '');
+    };
+  });
+}
+
+async function openSQForm(sq) {
+  editingSQId = sq ? sq.id : null;
+  _sqRefImages = [];
+  _selectedAssistForSales = sq ? (sq.assist_for_sales || '') : '';
+  if (!sq && !isAdminMode) {
+    _selectedAssistForSales = await chooseAssistSales();
+    if (!_selectedAssistForSales) return;
+  }
+
+  // Parse existing items jika edit
+  if (sq) {
+    try {
+      const parsed = JSON.parse(sq.ukuran_items || sq.size || '[]');
+      qtItems = parsed?.items || (Array.isArray(parsed) ? parsed : []);
+    } catch (e) { qtItems = []; }
+    if (!qtItems.length) qtItems = [{ panjang: '', lebar: '', tebal: '', qty: 1, opsi: 'bahan', harga_cm2: '', total: 0 }];
+    // Convert harga_m2 → harga_cm2 jika belum ada (kompatibilitas dari sistem utama)
+    qtItems.forEach(it => { if (!it.harga_cm2 && it.harga_m2) it.harga_cm2 = pf(it.harga_m2) / 10000; });
+    // Parse referensi motif
+    try {
+      _sqRefImages = JSON.parse(sq.referensi_motif || '[]');
+      if (!Array.isArray(_sqRefImages)) _sqRefImages = [];
+    } catch (e) { _sqRefImages = []; }
+  } else {
+    qtItems = [{ panjang: '', lebar: '', tebal: '', qty: 1, opsi: 'bahan', harga_cm2: '', total: 0 }];
+  }
+
+  const matOpts = MATERIALS.map(m => `<option value="${m}" ${sq && sq.material_type === m ? 'selected' : ''}>${m}</option>`).join('');
+  const bahanVal = sq ? (sq.bahan_dari || sq.bahan_status || '') : '';
+  const title = sq ? 'Edit Penawaran' : 'Buat Penawaran Baru';
+  const targetBadge = !isAdminMode && _selectedAssistForSales
+    ? `<div style="margin-bottom:14px;padding:10px 12px;border:1px solid rgba(59,130,246,.25);background:rgba(59,130,246,.08);border-radius:8px;font-size:.86rem">Asisten untuk <b>${esc(_selectedAssistForSales)}</b></div>`
+    : '';
+
+  openModal(`
+    <div class="modal-header"><h2>${title}</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      ${targetBadge}
+      <h3 style="font-size:.85rem;color:var(--text2);margin-bottom:10px">Data Pelanggan</h3>
+      <div class="form-group"><label>Nama Pelanggan *</label><input id="qtName" value="${esc(sq?.customer_name || '')}" placeholder="Ketik nama pelanggan"></div>
+      <div class="form-group"><label>No. HP *</label><input id="qtPhone" value="${esc(sq?.customer_phone || '')}" placeholder="Ketik nomor HP (contoh: 081234567890)" inputmode="tel"></div>
+      <div class="form-group"><label>Alamat</label><input id="qtAddress" value="${esc(sq?.customer_address || '')}" placeholder="Ketik alamat pelanggan"></div>
+
+      <h3 style="font-size:.85rem;color:var(--text2);margin:18px 0 10px">Detail Material & Ukuran</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="form-group"><label>Material</label><select id="qtMaterial" onchange="recalcAllQt()">${matOpts}</select></div>
+        <div class="form-group"><label>Bahan Dari</label>
+          <select id="qtBahan" onchange="recalcAllQt()">
+            <option value="">-- Pilih --</option>
+            <option value="perusahaan" ${bahanVal === 'perusahaan' ? 'selected' : ''}>Dari Perusahaan</option>
+            <option value="pelanggan" ${bahanVal === 'pelanggan' ? 'selected' : ''}>Dari Pelanggan</option>
+            <option value="campuran" ${bahanVal === 'campuran' ? 'selected' : ''}>Campuran</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto">
+        <table class="items-tbl" id="qtItemsTable">
+          <thead><tr><th>No</th><th>Panjang (cm)</th><th>Tinggi (cm)</th><th>Tebal (mm)</th><th>Qty</th><th>Harga/cm²</th><th>Harga/pcs</th><th>Total</th><th></th></tr></thead>
+          <tbody id="qtItemsBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+        <button class="btn btn-ghost btn-sm" onclick="addQtRow()">+ Tambah Baris</button>
+        <input type="file" id="ocrCamera" accept="image/*" capture="environment" onchange="scanUkuranQt(this)" style="display:none">
+        <input type="file" id="ocrGaleri" accept="image/*" onchange="scanUkuranQt(this)" style="display:none">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrCamera').click()" style="color:var(--cyan)">&#128247; Kamera AI</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrGaleri').click()" style="color:var(--cyan)">&#128444; Galeri AI</button>
+      </div>
+
+      <div class="form-group" style="margin-top:14px"><label>Catatan</label><textarea id="qtNotes" placeholder="Catatan tambahan (opsional)">${esc(sq?.notes || '')}</textarea></div>
+
+      <h3 style="font-size:.85rem;color:var(--text2);margin:14px 0 6px">Referensi / Motif</h3>
+      <div class="ref-upload" id="refUploadArea">
+        <input type="file" accept="image/*" multiple onchange="onRefFileSelect(this)">
+        <div style="color:var(--text3);font-size:.8rem">Klik atau seret gambar referensi ke sini</div>
+      </div>
+      <div class="ref-thumbs" id="refThumbs"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Batal</button>
+      <button class="btn btn-primary btn-sm" id="btnSaveSQ" onclick="saveSQ()">Simpan</button>
+    </div>
+  `);
+  renderQtRows();
+  renderRefThumbs();
+}
+
+/** Render baris ukuran di tabel form */
+function renderQtRows() {
+  const tbody = document.getElementById('qtItemsBody');
+  if (!tbody) return;
+
+  const allP = qtItems.every(it => it.panjang);
+  const allL = qtItems.every(it => it.lebar);
+  const allTh = qtItems.every(it => it.tebal);
+
+  let html = '';
+  qtItems.forEach((it, i) => {
+    calcQtRow(i);
+    const hcm2 = pf(it.harga_cm2);
+    const hPcs = it.harga_pcs || 0;
+    const tot = it.total || 0;
+    const pCls = allP ? 'dim-filled' : '';
+    const lCls = allL ? 'dim-filled' : '';
+    const thCls = allTh ? 'tebal-filled' : 'dim-half';
+    html += `<tr>
+      <td class="col-fixed" style="text-align:center;color:var(--text3)">${i + 1}</td>
+      <td class="${pCls}"><input value="${esc(String(it.panjang || ''))}" inputmode="decimal" oninput="updateQtItem(${i},'panjang',this.value)" placeholder="cm"></td>
+      <td class="${lCls}"><input value="${esc(String(it.lebar || ''))}" inputmode="decimal" oninput="updateQtItem(${i},'lebar',this.value)" placeholder="cm"></td>
+      <td class="${thCls}"><input value="${esc(String(it.tebal || ''))}" inputmode="decimal" oninput="updateQtItem(${i},'tebal',this.value)" placeholder="mm"></td>
+      <td class="col-qty"><input type="number" value="${it.qty || 1}" min="1" oninput="updateQtItem(${i},'qty',this.value)"></td>
+      <td class="col-hcm2"><input type="number" value="${hcm2 || ''}" step="any" oninput="updateQtItem(${i},'harga_cm2',this.value)" placeholder="0"></td>
+      <td class="col-hpcs" style="color:var(--text2);font-size:.8rem">${hPcs ? formatRpShort(hPcs) : '-'}</td>
+      <td class="col-tot" style="color:var(--yellow);font-size:.8rem;font-weight:600">${tot ? formatRpShort(tot) : '-'}</td>
+      <td class="col-fixed">${qtItems.length > 1 ? `<button class="btn btn-ghost btn-sm" style="color:var(--red);padding:2px 8px" onclick="removeQtRow(${i})">x</button>` : ''}</td>
+    </tr>`;
+  });
+  // Grand total row
+  const grandTotal = qtItems.reduce((s, it) => s + (it.total || 0), 0);
+  if (grandTotal > 0) {
+    html += `<tr id="qtGrandTotalRow"><td colspan="7" style="text-align:right;font-weight:600;color:var(--text2);font-size:.85rem">Grand Total</td><td style="font-weight:700;color:var(--yellow);font-size:.85rem">${formatRp(grandTotal)}</td><td></td></tr>`;
+  }
+  tbody.innerHTML = html;
+}
+
+/** Update item di qtItems dan recalculate */
+function updateQtItem(i, field, val) {
+  if (!qtItems[i]) return;
+  qtItems[i][field] = field === 'qty' ? parseInt(val) || 1 : val;
+  if (field === 'tebal') autoQtPrice(i);
+  else calcQtRow(i);
+  // Update harga/pcs & total cells in-place tanpa rebuild tabel
+  const row = document.getElementById('qtItemsBody')?.rows[i];
+  if (row) {
+    const hPcs = qtItems[i].harga_pcs || 0;
+    const tot = qtItems[i].total || 0;
+    row.cells[6].textContent = hPcs ? formatRpShort(hPcs) : '-';
+    row.cells[7].textContent = tot ? formatRpShort(tot) : '-';
+    // Update harga_cm2 input jika auto-filled oleh autoQtPrice
+    if (field === 'tebal') {
+      const hInput = row.cells[5]?.querySelector('input');
+      if (hInput) hInput.value = parseFloat(qtItems[i].harga_cm2) || '';
+    }
+  }
+  // Update grand total
+  updateGrandTotal();
+}
+function updateGrandTotal() {
+  const tbody = document.getElementById('qtItemsBody');
+  if (!tbody) return;
+  const gt = qtItems.reduce((s, it) => s + (it.total || 0), 0);
+  let gtRow = document.getElementById('qtGrandTotalRow');
+  if (gt > 0) {
+    if (!gtRow) {
+      gtRow = document.createElement('tr');
+      gtRow.id = 'qtGrandTotalRow';
+      tbody.appendChild(gtRow);
+    }
+    gtRow.innerHTML = `<td colspan="7" style="text-align:right;font-weight:600;color:var(--text2);font-size:.85rem">Grand Total</td><td style="font-weight:700;color:var(--yellow);font-size:.85rem">${formatRp(gt)}</td><td></td>`;
+  } else if (gtRow) {
+    gtRow.remove();
+  }
+}
+
+/** Tambah baris ukuran baru */
+function addQtRow() {
+  qtItems.push({ panjang: '', lebar: '', tebal: '', qty: 1, opsi: 'bahan', harga_cm2: '', total: 0 });
+  renderQtRows();
+}
+
+/** Hapus baris ukuran */
+function removeQtRow(i) {
+  qtItems.splice(i, 1);
+  renderQtRows();
+}
+
+// ── Image Reference Upload ─────────────────────────────────────────────────
+/** Handle file select untuk gambar referensi */
+function onRefFileSelect(input) {
+  const files = Array.from(input.files || []);
+  files.forEach(f => uploadRefImage(f));
+  input.value = '';
+}
+
+/** Upload gambar referensi ke server via /japi/upload-sq-ref */
+async function uploadRefImage(file) {
+  const fd = new FormData();
+  fd.append('image', file);
+  try {
+    const res = await fetch(API_UPLOAD_REF, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token },
+      body: fd
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload gagal');
+    _sqRefImages.push(data.path);
+    renderRefThumbs();
+  } catch (e) {
+    toast('Gagal upload gambar: ' + e.message, 'error');
+  }
+}
+
+/** Render thumbnail gambar referensi */
+function renderRefThumbs() {
+  const el = document.getElementById('refThumbs');
+  if (!el) return;
+  if (!_sqRefImages.length) { el.innerHTML = ''; return; }
+  el.innerHTML = _sqRefImages.map((src, i) =>
+    `<div class="ref-thumb-wrap">
+      <img src="${esc(src)}" onclick="window.open('${esc(src)}','_blank')">
+      <button class="ref-remove" onclick="removeRefImage(${i})" title="Hapus">&times;</button>
+    </div>`
+  ).join('');
+}
+
+/** Hapus gambar referensi dari array */
+function removeRefImage(i) {
+  _sqRefImages.splice(i, 1);
+  renderRefThumbs();
+}
+
+// ── Validasi Form ──────────────────────────────────────────────────────────
+/** Validasi form: nama dan HP wajib diisi */
+function validateQt() {
+  const name = document.getElementById('qtName')?.value.trim();
+  const phone = document.getElementById('qtPhone')?.value.trim();
+  if (!name) { toast('Nama pelanggan wajib diisi', 'error'); return false; }
+  if (!phone) { toast('Nomor HP wajib diisi', 'error'); return false; }
+  return true;
+}
+
+// ── Save SQ ────────────────────────────────────────────────────────────────
+/** POST/PUT ke /japi/sq.php → simpan SQ (HP disimpan full di DB) */
+async function saveSQ() {
+  if (!validateQt()) return;
+  if (!isAdminMode && !_selectedAssistForSales) {
+    toast('Pilih dulu asisten sales siapa', 'error');
+    return;
+  }
+  const btn = document.getElementById('btnSaveSQ');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+  const name = document.getElementById('qtName').value.trim();
+  const phone = document.getElementById('qtPhone').value.trim();
+  const addr = document.getElementById('qtAddress')?.value.trim() || '';
+  const mat = document.getElementById('qtMaterial')?.value || '';
+  const bahan = document.getElementById('qtBahan')?.value || '';
+  const notes = document.getElementById('qtNotes')?.value.trim() || '';
+  const qtTotal = qtItems.reduce((s, it) => s + (parseInt(it.qty) || 0), 0);
+
+  const body = {
+    customer_name: name,
+    customer_phone: phone,
+    customer_address: addr,
+    material_type: mat,
+    bahan_dari: bahan,
+    ukuran_items: JSON.stringify({ items: qtItems }),
+    qty_total: qtTotal,
+    sales_name: currentUser?.name || currentUser?.username || '',
+    assistant_name: currentUser?.name || currentUser?.username || '',
+    assist_for_sales: _selectedAssistForSales,
+    referensi_motif: _sqRefImages.length ? JSON.stringify(_sqRefImages) : '',
+    total_price: qtItems.reduce((s, it, i) => { calcQtRow(i); return s + (it.total || 0); }, 0),
+    notes
+  };
+
+  try {
+    const url = editingSQId ? `${API_SQ}/${editingSQId}` : API_SQ;
+    const method = editingSQId ? 'PUT' : 'POST';
+    await apiFetch(url, { method, body: JSON.stringify(body) });
+    closeModal();
+    toast(editingSQId ? 'Penawaran berhasil diupdate!' : 'Penawaran berhasil disimpan!');
+    loadSQList();
+  } catch (e) {
+    toast('Gagal: ' + e.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
+  }
+}
+
+// ── Edit SQ ────────────────────────────────────────────────────────────────
+/** Buka form SQ pre-filled untuk edit */
+async function editSQ(id) {
+  try {
+    const sq = await apiFetch(`${API_SQ}/${id}`);
+    if (!sq) return;
+    closeModal();
+    // Beri delay agar modal tutup dulu
+    setTimeout(() => openSQForm(sq), 100);
+  } catch (e) {
+    toast('Gagal: ' + e.message, 'error');
+  }
+}
+
+// ── Delete SQ ──────────────────────────────────────────────────────────────
+/** Soft delete SQ (confirm + hapus) */
+async function deleteSQ(id) {
+  if (!confirm('Yakin hapus penawaran ini?')) return;
+  try {
+    await apiFetch(`${API_SQ}/${id}`, { method: 'DELETE' });
+    closeModal();
+    toast('Penawaran dihapus');
+    loadSQList();
+  } catch (e) {
+    toast('Gagal: ' + e.message, 'error');
+  }
+}
+
+// ── Profile Modal ──────────────────────────────────────────────────────────
+/** Modal profil: ganti password */
+function showProfile() {
+  openModal(`
+    <div class="modal-header"><h2>Profil</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <div class="detail-grid">
+        <div class="detail-item"><div class="dl">Nama</div><div class="dv">${esc(currentUser?.name || '-')}</div></div>
+        <div class="detail-item"><div class="dl">Username</div><div class="dv">${esc(currentUser?.username || '-')}</div></div>
+      </div>
+      <h3 style="font-size:.85rem;color:var(--text2);margin:18px 0 10px">Ganti Password</h3>
+      <div class="form-group"><label>Password Lama</label><input type="password" id="profOldPw"></div>
+      <div class="form-group"><label>Password Baru</label><input type="password" id="profNewPw"></div>
+      <div class="form-group"><label>Konfirmasi Password Baru</label><input type="password" id="profConfPw"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Tutup</button>
+      <button class="btn btn-primary btn-sm" onclick="changePassword()">Simpan Password</button>
+    </div>
+  `);
+}
+
+/** Ganti password via API */
+async function changePassword() {
+  const oldPw = document.getElementById('profOldPw')?.value;
+  const newPw = document.getElementById('profNewPw')?.value;
+  const confPw = document.getElementById('profConfPw')?.value;
+  if (!oldPw || !newPw) { toast('Isi password lama dan baru', 'error'); return; }
+  if (newPw !== confPw) { toast('Konfirmasi password tidak cocok', 'error'); return; }
+  if (newPw.length < 4) { toast('Password minimal 4 karakter', 'error'); return; }
+  try {
+    await apiFetch('/japi/auth.php?action=change-password', {
+      method: 'POST',
+      body: JSON.stringify({ old_password: oldPw, new_password: newPw })
+    });
+    toast('Password berhasil diganti!');
+    closeModal();
+  } catch (e) {
+    toast('Gagal: ' + e.message, 'error');
+  }
+}
+
+// ── Auto refresh ───────────────────────────────────────────────────────────
+setInterval(() => { loadSQList(); }, 30000); // Refresh setiap 30 detik
+
+// ── Start ──────────────────────────────────────────────────────────────────
+init();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>

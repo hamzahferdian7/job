@@ -1,0 +1,2405 @@
+<?php
+/**
+ * Shared database configuration untuk Dashboard BCM
+ * Semua PHP file di /home/barokah/job/ require_once file ini.
+ */
+
+$JOB_LOCAL_CONFIG = [];
+if (is_file(__DIR__ . '/config.local.php')) {
+    $JOB_LOCAL_CONFIG = require __DIR__ . '/config.local.php';
+    if (!is_array($JOB_LOCAL_CONFIG)) $JOB_LOCAL_CONFIG = [];
+}
+$jobCfg = static function (string $key, string $default = '') use ($JOB_LOCAL_CONFIG): string {
+    $env = getenv($key);
+    if ($env !== false && $env !== '') return $env;
+    return (string)($JOB_LOCAL_CONFIG[$key] ?? $default);
+};
+
+define('DB_HOST',       $jobCfg('DB_HOST', 'localhost'));
+define('DB_USER',       $jobCfg('DB_USER', 'root'));
+define('DB_PASS',       $jobCfg('DB_PASS', ''));
+define('DB_NAME',       $jobCfg('DB_NAME', 'Dashboard_BCM'));
+define('JWT_SECRET',    $jobCfg('JWT_SECRET', 'change-me'));
+define('SETTINGS_FILE',    __DIR__ . '/wa-config.json');
+define('MSG_TEMPLATES_FILE', __DIR__ . '/msg-templates.json');
+define('JOB_ROOT',      __DIR__);
+define('FIBER_BASE',    '/home/barokah/fiber');
+define('SHOP_DB_NAME',  $jobCfg('SHOP_DB_NAME', 'shop'));
+define('CASHFLOW_JOB_SYNC_ENABLED', getenv('CASHFLOW_JOB_SYNC_ENABLED') !== 'false');
+define('CASHFLOW_JOB_SYNC_URL', getenv('CASHFLOW_JOB_SYNC_URL') ?: 'http://127.0.0.1:3007/api/integrations.php?action=job-payment');
+define('CASHFLOW_JOB_SYNC_KEY', getenv('CASHFLOW_INTEGRATION_API_KEY') ?: (getenv('CF_INTEGRATION_API_KEY') ?: $jobCfg('CASHFLOW_JOB_SYNC_KEY', '')));
+define('CASHFLOW_JOB_SYNC_START_AT', getenv('CASHFLOW_JOB_SYNC_START_AT') ?: '2026-06-18 00:00:00');
+
+date_default_timezone_set('Asia/Jakarta');
+
+function getDB(): PDO {
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO(
+            "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4",
+            DB_USER, DB_PASS,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+        ensurePaymentMethodSchema($pdo);
+    }
+    return $pdo;
+}
+
+function ensurePaymentMethodSchema(PDO $pdo): void {
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM Payments LIKE 'method'")->fetch(PDO::FETCH_ASSOC);
+        $type = strtolower((string)($col['Type'] ?? ''));
+        if ($col && (!str_contains($type, "'qris'") || !str_contains($type, "'tempo'"))) {
+            $pdo->exec("ALTER TABLE Payments MODIFY method ENUM('transfer','tunai','qris','tempo') NOT NULL DEFAULT 'transfer'");
+        }
+    } catch (Throwable $e) {}
+}
+
+/**
+ * Default WA message templates.
+ * Keys match what PHP files use; values may contain {placeholder} variables.
+ */
+function getMsgTemplateDefaults(): array {
+    return [
+        'draft_desainer' => [
+            'label' => 'Desain ke Grup Desain',
+            'vars'  => ['{nomor_order}','{nama_pelanggan}','{alamat}','{telepon}','{material}','{status_bahan}','{deadline}','{detail_ukuran}','{catatan}','{nama_sales}'],
+            'text'  => "📋 *DRAFT DESAIN BARU*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n👤 *Pelanggan:* {nama_pelanggan}\n🏠 *Alamat:* {alamat}\n📞 *Telepon:* {telepon}\n🔧 *Material:* {material}\n📦 *Status Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n📎 _PDF Draft terlampir. Mohon segera diproses dan konversi ke vector._\n_Sales: {nama_sales}_",
+        ],
+        'instruksi_produksi' => [
+            'label' => 'Instruksi ke Grup Produksi',
+            'vars'  => ['{nomor_order}','{nama_pelanggan}','{alamat}','{material}','{status_bahan}','{deadline}','{detail_ukuran}','{peringatan}','{catatan}','{nama_sales}','{svg_info}'],
+            'text'  => "🏭 *INSTRUKSI PRODUKSI — {nomor_order}*\n━━━━━━━━━━━━━━━━━━━━\n👤 *Pelanggan:* {nama_pelanggan}\n🏠 *Alamat:* {alamat}\n🔧 *Material:* {material}\n📦 *Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n{peringatan}\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n{svg_info}",
+        ],
+        'preview_pelanggan' => [
+            'label' => 'Preview Desain ke Pelanggan',
+            'vars'  => ['{nama_pelanggan}','{nomor_order}','{material}','{deadline}'],
+            'text'  => "Halo *{nama_pelanggan}*, berikut preview desain Anda:\n\n🧾 *No. Order:* {nomor_order}\n🔧 *Material:* {material}\n📅 *Deadline:* {deadline}\n\nMohon dicek kembali ukuran, jumlah & motif. Balas pesan ini jika ada revisi atau ketik *SETUJU* jika sudah sesuai. 😊",
+        ],
+        'qc_selesai' => [
+            'label' => 'Notif QC Selesai ke Grup Produksi',
+            'vars'  => ['{nomor_order}','{nama_pelanggan}','{material}','{deadline}'],
+            'text'  => "✅ *QC SELESAI — {nomor_order}*\n👤 *{nama_pelanggan}*\n🔧 {material}\n📅 Deadline: {deadline}\n\n📦 _Barang siap untuk dijemput._",
+        ],
+        'tanya_tagihan_besar' => [
+            'label' => 'Tanya Tagihan Besar (>Rp 50rb) ke Grup Produksi',
+            'vars'  => ['{nama_sales}','{nama_pelanggan}','{nomor_order}','{sisa_tagihan}'],
+            'text'  => "*pertanyaan dari tim finishing kpd {nama_sales}.*\nplat atas nama {nama_pelanggan} dg nomor order {nomor_order} tercantum kekurangan pembayaran senilai {sisa_tagihan}. apakah sudah lunas? tolong segera konfirmasi",
+        ],
+        'tanya_tagihan_kecil' => [
+            'label' => 'Tanya Tagihan Kecil (≤Rp 50rb) ke Grup Produksi',
+            'vars'  => ['{nama_sales}','{nama_pelanggan}','{sisa_tagihan}'],
+            'text'  => "*pertanyaan dari tim finishing kpd {nama_sales}.*\nplat atas nama {nama_pelanggan} tercantum kekurangan pembayaran senilai {sisa_tagihan}. apakah mau dijadikan diskon (dianggap lunas)?",
+        ],
+        'pelunasan_otomatis' => [
+            'label' => 'Notif Pelunasan Otomatis ke Grup Produksi',
+            'vars'  => ['{nama_pelanggan}','{nomor_order}','{sisa_tagihan}','{nama_sales}'],
+            'text'  => "✅ *PELUNASAN TERDETEKSI OTOMATIS*\nPesanan atas nama *{nama_pelanggan}*\nNomor order: {nomor_order}\nSisa tagihan *{sisa_tagihan}* terdeteksi telah lunas via bukti TF.\n_(Dideteksi dari WA sales {nama_sales})_",
+        ],
+        'konfirmasi_jemput' => [
+            'label' => 'Notif Pesanan Dijemput ke Grup Produksi',
+            'vars'  => ['{nama_pelanggan}','{nomor_order}'],
+            'text'  => "{nama_pelanggan} {nomor_order} sudah dijemput. Pesanan selesai",
+        ],
+        'notif_selesai_pelanggan' => [
+            'label' => 'Notif Pesanan Selesai ke Pelanggan',
+            'vars'  => ['{nomor_order}'],
+            'text'  => "Pesanan {nomor_order} selesai, siap dijemput.",
+        ],
+        'kirim_sq' => [
+            'label' => 'Surat Penawaran ke Pelanggan',
+            'vars'  => ['{nomor_sq}','{nama_pelanggan}','{total_penawaran}'],
+            'text'  => "📋 *SURAT PENAWARAN HARGA*\nNo: *{nomor_sq}*\n\nKepada Yth,\n*{nama_pelanggan}*\n\nTotal Penawaran: *{total_penawaran}*\n\n_Terima kasih atas kepercayaan Anda. 🙏_",
+        ],
+        'bukti_tf_sq' => [
+            'label' => 'Notif Bukti TF dari Penawaran',
+            'vars'  => ['{nomor_sq}','{nama_pelanggan}','{nominal}','{total_penawaran}','{nama_sales}'],
+            'text'  => "📸 *BUKTI TF TERDETEKSI*\n━━━━━━━━━━━━━━━━━━━━\n🧾 *No. SQ:* {nomor_sq}\n👤 *Pelanggan:* {nama_pelanggan}\n💰 *Nominal:* {nominal}\n📋 *Total Penawaran:* {total_penawaran}\n\n_Otomatis terdeteksi dari WA {nama_sales}_",
+        ],
+        'kirim_tracking' => [
+            'label' => 'Tracking Order ke Pelanggan',
+            'vars'  => ['{nama_pelanggan}','{nomor_order}','{material}','{link_tracking}','{pembayaran}'],
+            'text'  => "Halo *{nama_pelanggan}* 😊\nUntuk memudahkan kakak dalam mengecek alur proses produksi pesanan, kami kirimkan link tracking order:\n\n📦 *{nomor_order}*\n🔧 Material: {material}\n\n{pembayaran}\n\n🔗 *Link Tracking:*\n{link_tracking}\n\nSilakan dicek ya kak. Semoga bisa membantu kakak memantau progres pesanannya 🙏\n\n_Barokah CNC Madura_",
+        ],
+    ];
+}
+
+/**
+ * Ambil teks template berdasarkan key, substitusikan variables, dan kembalikan string siap pakai.
+ * $vars = ['nama_pelanggan' => 'Budi', 'sisa_tagihan' => 'Rp 250.000', ...]
+ */
+function getMsgTemplate(string $key, array $vars = []): string {
+    $text = getRawMsgTemplate($key);
+    foreach ($vars as $placeholder => $value) {
+        $text = str_replace('{' . $placeholder . '}', (string)$value, $text);
+    }
+    return $text;
+}
+
+/**
+ * Ambil teks template mentah sebelum placeholder diganti.
+ */
+function getRawMsgTemplate(string $key): string {
+    $defaults  = getMsgTemplateDefaults();
+    $saved     = [];
+    if (file_exists(MSG_TEMPLATES_FILE)) {
+        $saved = json_decode(file_get_contents(MSG_TEMPLATES_FILE), true) ?: [];
+    }
+    return $saved[$key]['text'] ?? $defaults[$key]['text'] ?? '';
+}
+
+function getWaSessionOrder(?string $preferredSession = null): array {
+    $sessions = [];
+    if ($preferredSession) $sessions[] = $preferredSession;
+    $sessions[] = 'main';
+    $sessions[] = 'sales1';
+
+    try {
+        $pdo = getDB();
+        $rows = $pdo->query("SELECT session_id FROM WASales WHERE session_id IS NOT NULL AND session_id != '' ORDER BY id ASC")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($rows as $sid) {
+            if ($sid) $sessions[] = $sid;
+        }
+    } catch (Exception $e) { /* fallback bawaan tetap jalan */ }
+
+    return array_values(array_unique(array_filter($sessions)));
+}
+
+function normalizeWaSalesName(?string $name): string {
+    $name = strtolower(trim((string)$name));
+    return preg_replace('/[^a-z0-9]+/', '', $name);
+}
+
+function findWaSessionForSales(PDO $pdo, ?string $salesName): ?string {
+    $salesName = trim((string)$salesName);
+    if ($salesName === '') return null;
+
+    try {
+        $target = normalizeWaSalesName($salesName);
+        if (in_array($target, ['webshop', 'shop', 'onlinestore'], true)) {
+            return 'main';
+        }
+        $stmt = $pdo->prepare(
+            "SELECT session_id
+             FROM WASales
+             WHERE session_id IS NOT NULL AND session_id != ''
+               AND (
+                   user_name = ?
+                   OR LOWER(user_name) = LOWER(?)
+                   OR session_id = ?
+                   OR LOWER(session_id) = LOWER(?)
+                   OR label = ?
+                   OR LOWER(label) = LOWER(?)
+               )
+             LIMIT 1"
+        );
+        $stmt->execute([$salesName, $salesName, $salesName, $salesName, $salesName, $salesName]);
+        $session = $stmt->fetchColumn();
+        if ($session) return $session;
+
+        // Patokan WA Sales:
+        // - Hamzah Ferdian/admin memakai WA Utama (main), bukan Ferdian/sales1.
+        // - Ferdian saja baru memakai sales1.
+        $uStmt = $pdo->prepare(
+            "SELECT permissions
+             FROM DashboardUsers
+             WHERE name = ? OR username = ? OR LOWER(name) = LOWER(?) OR LOWER(username) = LOWER(?)
+             LIMIT 1"
+        );
+        $uStmt->execute([$salesName, $salesName, $salesName, $salesName]);
+        $permsRaw = (string)($uStmt->fetchColumn() ?: '');
+        $perms = json_decode($permsRaw, true);
+        if ((is_array($perms) && in_array('job_admin', $perms, true)) || stripos($permsRaw, 'job_admin') !== false) {
+            return 'main';
+        }
+
+        if ($target === '') return null;
+
+        $rows = $pdo->query(
+            "SELECT session_id, user_name, label
+             FROM WASales
+             WHERE session_id IS NOT NULL AND session_id != ''
+             ORDER BY id ASC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as $row) {
+            $names = [
+                normalizeWaSalesName($row['user_name'] ?? ''),
+                normalizeWaSalesName($row['label'] ?? ''),
+                normalizeWaSalesName($row['session_id'] ?? ''),
+            ];
+            if (in_array($target, array_filter($names), true)) {
+                return $row['session_id'] ?: null;
+            }
+        }
+    } catch (Exception $e) { /* fallback ke urutan default */ }
+
+    return null;
+}
+
+/**
+ * Hitung dan catat komisi saat nota lunas.
+ * Alur: Job lunas → cari SQ asal (converted_jo_id) → cari asisten/pembuat SQ → cek config → insert komisi.
+ * Dipanggil dari tandai-lunas.php dan wa-payment-check.php.
+ */
+function calculateCommission(PDO $pdo, int $jobId): void {
+    // 1. Ambil data job
+    $jobStmt = $pdo->prepare("SELECT id, order_number, customer_name, total_price, diskon FROM JobDetails WHERE id = ?");
+    $jobStmt->execute([$jobId]);
+    $job = $jobStmt->fetch();
+    if (!$job) return;
+
+    // 2. Cari SQ yang converted_jo_id = jobId (nota ini berasal dari SQ)
+    $sqStmt = $pdo->prepare("SELECT id, sales_name, assistant_name FROM SalesQuotations WHERE converted_jo_id = ? AND status = 'DEAL' LIMIT 1");
+    $sqStmt->execute([$jobId]);
+    $sq = $sqStmt->fetch();
+    $commissionOwner = trim((string)($sq['assistant_name'] ?? '')) ?: trim((string)($sq['sales_name'] ?? ''));
+    if (!$sq || $commissionOwner === '') return;
+
+    // 3. Cari DashboardUsers berdasarkan asisten SQ; fallback lama tetap sales_name.
+    $userStmt = $pdo->prepare("SELECT id, name, username FROM DashboardUsers WHERE name = ? OR username = ? LIMIT 1");
+    $userStmt->execute([$commissionOwner, $commissionOwner]);
+    $user = $userStmt->fetch();
+    if (!$user) return;
+
+    // 4. Cek CommissionConfig untuk user tersebut (skip jika tidak ada)
+    $cfgStmt = $pdo->prepare("SELECT type, value, max_amount FROM CommissionConfig WHERE user_id = ?");
+    $cfgStmt->execute([$user['id']]);
+    $cfg = $cfgStmt->fetch();
+    if (!$cfg || (float)$cfg['value'] <= 0) return;
+
+    // 5. Cek duplikat (jangan double insert)
+    $dupStmt = $pdo->prepare("SELECT id FROM Commissions WHERE job_id = ? AND user_id = ? AND status != 'cancelled' LIMIT 1");
+    $dupStmt->execute([$jobId, $user['id']]);
+    if ($dupStmt->fetch()) return;
+
+    // 6. Hitung komisi
+    $totalPrice = (float)$job['total_price'] - (float)($job['diskon'] ?? 0);
+    if ($totalPrice <= 0) return;
+
+    $commType  = $cfg['type'];
+    $commValue = (float)$cfg['value'];
+    $commAmount = $commType === 'percentage'
+        ? round($totalPrice * $commValue / 100, 2)
+        : $commValue;
+
+    // 6b. Cap komisi jika ada batas maksimal
+    $maxAmount = $cfg['max_amount'] !== null ? (float)$cfg['max_amount'] : 0;
+    if ($maxAmount > 0 && $commAmount > $maxAmount) {
+        $commAmount = $maxAmount;
+    }
+
+    // 7. Tentukan ISO week period
+    $periodWeek = date('o') . '-W' . date('W'); // e.g. "2026-W09"
+
+    // 8. Insert ke Commissions
+    $insStmt = $pdo->prepare(
+        "INSERT INTO Commissions (user_id, user_name, job_id, sq_id, order_number, customer_name,
+         total_price, commission_type, commission_value, commission_amount, status, earned_at, period_week)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'earned', NOW(), ?)"
+    );
+    $insStmt->execute([
+        $user['id'], $user['name'] ?? $user['username'],
+        $jobId, $sq['id'],
+        $job['order_number'], $job['customer_name'],
+        $totalPrice, $commType, $commValue, $commAmount,
+        $periodWeek,
+    ]);
+}
+
+function paymentNetTotal(array $job): float {
+    return max(0.0, (float)($job['total_price'] ?? 0) - (float)($job['diskon'] ?? 0));
+}
+
+function paymentFmtRp(float $amount): string {
+    return 'Rp ' . number_format(round($amount), 0, ',', '.');
+}
+
+function paymentPhoneDigits(?string $phone): string {
+    return preg_replace('/\D/', '', (string)$phone);
+}
+
+function paymentPaidSum(PDO $pdo, int $jobId): float {
+    $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM Payments WHERE job_id = ?");
+    $stmt->execute([$jobId]);
+    return (float)$stmt->fetchColumn();
+}
+
+function recalcJobPayment(PDO $pdo, int $jobId, bool $forcePaid = false): array {
+    $totalPaid = paymentPaidSum($pdo, $jobId);
+
+    $jStmt = $pdo->prepare("SELECT id, total_price, diskon, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
+    $jStmt->execute([$jobId]);
+    $job = $jStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$job) return ['job_id' => $jobId, 'paid' => $totalPaid, 'grand' => 0, 'is_paid' => 0];
+
+    $grand = paymentNetTotal($job);
+    $isPaid = ($grand > 0 && $totalPaid >= $grand) ? 1 : 0;
+    if ($forcePaid && $grand > 0 && $totalPaid > 0) $isPaid = 1;
+
+    $pdo->prepare("UPDATE JobDetails SET dp_amount = ?, is_paid = ?, updatedAt = NOW() WHERE id = ?")
+        ->execute([$totalPaid, $isPaid, $jobId]);
+
+    if ($isPaid) {
+        try { calculateCommission($pdo, $jobId); } catch (Exception $e) { /* non-fatal */ }
+    }
+    try { syncClientOmset($pdo, $jobId); } catch (Exception $e) { /* non-fatal */ }
+
+    return ['job_id' => $jobId, 'paid' => $totalPaid, 'grand' => $grand, 'is_paid' => $isPaid];
+}
+
+function findPaymentAllocationTargets(PDO $pdo, array $sourceJob): array {
+    $sourceId = (int)($sourceJob['id'] ?? 0);
+    $phone = paymentPhoneDigits($sourceJob['customer_phone'] ?? '');
+    $name = trim((string)($sourceJob['customer_name'] ?? ''));
+    if (!$sourceId || ($phone === '' && $name === '')) return [];
+
+    $stmt = $pdo->prepare(
+        "SELECT j.id, j.order_number, j.customer_name, j.customer_phone, j.status, j.deadline,
+                j.total_price, j.diskon, j.dp_amount, j.is_paid,
+                COALESCE(p.paid_sum,0) AS paid_sum
+         FROM JobDetails j
+         LEFT JOIN (
+             SELECT job_id, COALESCE(SUM(amount),0) AS paid_sum
+             FROM Payments
+             GROUP BY job_id
+         ) p ON p.job_id = j.id
+         WHERE j.status != 'DELETE'
+           AND j.id != ?
+           AND (
+               (? != '' AND REGEXP_REPLACE(COALESCE(j.customer_phone,''), '[^0-9]', '') = ?)
+               OR
+               (? != '' AND LOWER(TRIM(j.customer_name)) = LOWER(TRIM(?)))
+           )"
+    );
+    $stmt->execute([$sourceId, $phone, $phone, $name, $name]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $rank = [
+        'SIAP_JEMPUT' => 1,
+        'QC' => 2,
+        'FINISHING' => 3,
+        'PROSES_CUTTING' => 4,
+        'ANTRI_CUTTING' => 5,
+        'SVG_TO_DXF' => 6,
+        'REVIEW_DESAIN' => 7,
+        'PROSES_DESAIN' => 8,
+        'DP_MASUK' => 9,
+        'SELESAI' => 10,
+    ];
+
+    $targets = [];
+    foreach ($rows as $row) {
+        if ((int)($row['is_paid'] ?? 0) === 1) continue;
+        $paid = (float)($row['paid_sum'] ?? 0);
+        if ($paid <= 0 && (float)($row['dp_amount'] ?? 0) > 0) $paid = (float)$row['dp_amount'];
+        $grand = paymentNetTotal($row);
+        $sisa = max(0.0, $grand - $paid);
+        if ($grand <= 0 || $sisa <= 0) continue;
+        $row['_paid_calc'] = $paid;
+        $row['_grand_calc'] = $grand;
+        $row['_sisa_calc'] = $sisa;
+        $row['_rank'] = $rank[$row['status']] ?? 99;
+        $targets[] = $row;
+    }
+
+    usort($targets, function($a, $b) {
+        $rankCmp = ($a['_rank'] <=> $b['_rank']);
+        if ($rankCmp !== 0) return $rankCmp;
+        $dateA = $a['deadline'] ?: '9999-12-31';
+        $dateB = $b['deadline'] ?: '9999-12-31';
+        $dateCmp = strcmp($dateA, $dateB);
+        return $dateCmp !== 0 ? $dateCmp : ((int)$a['id'] <=> (int)$b['id']);
+    });
+
+    return $targets;
+}
+
+function cashflowJobNormalizeName(?string $name): string {
+    $name = strtolower(trim((string)$name));
+    $name = preg_replace('/\s+/', ' ', $name);
+    return $name ?: '';
+}
+
+function cashflowJobSalesEligible(?string $salesName): bool {
+    return in_array(cashflowJobNormalizeName($salesName), [
+        'hamzah ferdian',
+        'ferdian',
+        'admin',
+        'administrator',
+    ], true);
+}
+
+function cashflowJobPaymentInScope(?string $createdAt): bool {
+    $createdTs = strtotime((string)$createdAt);
+    $startTs = strtotime(CASHFLOW_JOB_SYNC_START_AT);
+    if ($createdTs === false || $startTs === false) return true;
+    return $createdTs >= $startTs;
+}
+
+function cashflowJobLabel(array $row): string {
+    $customer = trim((string)($row['customer_name'] ?? ''));
+    $address = trim((string)($row['customer_address'] ?? ''));
+    $label = trim($customer . ($customer && $address ? ' - ' : '') . $address);
+    return $label !== '' ? $label : 'Tanpa Nama';
+}
+
+function cashflowJobProofPath(?string $proofUrl): ?string {
+    $raw = trim((string)$proofUrl);
+    if ($raw === '') return null;
+    $path = parse_url($raw, PHP_URL_PATH) ?: $raw;
+    if ($path === '') return null;
+    if (!str_starts_with($path, '/')) $path = '/' . ltrim($path, '/');
+
+    $root = realpath(JOB_ROOT);
+    $real = realpath(JOB_ROOT . $path);
+    if (!$root || !$real || !is_file($real)) return null;
+    if (!str_starts_with($real, $root . DIRECTORY_SEPARATOR)) return null;
+    return $real;
+}
+
+function cashflowJobRequest(string $method, array $payload): array {
+    if (!CASHFLOW_JOB_SYNC_ENABLED) return ['ok' => true, 'disabled' => true];
+    if (!CASHFLOW_JOB_SYNC_KEY) return ['ok' => false, 'error' => 'Cashflow integration key kosong'];
+
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    $context = stream_context_create([
+        'http' => [
+            'method' => $method,
+            'timeout' => 8,
+            'ignore_errors' => true,
+            'header' => "Content-Type: application/json\r\nAuthorization: Bearer " . CASHFLOW_JOB_SYNC_KEY . "\r\n",
+            'content' => $json === false ? '{}' : $json,
+        ],
+    ]);
+
+    $body = @file_get_contents(CASHFLOW_JOB_SYNC_URL, false, $context);
+    $status = 0;
+    foreach (($http_response_header ?? []) as $header) {
+        if (preg_match('/^HTTP\/\S+\s+(\d+)/', $header, $m)) {
+            $status = (int)$m[1];
+            break;
+        }
+    }
+
+    $decoded = is_string($body) ? json_decode($body, true) : null;
+    if ($body === false || $status >= 400) {
+        $err = is_array($decoded) ? ($decoded['error'] ?? json_encode($decoded, JSON_UNESCAPED_UNICODE)) : (string)$body;
+        return ['ok' => false, 'status' => $status, 'error' => $err ?: 'Request gagal'];
+    }
+
+    return ['ok' => true, 'status' => $status, 'data' => $decoded ?: $body];
+}
+
+function deleteCashflowJobPayment(int $paymentId): void {
+    if ($paymentId <= 0) return;
+    $res = cashflowJobRequest('DELETE', [
+        'payment_id' => $paymentId,
+        'external_id' => 'job_payment_' . $paymentId,
+    ]);
+    if (empty($res['ok'])) {
+        error_log('Cashflow job payment delete failed #' . $paymentId . ': ' . ($res['error'] ?? 'unknown'));
+    }
+}
+
+function cashflowJobPaymentRows(PDO $pdo, int $jobId): array {
+    $stmt = $pdo->prepare(
+        "SELECT p.id AS payment_id, p.job_id, p.amount, p.method, p.proof_url, p.recorded_by, p.notes, p.created_at,
+                j.order_number, j.sales_name, j.assistant_name, j.customer_name, j.customer_address,
+                j.total_price, j.diskon, j.is_paid, j.status AS job_status
+         FROM Payments p
+         JOIN JobDetails j ON j.id = p.job_id
+         WHERE p.job_id = ?
+         ORDER BY p.created_at ASC, p.id ASC"
+    );
+    $stmt->execute([$jobId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function cashflowJobPaymentPayloads(PDO $pdo, int $jobId, bool $includeDeletes = true, bool $replaceAttachment = false): array {
+    $rows = cashflowJobPaymentRows($pdo, $jobId);
+    if (!$rows) return [];
+
+    $job = $rows[0];
+    $eligible = ($job['job_status'] ?? '') !== 'DELETE' && cashflowJobSalesEligible($job['sales_name'] ?? '');
+    $positiveRows = array_values(array_filter($rows, fn($row) => (float)($row['amount'] ?? 0) > 0));
+    $payloads = [];
+    $cum = 0.0;
+    $grand = max(0.0, (float)($job['total_price'] ?? 0) - (float)($job['diskon'] ?? 0));
+    $totalPositive = count($positiveRows);
+
+    foreach ($positiveRows as $idx => $row) {
+        $paymentId = (int)$row['payment_id'];
+        $inScope = cashflowJobPaymentInScope($row['created_at'] ?? null);
+        if (!$eligible || !$inScope) {
+            if ($includeDeletes) $payloads[] = ['delete' => true, 'payment_id' => $paymentId];
+            continue;
+        }
+
+        $amount = (float)$row['amount'];
+        $prev = $cum;
+        $cum += $amount;
+        $order = $idx + 1;
+        $kind = 'Pembayaran ' . $order;
+        if ($order === 1) {
+            $kind = 'DP';
+        } else {
+            $reachesPaid = $grand > 0 && $cum >= ($grand - 0.01) && $prev < ($grand - 0.01);
+            $forcedLatestPaid = (int)($job['is_paid'] ?? 0) === 1 && $idx === ($totalPositive - 1) && ($grand <= 0 || $prev < ($grand - 0.01));
+            if ($reachesPaid || $forcedLatestPaid) $kind = 'Pelunasan';
+        }
+
+        $description = $kind . ' ' . cashflowJobLabel($row) . ' - ' . trim((string)($row['order_number'] ?? ''));
+        $payload = [
+            'payment_id' => $paymentId,
+            'external_id' => 'job_payment_' . $paymentId,
+            'job_id' => (int)$row['job_id'],
+            'order_number' => $row['order_number'] ?? '',
+            'customer_name' => $row['customer_name'] ?? '',
+            'customer_address' => $row['customer_address'] ?? '',
+            'sales_name' => $row['sales_name'] ?? '',
+            'assistant_name' => $row['assistant_name'] ?? '',
+            'kind' => $kind,
+            'description' => $description,
+            'amount' => $amount,
+            'method' => $row['method'] ?? 'transfer',
+            'paid_at' => $row['created_at'] ?? date('Y-m-d H:i:s'),
+            'recorded_by' => $row['recorded_by'] ?: 'system',
+            'notes' => $row['notes'] ?? '',
+        ];
+        if ($replaceAttachment) $payload['replace_attachment'] = true;
+
+        $proofPath = cashflowJobProofPath($row['proof_url'] ?? null);
+        if ($proofPath) $payload['proof_path'] = $proofPath;
+        $payloads[] = $payload;
+    }
+
+    foreach ($rows as $row) {
+        if ((float)($row['amount'] ?? 0) > 0) continue;
+        if ($includeDeletes) {
+            $payloads[] = ['delete' => true, 'payment_id' => (int)$row['payment_id']];
+        }
+    }
+
+    return $payloads;
+}
+
+function syncCashflowJobPaymentsForJob(PDO $pdo, int $jobId, bool $replaceAttachment = false): void {
+    if ($jobId <= 0) return;
+    try {
+        foreach (cashflowJobPaymentPayloads($pdo, $jobId, true, $replaceAttachment) as $payload) {
+            if (!empty($payload['delete'])) {
+                deleteCashflowJobPayment((int)$payload['payment_id']);
+                continue;
+            }
+            $res = cashflowJobRequest('POST', $payload);
+            if (empty($res['ok'])) {
+                error_log('Cashflow job payment sync failed #' . ($payload['payment_id'] ?? '-') . ': ' . ($res['error'] ?? 'unknown'));
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Cashflow job payment sync exception job #' . $jobId . ': ' . $e->getMessage());
+    }
+}
+
+function syncCashflowJobPaymentsForJobs(PDO $pdo, array $jobIds, bool $replaceAttachment = false): void {
+    $jobIds = array_values(array_unique(array_filter(array_map('intval', $jobIds))));
+    foreach ($jobIds as $jobId) syncCashflowJobPaymentsForJob($pdo, $jobId, $replaceAttachment);
+}
+
+function recordPaymentWithAllocation(
+    PDO $pdo,
+    int $jobId,
+    float $amount,
+    string $method = 'transfer',
+    ?string $proofUrl = null,
+    string $recordedBy = 'system',
+    ?string $notes = null,
+    bool $allocateOverflow = true,
+    bool $forceSourcePaid = false
+): array {
+    if ($jobId <= 0 || $amount <= 0) {
+        return ['source_payment_id' => null, 'source_amount' => 0, 'allocations' => [], 'unallocated' => $amount, 'affected_job_ids' => []];
+    }
+    $method = in_array($method, ['transfer', 'tunai', 'qris', 'tempo'], true) ? $method : 'transfer';
+    $startedTx = !$pdo->inTransaction();
+    if ($startedTx) $pdo->beginTransaction();
+
+    try {
+        $jobStmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status != 'DELETE' LIMIT 1 FOR UPDATE");
+        $jobStmt->execute([$jobId]);
+        $sourceJob = $jobStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$sourceJob) throw new RuntimeException('Job tidak ditemukan');
+
+        $existingPaid = paymentPaidSum($pdo, $jobId);
+        $sourceGrand = paymentNetTotal($sourceJob);
+        $sourceSisa = max(0.0, $sourceGrand - $existingPaid);
+        $sourceAmount = $allocateOverflow ? min($amount, $sourceSisa > 0 ? $sourceSisa : 0) : $amount;
+        if (!$allocateOverflow && $sourceAmount <= 0) $sourceAmount = $amount;
+        $remaining = max(0.0, $amount - $sourceAmount);
+
+        $sourcePaymentId = null;
+        $affected = [];
+        $baseNote = trim((string)($notes ?? ''));
+        if ($sourceAmount > 0) {
+            $sourceNote = $baseNote ?: null;
+            if ($remaining > 0) {
+                $sourceNote = trim(($sourceNote ? $sourceNote . ' - ' : '') . 'Bagian nota ini ' . paymentFmtRp($sourceAmount) . ' dari TF ' . paymentFmtRp($amount));
+            }
+            $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
+                ->execute([$jobId, $sourceAmount, $method, $proofUrl, $recordedBy, $sourceNote]);
+            $sourcePaymentId = (int)$pdo->lastInsertId();
+            $affected[] = $jobId;
+        }
+
+        $allocations = [];
+        if ($allocateOverflow && $remaining > 0) {
+            foreach (findPaymentAllocationTargets($pdo, $sourceJob) as $target) {
+                if ($remaining <= 0) break;
+                $share = min($remaining, (float)$target['_sisa_calc']);
+                if ($share <= 0) continue;
+                $allocNote = 'Alokasi dari ' . ($sourceJob['order_number'] ?? ('job #' . $jobId)) . ' - TF total ' . paymentFmtRp($amount);
+                if ($baseNote) $allocNote .= ' - ' . $baseNote;
+                $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
+                    ->execute([(int)$target['id'], $share, $method, $proofUrl, $recordedBy, $allocNote]);
+                $allocations[] = [
+                    'job_id' => (int)$target['id'],
+                    'order_number' => $target['order_number'],
+                    'amount' => $share,
+                ];
+                $affected[] = (int)$target['id'];
+                $remaining = max(0.0, $remaining - $share);
+            }
+        }
+
+        if ($remaining > 0) {
+            $saldoNote = trim(($baseNote ? $baseNote . ' - ' : '') . 'Saldo lebih pelanggan belum dialokasikan dari TF ' . paymentFmtRp($amount));
+            $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
+                ->execute([$jobId, $remaining, $method, $proofUrl, $recordedBy, $saldoNote]);
+            $affected[] = $jobId;
+        }
+
+        $affected = array_values(array_unique(array_filter(array_map('intval', $affected))));
+        foreach ($affected as $affectedJobId) {
+            recalcJobPayment($pdo, $affectedJobId, $forceSourcePaid && $affectedJobId === $jobId);
+        }
+
+        if ($startedTx) {
+            $pdo->commit();
+            syncCashflowJobPaymentsForJobs($pdo, $affected);
+        }
+        return [
+            'source_payment_id' => $sourcePaymentId,
+            'source_amount' => $sourceAmount,
+            'allocations' => $allocations,
+            'unallocated' => $remaining,
+            'affected_job_ids' => $affected,
+        ];
+    } catch (Throwable $e) {
+        if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function redistributeExistingOverpayment(PDO $pdo, int $jobId, string $actor = 'system'): array {
+    $startedTx = !$pdo->inTransaction();
+    if ($startedTx) $pdo->beginTransaction();
+
+    try {
+        $jobStmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status != 'DELETE' LIMIT 1 FOR UPDATE");
+        $jobStmt->execute([$jobId]);
+        $sourceJob = $jobStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$sourceJob) throw new RuntimeException('Job tidak ditemukan');
+
+        $paid = paymentPaidSum($pdo, $jobId);
+        $grand = paymentNetTotal($sourceJob);
+        $over = max(0.0, $paid - $grand);
+        if ($over <= 0) {
+            if ($startedTx) $pdo->commit();
+            return ['moved' => 0, 'allocations' => [], 'affected_job_ids' => [$jobId], 'message' => 'Tidak ada lebih bayar'];
+        }
+
+        $latestStmt = $pdo->prepare("SELECT method, proof_url FROM Payments WHERE job_id = ? AND amount > 0 ORDER BY id DESC LIMIT 1");
+        $latestStmt->execute([$jobId]);
+        $latest = $latestStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $method = in_array($latest['method'] ?? '', ['transfer','tunai','qris','tempo'], true) ? $latest['method'] : 'transfer';
+        $proofUrl = $latest['proof_url'] ?? null;
+
+        $remaining = $over;
+        $allocations = [];
+        $affected = [$jobId];
+
+        foreach (findPaymentAllocationTargets($pdo, $sourceJob) as $target) {
+            if ($remaining <= 0) break;
+            $share = min($remaining, (float)$target['_sisa_calc']);
+            if ($share <= 0) continue;
+
+            $outNote = 'Alokasi keluar ke ' . $target['order_number'] . ' dari lebih bayar ' . ($sourceJob['order_number'] ?? ('job #' . $jobId));
+            $inNote = 'Alokasi dari lebih bayar ' . ($sourceJob['order_number'] ?? ('job #' . $jobId));
+
+            $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
+                ->execute([$jobId, -$share, $method, $proofUrl, $actor, $outNote]);
+            $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
+                ->execute([(int)$target['id'], $share, $method, $proofUrl, $actor, $inNote]);
+
+            $allocations[] = [
+                'job_id' => (int)$target['id'],
+                'order_number' => $target['order_number'],
+                'amount' => $share,
+            ];
+            $affected[] = (int)$target['id'];
+            $remaining = max(0.0, $remaining - $share);
+        }
+
+        $affected = array_values(array_unique(array_map('intval', $affected)));
+        foreach ($affected as $affectedJobId) recalcJobPayment($pdo, $affectedJobId);
+
+        if ($startedTx) {
+            $pdo->commit();
+            syncCashflowJobPaymentsForJobs($pdo, $affected);
+        }
+        return [
+            'moved' => $over - $remaining,
+            'remaining_overpay' => $remaining,
+            'allocations' => $allocations,
+            'affected_job_ids' => $affected,
+        ];
+    } catch (Throwable $e) {
+        if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/**
+ * Cek apakah user boleh akses via internet (Cloudflare).
+ * Admin selalu boleh. User lain cek Settings internet_user_{id} atau internet_designer_{id}.
+ * Jika user di WiFi bengkel (IP publik sama dengan server) → izinkan walau via domain.
+ * Deteksi internet: ada header CF-Connecting-IP (Cloudflare tunnel → port 3003, bukan port 80).
+ * Default: boleh (true) jika belum ada setting.
+ */
+function checkInternetAccess(PDO $pdo, array $jwt): bool {
+    $perms = $jwt['permissions'] ?? [];
+    if (is_string($perms)) $perms = json_decode($perms, true) ?: [];
+    if (in_array('job_admin', $perms)) return true; // admin selalu boleh
+
+    // Deteksi akses internet: cloudflared menyisipkan header CF-Connecting-IP
+    // (cloudflared proxy ke port 3003, jadi SERVER_PORT selalu 3003 — tidak bisa dipakai)
+    $clientIps = _getRequestPublicIps();
+    $cfIp = $clientIps[0] ?? '';
+    $isInternet = !empty($cfIp);
+    if (!$isInternet) return true; // LAN langsung (tanpa Cloudflare) → selalu boleh
+
+    // Internet via Cloudflare: cek apakah user di jaringan WiFi yang sama dengan server
+    // Jika IP publik client = IP publik server → satu jaringan → izinkan
+    if (_anyIpMatches($clientIps, _getServerPublicIps($pdo, false))) return true; // WiFi bengkel → izinkan
+
+    // Jika cache IP publik server basi, refresh paksa sebelum memblokir.
+    if (_anyIpMatches($clientIps, _getServerPublicIps($pdo, true))) return true;
+
+    // Optional override untuk kasus ISP/Cloudflare memberi IPv6/prefix berbeda.
+    // Isi Settings.wifi_public_ips dengan IP/CIDR dipisah koma/baris jika dibutuhkan.
+    if (_anyIpMatches($clientIps, _getConfiguredWifiPublicIps($pdo))) return true;
+
+    $userId = $jwt['id'] ?? 0;
+    if (!$userId) return false;
+
+    // Desainer pakai key internet_designer_{id}, user dashboard pakai internet_user_{id}
+    $isDesigner = ($jwt['role'] ?? '') === 'desainer';
+    $key = $isDesigner ? "internet_designer_{$userId}" : "internet_user_{$userId}";
+    $stmt = $pdo->prepare("SELECT value FROM Settings WHERE `key` = ?");
+    $stmt->execute([$key]);
+    $val = $stmt->fetchColumn();
+    return $val !== '0'; // default allow jika belum diset
+}
+
+/**
+ * Penjaga akses WiFi/internet untuk semua endpoint dashboard.
+ *
+ * Pengingat penting:
+ * - Aturan ini hanya berdampak untuk akun yang toggle internet_user_{id}=0.
+ * - Admin tetap boleh internet.
+ * - User yang internetnya OFF hanya boleh jalan dari LAN/WiFi bengkel.
+ * - Endpoint baru yang memakai JWT harus memanggil fungsi ini setelah token valid.
+ */
+function enforceInternetAccess(PDO $pdo, array $jwt): void {
+    if (checkInternetAccess($pdo, $jwt)) return;
+    if (ob_get_level() && ob_get_length()) @ob_clean();
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'error' => 'internet_blocked',
+        'network_restricted' => true,
+        'message' => 'Akses hanya via WiFi bengkel',
+    ]);
+    exit;
+}
+
+/**
+ * Ambil IP publik server (cache 1 jam di Settings).
+ * Dipakai oleh checkInternetAccess untuk mencocokkan CF-Connecting-IP.
+ */
+function _getServerPublicIp(PDO $pdo): ?string {
+    $ips = _getServerPublicIps($pdo, false);
+    return $ips[0] ?? null;
+}
+
+function _normalizePublicIp($ip): ?string {
+    $ip = trim((string)$ip);
+    if ($ip === '') return null;
+    if (strpos($ip, ',') !== false) $ip = trim(explode(',', $ip)[0]);
+    if (str_starts_with(strtolower($ip), '::ffff:')) $ip = substr($ip, 7);
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null;
+}
+
+function _uniqueIps(array $ips): array {
+    $out = [];
+    foreach ($ips as $ip) {
+        $ip = _normalizePublicIp($ip);
+        if (!$ip) continue;
+        $bin = @inet_pton($ip);
+        $key = $bin !== false ? bin2hex($bin) : $ip;
+        $out[$key] = $ip;
+    }
+    return array_values($out);
+}
+
+function _getRequestPublicIps(): array {
+    $headers = [
+        $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '',
+        $_SERVER['HTTP_TRUE_CLIENT_IP'] ?? '',
+        $_SERVER['HTTP_CF_CONNECTING_IPV6'] ?? '',
+        $_SERVER['HTTP_CF_PSEUDO_IPV4'] ?? '',
+        $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+    ];
+    $ips = [];
+    foreach ($headers as $raw) {
+        foreach (explode(',', (string)$raw) as $part) {
+            $ip = _normalizePublicIp($part);
+            if ($ip) $ips[] = $ip;
+        }
+    }
+    return _uniqueIps($ips);
+}
+
+function _sameIp($a, $b): bool {
+    $a = _normalizePublicIp($a);
+    $b = _normalizePublicIp($b);
+    if (!$a || !$b) return false;
+    return @inet_pton($a) === @inet_pton($b);
+}
+
+function _ipMatchesRule(string $ip, string $rule): bool {
+    $ip = _normalizePublicIp($ip);
+    $rule = trim($rule);
+    if (!$ip || $rule === '') return false;
+    if (strpos($rule, '/') === false) return _sameIp($ip, $rule);
+
+    [$network, $prefix] = array_pad(explode('/', $rule, 2), 2, null);
+    $network = _normalizePublicIp($network);
+    $prefix = is_numeric($prefix) ? (int)$prefix : -1;
+    $ipBin = $network ? @inet_pton($ip) : false;
+    $netBin = $network ? @inet_pton($network) : false;
+    if ($ipBin === false || $netBin === false || strlen($ipBin) !== strlen($netBin)) return false;
+
+    $bits = strlen($ipBin) * 8;
+    if ($prefix < 0 || $prefix > $bits) return false;
+    $fullBytes = intdiv($prefix, 8);
+    $remainingBits = $prefix % 8;
+    if ($fullBytes && substr($ipBin, 0, $fullBytes) !== substr($netBin, 0, $fullBytes)) return false;
+    if ($remainingBits === 0) return true;
+    $mask = (0xff << (8 - $remainingBits)) & 0xff;
+    return (ord($ipBin[$fullBytes]) & $mask) === (ord($netBin[$fullBytes]) & $mask);
+}
+
+function _anyIpMatches(array $clientIps, array $rules): bool {
+    foreach ($clientIps as $clientIp) {
+        foreach ($rules as $rule) {
+            if (_ipMatchesRule((string)$clientIp, (string)$rule)) return true;
+        }
+    }
+    return false;
+}
+
+function _getConfiguredWifiPublicIps(PDO $pdo): array {
+    try {
+        $stmt = $pdo->prepare("SELECT value FROM Settings WHERE `key` = 'wifi_public_ips'");
+        $stmt->execute();
+        $raw = (string)($stmt->fetchColumn() ?: '');
+        return array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', $raw) ?: [])));
+    } catch (Exception $e) {
+        return [];
+    }
+}
+
+function _getServerPublicIps(PDO $pdo, bool $forceRefresh = false): array {
+    $cachedIps = [];
+    $newestTs = 0;
+    $stmt = $pdo->prepare("SELECT `key`, value, updatedAt, UNIX_TIMESTAMP(updatedAt) AS updatedTs FROM Settings WHERE `key` IN ('server_public_ip', 'server_public_ips')");
+    $stmt->execute();
+    foreach ($stmt->fetchAll() as $row) {
+        // MySQL stores updatedAt in server local time (WIB), while PHP may run in UTC.
+        // Use MySQL's epoch conversion so cache age is computed in one timezone.
+        $newestTs = max($newestTs, (int)($row['updatedTs'] ?? 0));
+        if ($row['key'] === 'server_public_ips') {
+            $decoded = json_decode((string)$row['value'], true);
+            if (is_array($decoded)) $cachedIps = array_merge($cachedIps, $decoded);
+        } else {
+            $cachedIps[] = $row['value'];
+        }
+    }
+    $cachedIps = _uniqueIps($cachedIps);
+    // Cache valid 10 menit (ISP dinamis, IP bisa berubah kapan saja).
+    // Saat force refresh karena mismatch, tetap beri cooldown 60 detik supaya
+    // user luar WiFi tidak menunggu probe IP publik di setiap request.
+    if ($forceRefresh && $cachedIps && $newestTs > time() - 60) return $cachedIps;
+    if (!$forceRefresh && $cachedIps && $newestTs > time() - 600) return $cachedIps;
+
+    $sources = [
+        'https://api.ipify.org',
+        'https://ipv4.icanhazip.com',
+        'https://ifconfig.me/ip',
+        'https://api64.ipify.org',
+        'https://ipv6.icanhazip.com',
+    ];
+    $freshIps = [];
+    foreach ($sources as $url) {
+        $ctx = stream_context_create(['http' => ['timeout' => 3]]);
+        $resp = @file_get_contents($url, false, $ctx);
+        $ip = _normalizePublicIp($resp);
+        if ($ip) $freshIps[] = $ip;
+    }
+    $freshIps = _uniqueIps($freshIps);
+    if ($freshIps) {
+        $primary = $freshIps[0];
+        $json = json_encode($freshIps);
+        $pdo->prepare(
+            "INSERT INTO Settings (`key`, value, createdAt, updatedAt) VALUES ('server_public_ip', ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE value = ?, updatedAt = NOW()"
+        )->execute([$primary, $primary]);
+        $pdo->prepare(
+            "INSERT INTO Settings (`key`, value, createdAt, updatedAt) VALUES ('server_public_ips', ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE value = ?, updatedAt = NOW()"
+        )->execute([$json, $json]);
+        return $freshIps;
+    }
+
+    return $cachedIps; // fallback ke cache lama
+}
+
+/**
+ * Buat folder fiber untuk job order baru + set file_dxf di JobDetails.
+ * Struktur: /home/barokah/fiber/SYSTEM JOB DASHBOARD/{finance}/{customer-address}/{Bulan Tahun}/
+ * Jika nomor HP sama dengan job lama di sales yang sama → reuse folder pelanggan level atas.
+ * Dipanggil dari japi/jobs.php POST (inline) dan create-fiber-folder.php (legacy).
+ */
+function createFiberFolder(PDO $pdo, int $jobId, string $financeName, string $customerName, string $customerAddress = '', string $customerPhone = ''): ?string {
+    if (!$jobId || !$financeName) return null;
+    $sysRoot = FIBER_BASE . '/SYSTEM JOB DASHBOARD';
+
+    // Sanitasi nama folder
+    $clean = function($s) { $s = preg_replace('/[\/\\\\\0\x01-\x1f]/', '', trim($s)); $s = preg_replace('/\s+/', ' ', $s); return mb_substr($s, 0, 100) ?: 'unknown'; };
+    $months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+    $fnClean      = $clean($financeName);
+    $custSlug     = $clean($customerName . ($customerAddress ? '-' . $customerAddress : ''));
+    $monthYear    = $months[(int)date('n') - 1] . ' ' . date('Y');
+    $phone        = preg_replace('/[^0-9]/', '', $customerPhone);
+    $financeDir   = $sysRoot . '/' . $fnClean;
+    $financePrefix = rtrim(str_replace('\\', '/', $financeDir), '/') . '/';
+
+    // Cek sudah ada. Kalau job lama menunjuk ke folder sales lain, buat ulang sesuai sales aktif.
+    $chk = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE job_id = ?");
+    $chk->execute([$jobId]);
+    if ($existing = $chk->fetchColumn()) {
+        $existingNorm = rtrim(str_replace('\\', '/', $existing), '/') . '/';
+        if (strpos($existingNorm, $financePrefix) === 0) {
+            if (!is_dir($existing)) {
+                if (!@mkdir($existing, 0777, true)) return null;
+                @chmod($existing, 0777);
+            }
+            $existing = rtrim($existing, '/');
+            $pdo->prepare("UPDATE JobDetails SET file_dxf = ? WHERE id = ?")
+                ->execute([$existing, $jobId]);
+            return $existing;
+        }
+    }
+
+    // Dedup by phone: reuse folder pelanggan yang sudah ada, tapi hanya di sales yang sama.
+    $custLevelPath = null;
+    if ($phone) {
+        $ph = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE customer_phone = ? AND folder_path LIKE ? ORDER BY id DESC LIMIT 1");
+        $ph->execute([$phone, $financeDir . '/%']);
+        if ($ep = $ph->fetchColumn()) $custLevelPath = dirname($ep);
+    }
+
+    $folderPath = $custLevelPath
+        ? $custLevelPath . '/' . $monthYear
+        : $sysRoot . '/' . $fnClean . '/' . $custSlug . '/' . $monthYear;
+
+    // Buat folder di filesystem
+    if (!is_dir($folderPath)) {
+        if (!@mkdir($folderPath, 0777, true)) return null;
+        @chmod($folderPath, 0777);
+    }
+
+    // Simpan ke DB
+    $pdo->prepare(
+        "INSERT INTO FiberFolders (job_id, folder_path, finance_name, customer_phone) VALUES (?,?,?,?)
+         ON DUPLICATE KEY UPDATE folder_path = VALUES(folder_path), finance_name = VALUES(finance_name), customer_phone = VALUES(customer_phone)"
+    )->execute([$jobId, $folderPath, $fnClean, $phone ?: null]);
+
+    // Set file_dxf di JobDetails → lokasi folder DXF
+    $pdo->prepare("UPDATE JobDetails SET file_dxf = ? WHERE id = ?")
+        ->execute([$folderPath, $jobId]);
+
+    return $folderPath;
+}
+
+function jobStatusRequiresDxf(string $status): bool {
+    return in_array($status, ['ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'], true);
+}
+
+function jobHasActiveDxf(PDO $pdo, int $jobId): bool {
+    if ($jobId <= 0) return false;
+
+    $paths = [];
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT ff.folder_path, jd.file_dxf
+             FROM JobDetails jd
+             LEFT JOIN FiberFolders ff ON ff.job_id = jd.id
+             WHERE jd.id = ?"
+        );
+        $stmt->execute([$jobId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach (['folder_path', 'file_dxf'] as $key) {
+                $p = trim((string)($row[$key] ?? ''));
+                if ($p !== '') $paths[$p] = true;
+            }
+        }
+    } catch (Throwable $e) {
+        return false;
+    }
+
+    if (!$paths) return false;
+
+    $archived = [];
+    try {
+        $rows = $pdo->query("SELECT dxf_path FROM FiberDxfAlerts WHERE archived = 1")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($rows as $p) {
+            $archived[rtrim(str_replace('\\', '/', (string)$p), '/')] = true;
+        }
+    } catch (Throwable $e) {}
+
+    $isActiveFile = function(string $file) use ($archived): bool {
+        if (!is_file($file) || strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'dxf') return false;
+        $norm = rtrim(str_replace('\\', '/', $file), '/');
+        $real = realpath($file);
+        $realNorm = $real ? rtrim(str_replace('\\', '/', $real), '/') : $norm;
+        return empty($archived[$norm]) && empty($archived[$realNorm]);
+    };
+
+    foreach (array_keys($paths) as $path) {
+        if ($isActiveFile($path)) return true;
+        if (!is_dir($path)) continue;
+        foreach (glob(rtrim($path, '/') . '/*.dxf') ?: [] as $file) {
+            if ($isActiveFile($file)) return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Pindahkan file DXF ke folder fiber job yang benar (tempat SVG berada) + rename dengan JO.
+ *
+ * Alur:
+ *   1. Cari target folder dari FiberFolders (tempat SVG sudah di-copy oleh kirim-produksi.php)
+ *   2. Jika belum ada FiberFolders → buat via createFiberFolder()
+ *   3. Rename file: tambahkan prefix order_number jika belum ada
+ *   4. Move file ke target folder
+ *   5. Update file_dxf di JobDetails + FiberDxfAlerts
+ *
+ * Dipanggil dari get-fiber-dxf.php (auto-match) dan connect-fiber-dxf.php (manual hubungkan).
+ *
+ * @return array{newPath:string,moved:bool,renamed:bool}|null  null jika gagal
+ */
+function moveDxfToJobFolder(PDO $pdo, string $currentPath, int $jobId, string $orderNumber): ?array {
+    if (!file_exists($currentPath)) return null;
+
+    // 1. Cari target folder dari FiberFolders (di sini SVG sudah berada)
+    $stmt = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE job_id = ?");
+    $stmt->execute([$jobId]);
+    $targetDir = $stmt->fetchColumn();
+
+    // 2. Jika belum ada record FiberFolders → buat folder baru
+    if (!$targetDir) {
+        $job = $pdo->prepare("SELECT customer_name, customer_address, customer_phone, sales_name FROM JobDetails WHERE id = ?");
+        $job->execute([$jobId]);
+        $jd = $job->fetch();
+        if ($jd) {
+            $targetDir = createFiberFolder($pdo, $jobId, $jd['sales_name'] ?: 'produksi',
+                $jd['customer_name'] ?? '', $jd['customer_address'] ?? '', $jd['customer_phone'] ?? '');
+        }
+    }
+
+    if (!$targetDir || !is_dir($targetDir)) return null;
+    $targetDir = rtrim($targetDir, '/');
+    $currentDir = rtrim(dirname($currentPath), '/');
+
+    // 3. Build filename — tambah prefix JO jika belum ada di nama file
+    $ext      = strtolower(pathinfo($currentPath, PATHINFO_EXTENSION));
+    $basename = pathinfo($currentPath, PATHINFO_FILENAME);
+    $joClean  = preg_replace('/[^A-Za-z0-9\-]/', '', $orderNumber);
+    $renamed  = false;
+
+    if (stripos($basename, $joClean) === false) {
+        $newFilename = $joClean . ' ' . $basename . '.' . $ext;
+        $renamed = true;
+    } else {
+        $newFilename = $basename . '.' . $ext;
+    }
+
+    $newPath = $targetDir . '/' . $newFilename;
+
+    // 4. Handle duplicate filename
+    if (file_exists($newPath) && realpath($newPath) !== realpath($currentPath)) {
+        $i = 1;
+        do {
+            $newFilename = $joClean . ' ' . $basename . ' ' . $i . '.' . $ext;
+            $newPath = $targetDir . '/' . $newFilename;
+            $i++;
+        } while (file_exists($newPath));
+        $renamed = true;
+    }
+
+    // 5. Sudah di lokasi yang benar dan nama sama → skip
+    $moved = ($currentDir !== $targetDir) || ($currentPath !== $newPath);
+    if (!$moved) {
+        try {
+            $pdo->prepare("UPDATE JobDetails SET file_dxf = ?, updatedAt = NOW() WHERE id = ? AND (file_dxf IS NULL OR file_dxf = '')")
+                ->execute([$targetDir, $jobId]);
+        } catch (PDOException $e) { /* lanjut */ }
+        return ['newPath' => $currentPath, 'moved' => false, 'renamed' => false];
+    }
+
+    // 6. Move file (rename atau copy+delete)
+    if (!@rename($currentPath, $newPath)) {
+        if (!@copy($currentPath, $newPath)) return null;
+        @unlink($currentPath);
+    }
+
+    // 7. Update file_dxf di JobDetails → folder path (bukan file path)
+    try {
+        $pdo->prepare("UPDATE JobDetails SET file_dxf = ?, updatedAt = NOW() WHERE id = ?")
+            ->execute([$targetDir, $jobId]);
+    } catch (PDOException $e) { /* lanjut */ }
+
+    // 8. Update FiberDxfAlerts path lama → path baru
+    try {
+        $pdo->prepare("UPDATE FiberDxfAlerts SET dxf_path = ? WHERE dxf_path = ?")
+            ->execute([$newPath, $currentPath]);
+    } catch (PDOException $e) { /* lanjut */ }
+
+    return ['newPath' => $newPath, 'moved' => true, 'renamed' => $renamed];
+}
+
+/**
+ * Kirim WA ke grup via preferred session, fallback ke main, sales1, lalu session sales lain.
+ * Jika semua session offline → simpan ke WaPendingMessages (buffer).
+ * @param string $botUrl   WA Bot base URL
+ * @param string $apiKey   API key
+ * @param string $endpoint '/send-message' atau '/send-media'
+ * @param array  $payload  Body request (tanpa api_key dan session)
+ * @param string $context  Deskripsi singkat untuk UI (opsional)
+ * @param ?string $preferredSession Session WA yang dicoba lebih dulu (opsional)
+ * @return array ['ok'=>bool, 'session'=>string, 'response'=>mixed, 'buffered'=>bool]
+ */
+function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
+    $payloadPreferred = $payload['_preferred_session'] ?? null;
+    if (!$preferredSession && $payloadPreferred) $preferredSession = (string)$payloadPreferred;
+    $strictSession = !empty($payload['_strict_session']);
+    $sessions = ($strictSession && $preferredSession) ? [$preferredSession] : getWaSessionOrder($preferredSession);
+    $errors = [];
+    foreach ($sessions as $sid) {
+        // Cek session ready (timeout 5 detik agar tidak hang)
+        $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
+        curl_setopt_array($stCh, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
+        $stResp = curl_exec($stCh); curl_close($stCh);
+        $stData = $stResp ? json_decode($stResp, true) : null;
+        if (!$stData || !($stData['isReady'] ?? false)) { $errors[] = "Session $sid not ready"; continue; }
+
+        $sendPayload = $payload;
+        unset($sendPayload['_preferred_session']);
+        unset($sendPayload['_strict_session']);
+        $sendPayload['api_key'] = $apiKey;
+        // WA bot versi baru membaca fromSession, sedangkan sebagian helper lama
+        // masih memakai session. Kirim keduanya agar semua endpoint konsisten.
+        $sendPayload['session'] = $sid;
+        $sendPayload['fromSession'] = $sid;
+        $ch = curl_init($botUrl . $endpoint);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($sendPayload),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+
+        if ($httpCode >= 200 && $httpCode < 300) {
+            return ['ok' => true, 'session' => $sid, 'response' => json_decode($resp, true), 'buffered' => false];
+        }
+        $errors[] = "Session $sid HTTP $httpCode: " . ($err ?: substr($resp, 0, 200));
+    }
+
+    // Semua session gagal → simpan ke buffer WaPendingMessages
+    try {
+        $pdo = getDB();
+        $bufferPayload = $payload;
+        if ($preferredSession) $bufferPayload['_preferred_session'] = $preferredSession;
+        $lastErr = implode(' | ', array_slice($errors, -8)) ?: 'No WA session available';
+        $stmt = $pdo->prepare(
+            "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
+        );
+        $stmt->execute([$endpoint, json_encode($bufferPayload), $context ?: null, $lastErr]);
+        return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => true, 'error' => $lastErr];
+    } catch (Exception $e) {
+        return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/**
+ * Retry satu pesan pending dari WaPendingMessages.
+ */
+function retryPendingWa(PDO $pdo, int $id): array {
+    $stmt = $pdo->prepare("SELECT * FROM WaPendingMessages WHERE id = ? AND status = 'pending' LIMIT 1");
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    if (!$row) return ['ok' => false, 'error' => 'Not found or already sent'];
+
+    $waConfig = [];
+    if (file_exists(SETTINGS_FILE)) $waConfig = json_decode(file_get_contents(SETTINGS_FILE), true) ?: [];
+    $botUrl = rtrim($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001', '/');
+    $apiKey = $waConfig['wa_api_key'] ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
+
+    $payload = json_decode($row['payload'], true) ?: [];
+    $preferredSession = $payload['_preferred_session'] ?? null;
+    $strictSession = !empty($payload['_strict_session']);
+    unset($payload['_preferred_session']);
+    unset($payload['_strict_session']);
+    $sessions = ($strictSession && $preferredSession) ? [$preferredSession] : getWaSessionOrder($preferredSession);
+    $errors = [];
+    foreach ($sessions as $sid) {
+        $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
+        curl_setopt_array($stCh, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
+        $stResp = curl_exec($stCh); curl_close($stCh);
+        $stData = $stResp ? json_decode($stResp, true) : null;
+        if (!$stData || !($stData['isReady'] ?? false)) { $errors[] = "Session $sid not ready"; continue; }
+
+        $sendPayload = $payload;
+        $sendPayload['api_key'] = $apiKey;
+        $sendPayload['session'] = $sid;
+        $sendPayload['fromSession'] = $sid;
+        $ch = curl_init($botUrl . $row['endpoint']);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($sendPayload),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode >= 200 && $httpCode < 300) {
+            $pdo->prepare("UPDATE WaPendingMessages SET status='sent', sent_at=NOW(), attempts=attempts+1 WHERE id=?")->execute([$id]);
+            return ['ok' => true, 'session' => $sid];
+        }
+        $errors[] = "Session $sid HTTP $httpCode: " . substr((string)$resp, 0, 200);
+    }
+    $lastErr = implode(' | ', array_slice($errors, -8)) ?: 'All sessions still offline';
+    $pdo->prepare("UPDATE WaPendingMessages SET attempts=attempts+1, last_error=? WHERE id=?")->execute([$lastErr, $id]);
+    return ['ok' => false, 'error' => $lastErr];
+}
+
+/**
+ * Notify SSE server setelah mutasi data.
+ * Non-blocking: timeout 100ms, gagal = silent (fallback polling tetap jalan).
+ */
+function notifySSE(string $event, array $data = []): void {
+    $payload = json_encode(['event' => $event, 'data' => $data]);
+    $ctx = stream_context_create(['http' => [
+        'method'  => 'POST',
+        'header'  => "Content-Type: application/json\r\nContent-Length: " . strlen($payload) . "\r\n",
+        'content' => $payload,
+        'timeout' => 0.1,
+    ]]);
+    @file_get_contents('http://127.0.0.1:3005/notify', false, $ctx);
+}
+
+/**
+ * Sync job data ke mitra DB jika sales_name punya mapping di mitra_tables.
+ * Dipanggil setelah job create/update/delete di Dashboard_BCM.
+ * Non-fatal: gagal = silent.
+ */
+/**
+ * Update/insert Clients omset berdasarkan phone dari job.
+ * Dipanggil setelah nota dibuat/diupdate/dihapus.
+ */
+function syncClientOmset(PDO $pdo, int $jobId): void {
+    try {
+        $j = $pdo->prepare("SELECT customer_phone, customer_name, customer_address FROM JobDetails WHERE id = ?");
+        $j->execute([$jobId]);
+        $job = $j->fetch(PDO::FETCH_ASSOC);
+        if (!$job || empty($job['customer_phone'])) return;
+        $phone = $job['customer_phone'];
+
+        // Cek apakah sudah ada di Clients
+        $exists = $pdo->prepare("SELECT id FROM Clients WHERE phone = ? LIMIT 1");
+        $exists->execute([$phone]);
+        $clientId = $exists->fetchColumn();
+
+        // Hitung ulang omset + nota count
+        $calc = $pdo->prepare("SELECT COUNT(*) as cnt, COALESCE(SUM(GREATEST(0, total_price - COALESCE(diskon,0))),0) as omset, MAX(createdAt) as last_at FROM JobDetails WHERE customer_phone = ? AND status != 'DELETE'");
+        $calc->execute([$phone]);
+        $stats = $calc->fetch(PDO::FETCH_ASSOC);
+
+        if ($clientId) {
+            $pdo->prepare("UPDATE Clients SET total_omset=?, total_nota=?, last_order_at=?, updatedAt=NOW() WHERE id=?")
+                ->execute([$stats['omset'], $stats['cnt'], $stats['last_at'], $clientId]);
+        } else {
+            $pdo->prepare("INSERT INTO Clients (name, phone, address, is_reseller, total_omset, total_nota, last_order_at, createdAt, updatedAt) VALUES (?,?,?,0,?,?,?,NOW(),NOW())")
+                ->execute([$job['customer_name'], $phone, $job['customer_address'], $stats['omset'], $stats['cnt'], $stats['last_at']]);
+        }
+    } catch (Exception $e) { /* silent */ }
+}
+
+function getShopDB(bool $ensure = true): ?PDO {
+    static $pdo = null;
+    static $schemaReady = false;
+
+    try {
+        if ($ensure) {
+            $root = new PDO(
+                "mysql:host=" . DB_HOST . ";charset=utf8mb4",
+                DB_USER,
+                DB_PASS,
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+            );
+            $root->exec("CREATE DATABASE IF NOT EXISTS `" . SHOP_DB_NAME . "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        }
+
+        if ($pdo === null) {
+            $pdo = new PDO(
+                "mysql:host=" . DB_HOST . ";dbname=" . SHOP_DB_NAME . ";charset=utf8mb4",
+                DB_USER,
+                DB_PASS,
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+            );
+        }
+
+        if ($ensure && !$schemaReady) {
+            ensureShopSchema($pdo);
+            $schemaReady = true;
+        }
+
+        return $pdo;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function ensureShopSchema(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS accounts (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        client_id       INT NULL,
+        dashboard_user_id INT NULL,
+        name            VARCHAR(180) NOT NULL,
+        username        VARCHAR(80) NOT NULL,
+        password_hash   VARCHAR(255) NOT NULL,
+        phone           VARCHAR(60) NULL,
+        email           VARCHAR(180) NULL,
+        address         TEXT NULL,
+        allow_tempo     TINYINT(1) NOT NULL DEFAULT 0,
+        wa_notify_targets TEXT NULL,
+        status          ENUM('active','inactive','delete') NOT NULL DEFAULT 'active',
+        last_login_at   DATETIME NULL,
+        created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_account_username (username),
+        KEY idx_shop_account_phone (phone),
+        KEY idx_shop_account_client (client_id),
+        KEY idx_shop_account_dashboard_user (dashboard_user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM accounts LIKE 'dashboard_user_id'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) {
+            $pdo->exec("ALTER TABLE accounts ADD COLUMN dashboard_user_id INT NULL AFTER client_id, ADD KEY idx_shop_account_dashboard_user (dashboard_user_id)");
+        }
+        $col = $pdo->query("SHOW COLUMNS FROM accounts LIKE 'allow_tempo'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) {
+            $pdo->exec("ALTER TABLE accounts ADD COLUMN allow_tempo TINYINT(1) NOT NULL DEFAULT 0 AFTER address");
+        }
+        $col = $pdo->query("SHOW COLUMNS FROM accounts LIKE 'wa_notify_targets'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) {
+            $pdo->exec("ALTER TABLE accounts ADD COLUMN wa_notify_targets TEXT NULL AFTER allow_tempo");
+        }
+    } catch (Throwable $e) {}
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS categories (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        name        VARCHAR(120) NOT NULL,
+        slug        VARCHAR(140) NOT NULL,
+        sort_order  INT NOT NULL DEFAULT 0,
+        is_active   TINYINT(1) NOT NULL DEFAULT 1,
+        created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_category_slug (slug)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $categoryCount = (int)$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
+        if ($categoryCount === 0) {
+            $defaults = [
+                ['Gril', 'gril', 10],
+                ['Bracket', 'bracket', 20],
+                ['Flybar', 'flybar', 30],
+                ['Cantolan', 'cantolan', 40],
+                ['Titanium', 'titanium', 50],
+                ['Paket Tertentu', 'paket-tertentu', 60],
+            ];
+            $stmt = $pdo->prepare("INSERT INTO categories (name, slug, sort_order, is_active) VALUES (?,?,?,1)");
+            foreach ($defaults as $cat) $stmt->execute($cat);
+        }
+    } catch (Throwable $e) {}
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS products (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        category_id     INT NULL,
+        name            VARCHAR(180) NOT NULL,
+        slug            VARCHAR(220) NOT NULL,
+        sku             VARCHAR(80) NULL,
+        price           DECIMAL(15,2) NOT NULL DEFAULT 0,
+        sale_price      DECIMAL(15,2) NULL,
+        description     MEDIUMTEXT NULL,
+        custom_enabled  TINYINT(1) NOT NULL DEFAULT 1,
+        default_panjang_cm DECIMAL(10,2) NULL,
+        default_lebar_cm   DECIMAL(10,2) NULL,
+        default_sizes_json JSON NULL,
+        is_active       TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order      INT NOT NULL DEFAULT 0,
+        primary_image   VARCHAR(500) NULL,
+        master_svg_url  VARCHAR(500) NULL,
+        master_svg_name VARCHAR(220) NULL,
+        master_svgs_json JSON NULL,
+        created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_product_slug (slug),
+        KEY idx_shop_product_category (category_id),
+        KEY idx_shop_product_active (is_active, sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'master_svg_url'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN master_svg_url VARCHAR(500) NULL AFTER primary_image");
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'master_svg_name'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN master_svg_name VARCHAR(220) NULL AFTER master_svg_url");
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'master_svgs_json'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN master_svgs_json JSON NULL AFTER master_svg_name");
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'default_panjang_cm'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN default_panjang_cm DECIMAL(10,2) NULL AFTER custom_enabled");
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'default_lebar_cm'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN default_lebar_cm DECIMAL(10,2) NULL AFTER default_panjang_cm");
+        $col = $pdo->query("SHOW COLUMNS FROM products LIKE 'default_sizes_json'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE products ADD COLUMN default_sizes_json JSON NULL AFTER default_lebar_cm");
+    } catch (Throwable $e) {}
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS product_options (
+        id           INT AUTO_INCREMENT PRIMARY KEY,
+        product_id   INT NOT NULL,
+        name         VARCHAR(120) NOT NULL,
+        option_type  ENUM('variant','addon','text','number') NOT NULL DEFAULT 'variant',
+        values_json  JSON NULL,
+        price_delta  DECIMAL(15,2) NOT NULL DEFAULT 0,
+        is_required  TINYINT(1) NOT NULL DEFAULT 0,
+        is_active    TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order   INT NOT NULL DEFAULT 0,
+        created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_shop_option_product (product_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS product_images (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        product_id  INT NOT NULL,
+        image_url   VARCHAR(500) NOT NULL,
+        sort_order  INT NOT NULL DEFAULT 0,
+        created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_shop_image_product (product_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS product_specs (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        product_id  INT NOT NULL,
+        spec_key    VARCHAR(120) NOT NULL,
+        spec_value  TEXT NULL,
+        sort_order  INT NOT NULL DEFAULT 0,
+        KEY idx_shop_spec_product (product_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS product_faqs (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        product_id  INT NOT NULL,
+        question    VARCHAR(255) NOT NULL,
+        answer      TEXT NULL,
+        sort_order  INT NOT NULL DEFAULT 0,
+        KEY idx_shop_faq_product (product_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS carts (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        account_id  INT NOT NULL,
+        status      ENUM('open','checked_out','abandoned') NOT NULL DEFAULT 'open',
+        created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_shop_cart_account (account_id, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cart_items (
+        id               INT AUTO_INCREMENT PRIMARY KEY,
+        cart_id          INT NOT NULL,
+        product_id       INT NOT NULL,
+        qty              INT NOT NULL DEFAULT 1,
+        option_snapshot  JSON NULL,
+        custom_note      TEXT NULL,
+        file_urls        JSON NULL,
+        unit_price       DECIMAL(15,2) NOT NULL DEFAULT 0,
+        total_price      DECIMAL(15,2) NOT NULL DEFAULT 0,
+        created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_shop_cart_item_cart (cart_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $submissionStatusEnum = "ENUM('submitted','waiting_payment','payment_pending','payment_paid','imported_sq','imported_job','siap_jemput','mitra_synced','payment_failed','payment_expired','cancelled')";
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS submissions (
+        id                   INT AUTO_INCREMENT PRIMARY KEY,
+        account_id           INT NOT NULL,
+        external_request_id  INT NULL,
+        imported_sq_id       INT NULL,
+        imported_job_id      INT NULL,
+        checkout_code        VARCHAR(40) NOT NULL,
+        customer_snapshot    JSON NULL,
+        items_json           JSON NULL,
+        attachments_json     JSON NULL,
+        payment_method       VARCHAR(30) NULL,
+        dp_amount            DECIMAL(15,2) NOT NULL DEFAULT 0,
+        payment_proof_url    VARCHAR(500) NULL,
+        subtotal             DECIMAL(15,2) NOT NULL DEFAULT 0,
+        status               {$submissionStatusEnum} NOT NULL DEFAULT 'submitted',
+        cancel_fee           DECIMAL(15,2) NOT NULL DEFAULT 0,
+        cancelled_at         DATETIME NULL,
+        cancel_reason        TEXT NULL,
+        created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_checkout_code (checkout_code),
+        KEY idx_shop_submission_account (account_id, created_at),
+        KEY idx_shop_submission_external (external_request_id),
+        KEY idx_shop_submission_sq (imported_sq_id),
+        KEY idx_shop_submission_job (imported_job_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'payment_method'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN payment_method VARCHAR(30) NULL AFTER attachments_json");
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'dp_amount'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN dp_amount DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER payment_method");
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'payment_proof_url'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN payment_proof_url VARCHAR(500) NULL AFTER dp_amount");
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'status'")->fetch(PDO::FETCH_ASSOC);
+        $type = strtolower((string)($col['Type'] ?? ''));
+        if ($col && (!str_contains($type, "'waiting_payment'") || !str_contains($type, "'payment_expired'"))) {
+            $pdo->exec("ALTER TABLE submissions MODIFY status {$submissionStatusEnum} NOT NULL DEFAULT 'submitted'");
+        }
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'cancel_fee'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN cancel_fee DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER status");
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'cancelled_at'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN cancelled_at DATETIME NULL AFTER cancel_fee");
+        $col = $pdo->query("SHOW COLUMNS FROM submissions LIKE 'cancel_reason'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) $pdo->exec("ALTER TABLE submissions ADD COLUMN cancel_reason TEXT NULL AFTER cancelled_at");
+    } catch (Throwable $e) {}
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS payment_intents (
+        id                      INT AUTO_INCREMENT PRIMARY KEY,
+        submission_id           INT NOT NULL,
+        account_id              INT NOT NULL,
+        checkout_code           VARCHAR(40) NOT NULL,
+        provider                VARCHAR(40) NOT NULL DEFAULT 'midtrans',
+        provider_order_id       VARCHAR(120) NOT NULL,
+        provider_transaction_id VARCHAR(120) NULL,
+        method                  VARCHAR(30) NOT NULL DEFAULT 'qris',
+        amount                  DECIMAL(15,2) NOT NULL DEFAULT 0,
+        status                  ENUM('pending','paid','expired','failed','cancelled') NOT NULL DEFAULT 'pending',
+        qr_url                  VARCHAR(700) NULL,
+        deeplink_url            VARCHAR(700) NULL,
+        raw_request             JSON NULL,
+        raw_response            JSON NULL,
+        raw_notification        JSON NULL,
+        expires_at              DATETIME NULL,
+        paid_at                 DATETIME NULL,
+        created_at              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_payment_provider_order (provider, provider_order_id),
+        KEY idx_shop_payment_submission (submission_id),
+        KEY idx_shop_payment_account (account_id, created_at),
+        KEY idx_shop_payment_status (status, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mitra_sync_logs (
+        id                   INT AUTO_INCREMENT PRIMARY KEY,
+        job_id               INT NOT NULL,
+        submission_id        INT NULL,
+        external_request_id  INT NULL,
+        status               ENUM('pending','success','failed','skipped') NOT NULL DEFAULT 'pending',
+        attempt_count        INT NOT NULL DEFAULT 0,
+        http_code            INT NULL,
+        error_message        TEXT NULL,
+        response_body        MEDIUMTEXT NULL,
+        synced_at            DATETIME NULL,
+        last_attempt_at      DATETIME NULL,
+        created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_mitra_job (job_id),
+        KEY idx_shop_mitra_status (status, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+function shopSlugify(string $value, string $fallback = 'item'): string {
+    $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $value), '-'));
+    return $slug ?: $fallback;
+}
+
+function shopNormalizePhone(string $phone): string {
+    $phone = preg_replace('/\D+/', '', $phone);
+    if (str_starts_with($phone, '0')) $phone = '62' . substr($phone, 1);
+    return $phone;
+}
+
+function shopLinkSqFromExternalRequest(int $externalRequestId, int $sqId): void {
+    if (!$externalRequestId || !$sqId) return;
+    $shop = getShopDB();
+    if (!$shop) return;
+    try {
+        $shop->prepare("UPDATE submissions SET imported_sq_id=?, status='imported_sq', updated_at=NOW() WHERE external_request_id=?")
+            ->execute([$sqId, $externalRequestId]);
+    } catch (Throwable $e) {}
+}
+
+function shopLinkJobFromSq(PDO $dashboardPdo, int $sqId, int $jobId): void {
+    if (!$sqId || !$jobId) return;
+    $shop = getShopDB();
+    if (!$shop) return;
+
+    try {
+        $shop->prepare("UPDATE submissions SET imported_job_id=?, status='imported_job', updated_at=NOW() WHERE imported_sq_id=?")
+            ->execute([$jobId, $sqId]);
+
+        $stmt = $dashboardPdo->prepare("SELECT ukuran_items FROM SalesQuotations WHERE id=? LIMIT 1");
+        $stmt->execute([$sqId]);
+        $raw = (string)($stmt->fetchColumn() ?: '');
+        $parsed = json_decode($raw, true);
+        $externalId = is_array($parsed) ? (int)($parsed['external_request_id'] ?? 0) : 0;
+        if ($externalId) {
+            $shop->prepare("UPDATE submissions SET imported_sq_id=COALESCE(imported_sq_id, ?), imported_job_id=?, status='imported_job', updated_at=NOW() WHERE external_request_id=?")
+                ->execute([$sqId, $jobId, $externalId]);
+        }
+    } catch (Throwable $e) {}
+}
+
+function shopFindOriginForJob(PDO $dashboardPdo, int $jobId): ?array {
+    if (!$jobId) return null;
+    $shop = getShopDB();
+    if (!$shop) return null;
+
+    try {
+        $stmt = $shop->prepare("SELECT * FROM submissions WHERE imported_job_id=? LIMIT 1");
+        $stmt->execute([$jobId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row) return $row;
+
+        $sq = $dashboardPdo->prepare("SELECT id, ukuran_items FROM SalesQuotations WHERE converted_jo_id=? AND status != 'DELETE' ORDER BY id DESC LIMIT 1");
+        $sq->execute([$jobId]);
+        $sqRow = $sq->fetch(PDO::FETCH_ASSOC);
+        if (!$sqRow) return null;
+
+        $sqId = (int)$sqRow['id'];
+        $raw = json_decode((string)($sqRow['ukuran_items'] ?? ''), true);
+        $externalId = is_array($raw) ? (int)($raw['external_request_id'] ?? 0) : 0;
+
+        if ($externalId) {
+            $shop->prepare("UPDATE submissions SET imported_sq_id=COALESCE(imported_sq_id, ?), imported_job_id=?, status='imported_job', updated_at=NOW() WHERE external_request_id=?")
+                ->execute([$sqId, $jobId, $externalId]);
+        } else {
+            $shop->prepare("UPDATE submissions SET imported_job_id=?, status='imported_job', updated_at=NOW() WHERE imported_sq_id=?")
+                ->execute([$jobId, $sqId]);
+        }
+
+        $stmt = $shop->prepare("SELECT * FROM submissions WHERE imported_job_id=? LIMIT 1");
+        $stmt->execute([$jobId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function shopParseWaNotifyTargets($raw): array {
+    if (is_array($raw)) {
+        $parts = $raw;
+    } else {
+        $parts = preg_split('/[\r\n,;]+/', (string)$raw) ?: [];
+    }
+    $out = [];
+    foreach ($parts as $part) {
+        $target = trim((string)$part);
+        if ($target === '') continue;
+        $target = trim($target, "\"'` ");
+        if ($target === '') continue;
+        if (strpos($target, '@') !== false) {
+            $normalized = preg_replace('/\s+/', '', $target);
+        } else {
+            $digits = preg_replace('/[^0-9]/', '', $target);
+            if ($digits === '') continue;
+            if (str_starts_with($digits, '0')) {
+                $digits = '62' . substr($digits, 1);
+            } elseif (str_starts_with($digits, '8')) {
+                $digits = '62' . $digits;
+            }
+            $normalized = $digits;
+        }
+        if ($normalized && !in_array($normalized, $out, true)) $out[] = $normalized;
+    }
+    return $out;
+}
+
+function shopWaNotifyTargetsForJob(PDO $dashboardPdo, int $jobId): array {
+    $origin = shopFindOriginForJob($dashboardPdo, $jobId);
+    if (!$origin || empty($origin['account_id'])) return [];
+    $shop = getShopDB();
+    if (!$shop) return [];
+    try {
+        $stmt = $shop->prepare("SELECT wa_notify_targets FROM accounts WHERE id=? LIMIT 1");
+        $stmt->execute([(int)$origin['account_id']]);
+        return shopParseWaNotifyTargets($stmt->fetchColumn() ?: '');
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+function shopSendWaToNotifyTargets(PDO $dashboardPdo, int $jobId, string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
+    $targets = shopWaNotifyTargetsForJob($dashboardPdo, $jobId);
+    $sent = 0;
+    $buffered = 0;
+    $failed = 0;
+    $errors = [];
+    foreach ($targets as $target) {
+        $sendPayload = $payload;
+        $sendPayload['number'] = $target;
+        if ($preferredSession) $sendPayload['_strict_session'] = true;
+        $r = sendWaToGrup($botUrl, $apiKey, $endpoint, $sendPayload, trim($context . ' ' . $target), $preferredSession);
+        if (!empty($r['ok'])) $sent++;
+        elseif (!empty($r['buffered'])) $buffered++;
+        else {
+            $failed++;
+            if (!empty($r['error'])) $errors[] = $target . ': ' . $r['error'];
+        }
+    }
+    return [
+        'targets' => $targets,
+        'sent' => $sent,
+        'buffered' => $buffered,
+        'failed' => $failed,
+        'errors' => $errors,
+    ];
+}
+
+function syncToMitraViaApiResult(int $jobId): array {
+    $cfg = mitraJobSyncApiConfig();
+    $url = trim((string)($cfg['url'] ?? ''));
+    $apiKey = trim((string)($cfg['api_key'] ?? ''));
+    if ($url === '' || $apiKey === '') {
+        return ['ok' => false, 'http_code' => 0, 'response' => '', 'error' => 'Mitra API belum dikonfigurasi'];
+    }
+
+    $payload = json_encode(['job_id' => $jobId]);
+    if ($payload === false) {
+        return ['ok' => false, 'http_code' => 0, 'response' => '', 'error' => 'Gagal encode payload'];
+    }
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-Mitra-Job-Sync-Key: ' . $apiKey,
+        ],
+        CURLOPT_TIMEOUT => 3,
+        CURLOPT_CONNECTTIMEOUT => 1,
+    ]);
+    $response = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $errno = curl_errno($ch);
+    $error = $errno ? curl_error($ch) : '';
+    curl_close($ch);
+
+    return [
+        'ok' => $errno === 0 && $code >= 200 && $code < 300,
+        'http_code' => $code,
+        'response' => is_string($response) ? $response : '',
+        'error' => $error ?: ($code >= 200 && $code < 300 ? '' : 'HTTP ' . $code),
+    ];
+}
+
+function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): void {
+    $jobId = (int)($job['id'] ?? 0);
+    if (!$jobId) return;
+    $shop = getShopDB();
+    if (!$shop) return;
+
+    try {
+        $log = $shop->prepare("SELECT status FROM mitra_sync_logs WHERE job_id=? LIMIT 1");
+        $log->execute([$jobId]);
+        if ($log->fetchColumn() === 'success') {
+            if (!empty($origin['id'])) {
+                $shop->prepare("UPDATE submissions SET status='mitra_synced', updated_at=NOW() WHERE id=?")
+                    ->execute([(int)$origin['id']]);
+            }
+            return;
+        }
+
+        if (!in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'SELESAI'], true)) {
+            if (!empty($origin['id'])) {
+                $shop->prepare("UPDATE submissions SET status='imported_job', updated_at=NOW() WHERE id=? AND status IN ('submitted','imported_sq','imported_job')")
+                    ->execute([(int)$origin['id']]);
+            }
+            return;
+        }
+
+        if ((string)($job['status'] ?? '') === 'SIAP_JEMPUT' && !empty($origin['id'])) {
+            $shop->prepare("UPDATE submissions SET status='siap_jemput', updated_at=NOW() WHERE id=? AND status != 'mitra_synced'")
+                ->execute([(int)$origin['id']]);
+        }
+
+        $result = syncToMitraViaApiResult($jobId);
+        $status = $result['ok'] ? 'success' : 'failed';
+        $shop->prepare(
+            "INSERT INTO mitra_sync_logs
+             (job_id, submission_id, external_request_id, status, attempt_count, http_code, error_message, response_body, synced_at, last_attempt_at)
+             VALUES (?,?,?,?,1,?,?,?,?,NOW())
+             ON DUPLICATE KEY UPDATE
+               submission_id=VALUES(submission_id),
+               external_request_id=VALUES(external_request_id),
+               status=VALUES(status),
+               attempt_count=attempt_count+1,
+               http_code=VALUES(http_code),
+               error_message=VALUES(error_message),
+               response_body=VALUES(response_body),
+               synced_at=VALUES(synced_at),
+               last_attempt_at=NOW(),
+               updated_at=NOW()"
+        )->execute([
+            $jobId,
+            !empty($origin['id']) ? (int)$origin['id'] : null,
+            !empty($origin['external_request_id']) ? (int)$origin['external_request_id'] : null,
+            $status,
+            (int)($result['http_code'] ?? 0) ?: null,
+            (string)($result['error'] ?? ''),
+            substr((string)($result['response'] ?? ''), 0, 65000),
+            $result['ok'] ? date('Y-m-d H:i:s') : null,
+        ]);
+
+        if ($result['ok'] && !empty($origin['id'])) {
+            $shop->prepare("UPDATE submissions SET status='mitra_synced', updated_at=NOW() WHERE id=?")
+                ->execute([(int)$origin['id']]);
+        }
+    } catch (Throwable $e) {}
+}
+
+function mitraJobItems(array $job, PDO $pricePdo, array $existingItems = [], bool $final = false, bool $reseller = true): array {
+    $rawItems = json_decode($job['ukuran_items'] ?? '{}', true);
+    $sourceItems = $rawItems['items'] ?? (is_array($rawItems) ? $rawItems : []);
+    $items = [];
+    $hargaTotal = 0.0;
+    $totalTagihanItems = 0.0;
+
+    foreach ($sourceItems as $idx => $src) {
+        $p = (float)($src['panjang'] ?? 0);
+        $l = (float)($src['lebar'] ?? 0);
+        $qty = max(1, (int)($src['qty'] ?? 1));
+        $area = $p * $l;
+        $jualM2 = (float)($src['harga_m2'] ?? 0);
+        $tagihan = array_key_exists('total', $src)
+            ? (float)$src['total']
+            : (($area > 0 && $jualM2 > 0) ? round($area * $jualM2 / 10000) * $qty : 0);
+
+        $internalM2 = 0.0;
+        if ($final) {
+            $internalM2 = mitraPriceListM2(
+                $pricePdo,
+                (string)($job['material_type'] ?? ''),
+                $src['tebal'] ?? 0,
+                (string)($job['bahan_dari'] ?? ''),
+                $reseller
+            );
+            if ($internalM2 <= 0) {
+                $internalM2 = mitraExistingInternalM2($existingItems[$idx] ?? null);
+            }
+        }
+
+        $hargaCm2 = $internalM2 > 0 ? $internalM2 / 10000 : 0;
+        $hargaPcs = ($area > 0 && $hargaCm2 > 0) ? round($area * $hargaCm2) : 0;
+        $total = $hargaPcs * $qty;
+        $hargaTotal += $total;
+        $totalTagihanItems += $tagihan;
+
+        $items[] = [
+            'panjang' => $p,
+            'lebar' => $l,
+            'tebal' => $src['tebal'] ?? '',
+            'qty' => $qty,
+            'opsi' => $src['opsi'] ?? null,
+            'harga_m2' => $jualM2,
+            'harga_cm2' => $hargaCm2,
+            'harga_pcs' => $hargaPcs,
+            'total' => $total,
+            'tagihan' => $tagihan,
+        ];
+    }
+
+    $jobTotal = (float)($job['total_price'] ?? 0);
+    return [
+        'items' => $items,
+        'harga_total' => $hargaTotal,
+        'total_tagihan' => $jobTotal > 0 ? $jobTotal : $totalTagihanItems,
+    ];
+}
+
+function mitraExistingInternalM2($item): float {
+    if (!is_array($item)) return 0.0;
+
+    $hargaCm2 = (float)($item['harga_cm2'] ?? 0);
+    if ($hargaCm2 > 0) return $hargaCm2 * 10000;
+
+    $p = (float)($item['panjang'] ?? 0);
+    $l = (float)($item['lebar'] ?? 0);
+    $area = $p * $l;
+    if ($area <= 0) return 0.0;
+
+    $hargaPcs = (float)($item['harga_pcs'] ?? 0);
+    if ($hargaPcs > 0) return ($hargaPcs / $area) * 10000;
+
+    $qty = max(1, (int)($item['qty'] ?? 1));
+    $total = (float)($item['total'] ?? 0);
+    return $total > 0 ? (($total / $qty) / $area) * 10000 : 0.0;
+}
+
+function mitraPriceListM2(PDO $pdo, string $material, $tebal, string $bahanDari, bool $reseller): float {
+    $material = trim($material);
+    $tebal = (float)$tebal;
+    if ($material === '' || $tebal <= 0) return 0.0;
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT harga_jasa, harga_jasa_reseller, harga_bahan, harga_bahan_reseller
+            FROM PriceList
+            WHERE LOWER(material) = LOWER(?)
+            ORDER BY ABS(tebal - ?), tebal
+            LIMIT 1
+        ");
+        $stmt->execute([$material, $tebal]);
+        $price = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$price) return 0.0;
+
+        $fromCustomer = strtolower(trim($bahanDari)) === 'pelanggan';
+        if ($fromCustomer) {
+            $primary = $reseller ? (float)$price['harga_jasa_reseller'] : (float)$price['harga_jasa'];
+            $fallback = $reseller ? (float)$price['harga_jasa'] : (float)$price['harga_jasa_reseller'];
+        } else {
+            $primary = $reseller ? (float)$price['harga_bahan_reseller'] : (float)$price['harga_bahan'];
+            $fallback = $reseller ? (float)$price['harga_bahan'] : (float)$price['harga_bahan_reseller'];
+        }
+        return $primary > 0 ? $primary : max(0.0, $fallback);
+    } catch (Exception $e) {
+        return 0.0;
+    }
+}
+
+function mitraSyncTableHasColumn(PDO $pdo, string $table, string $column): bool {
+    static $cache = [];
+    $table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
+    if ($table === '' || $column === '') return false;
+    $key = strtolower($table . '.' . $column);
+    if (array_key_exists($key, $cache)) return $cache[$key];
+
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM `$table` LIKE " . $pdo->quote($column));
+        $cache[$key] = (bool)$stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        $cache[$key] = false;
+    }
+
+    return $cache[$key];
+}
+
+function mitraJobSyncApiConfig(): array {
+    $cfgPath = '/home/barokah/mitra/config/job-sync-api.php';
+    $cfg = file_exists($cfgPath) ? (require $cfgPath) : [];
+    return [
+        'url' => getenv('MITRA_JOB_SYNC_URL') ?: 'http://127.0.0.1:3006/api/job-sync.php',
+        'api_key' => getenv('MITRA_JOB_SYNC_API_KEY') ?: ($cfg['api_key'] ?? ''),
+    ];
+}
+
+function syncToMitraViaApi(int $jobId): bool {
+    $result = syncToMitraViaApiResult($jobId);
+    return (bool)($result['ok'] ?? false);
+}
+
+function syncToMitra(PDO $pdo, int $jobId): void {
+    try {
+        $j = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ?");
+        $j->execute([$jobId]);
+        $job = $j->fetch(PDO::FETCH_ASSOC);
+        if (!$job) return;
+
+        $shopOrigin = shopFindOriginForJob($pdo, $jobId);
+        if ($shopOrigin) {
+            if ((string)($job['status'] ?? '') === 'DELETE') {
+                $shop = getShopDB();
+                if ($shop && !empty($shopOrigin['id'])) {
+                    $shop->prepare("UPDATE submissions SET status='cancelled', updated_at=NOW() WHERE id=?")
+                        ->execute([(int)$shopOrigin['id']]);
+                    $result = syncToMitraViaApiResult($jobId);
+                    $status = $result['ok'] ? 'success' : 'failed';
+                    $shop->prepare(
+                        "INSERT INTO mitra_sync_logs
+                         (job_id, submission_id, external_request_id, status, attempt_count, http_code, error_message, response_body, synced_at, last_attempt_at)
+                         VALUES (?,?,?,?,1,?,?,?,?,NOW())
+                         ON DUPLICATE KEY UPDATE
+                           submission_id=VALUES(submission_id),
+                           external_request_id=VALUES(external_request_id),
+                           status=VALUES(status),
+                           attempt_count=attempt_count+1,
+                           http_code=VALUES(http_code),
+                           error_message=VALUES(error_message),
+                           response_body=VALUES(response_body),
+                           synced_at=VALUES(synced_at),
+                           last_attempt_at=NOW(),
+                           updated_at=NOW()"
+                    )->execute([
+                        $jobId,
+                        (int)$shopOrigin['id'],
+                        !empty($shopOrigin['external_request_id']) ? (int)$shopOrigin['external_request_id'] : null,
+                        $status,
+                        (int)($result['http_code'] ?? 0) ?: null,
+                        (string)($result['error'] ?? ''),
+                        substr((string)($result['response'] ?? ''), 0, 65000),
+                        $result['ok'] ? date('Y-m-d H:i:s') : null,
+                    ]);
+                }
+                return;
+            }
+            syncShopOrderToMitra($pdo, $job, $shopOrigin);
+            return;
+        }
+
+        if (syncToMitraViaApi($jobId)) return;
+
+        $mitraPdo = new PDO("mysql:host=localhost;dbname=mitra;charset=utf8mb4", DB_USER, DB_PASS,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+
+        // Cek apakah sales_name punya mapping di mitra_tables
+        $mt = $mitraPdo->prepare("
+            SELECT mt.table_name, mt.user_id, mt.job_sales_name
+            FROM mitra_tables mt
+            WHERE LOWER(mt.job_sales_name) = LOWER(?) OR mt.job_sales_name = '*'
+            ORDER BY CASE WHEN LOWER(mt.job_sales_name) = LOWER(?) THEN 0 ELSE 1 END
+            LIMIT 1
+        ");
+        $mt->execute([$job['sales_name'] ?? '', $job['sales_name'] ?? '']);
+        $mapping = $mt->fetch();
+        if (!$mapping) return;
+
+        $tbl = $mapping['table_name'];
+        $uid = (int)$mapping['user_id'];
+        $hasOrderNumber = mitraSyncTableHasColumn($mitraPdo, $tbl, 'order_number');
+
+        $isFinalForMitra = in_array($job['status'], ['SIAP_JEMPUT', 'SELESAI'], true);
+        $isReseller = ($mapping['job_sales_name'] ?? '') !== '*';
+        $builtForInsert = mitraJobItems($job, $pdo, [], $isFinalForMitra, $isReseller);
+        $items = $builtForInsert['items'];
+        $hargaTotal = (float)$builtForInsert['harga_total'];
+        $totalTagihan = (float)$builtForInsert['total_tagihan'];
+
+        // Map status
+        $statusMap = [
+            'SELESAI' => 'selesai', 'SIAP_JEMPUT' => 'selesai',
+            'DELETE' => 'dibatalkan',
+        ];
+        $mitraStatus = $statusMap[$job['status']] ?? 'proses';
+        if ($job['status'] === 'DP_MASUK') $mitraStatus = 'pending';
+
+        if ($job['status'] === 'DELETE') {
+            // Soft delete
+            if ($hasOrderNumber) {
+                $mitraPdo->prepare("UPDATE `$tbl` SET status='dibatalkan', job_status=?, last_synced=NOW() WHERE order_number=?")
+                    ->execute([$job['status'], $job['order_number']]);
+            } else {
+                $mitraPdo->prepare("UPDATE `$tbl` SET status='dibatalkan' WHERE user_id=? AND catatan=?")
+                    ->execute([$uid, $job['order_number']]);
+            }
+            return;
+        }
+
+        // Copy QC photo ke folder mitra → url_drawing (foto siap jemput)
+        $qcUrl = '';
+        $qcSrc = $job['foto_qc'] ?? '';
+        if ($qcSrc) {
+            $qcParsed = json_decode($qcSrc, true);
+            if (is_array($qcParsed)) $qcSrc = $qcParsed[0] ?? '';
+            $qcSrc = str_replace('\\/', '/', $qcSrc);
+            $qcFull = JOB_ROOT . $qcSrc;
+            if ($qcSrc && file_exists($qcFull)) {
+                $destDir = '/home/barokah/mitra/' . $uid . '/drawing';
+                if (!is_dir($destDir)) mkdir($destDir, 0755, true);
+                $destFile = 'qc-' . $job['order_number'] . '.jpg';
+                @copy($qcFull, $destDir . '/' . $destFile);
+                $qcUrl = '/' . $uid . '/drawing/' . $destFile;
+            }
+        }
+
+        // Copy foto_approved (desain disetujui konsumen) → url_bukti
+        // HANYA kalau status sudah >= SVG_TO_DXF (artinya konsumen sudah setujui)
+        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
+        $approvedPath = '';
+        $approvedSub = null;
+        if (in_array($job['status'], $approvedStatuses)) {
+            $approvedPath = $job['foto_approved'] ?? '';
+            // Fallback: ambil dari revisi terakhir DesignSubmissions, termasuk skema clean-only.
+            try {
+                require_once JOB_ROOT . '/design-image-lib.php';
+                designImageEnsureColumns($pdo);
+                $subStmt = $pdo->prepare(
+                    "SELECT id, jpg_path, jpg_clean_path, jpg_render_meta
+                     FROM DesignSubmissions
+                     WHERE job_order_id = ?
+                       AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '')
+                     ORDER BY revision_num DESC, id DESC
+                     LIMIT 1"
+                );
+                $subStmt->execute([$job['id']]);
+                $approvedSub = $subStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if ($approvedSub) {
+                    $subPath = designImageSourcePath($approvedSub);
+                    if ($subPath) {
+                        $approvedPath = $subPath;
+                        $pdo->prepare("UPDATE JobDetails SET foto_approved = ? WHERE id = ?")->execute([$approvedPath, $job['id']]);
+                    }
+                }
+            } catch (Exception $e) {}
+        }
+        $buktiUrl = '';
+        if (!empty($approvedPath)) {
+            $destDir = '/home/barokah/mitra/' . $uid . '/bukti_order';
+            if (!is_dir($destDir)) mkdir($destDir, 0755, true);
+            $destFile = 'approved-' . $job['order_number'] . '.jpg';
+            $destPath = $destDir . '/' . $destFile;
+            $copiedApproved = false;
+            if ($approvedSub && function_exists('designImageHasClean') && designImageHasClean($approvedSub)) {
+                $copiedApproved = designImageRenderToFile($approvedSub, $destPath, 1200, 88);
+            } else {
+                $apSrc = str_replace('\\/', '/', $approvedPath);
+                $apFull = JOB_ROOT . $apSrc;
+                if (file_exists($apFull)) $copiedApproved = @copy($apFull, $destPath);
+            }
+            if ($copiedApproved) {
+                @chmod($destPath, 0644);
+                $buktiUrl = '/' . $uid . '/bukti_order/' . $destFile;
+            }
+        }
+
+        // Fallback: kalau tidak ada QC, pakai foto approved sebagai url_drawing
+        if (!$qcUrl && $buktiUrl) {
+            $qcUrl = $buktiUrl;
+        }
+
+        if (!$hasOrderNumber) {
+            if (!mitraSyncTableHasColumn($mitraPdo, $tbl, 'catatan')) return;
+
+            $legacyExists = $mitraPdo->prepare("SELECT COUNT(*) FROM `$tbl` WHERE user_id = ? AND catatan = ?");
+            $legacyExists->execute([$uid, $job['order_number']]);
+            $hasLegacyRows = (int)$legacyExists->fetchColumn() > 0;
+
+            if (!$isFinalForMitra) {
+                if ($hasLegacyRows) {
+                    $mitraPdo->prepare("UPDATE `$tbl` SET status=? WHERE user_id=? AND catatan=?")
+                        ->execute([$mitraStatus, $uid, $job['order_number']]);
+                }
+                return;
+            }
+
+            $locked = 0;
+            try {
+                $lockedStmt = $mitraPdo->prepare("
+                    SELECT COUNT(*)
+                    FROM rekap_items ri
+                    JOIN rekap_batches rb ON rb.id = ri.rekap_id
+                    WHERE ri.user_id = ?
+                      AND ri.source_table = ?
+                      AND rb.status <> 'dibatalkan'
+                      AND ri.source_id IN (
+                          SELECT id FROM `$tbl` WHERE user_id = ? AND catatan = ?
+                      )
+                ");
+                $lockedStmt->execute([$uid, $tbl, $uid, $job['order_number']]);
+                $locked = (int)$lockedStmt->fetchColumn();
+            } catch (Exception $e) {
+                $locked = 0;
+            }
+
+            if ($locked > 0) {
+                $sets = ["status = ?"];
+                $params = [$mitraStatus];
+                if ($qcUrl && mitraSyncTableHasColumn($mitraPdo, $tbl, 'url1')) {
+                    $sets[] = "url1 = ?";
+                    $params[] = $qcUrl;
+                }
+                if ($buktiUrl && mitraSyncTableHasColumn($mitraPdo, $tbl, 'url2')) {
+                    $sets[] = "url2 = ?";
+                    $params[] = $buktiUrl;
+                }
+                $params[] = $uid;
+                $params[] = $job['order_number'];
+                $mitraPdo->prepare("UPDATE `$tbl` SET " . implode(', ', $sets) . " WHERE user_id=? AND catatan=?")
+                    ->execute($params);
+                return;
+            }
+
+            $mitraPdo->prepare("DELETE FROM `$tbl` WHERE user_id = ? AND catatan = ?")
+                ->execute([$uid, $job['order_number']]);
+
+            if (!$items) return;
+
+            $cols = ['user_id', 'nama_items', 'tanggal', 'ukuran', 'qty', 'tebal', 'harga_cm2', 'harga_pcs', 'harga_total'];
+            $hasTagihanMarnoto = mitraSyncTableHasColumn($mitraPdo, $tbl, 'harga_tagihan_marnoto');
+            $hasUrl1 = mitraSyncTableHasColumn($mitraPdo, $tbl, 'url1');
+            $hasUrl2 = mitraSyncTableHasColumn($mitraPdo, $tbl, 'url2');
+            if ($hasTagihanMarnoto) $cols[] = 'harga_tagihan_marnoto';
+            $cols[] = 'catatan';
+            if ($hasUrl1) $cols[] = 'url1';
+            if ($hasUrl2) $cols[] = 'url2';
+            $cols[] = 'status';
+
+            $quotedCols = '`' . implode('`, `', $cols) . '`';
+            $ph = implode(',', array_fill(0, count($cols), '?'));
+            $insert = $mitraPdo->prepare("INSERT INTO `$tbl` ($quotedCols) VALUES ($ph)");
+            $namaItems = trim((string)($job['customer_name'] ?? ''));
+            $material = trim((string)($job['material_type'] ?? ''));
+            if ($material !== '') $namaItems .= ($namaItems !== '' ? ' - ' : '') . $material;
+            if ($namaItems === '') $namaItems = $job['order_number'];
+
+            foreach ($items as $item) {
+                $p = (float)($item['panjang'] ?? 0);
+                $l = (float)($item['lebar'] ?? 0);
+                $vals = [
+                    $uid,
+                    $namaItems,
+                    $job['date_in'] ?: date('Y-m-d'),
+                    json_encode(['p' => $p, 'l' => $l]),
+                    max(1, (int)($item['qty'] ?? 1)),
+                    $item['tebal'] ?? '',
+                    (float)($item['harga_cm2'] ?? 0),
+                    (float)($item['harga_pcs'] ?? 0),
+                    (float)($item['total'] ?? 0),
+                ];
+                if ($hasTagihanMarnoto) $vals[] = (float)($item['tagihan'] ?? 0);
+                $vals[] = $job['order_number'];
+                if ($hasUrl1) $vals[] = $qcUrl;
+                if ($hasUrl2) $vals[] = $buktiUrl;
+                $vals[] = $mitraStatus;
+                $insert->execute($vals);
+            }
+            return;
+        }
+
+        // Upsert
+        $existing = $mitraPdo->prepare("SELECT id, items_json FROM `$tbl` WHERE order_number = ?");
+        $existing->execute([$job['order_number']]);
+
+        if ($existingRow = $existing->fetch()) {
+            if ($isFinalForMitra) {
+                $existingItems = json_decode($existingRow['items_json'] ?? '[]', true) ?: [];
+                $builtFinal = mitraJobItems($job, $pdo, $existingItems, true, $isReseller);
+                $items = $builtFinal['items'];
+                $hargaTotal = (float)$builtFinal['harga_total'];
+                $totalTagihan = (float)$builtFinal['total_tagihan'];
+            }
+
+            $updateSql = "UPDATE `$tbl` SET job_id=?, customer_name=?, customer_phone=?, customer_address=?,
+                material_type=?, bahan_dari=?, tanggal=?, deadline=?, qty_total=?,
+                total_tagihan=?, diskon=?, dp_amount=?, is_paid=?, notes=?,
+                status=?, job_status=?";
+            $params = [
+                $job['id'], $job['customer_name'], $job['customer_phone'], $job['customer_address'],
+                $job['material_type'], $job['bahan_dari'], $job['date_in'], $job['deadline'],
+                (int)($job['qty_total'] ?? 0),
+                $totalTagihan, (float)($job['diskon'] ?? 0),
+                (float)($job['dp_amount'] ?? 0), (int)($job['is_paid'] ?? 0),
+                $job['notes'], $mitraStatus, $job['status']
+            ];
+            if ($isFinalForMitra) {
+                $updateSql .= ", items_json=?, harga_total=?";
+                $params[] = json_encode($items);
+                $params[] = $hargaTotal;
+            }
+            if ($qcUrl) { $updateSql .= ", url_drawing=?"; $params[] = $qcUrl; }
+            if ($buktiUrl) { $updateSql .= ", url_bukti=?"; $params[] = $buktiUrl; }
+            $updateSql .= ", last_synced=NOW() WHERE order_number=?";
+            $params[] = $job['order_number'];
+            $mitraPdo->prepare($updateSql)->execute($params);
+        } else {
+            $mitraPdo->prepare("INSERT INTO `$tbl` (user_id, job_id, order_number, customer_name, customer_phone,
+                customer_address, material_type, bahan_dari, tanggal, deadline, items_json, qty_total,
+                harga_total, total_tagihan, diskon, dp_amount, is_paid, notes, status, url_drawing, url_bukti, job_status, last_synced)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())")
+                ->execute([
+                    $uid, $job['id'], $job['order_number'], $job['customer_name'], $job['customer_phone'],
+                    $job['customer_address'], $job['material_type'], $job['bahan_dari'],
+                    $job['date_in'], $job['deadline'], json_encode($items), (int)($job['qty_total'] ?? 0),
+                    $hargaTotal, $totalTagihan, (float)($job['diskon'] ?? 0),
+                    (float)($job['dp_amount'] ?? 0), (int)($job['is_paid'] ?? 0),
+                    $job['notes'], $mitraStatus, $qcUrl, $buktiUrl, $job['status']
+                ]);
+        }
+    } catch (Exception $e) { /* silent — mitra sync failure should not break dashboard */ }
+}
+
+/** CNC Jobs masih di JobQueue (read-only) */
+function getJobQueueDB(): PDO {
+    static $pdo2 = null;
+    if ($pdo2 === null) {
+        $pdo2 = new PDO(
+            "mysql:host=localhost;dbname=JobQueue;charset=utf8mb4",
+            DB_USER, DB_PASS,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+    }
+    return $pdo2;
+}

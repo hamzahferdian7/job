@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Portal Desainer — Barokah CNC</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Barokah CNC Madura">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--bg2:#1a1d27;--bg3:#252836;--bg4:#2e3245;
+  --text:#e8eaf0;--text2:#9ca3c0;--text3:#636880;
+  --accent:#4f7ef8;--accent2:#3a5fd4;
+  --green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--orange:#f97316;
+  --radius:10px;--shadow:0 2px 12px rgba(0,0,0,.4);
+}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;font-size:.9rem;min-height:100vh}
+
+/* ── Login ── */
+#loginScreen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+.login-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:16px;padding:36px 32px;width:100%;max-width:360px;box-shadow:var(--shadow)}
+.login-card h1{font-size:1.3rem;margin-bottom:4px}
+.login-card p{color:var(--text2);font-size:.82rem;margin-bottom:24px}
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:.78rem;color:var(--text2);margin-bottom:5px}
+.form-group input{width:100%;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:10px 12px;color:var(--text);font-size:.88rem;outline:none;transition:border-color .2s}
+.form-group input:focus{border-color:var(--accent)}
+.btn{padding:10px 18px;border:none;border-radius:8px;cursor:pointer;font-size:.85rem;font-weight:600;transition:opacity .2s}
+.btn:hover{opacity:.85}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;width:100%}
+.login-err{color:var(--red);font-size:.8rem;margin-top:8px;display:none}
+
+/* ── App shell ── */
+#appScreen{display:none;min-height:100vh}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--bg3);padding:0 20px;height:54px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.topbar-left{display:flex;align-items:center;gap:10px}
+.topbar-left .logo{font-weight:700;font-size:1rem}
+.topbar-left .sub{color:var(--text2);font-size:.78rem}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.user-badge{background:var(--bg3);border-radius:20px;padding:5px 12px;font-size:.8rem;color:var(--text2)}
+.user-badge span{color:var(--text);font-weight:600}
+.btn-sm{padding:6px 14px;font-size:.78rem;border-radius:6px}
+.btn-ghost{background:transparent;border:1px solid var(--bg3);color:var(--text2)}
+
+.main{padding:20px;max-width:900px;margin:0 auto}
+.section-title{font-size:.78rem;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin:20px 0 10px}
+.section-title:first-child{margin-top:0}
+
+/* ── Job cards ── */
+.job-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .2s}
+.job-card:hover{border-color:var(--accent)}
+.job-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.job-num{font-weight:700;font-size:.9rem}
+.job-name{color:var(--text2);font-size:.82rem;margin-top:2px}
+.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.7rem;font-weight:600}
+.badge-proses{background:rgba(79,126,248,.2);color:#7ba3ff}
+.badge-review{background:rgba(245,158,11,.2);color:#fbbf24}
+.badge-revisi{background:rgba(239,68,68,.2);color:#f87171}
+.job-meta{margin-top:8px;font-size:.78rem;color:var(--text2);display:flex;gap:14px;flex-wrap:wrap}
+.job-meta span{display:flex;align-items:center;gap:4px}
+.revisi-box{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:6px;padding:8px 10px;margin-top:8px;font-size:.8rem;color:#fca5a5}
+.revisi-box strong{display:block;margin-bottom:2px;color:var(--red)}
+.review-box{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:6px;padding:8px 10px;margin-top:8px;font-size:.8rem;color:#fbbf24}
+.review-box strong{display:block;margin-bottom:2px;color:var(--yellow)}
+.review-info{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:14px 16px;margin-bottom:18px;text-align:center}
+.review-info .ri-icon{font-size:2rem;margin-bottom:6px}
+.review-info .ri-title{font-weight:700;font-size:.9rem;color:var(--yellow);margin-bottom:4px}
+.review-info .ri-desc{font-size:.82rem;color:var(--text2);line-height:1.5}
+
+/* ── Modal ── */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--bg3);border-radius:14px;width:100%;max-width:680px;box-shadow:0 8px 32px rgba(0,0,0,.5);margin:auto}
+.modal-header{padding:18px 20px 14px;border-bottom:1px solid var(--bg3);display:flex;align-items:center;justify-content:space-between}
+.modal-header h2{font-size:1rem}
+.modal-close{background:none;border:none;color:var(--text2);font-size:1.4rem;cursor:pointer;line-height:1;padding:0 4px}
+.modal-close:hover{color:var(--text)}
+.modal-body{padding:20px}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--bg3);display:flex;justify-content:flex-end;gap:10px}
+
+/* ── Info grid ── */
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.info-item label{font-size:.72rem;color:var(--text3);display:block;margin-bottom:2px}
+.info-item .val{font-size:.85rem}
+.info-item.full{grid-column:1/-1}
+
+/* ── Ukuran table ── */
+.tbl{width:100%;border-collapse:collapse;font-size:.8rem;margin-bottom:16px}
+.tbl th{background:var(--bg3);padding:6px 8px;text-align:left;font-weight:600;color:var(--text2)}
+.tbl td{padding:5px 8px;border-bottom:1px solid var(--bg3)}
+.tbl tr:last-child td{border-bottom:none}
+
+/* ── Upload area ── */
+.upload-section{margin-bottom:20px}
+.upload-section h3{font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.drop-area{border:2px dashed var(--bg4);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s;position:relative}
+.drop-area:hover,.drop-area.drag-over{border-color:var(--accent)}
+.drop-area input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop-area .drop-hint{color:var(--text3);font-size:.8rem}
+.drop-area .drop-hint strong{color:var(--accent)}
+.preview-img{max-width:100%;max-height:200px;border-radius:6px;margin-top:10px;display:none}
+.svg-info{background:var(--bg3);border-radius:6px;padding:8px 12px;margin-top:8px;font-size:.8rem;color:var(--text2);display:none}
+.svg-info .svg-name{font-weight:600;color:var(--text)}
+.notes-input{width:100%;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:9px 12px;color:var(--text);font-size:.85rem;resize:vertical;min-height:70px;outline:none}
+.notes-input:focus{border-color:var(--accent)}
+
+/* ── History ── */
+.history-section{margin-top:20px;padding-top:16px;border-top:1px solid var(--bg3)}
+.history-section h3{font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:10px}
+.history-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--bg3)}
+.history-item:last-child{border-bottom:none}
+.history-thumb{width:56px;height:56px;border-radius:6px;object-fit:cover;flex-shrink:0;background:var(--bg3)}
+.history-meta{flex:1;min-width:0}
+.history-meta .rev{font-weight:700;font-size:.82rem}
+.history-meta .time{color:var(--text3);font-size:.75rem}
+.history-meta .hnotes{color:var(--text2);font-size:.78rem;margin-top:2px}
+.wa-badge{font-size:.68rem;padding:2px 6px;border-radius:4px;background:rgba(34,197,94,.15);color:var(--green)}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;right:24px;padding:12px 18px;border-radius:10px;font-size:.85rem;font-weight:500;z-index:999;animation:slideIn .3s ease;max-width:320px}
+.toast.success{background:#166534;color:#bbf7d0;border:1px solid #15803d}
+.toast.error{background:#7f1d1d;color:#fecaca;border:1px solid #991b1b}
+@keyframes slideIn{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+.empty-state{text-align:center;padding:40px 20px;color:var(--text3)}
+.empty-state p{margin-top:6px;font-size:.82rem}
+.loading-text{color:var(--text3);font-size:.85rem;text-align:center;padding:30px}
+
+/* ── Light mode ── */
+body.light{
+  --bg:#f0f2f7;--bg2:#ffffff;--bg3:#e2e6ef;--bg4:#d0d6e8;
+  --text:#1a1d27;--text2:#4a5170;--text3:#8892b0;
+  --shadow:0 2px 12px rgba(0,0,0,.1);
+}
+body.light .badge-proses{color:#2952cc}
+body.light .badge-review{background:rgba(245,158,11,.15);color:#b45309}
+body.light .badge-revisi{color:#dc2626}
+body.light .revisi-box{background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.35);color:#991b1b}
+body.light .revisi-box strong{color:#dc2626}
+body.light .review-box{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.35);color:#92400e}
+body.light .review-box strong{color:#b45309}
+body.light .review-info{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.3)}
+body.light .review-info .ri-title{color:#b45309}
+body.light .review-info .ri-desc{color:#4a5170}
+body.light .modal-overlay{background:rgba(0,0,0,.45)}
+body.light .toast.success{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+body.light .toast.error{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+
+/* ── DXF upload section ── */
+.approved-svg{background:var(--bg3);border-radius:8px;padding:14px 16px;margin-bottom:18px}
+.approved-svg h3{font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.approved-svg .svg-link{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:var(--accent);color:#fff;border-radius:6px;text-decoration:none;font-size:.82rem;font-weight:600;transition:opacity .2s}
+.approved-svg .svg-link:hover{opacity:.85}
+.approved-svg .svg-preview{max-width:100%;max-height:180px;border-radius:6px;margin-top:10px;background:var(--bg)}
+.dxf-section{margin-bottom:20px}
+.dxf-section h3{font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.dxf-part{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.dxf-part .dxf-label{font-size:.78rem;color:var(--text2);font-weight:600;min-width:52px}
+.dxf-part .dxf-file-name{flex:1;font-size:.82rem;color:var(--text);padding:8px 12px;background:var(--bg);border:1px solid var(--bg3);border-radius:6px;min-height:36px;display:flex;align-items:center}
+.dxf-part .dxf-file-name.empty{color:var(--text3);font-style:italic}
+.dxf-part input[type=file]{display:none}
+.dxf-part .btn-choose{padding:6px 12px;font-size:.78rem;border-radius:6px;background:var(--bg3);border:1px solid var(--bg4);color:var(--text);cursor:pointer;white-space:nowrap;transition:background .2s}
+.dxf-part .btn-choose:hover{background:var(--bg4)}
+.dxf-part .btn-remove{padding:4px 8px;font-size:.9rem;border-radius:6px;background:transparent;border:1px solid rgba(239,68,68,.3);color:var(--red);cursor:pointer;line-height:1;transition:background .2s}
+.dxf-part .btn-remove:hover{background:rgba(239,68,68,.1)}
+.btn-add-part{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;font-size:.78rem;border-radius:6px;background:transparent;border:1px dashed var(--bg4);color:var(--text2);cursor:pointer;transition:border-color .2s}
+.btn-add-part:hover{border-color:var(--accent);color:var(--accent)}
+.dxf-readonly-info{background:rgba(100,116,139,.08);border:1px solid var(--bg4);border-radius:8px;padding:14px 16px;text-align:center;color:var(--text3);font-size:.82rem;line-height:1.5}
+.modal.gallery-modal{width:96vw;max-width:1600px}
+.modal-header-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.gallery-music-btn{width:32px;height:32px;border:1px solid var(--bg3);background:var(--bg);color:var(--text2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.gallery-music-btn:hover{color:var(--text);border-color:var(--accent)}
+.gallery-music-btn svg{width:18px;height:18px;display:block}
+.gallery-toolbar{display:flex;gap:10px;align-items:center;margin:-20px -20px 0;padding:14px 20px;border-bottom:1px solid var(--bg3);position:sticky;top:0;background:var(--bg2);z-index:2;flex-wrap:wrap}
+.gallery-search{flex:1;min-width:0;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:10px 12px;color:var(--text);font-size:.86rem;outline:none}
+.gallery-search:focus{border-color:var(--accent)}
+.gallery-size-toggle{display:flex;gap:4px;align-items:center;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:3px;flex-shrink:0}
+.gallery-size-toggle button{border:0;background:transparent;color:var(--text2);border-radius:6px;padding:6px 10px;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.gallery-size-toggle button.active{background:var(--accent);color:#fff}
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;padding:18px}
+.gallery-grid.gallery-grid-xl{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gallery-card{background:var(--bg);border:1px solid var(--bg3);border-radius:8px;overflow:hidden;min-width:0;transition:border-color .15s,transform .15s}
+.gallery-card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.gallery-thumb{width:100%;aspect-ratio:4/3;object-fit:contain;display:block;background:#fff;cursor:pointer}
+.gallery-info{padding:6px 8px 7px;min-width:0}
+.gallery-customer{font-size:.68rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-order{font-size:.56rem;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-empty{padding:36px 12px;text-align:center;color:var(--text3);font-size:.86rem}
+@media(max-width:600px){
+  .modal.gallery-modal{width:100vw;max-width:100vw}
+  .topbar{height:auto;min-height:54px;padding:8px 12px;gap:8px;flex-wrap:wrap}
+  .topbar-right{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .gallery-search{flex-basis:100%}
+  .gallery-grid,.gallery-grid.gallery-grid-xl{grid-template-columns:1fr;gap:10px;padding:10px}
+}
+
+/* ── Theme toggle button ── */
+.btn-theme{background:var(--bg3);border:1px solid var(--bg4);color:var(--text2);border-radius:6px;padding:5px 10px;font-size:.95rem;cursor:pointer;line-height:1;transition:background .2s}
+.btn-theme:hover{background:var(--bg4)}
+
+/* ── Visual polish: portal motion layer ── */
+:root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(79,126,248,.34);--laser-cyan:rgba(6,182,212,.24);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(79,126,248,.24);--lift-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.055)}
+body.light{--surface-hi:rgba(255,255,255,.76);--surface-line:rgba(15,23,42,.10);--laser-blue:rgba(37,99,235,.18);--laser-cyan:rgba(14,116,144,.12);--laser-green:rgba(22,163,74,.10);--focus-ring:0 0 0 3px rgba(37,99,235,.18);--lift-shadow:0 14px 30px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.07)}
+body{position:relative;isolation:isolate;overflow-x:hidden;background:linear-gradient(135deg,rgba(79,126,248,.13) 0%,transparent 35%,rgba(20,184,166,.08) 68%,transparent 100%),linear-gradient(180deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 88%,#0ea5e9 12%) 100%)}
+body::before,body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0}
+body::before{background-image:linear-gradient(115deg,transparent 0 45%,rgba(79,126,248,.10) 49%,transparent 54%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:220% 220%,42px 42px,42px 42px;animation:portalGridDrift 24s linear infinite;opacity:.62}
+body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.052),transparent);background-size:34vw 100%;background-position:-42vw 0;animation:portalSweep 10s ease-in-out infinite;opacity:.42}
+body.light::before{opacity:.36}
+body.light::after{opacity:.25}
+#loginScreen,#appScreen{position:relative;z-index:1}
+@keyframes portalGridDrift{from{background-position:0 0,0 0,0 0}to{background-position:220% 0,42px 42px,42px 42px}}
+@keyframes portalSweep{0%,24%{background-position:-42vw 0}56%,100%{background-position:112vw 0}}
+.topbar,.login-card,.job-card,.modal,.approved-svg,.review-info,.dxf-readonly-info,.gallery-card{border-color:var(--surface-line);background:linear-gradient(180deg,var(--surface-hi),transparent 72%),color-mix(in srgb,var(--bg2) 94%,var(--accent) 6%);box-shadow:var(--shadow),0 0 0 1px rgba(255,255,255,.025)}
+.topbar{backdrop-filter:blur(14px) saturate(1.12)}
+.topbar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--laser-blue),var(--laser-cyan),var(--laser-green),transparent);animation:portalTrace 4.8s ease-in-out infinite}
+@keyframes portalTrace{0%,100%{opacity:.35;transform:scaleX(.55)}50%{opacity:1;transform:scaleX(1)}}
+.btn,.btn-theme,.dxf-part .btn-choose,.btn-add-part{position:relative;overflow:hidden;transition:transform .16s ease,box-shadow .16s ease,background .16s ease,border-color .16s ease,color .16s ease,opacity .16s ease}
+.btn::after,.btn-theme::after,.dxf-part .btn-choose::after,.btn-add-part::after{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 36%,rgba(255,255,255,.22) 50%,transparent 66%);transform:translateX(-130%);transition:transform .55s ease;pointer-events:none}
+.btn:hover,.btn-theme:hover,.dxf-part .btn-choose:hover,.btn-add-part:hover{opacity:1;transform:translateY(-1px);box-shadow:var(--focus-ring)}
+.btn:hover::after,.btn-theme:hover::after,.dxf-part .btn-choose:hover::after,.btn-add-part:hover::after{transform:translateX(130%)}
+.btn-primary{background:linear-gradient(135deg,#2563eb,#06b6d4)}
+.job-card,.gallery-card,.drop-area,.approved-svg{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease}
+.job-card,.gallery-card{position:relative;overflow:hidden}
+.job-card::before,.gallery-card::before{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 40%,rgba(255,255,255,.08) 50%,transparent 60%);transform:translateX(-130%);transition:transform .7s ease;pointer-events:none}
+.job-card:hover,.gallery-card:hover,.drop-area:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 58%,var(--bg3));box-shadow:var(--lift-shadow)}
+.job-card:hover::before,.gallery-card:hover::before{transform:translateX(130%)}
+.modal-overlay{background:linear-gradient(135deg,rgba(2,6,23,.76),rgba(15,23,42,.58)),rgba(0,0,0,.58);backdrop-filter:blur(10px) saturate(1.15)}
+body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10px) saturate(1.05)}
+.modal{animation:portalModalIn .22s cubic-bezier(.2,.8,.2,1),portalGlow .9s ease both}
+@keyframes portalModalIn{from{transform:translateY(10px) scale(.985);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes portalGlow{from{box-shadow:0 0 0 rgba(79,126,248,0),var(--shadow)}to{box-shadow:0 18px 60px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.07),0 0 36px rgba(79,126,248,.12)}}
+.form-group input:focus,.notes-input:focus,.gallery-search:focus{box-shadow:var(--focus-ring)}
+.gallery-thumb,.preview-img,.approved-svg .svg-preview,.history-thumb{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+.gallery-thumb:hover,.preview-img:hover,.approved-svg .svg-preview:hover,.history-thumb:hover{transform:scale(1.015);filter:saturate(1.08) contrast(1.03);box-shadow:0 10px 26px rgba(0,0,0,.25)}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent),#06b6d4);border-radius:8px}
+::selection{background:rgba(79,126,248,.35);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+</style>
+</head>
+<body>
+
+<!-- Login ditangani di halaman utama / -->
+<div id="loginScreen" style="display:none"></div>
+
+<!-- APP SCREEN -->
+<div id="appScreen">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div>
+        <div class="logo">🎨 Portal Desainer</div>
+        <div class="sub">Barokah CNC Madura</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-badge">Halo, <span id="userName">—</span></div>
+      <button class="btn btn-ghost btn-sm" onclick="openGalleryModal()">Galeri</button>
+      <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema">☀️</button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Kembali</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div id="jobList"><div class="loading-text">Memuat order...</div></div>
+  </div>
+</div>
+
+<!-- MODAL DETAIL + SUBMIT -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">Detail Order</h2>
+      <div class="modal-header-actions">
+        <button id="galleryMusicBtn" class="gallery-music-btn" type="button" onclick="toggleGalleryMusic(event)" style="display:none"></button>
+        <button class="modal-close" onclick="closeModal()">×</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Tutup</button>
+      <button class="btn btn-primary btn-sm" id="submitBtn">📤 Kirim ke Grup Desain</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+// Cek token: dsn_token (desainer) atau admin token (job_token)
+// Jika admin_desainer_mode flag ada → admin membuka portal via tombol Desainer
+let _adminDesainerFlag = localStorage.getItem('admin_desainer_mode') || '';
+let _adminToken = localStorage.getItem('job_token') || '';
+let isAdminMode = false;
+let token = '';
+let currentUser = null;
+if (_adminDesainerFlag && _adminToken) {
+  // Admin membuka portal desainer — pakai admin token agar bypass internet check
+  localStorage.removeItem('admin_desainer_mode');
+  token = _adminToken;
+  currentUser = JSON.parse(localStorage.getItem('job_user') || 'null');
+  isAdminMode = true;
+} else {
+  if (_adminDesainerFlag && !_adminToken) localStorage.removeItem('admin_desainer_mode');
+  token = localStorage.getItem('dsn_token') || '';
+  currentUser = JSON.parse(localStorage.getItem('dsn_user') || 'null');
+  if (!token && _adminToken) {
+    token = _adminToken;
+    currentUser = JSON.parse(localStorage.getItem('job_user') || 'null');
+    isAdminMode = true;
+  }
+}
+let currentJob = null;
+let jpgDataUrl = null;
+let svgText = null;
+let svgFileName = '';
+
+// Decode JWT payload untuk ambil can_import_dxf (tidak tergantung dsn_user di localStorage)
+function decodeJwt(t) {
+  try { const p = t.split('.'); return JSON.parse(atob(p[1].replace(/-/g,'+').replace(/_/g,'/'))); }
+  catch(e) { return null; }
+}
+const _jwtPayload = token ? decodeJwt(token) : null;
+const canImportDxf = !!(_jwtPayload?.can_import_dxf) || isAdminMode;
+
+// ── Theme ─────────────────────────────────────────────────────────────────
+function initTheme() {
+  const saved = localStorage.getItem('dsn_theme') || 'dark';
+  applyTheme(saved, false);
+}
+function applyTheme(t, save=true) {
+  document.body.classList.toggle('light', t === 'light');
+  const btn = document.getElementById('themeToggle');
+  if (btn) btn.textContent = t === 'light' ? '🌙' : '☀️';
+  if (save) localStorage.setItem('dsn_theme', t);
+}
+function toggleTheme() {
+  const current = localStorage.getItem('dsn_theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// ── Auth ─────────────────────────────────────────────────────────────────
+function init() {
+  initTheme();
+  if (token && currentUser) {
+    showApp();
+  } else {
+    // Login dilakukan di halaman utama (/)
+    window.location.href = '/';
+  }
+}
+
+function doLogout() {
+  if (isAdminMode) {
+    // Admin: jangan hapus job_token, cukup hapus flag + tutup tab
+    localStorage.removeItem('admin_desainer_mode');
+    window.close();
+    // Fallback jika window.close() diblokir browser
+    setTimeout(() => { window.location.href = '/'; }, 300);
+  } else {
+    token = ''; currentUser = null;
+    localStorage.removeItem('dsn_token'); localStorage.removeItem('dsn_user');
+    window.location.href = '/';
+  }
+}
+
+function showWifiBlock() {
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:40px;background:#131316;color:#e0e0e0;flex-direction:column;gap:20px"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#f44336" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.56 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg><h2 style="color:#f44336;font-size:1.3rem;margin:0">Akses Hanya via WiFi Bengkel</h2><p style="color:#999;font-size:.9rem;line-height:1.5;max-width:360px">Akun Anda tidak diizinkan mengakses via internet.<br>Hubungkan ke <strong>WiFi jaringan bengkel</strong> lalu tekan Coba Lagi.</p><button id="btnRetryWifi" onclick="_retryWifi()" style="background:#7c3aed;color:#fff;border:none;padding:10px 28px;border-radius:8px;font-size:.95rem;cursor:pointer;margin-top:4px">Coba Lagi</button><button onclick="localStorage.clear();location.reload()" style="background:transparent;color:#999;border:1px solid #444;padding:6px 20px;border-radius:8px;font-size:.82rem;cursor:pointer">Ganti Akun</button><p style="color:#666;font-size:.75rem;margin-top:4px">Hubungi admin jika memerlukan akses via internet.</p></div>';
+}
+async function _retryWifi() {
+  const btn = document.getElementById('btnRetryWifi');
+  if (btn) { btn.disabled = true; btn.textContent = 'Memeriksa...'; }
+  const t = token || localStorage.getItem('dsn_token');
+  if (!t) { location.reload(); return; }
+  try {
+    const r = await fetch('/japi/auth/login?action=check-access', { headers: { 'Authorization': 'Bearer ' + t } });
+    if (r.ok) { location.reload(); return; }
+  } catch(e) {}
+  if (btn) { btn.disabled = false; btn.textContent = 'Coba Lagi'; }
+}
+
+function showApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+  const name = currentUser?.name || currentUser?.username || '—';
+  document.getElementById('userName').textContent = isAdminMode ? '👑 ' + name : name;
+  // Admin mode: akses penuh seperti desainer (bisa submit, import DXF, dll)
+  loadJobs();
+  // Smart polling: cek hash tiap 3 detik, fetch data hanya jika ada perubahan
+  setInterval(checkForChanges, 3_000);
+}
+
+let _lastJobsHash = null;
+async function checkForChanges() {
+  try {
+    const r = await fetch('/designer-jobs.php?hash=1', {headers:{'Authorization':'Bearer '+token}});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (_lastJobsHash === null) { _lastJobsHash = d.hash; return; }
+    if (d.hash !== _lastJobsHash) {
+      _lastJobsHash = d.hash;
+      loadJobs();
+    }
+  } catch(e) {}
+}
+
+// ── Load Jobs ─────────────────────────────────────────────────────────────
+let _jobsLoaded = false;
+async function loadJobs() {
+  const el = document.getElementById('jobList');
+  if (!_jobsLoaded) el.innerHTML = '<div class="loading-text">Memuat order...</div>';
+  try {
+    const r = await fetch('/designer-jobs.php', {headers:{'Authorization':'Bearer '+token}});
+    if (r.status === 401 || r.status === 403) {
+      const err = await r.json().catch(() => ({}));
+      if (err.error === 'internet_blocked') { showWifiBlock(); return; }
+      doLogout(); return;
+    }
+    const d = await r.json();
+    _jobsLoaded = true;
+    renderJobs(d.jobs || []);
+    // Sinkronkan hash setelah full fetch agar tidak double-fetch
+    try {
+      const rh = await fetch('/designer-jobs.php?hash=1', {headers:{'Authorization':'Bearer '+token}});
+      if (rh.ok) { const dh = await rh.json(); _lastJobsHash = dh.hash; }
+    } catch(e2) {}
+  } catch(e) {
+    if (!_jobsLoaded) el.innerHTML = '<div class="empty-state">⚠️ Gagal memuat data</div>';
+  }
+}
+
+function renderJobs(jobs) {
+  const el = document.getElementById('jobList');
+  if (!jobs.length) {
+    el.innerHTML = '<div class="empty-state">✅<p>Tidak ada order yang perlu dikerjakan saat ini.</p></div>';
+    return;
+  }
+  const proses = jobs.filter(j => j.status === 'PROSES_DESAIN');
+  const review = jobs.filter(j => j.status === 'REVIEW_DESAIN');
+  const convert = jobs.filter(j => j.status === 'SVG_TO_DXF');
+  let html = '';
+  if (proses.length) {
+    html += `<div class="section-title">✏️ Proses Desain (${proses.length})</div>`;
+    proses.forEach(j => { html += jobCardHtml(j); });
+  }
+  if (review.length) {
+    html += `<div class="section-title" style="color:var(--yellow)">👁️ Ditinjau Pelanggan (${review.length})</div>`;
+    review.forEach(j => { html += jobCardHtml(j); });
+  }
+  if (convert.length) {
+    html += `<div class="section-title" style="color:var(--red)">⚙️ Convert SVG → DXF (${convert.length})</div>`;
+    convert.forEach(j => { html += jobCardHtml(j); });
+  }
+  el.innerHTML = html;
+}
+
+function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+function attrEsc(s){ return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;') }
+function normalizeDxfFile(f) {
+  if (typeof f === 'string') return { filename: f, path: '' };
+  return { filename: f?.filename || '', path: f?.path || '' };
+}
+function dlFile(url) {
+  try { const u = new URL(url, location.origin); url = u.pathname; } catch(e) {}
+  const ifr = document.createElement('iframe');
+  ifr.style.display = 'none';
+  ifr.src = '/dl.php?f=' + encodeURIComponent(url);
+  document.body.appendChild(ifr);
+  setTimeout(() => ifr.remove(), 10000);
+}
+let galleryDesignerPassword = '';
+let gallerySearchTimer = null;
+let gallerySize = localStorage.getItem('gallerySize') === 'std' ? 'std' : 'xl';
+let galleryPreloadRun = 0;
+const GALLERY_MUSIC_FALLBACK = '/audio/vidssave.com%20FUNKOT%20PALEMBANG%20-%20DIMANA%20HATIMU%20NEW%202026%20BY%20DJ%20ALMIRA%20BERTO%20LOW.mp3';
+let galleryMusicAudio = null;
+let galleryMusicMuted = localStorage.getItem('galleryMusicMuted') === '1';
+let galleryMusicTracks = [];
+let galleryMusicLastUrl = localStorage.getItem('galleryMusicLastUrl') || '';
+let galleryMusicRun = 0;
+async function requestGalleryPassword(force = false) {
+  if (isAdminMode) return '';
+  if (galleryDesignerPassword && !force) return galleryDesignerPassword;
+  const pw = prompt('Masukkan password desainer untuk membuka Galeri:');
+  if (!pw) return null;
+  galleryDesignerPassword = pw;
+  return pw;
+}
+async function openGalleryModal() {
+  const pw = await requestGalleryPassword();
+  if (pw === null) return;
+  document.querySelector('#modalOverlay .modal')?.classList.add('gallery-modal');
+  document.getElementById('modalTitle').textContent = 'Galeri Desain Disetujui';
+  const musicBtn = document.getElementById('galleryMusicBtn');
+  if (musicBtn) musicBtn.style.display = '';
+  document.getElementById('modalBody').innerHTML = `
+    <div class="gallery-toolbar">
+      <input id="gallerySearch" class="gallery-search" type="search" placeholder="Cari nama pelanggan, alamat, no JO..." autocomplete="off" oninput="scheduleGallerySearch()">
+      ${gallerySizeToggleHtml()}
+      <button class="btn btn-ghost btn-sm" onclick="loadDesignerGallery()">Refresh</button>
+    </div>
+    <div id="galleryResults" class="gallery-empty">Memuat galeri...</div>
+  `;
+  const submitBtn = document.getElementById('submitBtn');
+  if (submitBtn) submitBtn.style.display = 'none';
+  document.getElementById('modalOverlay').classList.add('open');
+  updateGalleryMusicButton();
+  startGalleryMusic();
+  requestAnimationFrame(() => document.getElementById('gallerySearch')?.focus());
+  loadDesignerGallery();
+}
+function galleryMusicIcon() {
+  if (galleryMusicMuted) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+  }
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>';
+}
+function getGalleryMusicAudio() {
+  if (!galleryMusicAudio) {
+    galleryMusicAudio = new Audio();
+    galleryMusicAudio.loop = false;
+    galleryMusicAudio.volume = 0.45;
+    galleryMusicAudio.preload = 'auto';
+    galleryMusicAudio.addEventListener('ended', () => playRandomGalleryMusic(false));
+  }
+  return galleryMusicAudio;
+}
+function cachedGalleryMusicTracks() {
+  if (galleryMusicTracks.length) return galleryMusicTracks;
+  try {
+    const cached = JSON.parse(localStorage.getItem('galleryMusicTracks') || '[]');
+    if (Array.isArray(cached)) {
+      galleryMusicTracks = cached.filter(t => t?.url);
+    }
+  } catch(e) {}
+  return galleryMusicTracks;
+}
+async function refreshGalleryMusicTracks() {
+  try {
+    const r = await fetch('/japi/gallery-music.php', { headers: { 'Authorization': 'Bearer ' + token } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) throw new Error(d.error || 'Gagal memuat musik galeri');
+    galleryMusicTracks = (d.tracks || []).filter(t => t?.url);
+    localStorage.setItem('galleryMusicTracks', JSON.stringify(galleryMusicTracks));
+    return galleryMusicTracks;
+  } catch(e) {
+    return cachedGalleryMusicTracks();
+  }
+}
+function pickGalleryMusicTrack() {
+  const tracks = cachedGalleryMusicTracks();
+  const pool = tracks.length ? tracks : [{ url: GALLERY_MUSIC_FALLBACK, title: 'Musik Galeri' }];
+  if (pool.length === 1) return pool[0];
+  const choices = pool.filter(t => t.url !== galleryMusicLastUrl);
+  return (choices.length ? choices : pool)[Math.floor(Math.random() * (choices.length ? choices.length : pool.length))];
+}
+function playGalleryMusicTrack(track) {
+  if (!track?.url || galleryMusicMuted) return;
+  const audio = getGalleryMusicAudio();
+  audio.pause();
+  audio.src = track.url;
+  audio.muted = false;
+  audio.currentTime = 0;
+  galleryMusicLastUrl = track.url;
+  localStorage.setItem('galleryMusicLastUrl', galleryMusicLastUrl);
+  audio.play().catch(() => {});
+}
+function playRandomGalleryMusic(reset = true) {
+  if (galleryMusicMuted) return;
+  if (reset) galleryMusicRun++;
+  playGalleryMusicTrack(pickGalleryMusicTrack());
+}
+function updateGalleryMusicButton() {
+  const btn = document.getElementById('galleryMusicBtn');
+  if (!btn) return;
+  btn.innerHTML = galleryMusicIcon();
+  btn.title = galleryMusicMuted ? 'Nyalakan musik galeri' : 'Mute musik galeri';
+  btn.setAttribute('aria-label', btn.title);
+}
+function startGalleryMusic() {
+  updateGalleryMusicButton();
+  if (galleryMusicMuted) return;
+  const run = ++galleryMusicRun;
+  playRandomGalleryMusic(false);
+  refreshGalleryMusicTracks().then((tracks) => {
+    if (run !== galleryMusicRun || galleryMusicMuted || !tracks.length) return;
+    const audio = getGalleryMusicAudio();
+    if (!audio.src || audio.src.endsWith(GALLERY_MUSIC_FALLBACK)) {
+      playRandomGalleryMusic(false);
+    }
+  });
+}
+function stopGalleryMusic() {
+  galleryMusicRun++;
+  if (!galleryMusicAudio) return;
+  galleryMusicAudio.pause();
+  galleryMusicAudio.currentTime = 0;
+}
+function pauseGalleryMusicForMute() {
+  if (!galleryMusicAudio) return;
+  galleryMusicAudio.muted = true;
+}
+function resumeGalleryMusicAfterMute() {
+  updateGalleryMusicButton();
+  const audio = getGalleryMusicAudio();
+  if (audio.src) {
+    audio.muted = false;
+    if (audio.paused) audio.play().catch(() => {});
+    return;
+  }
+  startGalleryMusic();
+}
+function toggleGalleryMusic(ev) {
+  ev?.stopPropagation?.();
+  galleryMusicMuted = !galleryMusicMuted;
+  localStorage.setItem('galleryMusicMuted', galleryMusicMuted ? '1' : '0');
+  updateGalleryMusicButton();
+  if (galleryMusicMuted) pauseGalleryMusicForMute();
+  else resumeGalleryMusicAfterMute();
+}
+function scheduleGallerySearch() {
+  clearTimeout(gallerySearchTimer);
+  gallerySearchTimer = setTimeout(loadDesignerGallery, 250);
+}
+function gallerySizeToggleHtml() {
+  return `<div class="gallery-size-toggle" role="group" aria-label="Ukuran galeri">
+    <button type="button" data-gallery-size="std" class="${gallerySize === 'std' ? 'active' : ''}" onclick="setGallerySize('std')">Standar</button>
+    <button type="button" data-gallery-size="xl" class="${gallerySize === 'xl' ? 'active' : ''}" onclick="setGallerySize('xl')">Extra Large</button>
+  </div>`;
+}
+function setGallerySize(size) {
+  gallerySize = size === 'std' ? 'std' : 'xl';
+  localStorage.setItem('gallerySize', gallerySize);
+  applyGallerySize();
+}
+function applyGallerySize() {
+  const box = document.getElementById('galleryResults');
+  if (box?.classList.contains('gallery-grid')) {
+    box.classList.toggle('gallery-grid-xl', gallerySize === 'xl');
+  }
+  document.querySelectorAll('[data-gallery-size]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.gallerySize === gallerySize);
+  });
+}
+async function loadDesignerGallery() {
+  const box = document.getElementById('galleryResults');
+  const input = document.getElementById('gallerySearch');
+  if (!box) return;
+  if (!isAdminMode && !galleryDesignerPassword) {
+    const pw = await requestGalleryPassword(true);
+    if (pw === null) return;
+  }
+  box.className = 'gallery-empty';
+  box.textContent = 'Memuat galeri...';
+  const q = input?.value?.trim() || '';
+  try {
+    const headers = { 'Authorization': 'Bearer ' + token };
+    if (!isAdminMode) headers['X-Designer-Password'] = galleryDesignerPassword;
+    const r = await fetch('/japi/gallery.php?limit=300&q=' + encodeURIComponent(q), { headers });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { doLogout(); return; }
+    if (r.status === 403 && d.error === 'internet_blocked') { showWifiBlock(); return; }
+    if (!r.ok) throw new Error(d.error || 'Gagal memuat galeri');
+    renderGalleryItems(d.items || [], q);
+  } catch(e) {
+    if (/password/i.test(e.message)) galleryDesignerPassword = '';
+    box.className = 'gallery-empty';
+    box.textContent = e.message;
+  }
+}
+function renderGalleryItems(items, q) {
+  const box = document.getElementById('galleryResults');
+  if (!box) return;
+  galleryPreloadRun++;
+  if (!items.length) {
+    box.className = 'gallery-empty';
+    box.textContent = q ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada desain yang disetujui konsumen.';
+    return;
+  }
+  box.className = 'gallery-grid';
+  applyGallerySize();
+  const eagerCount = gallerySize === 'xl' ? 6 : 12;
+  box.innerHTML = items.map((it, idx) => {
+    const name = it.customer_name || '-';
+    const address = it.customer_address || '';
+    const title = [name, address].filter(v => v && v !== '-').join(' - ') || '-';
+    const meta = [it.order_number, it.material_type].filter(Boolean).join(' - ');
+    const full = it.image_url || '';
+    const thumb = it.thumb_url || full;
+    const eager = idx < eagerCount;
+    return `<div class="gallery-card">
+      <img class="gallery-thumb" src="${attrEsc(thumb)}" data-full="${attrEsc(full)}" data-fallback="${attrEsc(full)}" alt="${attrEsc(name)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${idx < 4 ? 'high' : 'auto'}" onclick="openGalleryImage(this.dataset.full)" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity=.35}">
+      <div class="gallery-info">
+        <div class="gallery-customer" title="${attrEsc(title)}">${esc(title)}</div>
+        <div class="gallery-order" title="${attrEsc(meta)}">${esc(meta)}</div>
+      </div>
+    </div>`;
+  }).join('');
+  preloadGalleryThumbs(items, eagerCount);
+}
+function preloadGalleryThumbs(items, startIndex = 0) {
+  const run = ++galleryPreloadRun;
+  const urls = [...new Set(items.slice(startIndex).map(it => it.thumb_url || it.image_url).filter(Boolean))];
+  let next = 0;
+  let active = 0;
+  const pump = () => {
+    if (run !== galleryPreloadRun) return;
+    while (active < 4 && next < urls.length) {
+      active++;
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = img.onerror = () => { active--; pump(); };
+      img.src = urls[next++];
+    }
+  };
+  setTimeout(pump, 120);
+}
+function openGalleryImage(url) {
+  if (!url) return;
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<img src="${attrEsc(url)}" style="max-width:90vw;max-height:88vh;object-fit:contain;border-radius:10px;background:#000">`;
+  ov.onclick = () => ov.remove();
+  document.body.appendChild(ov);
+}
+function fmtDate(d) {
+  if (!d) return '-';
+  const m = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
+  const t = new Date(d);
+  return t.getDate()+' '+m[t.getMonth()]+' '+t.getFullYear();
+}
+function fmtNum(n) {
+  const f = parseFloat(n) || 0;
+  return f % 1 === 0 ? f.toString() : f.toString();
+}
+
+function jobCardHtml(j) {
+  const size = JSON.parse(j.size || '{}');
+  const items = size.items || [];
+  const thick = j.thickness ? parseFloat(j.thickness)+'mm' : '';
+  const isRevisi = j.status === 'SVG_TO_DXF';
+  const isReview = j.status === 'REVIEW_DESAIN';
+  const badgeClass = isRevisi ? 'badge-revisi' : isReview ? 'badge-review' : 'badge-proses';
+  const badgeLabel = isRevisi ? '🔄 REVISI' : isReview ? '👁️ DITINJAU' : 'PROSES DESAIN';
+  const revisiBox = isRevisi && j.revisi_msg
+    ? `<div class="revisi-box"><strong>📝 Catatan Revisi dari Admin:</strong>${esc(j.revisi_msg)}</div>`
+    : '';
+  const reviewBox = isReview
+    ? `<div class="review-box"><strong>⏳ Sedang ditinjau pelanggan</strong>Menunggu persetujuan konsumen — masih berpeluang revisi</div>`
+    : '';
+  return `<div class="job-card" onclick="openModal(${j.id})">
+    <div class="job-card-top">
+      <div>
+        <div class="job-num">${esc(j.order_number)}</div>
+        <div class="job-name">${esc(j.job_name || j.customer_name)}</div>
+      </div>
+      <span class="badge ${badgeClass}">${badgeLabel}</span>
+    </div>
+    <div class="job-meta">
+      <span>👤 ${esc(j.customer_name)}</span>
+      ${j.material_type ? `<span>🔧 ${esc(j.material_type)}${thick ? ' '+thick : ''}</span>` : ''}
+      ${j.deadline ? `<span>📅 ${fmtDate(j.deadline)}</span>` : ''}
+      <span>📐 ${items.length} item</span>
+    </div>
+    ${revisiBox}
+    ${reviewBox}
+  </div>`;
+}
+
+// ── Modal ─────────────────────────────────────────────────────────────────
+let jobsCache = [];
+async function openModal(jobId) {
+  jpgDataUrl = null; svgText = null; svgFileName = '';
+  stopGalleryMusic();
+  document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
+  const musicBtn = document.getElementById('galleryMusicBtn');
+  if (musicBtn) musicBtn.style.display = 'none';
+  document.getElementById('modalOverlay').classList.add('open');
+
+  // Fetch fresh job data
+  let job = null;
+  try {
+    const r = await fetch('/designer-jobs.php', {headers:{'Authorization':'Bearer '+token}});
+    const d = await r.json();
+    job = (d.jobs || []).find(j => j.id === jobId);
+  } catch(e) {}
+
+  if (!job) { closeModal(); return; }
+  currentJob = job;
+
+  const size = JSON.parse(job.size || '{}');
+  const items = size.items || [];
+  const thick = job.thickness ? parseFloat(job.thickness) + 'mm' : '';
+  const materialFull = [job.material_type, thick].filter(Boolean).join(' ');
+
+  document.getElementById('modalTitle').textContent = job.order_number;
+
+  // Fetch existing submissions
+  let submissions = [];
+  try {
+    const r2 = await fetch(`/get-submissions.php?jobOrderId=${jobId}`, {headers:{'Authorization':'Bearer '+token}});
+    const d2 = await r2.json();
+    submissions = d2.submissions || [];
+  } catch(e) {}
+
+  // Build items table
+  let itemRows = items.map((it, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td>${fmtNum(it.panjang||0)}</td>
+      <td>${fmtNum(it.lebar||0)}</td>
+      <td>${fmtNum(it.tebal||0)}</td>
+      <td>${it.qty||1}</td>
+      <td>${esc(it.catatan||it.notes||'-')}</td>
+    </tr>`).join('');
+
+  // Build history
+  let histHtml = '';
+  if (submissions.length) {
+    histHtml = `<div class="history-section">
+      <h3>📂 Riwayat Kiriman (${submissions.length})</h3>`;
+    submissions.forEach(s => {
+      const dt = new Date(s.submitted_at);
+      const dtStr = `${dt.getDate()} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'][dt.getMonth()]} ${dt.getFullYear()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      histHtml += `<div class="history-item">
+        ${s.jpg_url ? `<img class="history-thumb" src="${s.jpg_url}" onerror="this.style.display='none'">` : '<div class="history-thumb"></div>'}
+        <div class="history-meta">
+          <div class="rev">${s.revision_num === 1 ? 'Desain Awal' : 'Revisi ke-'+(s.revision_num-1)} ${s.wa_sent ? '<span class="wa-badge">✓ WA</span>' : ''}</div>
+          <div class="time">${dtStr} — ${esc(s.designer_name||'')}</div>
+          ${s.notes ? `<div class="hnotes">${esc(s.notes)}</div>` : ''}
+          ${s.svg_url ? `<div class="hnotes"><a href="#" onclick="event.preventDefault();dlFile('${s.svg_url}')" style="color:var(--accent)">⬇ Download SVG</a></div>` : ''}
+        </div>
+      </div>`;
+    });
+    histHtml += '</div>';
+  }
+
+  const isReviewStatus = job.status === 'REVIEW_DESAIN';
+  const isSvgToDxf = job.status === 'SVG_TO_DXF';
+
+  // Shared: info grid + items table
+  const infoGridHtml = `
+    <div class="info-grid">
+      <div class="info-item"><label>No. Order</label><div class="val">${esc(job.order_number)}</div></div>
+      <div class="info-item"><label>Pelanggan</label><div class="val">${esc(job.customer_name)}</div></div>
+      <div class="info-item"><label>Material</label><div class="val">${esc(materialFull||'-')}</div></div>
+      <div class="info-item"><label>Deadline</label><div class="val">${fmtDate(job.deadline)}</div></div>
+      ${job.notes ? `<div class="info-item full"><label>Catatan Order</label><div class="val">${esc(job.notes)}</div></div>` : ''}
+      ${job.catatan_desainer ? `<div class="info-item full"><label>Catatan Desainer</label><div class="val">${esc(job.catatan_desainer)}</div></div>` : ''}
+    </div>
+    <table class="tbl">
+      <thead><tr><th>No</th><th>Panjang</th><th>Lebar/T</th><th>Tebal</th><th>Qty</th><th>Catatan</th></tr></thead>
+      <tbody>${itemRows || '<tr><td colspan="6" style="color:var(--text3);text-align:center">—</td></tr>'}</tbody>
+    </table>`;
+
+  const submitBtn = document.getElementById('submitBtn');
+
+  if (isSvgToDxf) {
+    // ── SVG_TO_DXF: tampilkan SVG approved + form DXF upload ──
+    const revisiHtml = job.revisi_msg
+      ? `<div class="revisi-box" style="margin-bottom:16px"><strong>📝 Catatan Revisi dari Admin:</strong>${esc(job.revisi_msg)}</div>` : '';
+
+    // Cari submission terakhir yang sudah dikirim WA (approved)
+    const approvedSub = submissions.find(s => s.wa_sent) || submissions[0];
+    let approvedHtml = '';
+    if (approvedSub) {
+      approvedHtml = `<div class="approved-svg">
+        <h3>✅ Desain yang Disetujui</h3>
+        ${approvedSub.jpg_url ? `<img class="svg-preview" src="${approvedSub.jpg_url}" onerror="this.style.display='none'">` : ''}
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          ${approvedSub.svg_url ? `<a class="svg-link" href="#" onclick="event.preventDefault();dlFile('${approvedSub.svg_url}')">⬇ Download SVG</a>` : ''}
+          ${approvedSub.jpg_url ? `<a class="svg-link" href="${approvedSub.jpg_url}" target="_blank" style="background:var(--bg4);color:var(--text)">🖼 Lihat JPG</a>` : ''}
+        </div>
+      </div>`;
+    }
+
+    // Fetch existing DXF files for this job
+    let existingDxf = [];
+    try {
+      const rd = await fetch(`/designer-import-dxf.php?jobId=${jobId}`, {headers:{'Authorization':'Bearer '+token}});
+      if (rd.ok) {
+        const dd = await rd.json();
+        existingDxf = (dd.files || []).map(normalizeDxfFile).filter(f => f.filename);
+      }
+    } catch(e3) {}
+    _currentExistingDxf = existingDxf;
+
+    // DXF section: existing files + upload form (hanya can_import_dxf)
+    let dxfFormHtml = '';
+    if (canImportDxf) {
+      dxfFiles = []; // reset
+      _existingDxfCount = existingDxf.length;
+      // Existing DXF files
+      let existingHtml = '';
+      if (existingDxf.length) {
+        existingHtml = existingDxf.map((f, i) =>
+          `<div class="dxf-part">
+            <span class="dxf-label">Part ${i + 1}</span>
+            <div class="dxf-file-name" style="color:var(--green)">✅ ${esc(f.filename)}</div>
+            <button class="btn-remove" onclick="unlinkDesainerDxf(${jobId},${i})" title="Lepas koneksi DXF">✕</button>
+          </div>`
+        ).join('');
+      }
+      const nextPart = existingDxf.length + 1;
+      _dxfPartCount = existingDxf.length > 0 ? 0 : 1;
+      // Jika belum ada DXF, tampilkan input Part 1. Jika sudah ada, langsung tombol tambah.
+      const newPartHtml = existingDxf.length === 0 ? `
+        <div class="dxf-part" data-idx="0">
+          <span class="dxf-label">Part 1</span>
+          <div class="dxf-file-name empty" id="dxfName0">Belum dipilih</div>
+          <button class="btn-choose" onclick="document.getElementById('dxfInput0').click()">Pilih File</button>
+          <input type="file" id="dxfInput0" accept=".dxf" onchange="onDxfFile(0,this)">
+        </div>` : '';
+
+      dxfFormHtml = `<div class="dxf-section">
+        <h3>📁 File DXF ${existingDxf.length ? '' : '<span style="color:var(--red);font-size:.75rem">*wajib</span>'}</h3>
+        ${existingHtml}
+        <div id="dxfPartsContainer">${newPartHtml}</div>
+        <button class="btn-add-part" onclick="addDxfPart()">+ Tambah Part ${existingDxf.length ? nextPart : ''}</button>
+      </div>`;
+    } else {
+      // Freelance/non-import: tampilkan existing DXF jika ada, atau info readonly
+      let existingHtml = '';
+      if (existingDxf.length) {
+        existingHtml = `<div class="dxf-section">
+          <h3>📁 File DXF</h3>` + existingDxf.map((f, i) =>
+            `<div class="dxf-part">
+              <span class="dxf-label">Part ${i + 1}</span>
+              <div class="dxf-file-name" style="color:var(--green)">✅ ${esc(f.filename)}</div>
+            </div>`
+          ).join('') + `</div>`;
+      }
+      dxfFormHtml = existingHtml || `<div class="dxf-readonly-info">
+        🔒 Convert SVG → DXF ditangani oleh desainer internal BCM.<br>
+        Anda dapat melihat progress order ini.
+      </div>`;
+    }
+
+    // Riwayat di SVG_TO_DXF: hidden default, toggle button
+    const histToggleHtml = submissions.length ? `
+      <div style="margin-top:16px;border-top:1px solid var(--bg3);padding-top:12px">
+        <button class="btn-add-part" onclick="const w=document.getElementById('dxfHistWrap');w.style.display=w.style.display==='none'?'':'none';this.textContent=w.style.display==='none'?'📂 Lihat Riwayat Kiriman (${submissions.length})':'📂 Sembunyikan Riwayat'">📂 Lihat Riwayat Kiriman (${submissions.length})</button>
+        <div id="dxfHistWrap" style="display:none;margin-top:10px">${histHtml}</div>
+      </div>` : '';
+
+    document.getElementById('modalBody').innerHTML = `
+      ${revisiHtml}
+      ${infoGridHtml}
+      ${approvedHtml}
+      ${dxfFormHtml}
+      ${histToggleHtml}
+    `;
+
+    // Tombol footer
+    if (canImportDxf) {
+      if (existingDxf.length) {
+        submitBtn.style.display = '';
+        submitBtn.disabled = false;
+        submitBtn.textContent = '➡️ Lanjut ke Antri Cutting';
+        submitBtn.onclick = submitDxf;
+      } else {
+        submitBtn.style.display = '';
+        submitBtn.disabled = false;
+        submitBtn.textContent = '📁 Upload DXF → Antri Cutting';
+        submitBtn.onclick = submitDxf;
+      }
+    } else {
+      submitBtn.style.display = 'none';
+    }
+
+  } else {
+    // ── PROSES_DESAIN / REVIEW_DESAIN: form upload JPG + SVG ──
+    const reviewInfoHtml = isReviewStatus ? `
+      <div class="review-info">
+        <div class="ri-icon">👁️</div>
+        <div class="ri-title">Sedang Ditinjau Pelanggan</div>
+        <div class="ri-desc">Desain Anda sedang ditinjau oleh konsumen.<br>Masih berpeluang revisi jika konsumen meminta perubahan.</div>
+      </div>` : '';
+
+    document.getElementById('modalBody').innerHTML = `
+      ${reviewInfoHtml}
+      ${infoGridHtml}
+
+      <div class="upload-section">
+        <h3>🖼 JPG Preview <span style="color:var(--red);font-size:.75rem">*wajib</span></h3>
+        <div class="drop-area" id="jpgDrop" ondragover="onDragOver(event,'jpgDrop')" ondragleave="onDragLeave('jpgDrop')" ondrop="onDropJpg(event)">
+          <input type="file" accept="image/jpeg,image/jpg,image/png" onchange="onJpgFile(this)">
+          <div class="drop-hint">Klik atau <strong>drag & drop</strong> file JPG/PNG di sini</div>
+          <img class="preview-img" id="jpgPreview">
+        </div>
+      </div>
+
+      <div class="upload-section">
+        <h3>📄 SVG File <span style="color:var(--red);font-size:.75rem">*wajib</span></h3>
+        <div class="drop-area" id="svgDrop" ondragover="onDragOver(event,'svgDrop')" ondragleave="onDragLeave('svgDrop')" ondrop="onDropSvg(event)">
+          <input type="file" accept=".svg,image/svg+xml" onchange="onSvgFile(this)">
+          <div class="drop-hint">Klik atau <strong>drag & drop</strong> file SVG di sini</div>
+        </div>
+        <div class="svg-info" id="svgInfo"><span>📄 </span><span class="svg-name" id="svgName"></span></div>
+      </div>
+
+      <div class="upload-section">
+        <h3>📝 Catatan (opsional)</h3>
+        <textarea class="notes-input" id="submitNotes" placeholder="Keterangan tambahan, misal: sudah disesuaikan dengan referensi..."></textarea>
+      </div>
+
+      ${histHtml}
+    `;
+
+    submitBtn.style.display = '';
+    submitBtn.disabled = false;
+    submitBtn.textContent = '📤 Kirim ke Grup Desain';
+    submitBtn.onclick = submitDesign;
+  }
+}
+
+function closeModal() {
+  stopGalleryMusic();
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
+  const musicBtn = document.getElementById('galleryMusicBtn');
+  if (musicBtn) musicBtn.style.display = 'none';
+  currentJob = null; jpgDataUrl = null; svgText = null; svgFileName = '';
+  dxfFiles = []; _dxfPartCount = 1; _currentExistingDxf = [];
+  // Reset submit button for next modal open
+  const sb = document.getElementById('submitBtn');
+  if (sb) {
+    sb.style.display = '';
+    sb.onclick = submitDesign;
+    sb.textContent = '📤 Kirim ke Grup Desain';
+  }
+}
+
+// ── File Handlers ─────────────────────────────────────────────────────────
+function onDragOver(e, id) { e.preventDefault(); document.getElementById(id).classList.add('drag-over'); }
+function onDragLeave(id) { document.getElementById(id).classList.remove('drag-over'); }
+
+function onDropJpg(e) {
+  e.preventDefault(); document.getElementById('jpgDrop').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) readJpg(file);
+}
+function onJpgFile(inp) { if (inp.files[0]) readJpg(inp.files[0]); }
+function readJpg(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 1200;
+      let w = img.width, h = img.height;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      jpgDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const prev = document.getElementById('jpgPreview');
+      prev.src = jpgDataUrl; prev.style.display = 'block';
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function onDropSvg(e) {
+  e.preventDefault(); document.getElementById('svgDrop').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) readSvg(file);
+}
+function onSvgFile(inp) { if (inp.files[0]) readSvg(inp.files[0]); }
+function readSvg(file) {
+  svgFileName = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    svgText = ev.target.result;
+    document.getElementById('svgName').textContent = svgFileName;
+    document.getElementById('svgInfo').style.display = 'block';
+  };
+  reader.readAsText(file);
+}
+
+// ── Watermark ─────────────────────────────────────────────────────────────
+function fmtDateShort(d) {
+  if (!d) return '-';
+  const s = (d + '').split('T')[0].replace(' ', '-').split('-');
+  return s.length === 3 ? `${s[2]}/${s[1]}/${s[0]}` : (d + '');
+}
+
+function buildCleanDesignImage(imgDataUrl, job) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const W = img.width;
+      const scale  = Math.max(0.7, W / 1200);
+      const fs     = Math.round(16 * scale);   // value font size
+      const fsLbl  = Math.round(12 * scale);   // small label font size
+      const fsWarn = Math.round(15 * scale);   // warning font size
+      const pad    = Math.round(18 * scale);
+      const midX   = Math.round(W * 0.5);      // column divider
+
+      const material     = [(job.material_type||''), job.thickness ? parseFloat(job.thickness)+'mm' : ''].filter(Boolean).join(' ') || '-';
+      const customerLine = [job.customer_name, job.customer_address].filter(Boolean).join(' - ');
+      const hasNotes     = !!job.notes;
+      const sizeData     = JSON.parse(job.size || '{}');
+      const bahanMap     = { perusahaan: 'Bahan Perusahaan', pelanggan: 'Bahan Pelanggan', campuran: 'Campuran' };
+      const bahanLabel   = bahanMap[job.bahan_dari || ''] || '';
+      const materialFull = material + (bahanLabel ? ' - ' + bahanLabel : '');
+
+      const rowH = Math.round(48 * scale);
+
+      // ── Warning strip height (above image) ──────────────────────────────
+      const warnLines = [
+        'MOHON DICEK KEMBALI UKURAN, JUMLAH & MOTIF.',
+        'KAMI TIDAK MENERIMA KOMPLAIN APABILA GAMBAR SUDAH DISETUJUI KONSUMEN',
+      ];
+      const warnLineH = fsWarn + Math.round(8 * scale);
+      const warnH = Math.round(pad * 0.7) + warnLines.length * warnLineH + Math.round(pad * 0.5);
+
+      // ── Info table height (below image) ─────────────────────────────────
+      // Row 1 (2 cols): Pelanggan | Material
+      // Row 2 (2 cols): No. Order | Tgl Masuk
+      // Row 3 (full): Catatan — optional
+      const tableH = rowH * (hasNotes ? 3 : 2) + Math.round(pad * 0.4);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = warnH + img.height + tableH;
+      const ctx = canvas.getContext('2d');
+
+      const stroke = (color, lw, x1, y1, x2, y2) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      };
+
+      // ── Draw warning strip (text centered) ──────────────────────────────
+      ctx.fillStyle = '#fff8f8';
+      ctx.fillRect(0, 0, W, warnH);
+      ctx.strokeStyle = '#cc0000';
+      ctx.lineWidth = Math.max(2, Math.round(3 * scale));
+      ctx.strokeRect(0, 0, W, warnH);
+      ctx.fillStyle = '#cc0000';
+      ctx.font = `bold ${fsWarn}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      warnLines.forEach((line, i) => {
+        const y = Math.round(pad * 0.7) + (i + 1) * warnLineH - Math.round(4 * scale);
+        ctx.fillText(line, W / 2, y, W - pad);
+      });
+      ctx.textAlign = 'left';
+
+      // ── Draw original image ──────────────────────────────────────────────
+      ctx.drawImage(img, 0, warnH);
+
+      // ── Draw info table ──────────────────────────────────────────────────
+      const tY = warnH + img.height; // table top Y
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, tY, W, tableH);
+      ctx.strokeStyle = '#222222';
+      ctx.lineWidth = Math.max(2, Math.round(2 * scale));
+      ctx.strokeRect(0, tY, W, tableH);
+
+      const r1 = tY;
+      const r2 = tY + rowH;
+      const r3 = tY + rowH * 2;
+      const cp = Math.round(pad * 0.55); // cell padding
+
+      // Helper: draw a cell with small gray label + bold value
+      const drawCell = (lbl, val, x, y, maxW) => {
+        ctx.fillStyle = '#888888';
+        ctx.font = `${fsLbl}px Arial, sans-serif`;
+        ctx.fillText(lbl, x, y + Math.round(fsLbl * 1.1), maxW);
+        ctx.fillStyle = '#111111';
+        ctx.font = `bold ${fs}px Arial, sans-serif`;
+        ctx.fillText(val, x, y + Math.round(fsLbl * 1.3) + Math.round(fs * 1.05), maxW);
+      };
+
+      // Row separators
+      stroke('#bbbbbb', 0.8, 0, r2, W, r2);
+      if (hasNotes) stroke('#bbbbbb', 0.8, 0, r3, W, r3);
+      // Column divider (rows 1 & 2 only)
+      stroke('#aaaaaa', 0.8, midX, r1, midX, hasNotes ? r3 : tY + tableH);
+
+      // Row 1
+      drawCell('PELANGGAN', customerLine, cp, r1 + cp, midX - cp * 2);
+      drawCell('BAHAN / MATERIAL', materialFull, midX + cp, r1 + cp, midX - cp * 2);
+      // Row 2
+      drawCell('NO. ORDER', job.order_number || '-', cp, r2 + cp, midX - cp * 2);
+      drawCell('TANGGAL MASUK', fmtDateShort(job.date_in), midX + cp, r2 + cp, midX - cp * 2);
+      // Row 3: Catatan full width
+      if (hasNotes) {
+        drawCell('CATATAN', job.notes, cp, r3 + cp, W - cp * 2);
+      }
+
+      resolve({
+        dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+        renderMeta: {
+          designY: warnH,
+          designHeight: img.height,
+          canvasWidth: W,
+          canvasHeight: canvas.height,
+        },
+      });
+    };
+    img.src = imgDataUrl;
+  });
+}
+
+// ── Submit Design ─────────────────────────────────────────────────────────
+async function submitDesign() {
+  if (!currentJob) return;
+  if (!jpgDataUrl) { toast('JPG wajib diisi', 'error'); return; }
+  if (!svgText)    { toast('SVG wajib diisi', 'error'); return; }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = '⏳ Memproses gambar...';
+
+  try {
+    const cleanDesign = await buildCleanDesignImage(jpgDataUrl, currentJob);
+    btn.textContent = '⏳ Mengirim...';
+    const r = await fetch('/submit-design.php', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body: JSON.stringify({
+        jobOrderId: currentJob.id,
+        jpgCleanData: cleanDesign.dataUrl,
+        jpgRenderMeta: cleanDesign.renderMeta,
+        svgData: svgText,
+        svgOriginalName: svgFileName,
+        notes: document.getElementById('submitNotes').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Gagal mengirim');
+    const lbl = d.revisionNum === 1 ? 'Desain Awal' : `Revisi ke-${d.revisionNum - 1}`;
+    toast(`✅ ${lbl} berhasil dikirim ke grup WA!`, 'success');
+    closeModal();
+    loadJobs();
+  } catch(e) {
+    toast('❌ ' + e.message, 'error');
+    btn.disabled = false; btn.textContent = '📤 Kirim ke Grup Desain';
+  }
+}
+
+// ── DXF Upload (SVG_TO_DXF) ──────────────────────────────────────────────
+let dxfFiles = []; // array of File objects
+let _dxfPartCount = 1;
+let _existingDxfCount = 0; // jumlah DXF yang sudah ada di server
+let _currentExistingDxf = [];
+
+function onDxfFile(idx, input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.dxf')) {
+    toast('Hanya file .dxf yang diizinkan', 'error');
+    input.value = '';
+    return;
+  }
+  dxfFiles[idx] = file;
+  const nameEl = document.getElementById('dxfName' + idx);
+  if (nameEl) {
+    nameEl.textContent = file.name;
+    nameEl.classList.remove('empty');
+  }
+}
+
+function addDxfPart() {
+  const idx = _dxfPartCount++;
+  const container = document.getElementById('dxfPartsContainer');
+  if (!container) return;
+  const div = document.createElement('div');
+  div.className = 'dxf-part';
+  div.dataset.idx = idx;
+  const partNum = _existingDxfCount + idx + 1;
+  div.innerHTML = `
+    <span class="dxf-label">Part ${partNum}</span>
+    <div class="dxf-file-name empty" id="dxfName${idx}">Belum dipilih</div>
+    <button class="btn-choose" onclick="document.getElementById('dxfInput${idx}').click()">Pilih File</button>
+    <input type="file" id="dxfInput${idx}" accept=".dxf" onchange="onDxfFile(${idx},this)">
+    <button class="btn-remove" onclick="removeDxfPart(${idx})" title="Hapus">✕</button>
+  `;
+  container.appendChild(div);
+}
+
+function removeDxfPart(idx) {
+  delete dxfFiles[idx];
+  const container = document.getElementById('dxfPartsContainer');
+  if (!container) return;
+  const part = container.querySelector(`[data-idx="${idx}"]`);
+  if (part) part.remove();
+}
+
+async function unlinkDesainerDxf(jobId, partIdx) {
+  const target = _currentExistingDxf[partIdx] || {};
+  const filename = target.filename || 'DXF';
+  if (!confirm('Lepas koneksi file DXF "' + filename + '" dari job ini?')) return;
+  try {
+    let filePath = target.path || '';
+    if (!filePath) {
+      const listRes = await fetch(`/designer-import-dxf.php?jobId=${jobId}`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const listData = await listRes.json().catch(() => ({}));
+      const latest = (listData.files || []).map(normalizeDxfFile).filter(f => f.filename);
+      filePath = latest[partIdx]?.path || '';
+    }
+    if (!filePath) { toast('DXF tidak ditemukan', 'error'); return; }
+
+    const r = await fetch('/unlink-dxf.php', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId, filePath })
+    });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok || res.error) throw new Error(res.error || 'Gagal melepas DXF');
+    toast('DXF dilepas dari job');
+    // Refresh detail
+    openModal(jobId);
+  } catch(e) { toast('Gagal: ' + e.message, 'error'); }
+}
+
+async function submitDxf() {
+  if (!currentJob) return;
+  const validFiles = dxfFiles.filter(f => f instanceof File);
+  const hasExisting = _existingDxfCount > 0;
+
+  // Jika belum ada DXF sama sekali DAN tidak pilih file baru → error
+  if (!validFiles.length && !hasExisting) {
+    toast('Pilih minimal 1 file DXF', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+
+  // Jika sudah ada DXF dan tidak ada file baru → langsung advance status saja
+  if (!validFiles.length && hasExisting) {
+    btn.textContent = '⏳ Memproses...';
+    try {
+      const r = await fetch('/designer-import-dxf.php?action=advance', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: currentJob.id }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Gagal advance status');
+      toast('✅ Status → Antri Cutting', 'success');
+      closeModal();
+      loadJobs();
+    } catch(e) {
+      toast('❌ ' + e.message, 'error');
+      btn.disabled = false;
+      btn.textContent = '📁 Upload DXF Tambahan → Antri Cutting';
+    }
+    return;
+  }
+
+  btn.textContent = '⏳ Mengupload DXF...';
+
+  try {
+    const formData = new FormData();
+    formData.append('jobId', currentJob.id);
+    validFiles.forEach(f => formData.append('dxfFiles[]', f));
+
+    const r = await fetch('/designer-import-dxf.php', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token },
+      body: formData,
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Gagal upload DXF');
+    toast(`✅ ${d.files?.length || 0} file DXF berhasil diupload → Antri Cutting`, 'success');
+    closeModal();
+    loadJobs();
+  } catch(e) {
+    toast('❌ ' + e.message, 'error');
+    btn.disabled = false;
+    btn.textContent = '📁 Upload DXF → Antri Cutting';
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+function toast(msg, type='success') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`; el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ── Version check — notifikasi pembaruan ──────────────────────────────────
+let _appVersion = null;
+setInterval(async () => {
+  try {
+    const r = await fetch('/version.php?_=' + Date.now());
+    const d = await r.json();
+    if (!d.v) return;
+    if (_appVersion === null) { _appVersion = d.v; return; }
+    if (d.v !== _appVersion) showUpdateBanner();
+  } catch(e) {}
+}, 30_000);
+
+function showUpdateBanner() {
+  if (document.getElementById('updateBanner')) return;
+  const b = document.createElement('div');
+  b.id = 'updateBanner';
+  b.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;background:var(--accent);color:#fff;padding:8px 18px;border-radius:24px;font-size:.82rem;display:flex;align-items:center;gap:10px;box-shadow:0 4px 20px rgba(0,0,0,.4);cursor:pointer';
+  b.innerHTML = '🔄 Pembaruan tersedia <button onclick="location.reload()" style="background:#fff;color:var(--accent);border:none;padding:4px 12px;border-radius:14px;font-size:.78rem;font-weight:600;cursor:pointer">Refresh</button>';
+  b.querySelector('button').addEventListener('click', e => e.stopPropagation());
+  b.addEventListener('click', () => location.reload());
+  document.body.appendChild(b);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+init();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# Local secrets / machine-specific config
+config.local.php
+wa-config.json
+gdrive-config.json
+gdrive-oauth.json
+tiktok-oauth.json
+rclone.conf
+.env
+.env.*
+
+# Runtime uploads, generated media, and large backups
+backups/
+designs/
+payment/
+voice-messages/
+audio/
+
+# Local assistant/editor state
+.claude/
+.vscode/
+.idea/
+
+# Logs, databases, dumps, archives
+*.log
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.backup
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+Petunjuk Recovery.txt
+
+# Dependencies / caches
+node_modules/
+vendor/
+.cache/
+.tmp/
+tmp/
+
+# OS metadata
+.DS_Store
+Thumbs.db

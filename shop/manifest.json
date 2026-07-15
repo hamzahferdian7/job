@@ -1,0 +1,40 @@
+{
+  "name": "Shop BCM",
+  "short_name": "Shop BCM",
+  "description": "Toko online Barokah CNC Madura",
+  "id": "/shop/?app=shop-bcm",
+  "start_url": "/shop/?source=pwa",
+  "scope": "/shop/",
+  "display": "standalone",
+  "background_color": "#f3f4f5",
+  "theme_color": "#03ac0e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/shop-bcm-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/shop-bcm-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Buka Shop BCM",
+      "short_name": "Shop BCM",
+      "url": "/shop/?source=shortcut",
+      "icons": [
+        {
+          "src": "/icons/shop-bcm-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
