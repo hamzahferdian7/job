@@ -58,8 +58,17 @@ $statusFlow = [
     'FINISHING'       => ['label' => 'Finishing',        'icon' => '🔧', 'pct' => 80],
     'QC'             => ['label' => 'Quality Check',     'icon' => '✅', 'pct' => 90],
     'SIAP_JEMPUT'    => ['label' => 'Siap Jemput',      'icon' => '📦', 'pct' => 95],
+    'DALAM_PENGANTARAN' => ['label' => 'Dalam Perjalanan', 'icon' => '🚚', 'pct' => 97],
     'SELESAI'        => ['label' => 'Selesai',           'icon' => '🏁', 'pct' => 100],
 ];
+
+// Caption: pelanggan hanya melihat tahap perjalanan, tanpa koordinat realtime driver.
+if ($job && ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY') {
+    $statusFlow['SIAP_JEMPUT']['label'] = 'Siap Diantar';
+    $statusFlow['SELESAI']['label'] = 'Sudah Sampai';
+} else {
+    unset($statusFlow['DALAM_PENGANTARAN']);
+}
 
 $months = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
 function fmtDate($d) {
@@ -159,9 +168,53 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
         .progress-bar {
             height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden;
         }
+        .progress-bar.progress-race {
+            position: relative;
+            overflow: visible;
+            background: #e5e7eb;
+            border-radius: 999px;
+            box-shadow: inset 0 0 0 1px rgba(148, 163, 184, .22);
+        }
         .progress-fill {
             height: 100%; border-radius: 4px; transition: width 0.6s ease;
             background: linear-gradient(90deg, var(--accent), var(--success));
+        }
+        .progress-bar.progress-race .progress-fill {
+            position: relative;
+            min-width: 10px;
+            overflow: visible;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #00c246, #00d94e 80%, #4eff8e);
+            box-shadow: 0 0 14px rgba(0, 217, 78, .28);
+        }
+        .progress-bar.progress-race .progress-fill::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: repeating-linear-gradient(110deg, rgba(255, 255, 255, .28) 0 8px, transparent 8px 18px);
+            background-size: 32px 100%;
+            animation: progressStripeFlow .55s linear infinite;
+        }
+        .progress-bar.progress-race .progress-fill::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: 0;
+            width: 40px;
+            height: 40px;
+            background: url('/icons/progress-rocket.svg') center / contain no-repeat;
+            filter: drop-shadow(0 0 10px rgba(0, 217, 78, .46)) drop-shadow(0 2px 4px rgba(0, 0, 0, .28));
+            transform: translate(52%, -50%) rotate(7deg);
+            animation: progressRocketFloat .9s ease-in-out infinite;
+        }
+        @keyframes progressStripeFlow {
+            from { background-position: 0 0; }
+            to { background-position: 32px 0; }
+        }
+        @keyframes progressRocketFloat {
+            0%, 100% { transform: translate(52%, -50%) rotate(7deg) scale(.96); }
+            50% { transform: translate(58%, -62%) rotate(13deg) scale(1.04); }
         }
         .progress-label { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: #888; }
 
@@ -265,7 +318,7 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
 
         <!-- Progress bar -->
         <div class="progress-wrap">
-            <div class="progress-bar">
+            <div class="progress-bar progress-race">
                 <div class="progress-fill" style="width:<?= $currentPct ?>%"></div>
             </div>
             <div class="progress-label">
@@ -296,13 +349,17 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
                 <div class="lbl">Prioritas</div>
                 <div class="val"><?= ucfirst($job['priority'] ?? 'normal') ?></div>
             </div>
+            <div class="info-item">
+                <div class="lbl">Penyerahan</div>
+                <div class="val"><?php if (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY'): ?>Diantar<?= !empty($job['delivery_scheduled_date']) ? ' · ' . fmtDate($job['delivery_scheduled_date']) : '' ?><?php else: ?>Dijemput<?php endif; ?></div>
+            </div>
         </div>
     </div>
 
     <!-- Progress cutting/QC data dihitung sekali, dipakai inline di timeline -->
     <?php
-        $cutStatuses = ['PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
-        $qcStatusesTrack = ['QC','SIAP_JEMPUT','SELESAI'];
+        $cutStatuses = ['PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
+        $qcStatusesTrack = ['QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
         $cutItems = is_array($ukuranData) && isset($ukuranData['items']) ? $ukuranData['items'] : (is_array($ukuranData) ? $ukuranData : []);
         $showProgress = in_array($currentStatus, $cutStatuses) && !empty($cutItems) && isset($cutItems[0]['panjang']);
         $cutSaved = []; $qcSavedTrack = [];

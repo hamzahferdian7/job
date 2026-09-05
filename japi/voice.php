@@ -132,7 +132,9 @@ if ($method === 'GET') {
 // ─── POST: simpan pesan suara baru ──────────────────────────────────────────
 if ($method === 'POST') {
     $perms = (array)($jwt['permissions'] ?? []);
-    if (!in_array('job_admin', $perms)) jErr('Hanya admin yang bisa mengirim pesan suara', 403);
+    if (!array_intersect($perms, ['job_admin', 'job_finance'])) {
+        jErr('Hanya admin atau sales yang bisa mengirim pesan suara', 403);
+    }
 
     $body     = json_decode(file_get_contents('php://input'), true) ?: [];
     $audio    = $body['audio']    ?? '';

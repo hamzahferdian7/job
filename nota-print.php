@@ -83,12 +83,32 @@ foreach ($extraCharges as $ch) {
     $extraRows .= '<tr><td style="padding:5px 16px 5px 0;color:#475569">' . $label . '</td><td style="padding:5px 0;text-align:right;font-weight:600">' . ($ch['included'] ? $fmtRp($ch['amount']) : '-') . '</td></tr>';
 }
 
+$payStmt = $pdo->prepare("SELECT id, amount, method, proof_url, notes, created_at FROM Payments WHERE job_id = ? AND amount > 0 ORDER BY created_at ASC, id ASC");
+$payStmt->execute([$id]);
+$payments = $payStmt->fetchAll(PDO::FETCH_ASSOC);
+$paymentsTotal = 0.0;
+$paymentRows = '';
+foreach ($payments as $pay) {
+    $amount = (float)($pay['amount'] ?? 0);
+    $paymentsTotal += $amount;
+    $method = strtoupper(trim((string)($pay['method'] ?? '')));
+    $note = trim((string)($pay['notes'] ?? ''));
+    $dateText = '-';
+    if (!empty($pay['created_at'])) {
+        try { $dateText = (new DateTime($pay['created_at']))->format('d/m H:i'); } catch (Exception $e) {}
+    }
+    $label = htmlspecialchars(trim($dateText . ' ' . $method));
+    $sub = $note !== '' ? '<div style="font-size:10px;color:#94a3b8;margin-top:1px">' . htmlspecialchars($note) . '</div>' : '';
+    $paymentRows .= '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px dashed #e2e8f0"><div><span style="color:#475569">' . $label . '</span>' . $sub . '</div><strong style="white-space:nowrap">' . $fmtRp($amount) . '</strong></div>';
+}
+
 $total = (float)($j['total_price'] ?? 0);
 $diskon = (float)($j['diskon'] ?? 0);
-$dp = (float)($j['dp_amount'] ?? 0);
+$dp = $paymentsTotal > 0 ? $paymentsTotal : (float)($j['dp_amount'] ?? 0);
 $grand = $total - $diskon;
 $sisa = max(0, $grand - $dp);
 $isPaid = (bool)($j['is_paid'] ?? false);
+if ($grand > 0 && $dp >= $grand) $isPaid = true;
 $bahanLabel = ['perusahaan'=>'Pelanggan','pelanggan'=>'Pelanggan','campuran'=>'Campuran'];
 $bahanDari = $bahanLabel[$j['bahan_dari'] ?? ''] ?? ($j['bahan_dari'] ?? '-');
 $cetakTgl = (new DateTime())->format('d M Y H:i');
@@ -110,7 +130,18 @@ foreach ($items as $i => $it) {
     $hPcs = ($p && $l && $hm2) ? round(($p/100)*($l/100)*$hm2) : ($it['harga_pcs'] ?? 0);
     $itemTotal = (float)($it['total'] ?? ($hPcs * $qty));
     $fn = function($v) { return str_replace('.', ',', (string)$v); };
-    $desc = 'Panjang ' . $fn($it['panjang'] ?? '-') . 'cm x Tinggi ' . $fn($it['lebar'] ?? '-') . 'cm x Tebal ' . ($it['tebal'] ?? '-') . 'mm';
+    // Caption: item tangga mencetak kode ukur lapangan agar bentuk A-B-C-D bisa dicek ulang.
+    $jenis = strtolower((string)($it['jenis'] ?? $it['type'] ?? ''));
+    $isTangga = in_array($jenis, ['tangga', 'stair', 'stairs'], true);
+    $arah = strtolower((string)($it['arah_tangga'] ?? $it['arah'] ?? 'kanan')) === 'kiri' ? 'naik kiri' : 'naik kanan';
+    $profile = [];
+    foreach (['AB' => 'stair_ab', 'AT' => 'stair_at', 'BC' => 'stair_bc', 'CD' => 'stair_cd', 'DT' => 'stair_dt', 'DA' => 'stair_da'] as $code => $field) {
+        $value = $it[$field] ?? 0;
+        if ((float)$value > 0) $profile[] = $code . ' ' . $fn($value) . 'cm';
+    }
+    $profileCaption = count($profile) >= 5 ? ' · ' . implode(', ', $profile) : '';
+    $prefix = $isTangga ? 'Tangga (' . $arah . $profileCaption . ') - ' : '';
+    $desc = $prefix . 'Panjang ' . $fn($it['panjang'] ?? '-') . 'cm x Tinggi ' . $fn($it['lebar'] ?? '-') . 'cm x Tebal ' . ($it['tebal'] ?? '-') . 'mm';
     $bg = ($i % 2 === 0) ? '#fff' : '#f8fafc';
     $rows .= '<tr style="background:'.$bg.'"><td style="padding:8px;text-align:center;border-bottom:1px solid #e5e7eb;color:#64748b;font-size:11px">'.($i+1).'</td>';
     $rows .= '<td style="padding:8px 10px;border-bottom:1px solid #e5e7eb">'.$desc.'</td>';
@@ -128,13 +159,13 @@ if (!$rows) $rows = '<tr><td colspan="'.($hasItemNotes ? 6 : 5).'" style="paddin
 $statusMap = [
     'DP_MASUK'=>'DP Masuk','PROSES_DESAIN'=>'Proses Desain','REVIEW_DESAIN'=>'Ditinjau Pelanggan',
     'SVG_TO_DXF'=>'Convert SVG → DXF','ANTRI_CUTTING'=>'Antri Cutting','PROSES_CUTTING'=>'Proses Cutting',
-    'FINISHING'=>'Finishing','QC'=>'Quality Control','SIAP_JEMPUT'=>'Siap Dijemput','SELESAI'=>'Selesai'
+    'FINISHING'=>'Finishing','QC'=>'Quality Control','SIAP_JEMPUT'=>'Siap Dijemput','DALAM_PENGANTARAN'=>'Dalam Pengantaran','SELESAI'=>'Selesai'
 ];
 $statusLabel = $statusMap[$j['status']] ?? $j['status'];
 $statusColors = [
     'DP_MASUK'=>'#ef4444','PROSES_DESAIN'=>'#f97316','REVIEW_DESAIN'=>'#f59e0b','SVG_TO_DXF'=>'#84cc16',
     'ANTRI_CUTTING'=>'#22c55e','PROSES_CUTTING'=>'#14b8a6','FINISHING'=>'#06b6d4','QC'=>'#3b82f6',
-    'SIAP_JEMPUT'=>'#6366f1','SELESAI'=>'#8b5cf6'
+    'SIAP_JEMPUT'=>'#6366f1','DALAM_PENGANTARAN'=>'#0ea5e9','SELESAI'=>'#8b5cf6'
 ];
 $stColor = $statusColors[$j['status']] ?? '#6b7280';
 ?>
@@ -197,15 +228,21 @@ html,body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#222;widt
   </table>
   <table style="width:100%;border:none;margin-bottom:20px"><tr>
     <td style="vertical-align:top;width:50%">
-      <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px">Status</div>
-      <div style="display:inline-block;padding:4px 14px;border-radius:20px;font-size:12px;font-weight:600;background:<?= $stColor ?>22;color:<?= $stColor ?>"><?= $statusLabel ?></div>
-    </td>
+	      <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px">Status</div>
+	      <div style="display:inline-block;padding:4px 14px;border-radius:20px;font-size:12px;font-weight:600;background:<?= $stColor ?>22;color:<?= $stColor ?>"><?= $statusLabel ?></div>
+	      <?php if ($paymentRows): ?>
+	      <div style="margin-top:12px;max-width:300px;font-size:11px">
+	        <div style="font-weight:700;color:#0f172a;margin-bottom:4px">Riwayat Pembayaran</div>
+	        <?= $paymentRows ?>
+	      </div>
+	      <?php endif; ?>
+	    </td>
     <td style="vertical-align:top">
       <table style="border:none;min-width:280px;font-size:13px;float:right">
         <?php if ($extraRows): ?><tr><td style="padding:5px 16px 5px 0;color:#475569">Subtotal Ukuran</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($itemSubtotal) ?></td></tr><?= $extraRows ?><?php endif; ?>
         <tr><td style="padding:5px 16px 5px 0;color:#475569">Total Harga</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($total) ?></td></tr>
         <?php if ($diskon > 0): ?><tr><td style="padding:5px 16px 5px 0;color:#16a34a">Diskon</td><td style="padding:5px 0;text-align:right;font-weight:600;color:#16a34a">-<?= $fmtRp($diskon) ?></td></tr><?php endif; ?>
-        <tr><td style="padding:5px 16px 5px 0;color:#475569">DP</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($dp) ?></td></tr>
+	        <tr><td style="padding:5px 16px 5px 0;color:#475569">DP / Terbayar</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($dp) ?></td></tr>
         <tr style="background:<?= $isPaid ? '#16a34a' : '#1e293b' ?>;color:#fff"><td style="padding:9px 14px;font-weight:700;font-size:14px;border-radius:4px 0 0 4px"><?= $isPaid ? 'LUNAS' : 'SISA' ?></td><td style="padding:9px 14px;text-align:right;font-weight:800;font-size:16px;color:<?= $isPaid ? '#bbf7d0' : '#fbbf24' ?>;border-radius:0 4px 4px 0"><?= $isPaid ? 'LUNAS' : $fmtRp($sisa) ?></td></tr>
       </table>
     </td>

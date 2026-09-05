@@ -82,6 +82,7 @@ function shopCheckoutJobItems(array $items): array {
             'qty' => max(1, (int)($it['qty'] ?? 1)),
             'opsi' => 'bahan',
             'harga_m2' => '',
+            'harga_cm2' => (float)($it['harga_cm2'] ?? 0),
             'harga_pcs' => (float)($it['unit_price'] ?? $it['harga_pcs'] ?? 0),
             'total' => (float)($it['total'] ?? 0),
             'catatan' => implode(' - ', array_filter($noteParts)),
@@ -98,7 +99,8 @@ function shopCheckoutJobItems(array $items): array {
 }
 
 function shopCustomerCancelBlockedStatus(string $status): bool {
-    return in_array(strtoupper(trim($status)), ['PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'SELESAI'], true);
+    // Caption: pesanan yang sudah dibawa driver tidak boleh dibatalkan pelanggan.
+    return in_array(strtoupper(trim($status)), ['PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true);
 }
 
 function shopCustomerCancelNeedsFee(string $status): bool {
@@ -127,6 +129,7 @@ if ($method === 'GET') {
             'categories' => shopListCategories($shop, false),
             'products' => shopListProducts($shop, false),
             'payment_info' => shopPaymentInfo($dashboard),
+            'shop_settings' => shopClientSettings($dashboard),
         ]);
     }
 
@@ -190,6 +193,10 @@ if ($method === 'GET') {
                     notifySSE('job_changed', ['action' => 'created', 'id' => (int)$createdJob['job_id'], 'source' => 'shop']);
                     syncToMitra($dashboard, (int)$createdJob['job_id']);
                     syncClientOmset($dashboard, (int)$createdJob['job_id']);
+                    shopNotifyWaGroupForJob($dashboard, (int)$createdJob['job_id'], 'created', [
+                        'event_key' => 'created',
+                        'note' => 'Pembayaran QRIS terkonfirmasi.',
+                    ]);
                 }
             } catch (Throwable $e) {
                 $refreshError = $e->getMessage();
@@ -215,6 +222,94 @@ if ($method === 'GET') {
 
 if ($method === 'POST') {
     $action = $_GET['action'] ?? 'checkout';
+
+    if ($action === 'custom-dxf-submit') {
+        if ((int)shopClientSettings($dashboard)['client_custom_upload_enabled'] !== 1) {
+            shopJsonErr('Upload custom file sedang dinonaktifkan admin', 403);
+        }
+        $designFile = $_FILES['design_file'] ?? $_FILES['dxf_file'] ?? null;
+        if (empty($designFile)) shopJsonErr('File desain wajib diupload');
+        if (empty($_FILES['preview_image'])) shopJsonErr('Preview file wajib dikirim');
+        $payload = $_POST;
+        $categoryId = (int)($payload['category_id'] ?? 0);
+        if ($categoryId <= 0) shopJsonErr('Kategori wajib dipilih');
+        $catStmt = $shop->prepare("SELECT id, name FROM categories WHERE id=? AND is_active=1 LIMIT 1");
+        $catStmt->execute([$categoryId]);
+        $category = $catStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$category) shopJsonErr('Kategori tidak valid');
+        $payload['category_id'] = (int)$category['id'];
+        $payload['category_name'] = (string)$category['name'];
+
+        $mode = strtolower(trim((string)($payload['file_mode'] ?? '')));
+        $referenceSource = strtolower(trim((string)($payload['reference_source'] ?? 'upload')));
+        if (!in_array($referenceSource, ['upload', 'catalog'], true)) $referenceSource = 'upload';
+        $reference = null;
+        if ($referenceSource === 'catalog') {
+            $referenceProductId = (int)($payload['reference_product_id'] ?? 0);
+            if ($referenceProductId <= 0 && $mode === 'raw') shopJsonErr('Produk katalog referensi wajib dipilih');
+            if ($referenceProductId > 0) {
+                $prodStmt = $shop->prepare("SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.is_active=1 LIMIT 1");
+                $prodStmt->execute([$referenceProductId]);
+                $refProduct = $prodStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$refProduct) shopJsonErr('Produk katalog referensi tidak valid');
+                $imageUrl = trim((string)($refProduct['primary_image'] ?? ''));
+                if ($imageUrl === '') {
+                    $imgStmt = $shop->prepare("SELECT image_url FROM product_images WHERE product_id=? ORDER BY sort_order ASC, id ASC LIMIT 1");
+                    $imgStmt->execute([$referenceProductId]);
+                    $imageUrl = trim((string)($imgStmt->fetchColumn() ?: ''));
+                }
+                if ($imageUrl === '') shopJsonErr('Produk katalog referensi belum punya gambar utama');
+                $publicImage = shopPublicPath($imageUrl);
+                $localImage = shopPublicPathToLocal($publicImage);
+                $ext = strtolower(pathinfo($publicImage, PATHINFO_EXTENSION)) ?: 'jpg';
+                if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) $ext = 'jpg';
+                $payload['reference_product_id'] = (int)$refProduct['id'];
+                $payload['reference_product_name'] = (string)$refProduct['name'];
+                $payload['reference_image_url'] = $publicImage;
+                $reference = [
+                    'tmp_name' => '',
+                    'local_path' => $localImage && is_file($localImage) ? $localImage : '',
+                    'url' => $publicImage,
+                    'name' => (string)$refProduct['name'],
+                    'type' => $ext === 'jpeg' ? 'jpg' : $ext,
+                    'label' => 'KATALOG',
+                    'source' => 'catalog_product',
+                    'copy_only' => true,
+                    'product_id' => (int)$refProduct['id'],
+                    'product_name' => (string)$refProduct['name'],
+                ];
+            }
+        }
+        if (!$reference && $mode === 'raw') {
+            if (empty($_FILES['reference_image'])) shopJsonErr('Gambar referensi motif wajib dimasukkan');
+            $reference = shopStageUploadedClientReferenceImage($_FILES['reference_image']);
+        } elseif ($referenceSource !== 'catalog' && !empty($_FILES['reference_image']) && ($_FILES['reference_image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $reference = shopStageUploadedClientReferenceImage($_FILES['reference_image']);
+        }
+
+        $dxf = shopStageUploadedClientDesignFile($designFile);
+        $preview = shopStageUploadedClientPreviewImage($_FILES['preview_image']);
+        try {
+            $result = shopCreateClientDxfJob($dashboard, $account, $payload, $dxf, $preview, 'Web Shop Client', $reference);
+        } catch (Throwable $e) {
+            shopJsonErr('Gagal membuat job custom file: ' . $e->getMessage(), 500);
+        }
+        $warning = '';
+        $wa = $result['wa'] ?? [];
+        if (empty($wa['ok'])) {
+            $warning = 'Job berhasil dibuat, tapi notifikasi WA Shop belum terkirim.';
+        } elseif (!empty($wa['failed'])) {
+            $warning = 'Job berhasil dibuat, sebagian notifikasi WA Shop gagal.';
+        }
+        shopJsonOk([
+            'job' => $result,
+            'submission_id' => $result['submission_id'] ?? null,
+            'checkout_code' => $result['checkout_code'] ?? '',
+            'wa_warning' => $warning,
+            'message' => 'Custom file berhasil masuk' . (!empty($result['order_number']) ? ': ' . $result['order_number'] : ''),
+        ]);
+    }
+
     if ($action === 'cancel-order') {
         $payload = shopRequestPayload();
         $submissionId = (int)($payload['submission_id'] ?? $payload['id'] ?? 0);
@@ -311,6 +406,11 @@ if ($method === 'POST') {
 
             if ($jobId > 0) {
                 try { syncToMitra($dashboard, $jobId); } catch (Throwable $e) {}
+                shopNotifyWaGroupForJob($dashboard, $jobId, 'cancelled', [
+                    'event_key' => 'cancelled:' . $submissionId,
+                    'reason' => $reason,
+                    'cancel_fee' => $cancelFee,
+                ]);
             }
 
             shopJsonOk([
@@ -351,7 +451,7 @@ if ($method === 'POST') {
             if ($url !== '') $itemAttachments[] = $url;
         }
         foreach (array_slice(shopUploadedFiles('item_files_' . $idx), 0, 5) as $file) {
-            $itemAttachments[] = shopUploadedImageUrl($file);
+            $itemAttachments[] = shopUploadedImageUrl($file, 'Shop Referensi');
         }
         $itemAttachments = array_values(array_unique($itemAttachments));
         if ($itemAttachments) {
@@ -361,7 +461,7 @@ if ($method === 'POST') {
     }
     unset($it);
     $files = array_slice(shopUploadedFiles('files'), 0, 5);
-    foreach ($files as $file) $attachments[] = shopUploadedImageUrl($file);
+    foreach ($files as $file) $attachments[] = shopUploadedImageUrl($file, 'Shop Referensi');
     $payloadAttachments = is_array($payload['attachments'] ?? null) ? $payload['attachments'] : [];
     foreach ($payloadAttachments as $url) {
         $url = trim((string)$url);
@@ -564,6 +664,10 @@ if ($method === 'POST') {
         notifySSE('job_changed', ['action' => 'created', 'id' => $jobId, 'source' => 'shop']);
         syncToMitra($dashboard, $jobId);
         syncClientOmset($dashboard, $jobId);
+        shopNotifyWaGroupForJob($dashboard, $jobId, 'created', [
+            'event_key' => 'created',
+            'note' => 'Checkout Web Shop.',
+        ]);
         shopJsonOk([
             'submission_id' => $submissionId,
             'job_id' => $jobId,

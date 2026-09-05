@@ -1,6 +1,8 @@
 <?php
 ob_start(); // buffer any stray output (warnings, notices) before JSON response
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/WhatsApp/DraftDesignFormatter.php';
+require_once __DIR__ . '/app/WhatsApp/DraftSizeAccess.php';
 /**
  * Send Draft Desain ke WA Grup Desainer
  * POST /send-draft.php
@@ -11,8 +13,8 @@ require_once __DIR__ . '/db.php';
  *   1. Validate JWT
  *   2. Fetch job order from MySQL
  *   3. Send text summary to WA design group
- *   4. Send PDF (via /send-media → bot fetches from draft-pdf.php URL)
- *   5. Call invoice backend to advance status → PROSES_DESAIN (PUT)
+ *   4. Send reference images without crowded captions
+ *   5. Advance status → PROSES_DESAIN
  *   6. Return JSON success
  */
 
@@ -28,7 +30,7 @@ $WA_GROUP_DESAIN   = $waConfig['grup_desain']   ?? '';
 $WA_GROUP_PRODUKSI = $waConfig['grup_produksi'] ?? '';
 $WA_API_KEY        = $waConfig['wa_api_key']    ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
 $WA_BOT_URL        = rtrim($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001', '/');
-$BASE_URL          = rtrim($waConfig['base_url']   ?? 'http://192.168.1.254:3003', '/');
+$BASE_URL          = rtrim($waConfig['base_url']   ?? 'https://job.barokahcncmadura.my.id', '/');
 // ───────────────────────────────────────────────────────────────────────────
 
 header('Content-Type: application/json');
@@ -127,8 +129,6 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if (!preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m)) jsonErr('Token tidak ada', 401);
 $payload = verifyJwt($m[1], JWT_SECRET);
 if (!$payload) jsonErr('Token tidak valid', 401);
-$rawToken = $m[1];
-
 // ─── PARSE BODY ────────────────────────────────────────────────────────────
 $body = json_decode(file_get_contents('php://input'), true);
 $jobOrderId = (int)($body['jobOrderId'] ?? 0);
@@ -180,75 +180,33 @@ $preferredSession = findWaSessionForSales($pdo, $salesName);
 // ─── PARSE SIZE/ITEMS ──────────────────────────────────────────────────────
 $sizeData    = json_decode($job['ukuran_items'] ?? '{}', true) ?: [];
 $items       = $sizeData['items'] ?? [];
-$firstItem   = ($sizeData['items'][0] ?? []);
-$firstTebal  = isset($firstItem['tebal']) && $firstItem['tebal'] > 0
-               ? rtrim(rtrim(number_format((float)$firstItem['tebal'], 2, '.', ''), '0'), '.') . 'mm' : '';
-$materialDesc = trim(($job['material_type'] ?? '-') . ($firstTebal ? ' ' . $firstTebal : ''));
-$bahanStatus  = bahanStatusLabel($job['bahan_dari'] ?? '');
-$phoneMasked  = maskPhone($job['customer_phone'] ?? '');
-
 // ─── BUILD TABEL UKURAN (detail_ukuran placeholder) ───────────────────────
-$tHeaders = ['No', 'P', 'T', 'Tbl', 'Qty'];
-$tRows = [];
-foreach ($items as $i => $item) {
-    $tRows[] = [
-        (string)($i + 1),
-        fmtNum($item['panjang'] ?? 0),
-        fmtNum($item['lebar']   ?? 0),
-        fmtNum($item['tebal']   ?? 0),
-        (string)($item['qty']   ?? 1),
-    ];
-}
-$nc = count($tHeaders);
-$cw = [];
-for ($c = 0; $c < $nc; $c++) {
-    $cw[$c] = strlen($tHeaders[$c]);
-    foreach ($tRows as $row) { $cw[$c] = max($cw[$c], strlen($row[$c])); }
-}
-$mkRow = function($cells) use ($nc, $cw) {
-    $out = '|';
-    for ($c = 0; $c < $nc; $c++) { $out .= str_pad($cells[$c], $cw[$c]) . '|'; }
-    return $out;
-};
-$totalW = array_sum($cw) + $nc + 1;
-$tabelLines = ['```', $mkRow($tHeaders), str_repeat('-', $totalW)];
-foreach ($tRows as $row) { $tabelLines[] = $mkRow($row); }
-$tabelLines[] = '```';
-$itemNoteLines = [];
-foreach ($items as $i => $item) {
-    $note = trim((string)($item['catatan'] ?? $item['notes'] ?? ''));
-    if ($note !== '') $itemNoteLines[] = ($i + 1) . '. ' . $note;
-}
-if ($itemNoteLines) {
-    $tabelLines[] = "*Catatan per item:*";
-    foreach ($itemNoteLines as $line) $tabelLines[] = $line;
-}
-$detailUkuran = implode("\n", $tabelLines);
+$detailUkuran = draftDesignBuildSizeTable($items);
 
 // ─── BUILD WA TEXT MESSAGE (dari template) ────────────────────────────────
-// Gabungkan catatan umum + catatan khusus desainer
-$catatanParts = [];
-if (!empty($job['notes']))            $catatanParts[] = $job['notes'];
-if (!empty($job['catatan_desainer']))  $catatanParts[] = '📌 _Catatan untuk Desainer:_ ' . $job['catatan_desainer'];
-$catatanGabungan = $catatanParts ? implode("\n", $catatanParts) : '-';
-
-$textMsg = getMsgTemplate('draft_desainer', [
+$catatanGabungan = draftDesignBuildNotes($job, $items);
+$templateRaw = getRawMsgTemplate('draft_desainer');
+try {
+    // Caption: kode acak diterbitkan sebelum WA dikirim agar link tanpa job_id selalu siap dipakai.
+    $downloadUkuranCode = draftSizeAccessIssue($pdo, $jobOrderId);
+} catch (Throwable $error) {
+    jsonErr('Gagal membuat link download ukuran yang aman.', 500);
+}
+$downloadUkuranUrl = draftDesignSizeDownloadUrl($BASE_URL, $downloadUkuranCode);
+$textMsg = draftDesignRenderTemplate($templateRaw, [
     'nomor_order'    => $job['order_number'],
     'nama_pelanggan' => $job['customer_name'],
     'alamat'         => $job['customer_address'] ?: '-',
-    'telepon'        => ($phoneMasked && $phoneMasked !== '-') ? $phoneMasked : '-',
-    'material'       => $materialDesc,
-    'status_bahan'   => $bahanStatus,
-	'deadline'       => $job['deadline'] ? fmtDate($job['deadline']) : '-',
-	'detail_ukuran'  => $detailUkuran,
-	'catatan'        => $catatanGabungan,
+    'detail_ukuran'  => $detailUkuran,
+    'catatan'        => $catatanGabungan,
+    'link_download_ukuran' => $downloadUkuranUrl,
     'nama_sales'     => $salesLabel,
 ]);
 
-$templateRaw = getRawMsgTemplate('draft_desainer');
 if (strpos($templateRaw, '{nama_sales}') === false) {
     $textMsg .= "\n_Sales: {$salesLabel}_";
 }
+$textMsg = draftDesignEnsureDownloadLink($textMsg, $downloadUkuranUrl);
 
     // ─── SEND TEXT TO WA GROUP (kunci ke WA sales/admin pemilik) ──────────────
     // Jangan fallback ke sales lain; jika WA pemilik tidak siap, simpan ke antrian.
@@ -302,26 +260,14 @@ foreach ($designImages as $n => $imgData) {
         sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
             'number'      => $WA_GROUP_DESAIN,
             'mediaUrl'    => $mediaUrl,
-            'caption'     => "Gambar Referensi {$idx} — {$job['order_number']}\nSales: {$salesLabel}",
+            'caption'     => draftDesignReferenceCaption($idx, (string)$job['order_number']),
             '_strict_session' => true,
         ], 'Referensi ' . $job['order_number'], $sendSession);
     }
 }
 
-// ─── SEND PDF ──────────────────────────────────────────────────────────────
-// Bot fetch PDF via localhost — WA bot tidak bisa akses URL HTTPS publik
-$pdfUrl = $BOT_LOCAL . '/draft-pdf.php?id=' . $jobOrderId . '&token=' . urlencode($rawToken);
-
-$r2 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
-    'number'         => $WA_GROUP_DESAIN,
-    'mediaUrl'       => $pdfUrl,
-    'caption'        => $job['order_number'] . "\nSales: {$salesLabel}",
-    'filename'       => 'draft-' . $orderSlug . '.pdf',
-    'sendAsDocument' => true,
-    '_strict_session' => true,
-], 'PDF draft ' . $job['order_number'], $sendSession);
-// Non-fatal: if PDF fails, still proceed with status advance
-$pdfSent = ($r2['ok'] ?? false);
+// Caption: PDF draft sengaja tidak dikirim agar percakapan grup desain tetap ringkas.
+$pdfSent = false;
 
 // ─── ADVANCE STATUS → PROSES_DESAIN (langsung DB) ─────────────────────────
 try {
@@ -344,6 +290,12 @@ try {
         ->execute([$jobOrderId, $job['status'], $newStatus, $actor, 'Kirim ke desainer via WA']);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobOrderId, 'status' => $newStatus]);
     syncToMitra($pdo, $jobOrderId);
+    shopNotifyWaGroupForJob($pdo, $jobOrderId, 'status', [
+        'from_status' => $job['status'],
+        'to_status' => $newStatus,
+        'actor' => $actor,
+        'note' => 'Kirim ke desainer via WA',
+    ]);
 } catch (PDOException $e) {
     jsonErr('Pesan WA terkirim tapi gagal update status: ' . $e->getMessage(), 502);
 }

@@ -147,6 +147,12 @@ if ($job['status'] === 'SVG_TO_DXF') {
         $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
             ->execute([$jobId, 'SVG_TO_DXF', 'ANTRI_CUTTING', 'system', 'DXF terhubung → otomatis Antri Cutting']);
         notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
+        shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+            'from_status' => 'SVG_TO_DXF',
+            'to_status' => 'ANTRI_CUTTING',
+            'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+            'note' => 'DXF terhubung otomatis Antri Cutting',
+        ]);
     }
 }
 

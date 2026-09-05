@@ -35,6 +35,7 @@ enforceInternetAccess($pdo, $jwt);
 $defaults = [
     'grup_desain'    => '',   // WA group/number for design team
     'grup_produksi'  => '',   // WA group/number for production team
+    'grup_shop'      => '',   // WA group/number for web shop order notifications
     'wa_api_key'     => getenv('WA_API_KEY') ?: ($GLOBALS['jobCfg']('WA_API_KEY', '') ?? ''),
     'wa_bot_url'     => 'http://127.0.0.1:3001',
     'base_url'       => 'http://192.168.1.254:3003',
@@ -98,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ─── ACTION: SAVE ───────────────────────────────────────────────────────
-    $allowed = ['grup_desain', 'grup_produksi', 'wa_api_key', 'wa_bot_url', 'base_url', 'openrouter_key', 'openrouter_model'];
+    $allowed = ['grup_desain', 'grup_produksi', 'grup_shop', 'wa_api_key', 'wa_bot_url', 'base_url', 'openrouter_key', 'openrouter_model'];
     foreach ($allowed as $k) {
         if (isset($body[$k])) {
             $current[$k] = trim($body[$k]);

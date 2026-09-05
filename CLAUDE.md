@@ -166,6 +166,18 @@ if ($serverIp && $cfIp === $serverIp) return true;
 - Token dari kedua metode disimpan ke format rclone.conf yg sama → interchangeable
 - **ALASAN**: User pernah komplain saat OAuth menggantikan rclone — minta keduanya ada
 
+#### Kontrak backup fail-closed (WAJIB)
+
+- Katalog resmi: `app/Backup/BackupCatalog.php`; runbook: `docs/BACKUP-RECOVERY.md`
+- Database wajib: `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, `whatsapp`
+- Media wajib: `designs/`, `payment/`, `audio/`, `voice-messages/`, serta copy fiber
+- Integrasi wajib: paket source/config/lampiran Cashflow, Mitra, dan WhatsApp; cache WA/profil browser live tidak dianggap data kanonik
+- Setiap artefak wajib punya checksum SHA-256 dan upload harus diverifikasi
+- Kegagalan Google Drive wajib menghasilkan exit non-zero; dilarang menelan error
+- Dilarang memakai `rclone sync` untuk backup karena penghapusan lokal dapat merambat ke cloud
+- Perubahan wajib lulus `php tools/check-backup-contract.php`
+- **ALASAN**: status sukses semu pernah menyembunyikan token `invalid_grant` berbulan-bulan
+
 ### 10. LOG PEMBARUAN (CHANGELOG): WAJIB UPDATE SETIAP PERUBAHAN
 **File**: `japi/changelog.php` — tabel `LogUpdate`
 

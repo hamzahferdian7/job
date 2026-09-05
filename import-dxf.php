@@ -131,6 +131,12 @@ try {
     notifySSE('fiber_changed', ['action' => 'imported', 'jobId' => $jobId, 'path' => $destPath]);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
     syncToMitra($pdo, $jobId);
+    shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+        'from_status' => $job['status'],
+        'to_status' => 'ANTRI_CUTTING',
+        'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+        'note' => 'DXF diimport produksi: ' . $safeName,
+    ]);
 } catch (PDOException $e) {
     jsonErr('File DXF tersimpan tapi status gagal diperbarui: ' . $e->getMessage(), 500);
 }

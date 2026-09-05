@@ -159,11 +159,13 @@ if (strpos($svgData, 'data:') === 0) {
         $svgContent = base64_decode($sm[1]);
     }
 }
-// Use original filename (without ext) prefixed to order number when provided
+// Keep the designer's filename hint, but always include revision to prevent
+// later submissions with the same original SVG name from overwriting it.
 if ($svgOriginalName) {
     $svgBase  = preg_replace('/\.svg$/i', '', basename($svgOriginalName));
     $svgBase  = preg_replace('/[^A-Za-z0-9_\-]/', '_', $svgBase);
-    $svgFname = $svgBase . '_' . $orderSlug . '.svg';
+    $svgBase  = trim($svgBase, '_-') ?: 'desain';
+    $svgFname = $svgBase . '_' . $orderSlug . '-rev' . $revNum . '.svg';
 } else {
     $svgFname = $orderSlug . '-rev' . $revNum . '.svg';
 }

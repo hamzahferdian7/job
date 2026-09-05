@@ -32,6 +32,10 @@ define('CASHFLOW_JOB_SYNC_START_AT', getenv('CASHFLOW_JOB_SYNC_START_AT') ?: '20
 
 date_default_timezone_set('Asia/Jakarta');
 
+// Caption: helper jadwal dipusatkan agar kiriman langsung dan antrean WA memakai aturan yang sama.
+require_once __DIR__ . '/app/WhatsApp/ReadyPickupSchedule.php';
+require_once __DIR__ . '/app/WhatsApp/DeliverySchedule.php';
+
 function getDB(): PDO {
     static $pdo = null;
     if ($pdo === null) {
@@ -41,8 +45,69 @@ function getDB(): PDO {
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
         ensurePaymentMethodSchema($pdo);
+        ensureStairDetailsSchema($pdo);
+        ensureDeliverySchema($pdo);
     }
     return $pdo;
+}
+
+/**
+ * Caption: kontrak pengantaran ditambahkan secara kompatibel; nota lama tetap
+ * PICKUP dan status baru hanya dipakai saat armada benar-benar berangkat.
+ */
+function ensureDeliverySchema(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) return;
+
+    $jobSchema = $pdo->query('SHOW COLUMNS FROM JobDetails')->fetchAll(PDO::FETCH_ASSOC);
+    $jobExisting = array_column($jobSchema, null, 'Field');
+    $statusColumn = $jobExisting['status'] ?? null;
+    if ($statusColumn && !str_contains((string)$statusColumn['Type'], "'DALAM_PENGANTARAN'")) {
+        $pdo->exec("ALTER TABLE JobDetails MODIFY status ENUM('DP_MASUK','PROSES_DESAIN','REVIEW_DESAIN','SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI','DELETE') NOT NULL DEFAULT 'DP_MASUK'");
+    }
+
+    $jobColumns = [
+        'delivery_method' => "ENUM('PICKUP','DELIVERY') NOT NULL DEFAULT 'PICKUP'",
+        'delivery_address' => 'TEXT NULL',
+        'delivery_lat' => 'DECIMAL(10,7) NULL',
+        'delivery_lng' => 'DECIMAL(10,7) NULL',
+        'delivery_maps_url' => 'VARCHAR(1000) NULL',
+        'delivery_scheduled_date' => 'DATE NULL',
+        'delivery_load_checklist' => 'LONGTEXT NULL',
+        'delivery_driver_id' => 'INT NULL',
+        'delivery_driver_name' => 'VARCHAR(255) NULL',
+        'delivery_started_at' => 'DATETIME NULL',
+        'delivery_arrived_at' => 'DATETIME NULL',
+        'delivery_proof_photo' => 'VARCHAR(500) NULL',
+        'delivery_last_lat' => 'DECIMAL(10,7) NULL',
+        'delivery_last_lng' => 'DECIMAL(10,7) NULL',
+        'delivery_last_accuracy_m' => 'DECIMAL(9,2) NULL',
+        'delivery_last_seen_at' => 'DATETIME NULL',
+        'delivery_tracking_active' => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ];
+    foreach ($jobColumns as $name => $definition) {
+        if (!isset($jobExisting[$name])) $pdo->exec("ALTER TABLE JobDetails ADD COLUMN `{$name}` {$definition}");
+    }
+    // Caption: indeks menjaga daftar armada tetap ringan ketika jumlah nota bertambah.
+    $jobIndexes = array_column($pdo->query('SHOW INDEX FROM JobDetails')->fetchAll(PDO::FETCH_ASSOC), 'Key_name');
+    if (!in_array('idx_job_delivery_queue', $jobIndexes, true)) {
+        $pdo->exec('CREATE INDEX idx_job_delivery_queue ON JobDetails (delivery_method, status, delivery_scheduled_date)');
+    }
+
+    $sqColumns = [
+        'delivery_method' => "ENUM('PICKUP','DELIVERY') NOT NULL DEFAULT 'PICKUP'",
+        'delivery_address' => 'TEXT NULL',
+        'delivery_lat' => 'DECIMAL(10,7) NULL',
+        'delivery_lng' => 'DECIMAL(10,7) NULL',
+        'delivery_maps_url' => 'VARCHAR(1000) NULL',
+        'delivery_scheduled_date' => 'DATE NULL',
+    ];
+    $sqSchema = $pdo->query('SHOW COLUMNS FROM SalesQuotations')->fetchAll(PDO::FETCH_ASSOC);
+    $sqExisting = array_column($sqSchema, null, 'Field');
+    foreach ($sqColumns as $name => $definition) {
+        if (!isset($sqExisting[$name])) $pdo->exec("ALTER TABLE SalesQuotations ADD COLUMN `{$name}` {$definition}");
+    }
+    $ensured = true;
 }
 
 function ensurePaymentMethodSchema(PDO $pdo): void {
@@ -56,6 +121,20 @@ function ensurePaymentMethodSchema(PDO $pdo): void {
 }
 
 /**
+ * Caption: instruksi tangga disimpan sebagai satu dokumen JSON, terpisah dari ukuran_items,
+ * agar status checkbox dan sumber manual/otomatis dapat dipulihkan serta diaudit seperti QC.
+ */
+function ensureStairDetailsSchema(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) return;
+    foreach (['JobDetails', 'SalesQuotations'] as $table) {
+        $column = $pdo->query("SHOW COLUMNS FROM `$table` LIKE 'stair_details'")->fetch(PDO::FETCH_ASSOC);
+        if (!$column) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `stair_details` JSON NULL AFTER `ukuran_items`");
+    }
+    $ensured = true;
+}
+
+/**
  * Default WA message templates.
  * Keys match what PHP files use; values may contain {placeholder} variables.
  */
@@ -63,13 +142,13 @@ function getMsgTemplateDefaults(): array {
     return [
         'draft_desainer' => [
             'label' => 'Desain ke Grup Desain',
-            'vars'  => ['{nomor_order}','{nama_pelanggan}','{alamat}','{telepon}','{material}','{status_bahan}','{deadline}','{detail_ukuran}','{catatan}','{nama_sales}'],
-            'text'  => "📋 *DRAFT DESAIN BARU*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n👤 *Pelanggan:* {nama_pelanggan}\n🏠 *Alamat:* {alamat}\n📞 *Telepon:* {telepon}\n🔧 *Material:* {material}\n📦 *Status Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n📎 _PDF Draft terlampir. Mohon segera diproses dan konversi ke vector._\n_Sales: {nama_sales}_",
+            'vars'  => ['{nomor_order}','{nama_pelanggan}','{alamat}','{detail_ukuran}','{catatan}','{link_download_ukuran}','{nama_sales}'],
+            'text'  => "📋 *DRAFT DESAIN BARU*\n━━━━━━━━━━━━━━━━━━━━\n🔖 *No. Order:* {nomor_order}\n{nama_pelanggan}-{alamat}\n\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:*\n{catatan}\n\nDownload ukuran {link_download_ukuran}\n\n━━━━━━━━━━━━━━━━━━━━\n_Sales: {nama_sales}_",
         ],
         'instruksi_produksi' => [
             'label' => 'Instruksi ke Grup Produksi',
             'vars'  => ['{nomor_order}','{nama_pelanggan}','{alamat}','{material}','{status_bahan}','{deadline}','{detail_ukuran}','{peringatan}','{catatan}','{nama_sales}','{svg_info}'],
-            'text'  => "🏭 *INSTRUKSI PRODUKSI — {nomor_order}*\n━━━━━━━━━━━━━━━━━━━━\n👤 *Pelanggan:* {nama_pelanggan}\n🏠 *Alamat:* {alamat}\n🔧 *Material:* {material}\n📦 *Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n{peringatan}\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n{svg_info}",
+            'text'  => "🏭 *INSTRUKSI PRODUKSI — {nomor_order}*\n━━━━━━━━━━━━━━━━━━━━\n👤 *Pelanggan:* {nama_pelanggan} - {alamat}\n🔧 *Material:* {material}\n📦 *Bahan:* {status_bahan}\n📅 *Deadline:* {deadline}\n{peringatan}\n*📐 Detail Ukuran:*\n{detail_ukuran}\n\n📝 *Catatan:* {catatan}\n\n━━━━━━━━━━━━━━━━━━━━\n{svg_info}",
         ],
         'preview_pelanggan' => [
             'label' => 'Preview Desain ke Pelanggan',
@@ -103,8 +182,8 @@ function getMsgTemplateDefaults(): array {
         ],
         'notif_selesai_pelanggan' => [
             'label' => 'Notif Pesanan Selesai ke Pelanggan',
-            'vars'  => ['{nomor_order}'],
-            'text'  => "Pesanan {nomor_order} selesai, siap dijemput.",
+            'vars'  => ['{nomor_order}','{jadwal_jemput}'],
+            'text'  => "✅ *Pesanan Selesai*\n📦 No. Order: *{nomor_order}*\n🚚 {jadwal_jemput}",
         ],
         'kirim_sq' => [
             'label' => 'Surat Penawaran ke Pelanggan',
@@ -168,6 +247,53 @@ function getWaSessionOrder(?string $preferredSession = null): array {
 function normalizeWaSalesName(?string $name): string {
     $name = strtolower(trim((string)$name));
     return preg_replace('/[^a-z0-9]+/', '', $name);
+}
+
+/**
+ * Caption: nama Hamzah, Ferdian, dan Hamzah Ferdian adalah satu identitas sales.
+ * Kunci ini mencegah perbedaan penulisan nama memutus relasi rekening pada SQ.
+ */
+function salesIdentityKey(?string $name): string {
+    $normalized = normalizeWaSalesName($name);
+    if (in_array($normalized, ['hamzah', 'ferdian', 'hamzahferdian'], true)) {
+        return 'hamzahferdian';
+    }
+    return $normalized;
+}
+
+/**
+ * Caption: rekening dicari dari master WA Sales dengan identitas yang sudah disatukan,
+ * sehingga dokumen lama dan baru tetap memperoleh rekening sales yang benar.
+ */
+function findSalesBankInfo(PDO $pdo, ?string $salesName): ?array {
+    $target = salesIdentityKey($salesName);
+    if ($target === '') return null;
+
+    $rows = $pdo->query(
+        "SELECT user_name, label, session_id, bank_name, bank_account, bank_holder
+         FROM WASales
+         ORDER BY id ASC"
+    )->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($rows as $row) {
+        $identities = [
+            salesIdentityKey($row['user_name'] ?? ''),
+            salesIdentityKey($row['label'] ?? ''),
+            salesIdentityKey($row['session_id'] ?? ''),
+        ];
+        if (!in_array($target, array_filter($identities), true)) continue;
+
+        $bank = [
+            'bank_name' => trim((string)($row['bank_name'] ?? '')),
+            'bank_account' => trim((string)($row['bank_account'] ?? '')),
+            'bank_holder' => trim((string)($row['bank_holder'] ?? '')),
+        ];
+        if ($bank['bank_name'] !== '' || $bank['bank_account'] !== '' || $bank['bank_holder'] !== '') {
+            return $bank;
+        }
+    }
+
+    return null;
 }
 
 function findWaSessionForSales(PDO $pdo, ?string $salesName): ?string {
@@ -376,6 +502,7 @@ function findPaymentAllocationTargets(PDO $pdo, array $sourceJob): array {
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     $rank = [
+        'DALAM_PENGANTARAN' => 1,
         'SIAP_JEMPUT' => 1,
         'QC' => 2,
         'FINISHING' => 3,
@@ -456,6 +583,124 @@ function cashflowJobProofPath(?string $proofUrl): ?string {
     if (!$root || !$real || !is_file($real)) return null;
     if (!str_starts_with($real, $root . DIRECTORY_SEPARATOR)) return null;
     return $real;
+}
+
+function jobStampImageTimestamp(string $path, string $context = '', ?int $timestamp = null): bool {
+    if (!is_file($path) || !function_exists('imagecreatetruecolor')) return false;
+
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $mime = (string)@finfo_file($finfo, $path);
+            @finfo_close($finfo);
+        }
+    }
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    if ($mime === '') {
+        $mime = match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => '',
+        };
+    }
+
+    $src = match ($mime) {
+        'image/jpeg' => @imagecreatefromjpeg($path),
+        'image/png' => @imagecreatefrompng($path),
+        'image/webp' => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($path) : false,
+        default => false,
+    };
+    if (!$src) return false;
+
+    if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+        $exif = @exif_read_data($path);
+        $orientation = (int)($exif['Orientation'] ?? 0);
+        $rotated = null;
+        if ($orientation === 3) $rotated = @imagerotate($src, 180, 0);
+        if ($orientation === 6) $rotated = @imagerotate($src, -90, 0);
+        if ($orientation === 8) $rotated = @imagerotate($src, 90, 0);
+        if ($rotated) {
+            imagedestroy($src);
+            $src = $rotated;
+        }
+    }
+
+    imagealphablending($src, true);
+    imagesavealpha($src, true);
+
+    $w = imagesx($src);
+    $h = imagesy($src);
+    if ($w < 40 || $h < 40) {
+        imagedestroy($src);
+        return false;
+    }
+
+    $label = trim(($context !== '' ? $context . ' | ' : '') . date('d/m/Y H:i:s', $timestamp ?: time()) . ' WIB');
+    $fontPath = '';
+    foreach ([
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf',
+    ] as $candidate) {
+        if (is_file($candidate)) {
+            $fontPath = $candidate;
+            break;
+        }
+    }
+
+    $margin = max(8, (int)round(min($w, $h) * 0.018));
+    $padX = max(10, (int)round($w * 0.014));
+    $padY = max(7, (int)round($h * 0.012));
+    $maxTextW = max(20, $w - (($margin + $padX) * 2));
+
+    if ($fontPath !== '' && function_exists('imagettftext')) {
+        $fontSize = max(11, min(30, (int)round($w * 0.025)));
+        do {
+            $box = imagettfbbox($fontSize, 0, $fontPath, $label);
+            $textW = $box ? abs($box[2] - $box[0]) : 0;
+            $fontSize--;
+        } while ($textW > $maxTextW && $fontSize > 10);
+        $fontSize++;
+        $box = imagettfbbox($fontSize, 0, $fontPath, $label);
+        $textW = $box ? abs($box[2] - $box[0]) : min($maxTextW, strlen($label) * $fontSize);
+        $textH = $box ? abs($box[7] - $box[1]) : $fontSize;
+        $rectW = $textW + ($padX * 2);
+        $rectH = $textH + ($padY * 2);
+        $rectX1 = max($margin, $w - $rectW - $margin);
+        $rectY1 = max($margin, $h - $rectH - $margin);
+        $rectX2 = min($w - $margin, $rectX1 + $rectW);
+        $rectY2 = min($h - $margin, $rectY1 + $rectH);
+        $bg = imagecolorallocatealpha($src, 0, 0, 0, 45);
+        $fg = imagecolorallocate($src, 255, 255, 255);
+        imagefilledrectangle($src, $rectX1, $rectY1, $rectX2, $rectY2, $bg);
+        imagettftext($src, $fontSize, 0, $rectX1 + $padX, $rectY2 - $padY - max(0, (int)($box[1] ?? 0)), $fg, $fontPath, $label);
+    } else {
+        $font = 5;
+        $charW = imagefontwidth($font);
+        $maxChars = max(8, (int)floor($maxTextW / max(1, $charW)));
+        if (strlen($label) > $maxChars) $label = substr($label, 0, max(5, $maxChars - 3)) . '...';
+        $textW = $charW * strlen($label);
+        $textH = imagefontheight($font);
+        $rectW = $textW + ($padX * 2);
+        $rectH = $textH + ($padY * 2);
+        $rectX1 = max($margin, $w - $rectW - $margin);
+        $rectY1 = max($margin, $h - $rectH - $margin);
+        $bg = imagecolorallocatealpha($src, 0, 0, 0, 45);
+        $fg = imagecolorallocate($src, 255, 255, 255);
+        imagefilledrectangle($src, $rectX1, $rectY1, $rectX1 + $rectW, $rectY1 + $rectH, $bg);
+        imagestring($src, $font, $rectX1 + $padX, $rectY1 + $padY, $label, $fg);
+    }
+
+    $ok = match ($mime) {
+        'image/jpeg' => imagejpeg($src, $path, 90),
+        'image/png' => imagepng($src, $path, 6),
+        'image/webp' => function_exists('imagewebp') ? imagewebp($src, $path, 90) : false,
+        default => false,
+    };
+    imagedestroy($src);
+    if ($ok) @chmod($path, 0644);
+    return (bool)$ok;
 }
 
 function cashflowJobRequest(string $method, array $payload): array {
@@ -1008,11 +1253,14 @@ function createFiberFolder(PDO $pdo, int $jobId, string $financeName, string $cu
     $financePrefix = rtrim(str_replace('\\', '/', $financeDir), '/') . '/';
 
     // Cek sudah ada. Kalau job lama menunjuk ke folder sales lain, buat ulang sesuai sales aktif.
-    $chk = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE job_id = ?");
+    $chk = $pdo->prepare("SELECT folder_path, customer_phone FROM FiberFolders WHERE job_id = ?");
     $chk->execute([$jobId]);
-    if ($existing = $chk->fetchColumn()) {
+    if ($existingRow = $chk->fetch(PDO::FETCH_ASSOC)) {
+        $existing = (string)($existingRow['folder_path'] ?? '');
+        $existingPhone = preg_replace('/[^0-9]/', '', (string)($existingRow['customer_phone'] ?? ''));
         $existingNorm = rtrim(str_replace('\\', '/', $existing), '/') . '/';
-        if (strpos($existingNorm, $financePrefix) === 0) {
+        $phoneMatches = !$phone || !$existingPhone || $existingPhone === $phone;
+        if (strpos($existingNorm, $financePrefix) === 0 && $phoneMatches) {
             if (!is_dir($existing)) {
                 if (!@mkdir($existing, 0777, true)) return null;
                 @chmod($existing, 0777);
@@ -1056,7 +1304,7 @@ function createFiberFolder(PDO $pdo, int $jobId, string $financeName, string $cu
 }
 
 function jobStatusRequiresDxf(string $status): bool {
-    return in_array($status, ['ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'], true);
+    return in_array($status, ['ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'], true);
 }
 
 function jobHasActiveDxf(PDO $pdo, int $jobId): bool {
@@ -1108,6 +1356,94 @@ function jobHasActiveDxf(PDO $pdo, int $jobId): bool {
     }
 
     return false;
+}
+
+function clientDxfNum($value): float {
+    $s = trim((string)$value);
+    if ($s === '') return 0.0;
+    $s = str_replace(',', '.', $s);
+    $s = preg_replace('/[^\d.\-]+/', '', $s);
+    return (float)$s;
+}
+
+function clientDxfMixedMarker($value): bool {
+    $s = strtolower(trim((string)$value));
+    return in_array($s, ['campuran', 'mixed', '1', 'true', 'ya', 'yes'], true);
+}
+
+function clientDxfPayload(array $job): array {
+    $raw = $job['ukuran_items'] ?? $job['size'] ?? '';
+    if (is_array($raw)) return $raw;
+    $payload = json_decode((string)$raw, true);
+    return is_array($payload) ? $payload : [];
+}
+
+function clientDxfItems(array $payload): array {
+    $items = is_array($payload['items'] ?? null) ? $payload['items'] : (array_is_list($payload) ? $payload : []);
+    return array_values(array_filter($items, fn($item) => is_array($item)));
+}
+
+function isClientDxfJob(array $job): bool {
+    $payload = clientDxfPayload($job);
+    if (($payload['source'] ?? '') === 'web_shop_client_dxf') return true;
+    if (trim((string)($payload['client_dxf_mode'] ?? '')) !== '') return true;
+    foreach (clientDxfItems($payload) as $item) {
+        if (($item['source'] ?? '') === 'web_shop_client_dxf') return true;
+        if (trim((string)($item['client_dxf_mode'] ?? '')) !== '') return true;
+    }
+    return false;
+}
+
+function clientDxfDetailState(array $job): array {
+    $payload = clientDxfPayload($job);
+    $items = clientDxfItems($payload);
+    $isClientDxf = isClientDxfJob($job);
+    $missing = [];
+
+    if (!$isClientDxf) {
+        return ['is_client_dxf' => false, 'complete' => true, 'missing' => [], 'missing_labels' => []];
+    }
+
+    if (clientDxfNum($job['total_price'] ?? 0) <= 0) $missing[] = 'harga';
+    if (trim((string)($job['material_type'] ?? '')) === '') $missing[] = 'jenis bahan/material';
+
+    $qtyOk = (int)($job['qty_total'] ?? $job['qty'] ?? 0) >= 1;
+    $sizeOk = clientDxfNum($payload['line_length_cm'] ?? 0) > 0
+        || (clientDxfNum($payload['panjang'] ?? 0) > 0 && clientDxfNum($payload['lebar'] ?? 0) > 0)
+        || clientDxfNum($payload['width_cm'] ?? 0) > 0
+        || clientDxfNum($payload['height_cm'] ?? 0) > 0;
+    $thickOk = clientDxfMixedMarker($job['material_type'] ?? '')
+        || clientDxfMixedMarker($payload['is_mixed_material'] ?? '')
+        || clientDxfMixedMarker($payload['tebal_label'] ?? '')
+        || clientDxfNum($payload['tebal'] ?? $payload['thickness_mm'] ?? 0) > 0;
+
+    foreach ($items as $item) {
+        if ((int)($item['qty'] ?? 0) >= 1) $qtyOk = true;
+        $line = clientDxfNum($item['line_length_cm'] ?? $item['length_cm'] ?? 0);
+        $p = clientDxfNum($item['panjang'] ?? $item['panjang_cm'] ?? 0);
+        $l = clientDxfNum($item['lebar'] ?? $item['lebar_cm'] ?? $item['tinggi'] ?? 0);
+        if ($line > 0 || ($p > 0 && $l > 0)) $sizeOk = true;
+        if (clientDxfMixedMarker($item['material_type'] ?? '') || clientDxfMixedMarker($item['is_mixed_material'] ?? '') || clientDxfMixedMarker($item['tebal_label'] ?? '')) $thickOk = true;
+        if (clientDxfNum($item['tebal'] ?? $item['tebal_mm'] ?? $item['thickness_mm'] ?? 0) > 0) $thickOk = true;
+    }
+
+    if (!$sizeOk) $missing[] = 'ukuran/panjang garis';
+    if (!$thickOk) $missing[] = 'tebal';
+    if (!$qtyOk) $missing[] = 'qty';
+
+    $missing = array_values(array_unique($missing));
+    return [
+        'is_client_dxf' => true,
+        'complete' => !$missing,
+        'missing' => $missing,
+        'missing_labels' => $missing,
+    ];
+}
+
+function clientDxfIncompleteMessage(array $state): string {
+    $missing = $state['missing_labels'] ?? $state['missing'] ?? [];
+    if (!$missing) return 'Lengkapi data produk client';
+    return 'Lengkapi data produk client: ' . implode(', ', $missing);
 }
 
 /**
@@ -1215,6 +1551,29 @@ function moveDxfToJobFolder(PDO $pdo, string $currentPath, int $jobId, string $o
  * @param ?string $preferredSession Session WA yang dicoba lebih dulu (opsional)
  * @return array ['ok'=>bool, 'session'=>string, 'response'=>mixed, 'buffered'=>bool]
  */
+function waBotErrorText(?string $body): string {
+    $text = (string)($body ?? '');
+    $json = json_decode($text, true);
+    if (is_array($json)) {
+        $msg = $json['error'] ?? $json['message'] ?? '';
+        if ($msg !== '') return (string)$msg;
+    }
+    return trim(preg_replace('/\s+/', ' ', strip_tags($text)));
+}
+
+function waCurlFailureText($ch, $body, int $httpCode): string {
+    $err = curl_error($ch);
+    $errno = curl_errno($ch);
+    if ($err !== '') return "cURL {$errno}: {$err}";
+    $msg = waBotErrorText(is_string($body) ? $body : null);
+    if ($msg !== '') return $msg;
+    return $httpCode === 0 ? 'Tidak ada respons dari WA bot' : 'Respons WA bot kosong';
+}
+
+function isWaPermanentTargetError(string $message): bool {
+    return (bool)preg_match('/Nomor WhatsApp tidak (ditemukan|valid)|Gunakan nomor WhatsApp langsung|bukan LID|Number and (message|mediaUrl) are required/i', $message);
+}
+
 function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
     $payloadPreferred = $payload['_preferred_session'] ?? null;
     if (!$preferredSession && $payloadPreferred) $preferredSession = (string)$payloadPreferred;
@@ -1225,11 +1584,22 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         // Cek session ready (timeout 5 detik agar tidak hang)
         $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
         curl_setopt_array($stCh, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
-        $stResp = curl_exec($stCh); curl_close($stCh);
+        $stResp = curl_exec($stCh);
+        $stHttpCode = (int)curl_getinfo($stCh, CURLINFO_HTTP_CODE);
+        $stErr = waCurlFailureText($stCh, $stResp, $stHttpCode);
+        curl_close($stCh);
         $stData = $stResp ? json_decode($stResp, true) : null;
-        if (!$stData || !($stData['isReady'] ?? false)) { $errors[] = "Session $sid not ready"; continue; }
+        if (!$stData || !($stData['isReady'] ?? false)) {
+            $errors[] = ($stHttpCode >= 200 && $stHttpCode < 300)
+                ? "Session $sid not ready"
+                : "Session $sid status HTTP $stHttpCode: " . substr($stErr, 0, 200);
+            continue;
+        }
 
-        $sendPayload = $payload;
+        // Caption: info waktu Siap Jemput dihitung ulang sesaat sebelum WA benar-benar dikirim.
+        $sendPayload = isset($payload['_ready_pickup_job_id'])
+            ? readyPickupPrepareWaPayload(getDB(), $payload)
+            : $payload;
         unset($sendPayload['_preferred_session']);
         unset($sendPayload['_strict_session']);
         $sendPayload['api_key'] = $apiKey;
@@ -1243,17 +1613,21 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($sendPayload),
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_TIMEOUT => 90,
+            CURLOPT_CONNECTTIMEOUT => 5,
         ]);
         $resp = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err = curl_error($ch);
+        $msg = waCurlFailureText($ch, $resp, (int)$httpCode);
         curl_close($ch);
 
         if ($httpCode >= 200 && $httpCode < 300) {
             return ['ok' => true, 'session' => $sid, 'response' => json_decode($resp, true), 'buffered' => false];
         }
-        $errors[] = "Session $sid HTTP $httpCode: " . ($err ?: substr($resp, 0, 200));
+        if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
+            return ['ok' => false, 'session' => $sid, 'response' => json_decode((string)$resp, true), 'buffered' => false, 'error' => $msg];
+        }
+        $errors[] = "Session $sid HTTP $httpCode: " . substr($msg ?: (string)$resp, 0, 200);
     }
 
     // Semua session gagal → simpan ke buffer WaPendingMessages
@@ -1261,11 +1635,11 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         $pdo = getDB();
         $bufferPayload = $payload;
         if ($preferredSession) $bufferPayload['_preferred_session'] = $preferredSession;
-        $lastErr = implode(' | ', array_slice($errors, -8)) ?: 'No WA session available';
+        $lastErr = substr(implode(' | ', array_slice($errors, -8)) ?: 'No WA session available', 0, 250);
         $stmt = $pdo->prepare(
             "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
         );
-        $stmt->execute([$endpoint, json_encode($bufferPayload), $context ?: null, $lastErr]);
+        $stmt->execute([$endpoint, json_encode($bufferPayload), $context !== '' ? substr($context, 0, 250) : null, $lastErr]);
         return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => true, 'error' => $lastErr];
     } catch (Exception $e) {
         return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => false, 'error' => $e->getMessage()];
@@ -1296,11 +1670,20 @@ function retryPendingWa(PDO $pdo, int $id): array {
     foreach ($sessions as $sid) {
         $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
         curl_setopt_array($stCh, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
-        $stResp = curl_exec($stCh); curl_close($stCh);
+        $stResp = curl_exec($stCh);
+        $stHttpCode = (int)curl_getinfo($stCh, CURLINFO_HTTP_CODE);
+        $stErr = waCurlFailureText($stCh, $stResp, $stHttpCode);
+        curl_close($stCh);
         $stData = $stResp ? json_decode($stResp, true) : null;
-        if (!$stData || !($stData['isReady'] ?? false)) { $errors[] = "Session $sid not ready"; continue; }
+        if (!$stData || !($stData['isReady'] ?? false)) {
+            $errors[] = ($stHttpCode >= 200 && $stHttpCode < 300)
+                ? "Session $sid not ready"
+                : "Session $sid status HTTP $stHttpCode: " . substr($stErr, 0, 200);
+            continue;
+        }
 
-        $sendPayload = $payload;
+        // Caption: antrean lama tidak boleh mengirim jam jemput yang sudah kedaluwarsa.
+        $sendPayload = readyPickupPrepareWaPayload($pdo, $payload);
         $sendPayload['api_key'] = $apiKey;
         $sendPayload['session'] = $sid;
         $sendPayload['fromSession'] = $sid;
@@ -1309,19 +1692,25 @@ function retryPendingWa(PDO $pdo, int $id): array {
             CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($sendPayload),
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_TIMEOUT => 90,
+            CURLOPT_CONNECTTIMEOUT => 5,
         ]);
         $resp = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $msg = waCurlFailureText($ch, $resp, (int)$httpCode);
         curl_close($ch);
 
         if ($httpCode >= 200 && $httpCode < 300) {
-            $pdo->prepare("UPDATE WaPendingMessages SET status='sent', sent_at=NOW(), attempts=attempts+1 WHERE id=?")->execute([$id]);
+            $pdo->prepare("UPDATE WaPendingMessages SET status='sent', sent_at=NOW(), attempts=attempts+1, last_error=NULL WHERE id=?")->execute([$id]);
             return ['ok' => true, 'session' => $sid];
         }
-        $errors[] = "Session $sid HTTP $httpCode: " . substr((string)$resp, 0, 200);
+        if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
+            $pdo->prepare("UPDATE WaPendingMessages SET status='failed', attempts=attempts+1, last_error=? WHERE id=?")->execute([substr($msg, 0, 250), $id]);
+            return ['ok' => false, 'error' => $msg, 'permanent' => true];
+        }
+        $errors[] = "Session $sid HTTP $httpCode: " . substr($msg ?: (string)$resp, 0, 200);
     }
-    $lastErr = implode(' | ', array_slice($errors, -8)) ?: 'All sessions still offline';
+    $lastErr = substr(implode(' | ', array_slice($errors, -8)) ?: 'All sessions still offline', 0, 250);
     $pdo->prepare("UPDATE WaPendingMessages SET attempts=attempts+1, last_error=? WHERE id=?")->execute([$lastErr, $id]);
     return ['ok' => false, 'error' => $lastErr];
 }
@@ -1677,6 +2066,22 @@ function ensureShopSchema(PDO $pdo): void {
         UNIQUE KEY uq_shop_mitra_job (job_id),
         KEY idx_shop_mitra_status (status, updated_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS wa_notifications (
+        id             INT AUTO_INCREMENT PRIMARY KEY,
+        job_id         INT NOT NULL,
+        submission_id  INT NULL,
+        event_key      VARCHAR(180) NOT NULL,
+        target         VARCHAR(180) NOT NULL,
+        message_hash   CHAR(64) NOT NULL,
+        status         ENUM('pending','sent','buffered','failed') NOT NULL DEFAULT 'pending',
+        wa_session     VARCHAR(80) NULL,
+        error_message  TEXT NULL,
+        created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_shop_wa_job_event (job_id, event_key),
+        KEY idx_shop_wa_status (status, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
 function shopSlugify(string $value, string $fallback = 'item'): string {
@@ -1828,6 +2233,602 @@ function shopSendWaToNotifyTargets(PDO $dashboardPdo, int $jobId, string $botUrl
     ];
 }
 
+function shopWaNotificationConfig(PDO $dashboardPdo): array {
+    $cfgFn = $GLOBALS['jobCfg'] ?? null;
+    $defaults = [
+        'grup_shop' => '',
+        'grup_produksi' => '',
+        'wa_api_key' => getenv('WA_API_KEY') ?: (is_callable($cfgFn) ? $cfgFn('WA_API_KEY', '') : ''),
+        'wa_bot_url' => 'http://127.0.0.1:3001',
+        'base_url' => 'https://job.barokahcncmadura.my.id',
+    ];
+    $saved = [];
+    if (defined('SETTINGS_FILE') && is_file(SETTINGS_FILE)) {
+        $decoded = json_decode((string)file_get_contents(SETTINGS_FILE), true);
+        if (is_array($decoded)) $saved = $decoded;
+    }
+    $cfg = array_merge($defaults, $saved);
+    try {
+        $base = trim((string)($dashboardPdo->query("SELECT value FROM Settings WHERE `key`='shop_public_base_url' LIMIT 1")->fetchColumn() ?: ''));
+        if ($base !== '') $cfg['base_url'] = $base;
+    } catch (Throwable $e) {}
+    return $cfg;
+}
+
+function shopWaNotificationTarget(array $cfg): string {
+    $raw = trim((string)($cfg['grup_shop'] ?? ''));
+    if ($raw === '') $raw = trim((string)($cfg['shop_group'] ?? ''));
+    if ($raw === '') return '';
+    $targets = shopParseWaNotifyTargets($raw);
+    return $targets[0] ?? $raw;
+}
+
+function shopWaShouldNotifyEvent(string $event, array $job, array $meta = []): bool {
+    if ($event === 'created') return true;
+    if ($event === 'status') {
+        $toStatus = strtoupper(trim((string)($meta['to_status'] ?? $meta['status'] ?? $job['status'] ?? '')));
+        return in_array($toStatus, ['REVIEW_DESAIN', 'SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true);
+    }
+    return false;
+}
+
+function shopWaStatusLabel(string $status): string {
+    $labels = [
+        'DP_MASUK' => 'DP Masuk',
+        'PROSES_DESAIN' => 'Proses Desain',
+        'REVIEW_DESAIN' => 'Ditinjau Pelanggan',
+        'SVG_TO_DXF' => 'Convert SVG ke DXF',
+        'ANTRI_CUTTING' => 'Antri Cutting',
+        'PROSES_CUTTING' => 'Proses Cutting',
+        'FINISHING' => 'Finishing',
+        'QC' => 'Quality Control',
+        'SIAP_JEMPUT' => 'Siap Dijemput',
+        'DALAM_PENGANTARAN' => 'Dalam Pengantaran',
+        'SELESAI' => 'Selesai',
+        'DELETE' => 'Dibatalkan',
+    ];
+    return $labels[$status] ?? ($status ?: '-');
+}
+
+function shopWaRp($amount): string {
+    return 'Rp ' . number_format((float)$amount, 0, ',', '.');
+}
+
+function shopWaDate($value): string {
+    $value = trim((string)$value);
+    if ($value === '') return '-';
+    $ts = strtotime($value);
+    if (!$ts) return $value;
+    $months = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
+    return date('d', $ts) . ' ' . $months[(int)date('n', $ts) - 1] . ' ' . date('Y', $ts);
+}
+
+function shopWaShortText($value, int $max = 180): string {
+    $text = trim(preg_replace('/\s+/', ' ', (string)$value));
+    if ($text === '') return '';
+    return strlen($text) > $max ? substr($text, 0, max(0, $max - 3)) . '...' : $text;
+}
+
+function shopWaNum($value): string {
+    if ($value === '' || $value === null) return '';
+    $num = (float)$value;
+    if ($num <= 0) return '';
+    return rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
+}
+
+function shopWaPaymentLines(array $job): array {
+    $total = (float)($job['total_price'] ?? 0);
+    $diskon = (float)($job['diskon'] ?? 0);
+    $dp = (float)($job['dp_amount'] ?? 0);
+    $tagihan = max(0, $total - $diskon);
+    $sisa = max(0, $tagihan - $dp);
+    $lines = ["Total: " . shopWaRp($total)];
+    if ($diskon > 0) $lines[] = "Diskon: -" . shopWaRp($diskon);
+    $lines[] = "DP/Terbayar: " . shopWaRp($dp);
+    $lines[] = !empty($job['is_paid']) ? "Status bayar: LUNAS" : "Sisa: " . shopWaRp($sisa);
+    return $lines;
+}
+
+function shopWaItemLines(array $job, int $limit = 8): array {
+    $payload = json_decode((string)($job['ukuran_items'] ?? ''), true);
+    $items = [];
+    if (is_array($payload)) {
+        $items = is_array($payload['items'] ?? null) ? $payload['items'] : $payload;
+    }
+    $items = array_values(array_filter($items, fn($item) => is_array($item)));
+    $lines = [];
+    foreach (array_slice($items, 0, $limit) as $i => $item) {
+        $name = trim((string)($item['shop_product_name'] ?? $item['product_name'] ?? $item['name'] ?? 'Item ' . ($i + 1)));
+        if ($name === '' && !empty($item['catatan'])) {
+            $name = trim(strtok((string)$item['catatan'], '-')) ?: 'Item ' . ($i + 1);
+        }
+        $qty = max(1, (int)($item['qty'] ?? 1));
+        $dims = [];
+        $p = shopWaNum($item['panjang'] ?? '');
+        $l = shopWaNum($item['lebar'] ?? '');
+        $t = shopWaNum($item['tebal'] ?? '');
+        if ($p !== '' || $l !== '') $dims[] = ($p ?: '-') . ' x ' . ($l ?: '-') . ' cm';
+        if ($t !== '') $dims[] = $t . ' mm';
+        $opts = [];
+        foreach (($item['selected_options'] ?? []) as $opt) {
+            if (!is_array($opt)) continue;
+            $n = trim((string)($opt['name'] ?? ''));
+            $v = trim((string)($opt['value'] ?? ''));
+            if ($n !== '' || $v !== '') $opts[] = trim($n . ': ' . $v, ': ');
+        }
+        $line = ($i + 1) . '. ' . shopWaShortText($name, 70) . ' x' . $qty;
+        if ($dims) $line .= ' - ' . implode(', ', $dims);
+        if ($opts) $line .= ' - ' . shopWaShortText(implode(', ', $opts), 95);
+        $itemTotal = (float)($item['total'] ?? 0);
+        if ($itemTotal > 0) $line .= ' - ' . shopWaRp($itemTotal);
+        $note = trim((string)($item['catatan'] ?? $item['note'] ?? ''));
+        if ($note !== '' && stripos($note, $name) === false) $line .= "\n   Catatan: " . shopWaShortText($note, 120);
+        $lines[] = $line;
+    }
+    if (count($items) > $limit) $lines[] = '... +' . (count($items) - $limit) . ' item lain';
+    return $lines ?: ['- Item pesanan belum terbaca'];
+}
+
+function shopWaProductDetailLines(array $job, int $limit = 8): array {
+    $payload = json_decode((string)($job['ukuran_items'] ?? ''), true);
+    $items = [];
+    if (is_array($payload)) {
+        $items = is_array($payload['items'] ?? null) ? $payload['items'] : $payload;
+    }
+    $items = array_values(array_filter($items, fn($item) => is_array($item)));
+
+    $groups = [];
+    foreach ($items as $i => $item) {
+        $name = trim((string)($item['shop_product_name'] ?? $item['product_name'] ?? $item['name'] ?? 'Item ' . ($i + 1)));
+        if ($name === '' && !empty($item['catatan'])) {
+            $name = trim(strtok((string)$item['catatan'], '-')) ?: 'Item ' . ($i + 1);
+        }
+        $qty = max(1, (int)($item['qty'] ?? 1));
+        $productId = (int)($item['shop_product_id'] ?? $item['product_id'] ?? 0);
+        $key = $productId > 0 ? 'id:' . $productId : 'name:' . strtolower($name);
+        if (!isset($groups[$key])) $groups[$key] = ['name' => $name, 'qtys' => [], 'rows' => 0];
+        $groups[$key]['qtys'][] = $qty;
+        $groups[$key]['rows']++;
+    }
+
+    $lines = [];
+    foreach (array_slice(array_values($groups), 0, $limit) as $group) {
+        $unit = (int)$group['rows'] > 1 ? 'set' : 'pcs';
+        $qty = $unit === 'set' ? max($group['qtys']) : array_sum($group['qtys']);
+        if ($lines) $lines[] = '';
+        $lines[] = 'Nama Produk = *' . shopWaShortText($group['name'], 90) . '*';
+        $lines[] = 'Banyaknya = ' . $qty . ' ' . $unit;
+    }
+    if (count($groups) > $limit) $lines[] = '... +' . (count($groups) - $limit) . ' produk lain';
+    return $lines ?: ['Nama Produk = Item pesanan belum terbaca', 'Banyaknya = -'];
+}
+
+function shopWaAbsoluteMediaUrl(PDO $dashboardPdo, string $url): string {
+    $url = trim($url);
+    if ($url === '') return '';
+    if (preg_match('/^https?:\/\//i', $url)) return $url;
+    $base = rtrim((string)(shopWaNotificationConfig($dashboardPdo)['base_url'] ?? ''), '/');
+    return $base !== '' ? $base . '/' . ltrim($url, '/') : $url;
+}
+
+function shopWaMediaLocalPath(string $url): ?string {
+    $url = trim($url);
+    if ($url === '') return null;
+    if (is_file($url)) {
+        $real = realpath($url);
+        $root = realpath(JOB_ROOT);
+        return ($real && $root && str_starts_with($real, $root)) ? $real : null;
+    }
+    $path = parse_url($url, PHP_URL_PATH);
+    if (!$path) $path = $url;
+    $path = '/' . ltrim(rawurldecode((string)$path), '/');
+    $local = JOB_ROOT . $path;
+    if (!is_file($local)) return null;
+    $real = realpath($local);
+    $root = realpath(JOB_ROOT);
+    return ($real && $root && str_starts_with($real, $root)) ? $real : null;
+}
+
+function shopWaImageInfo(string $url): ?array {
+    $local = shopWaMediaLocalPath($url);
+    if (!$local) return null;
+    $info = @getimagesize($local);
+    if (!$info || empty($info[0]) || empty($info[1])) return null;
+    return ['url' => $url, 'local' => $local, 'w' => (int)$info[0], 'h' => (int)$info[1]];
+}
+
+function shopWaReferenceImageUrls(PDO $dashboardPdo, array $job): array {
+    $payload = json_decode((string)($job['ukuran_items'] ?? ''), true);
+    $items = [];
+    if (is_array($payload)) {
+        $items = is_array($payload['items'] ?? null) ? $payload['items'] : $payload;
+    }
+    $items = array_values(array_filter($items, fn($item) => is_array($item)));
+
+    $urls = [];
+    $push = static function ($url) use (&$urls, $dashboardPdo): void {
+        $url = shopWaAbsoluteMediaUrl($dashboardPdo, (string)$url);
+        if ($url !== '') $urls[] = $url;
+    };
+
+    foreach ($items as $item) {
+        foreach (['primary_image', 'image', 'preview_url', 'reference_image_url'] as $key) {
+            $push($item[$key] ?? '');
+        }
+        foreach (($item['attachments'] ?? []) as $ref) $push($ref);
+    }
+
+    $shop = getShopDB();
+    if ($shop) {
+        foreach ($items as $item) {
+            $productId = (int)($item['shop_product_id'] ?? $item['product_id'] ?? 0);
+            if ($productId <= 0) continue;
+            try {
+                $stmt = $shop->prepare("SELECT primary_image FROM products WHERE id=? LIMIT 1");
+                $stmt->execute([$productId]);
+                $url = trim((string)($stmt->fetchColumn() ?: ''));
+                if ($url === '') {
+                    $stmt = $shop->prepare("SELECT image_url FROM product_images WHERE product_id=? ORDER BY sort_order ASC, id ASC LIMIT 1");
+                    $stmt->execute([$productId]);
+                    $url = trim((string)($stmt->fetchColumn() ?: ''));
+                }
+                $push($url);
+            } catch (Throwable $e) {}
+        }
+    }
+
+    $refs = json_decode((string)($job['desain_referensi'] ?? ''), true);
+    if (is_array($refs)) {
+        foreach ($refs as $ref) $push($ref);
+    }
+
+    return array_values(array_unique($urls));
+}
+
+function shopWaCollageUrl(PDO $dashboardPdo, array $job, array $urls): string {
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return '';
+    $images = [];
+    foreach ($urls as $url) {
+        $info = shopWaImageInfo($url);
+        if ($info) $images[] = $info;
+        if (count($images) >= 9) break;
+    }
+    $count = count($images);
+    if ($count < 2) return '';
+
+    $avgRatio = array_sum(array_map(fn($img) => $img['w'] / max(1, $img['h']), $images)) / $count;
+    if ($avgRatio >= 1.35) {
+        $tileW = 560; $tileH = 360;
+    } elseif ($avgRatio <= 0.80) {
+        $tileW = 380; $tileH = 540;
+    } else {
+        $tileW = 460; $tileH = 460;
+    }
+    $cols = $count <= 2 ? $count : ($count <= 4 ? 2 : 3);
+    if ($avgRatio >= 1.35 && $count <= 3) $cols = 1;
+    $rows = (int)ceil($count / $cols);
+    $gap = 14;
+    $pad = 14;
+    $border = 5;
+    $canvasW = $cols * $tileW + ($cols + 1) * $gap;
+    $canvasH = $rows * $tileH + ($rows + 1) * $gap;
+    $canvas = imagecreatetruecolor($canvasW, $canvasH);
+    $bg = imagecolorallocate($canvas, 245, 247, 250);
+    $white = imagecolorallocate($canvas, 255, 255, 255);
+    $line = imagecolorallocate($canvas, 31, 41, 55);
+    imagefill($canvas, 0, 0, $bg);
+
+    foreach ($images as $i => $img) {
+        $raw = @file_get_contents($img['local']);
+        $src = $raw !== false ? @imagecreatefromstring($raw) : false;
+        if (!$src) continue;
+        $col = $i % $cols;
+        $row = intdiv($i, $cols);
+        $x = $gap + $col * ($tileW + $gap);
+        $y = $gap + $row * ($tileH + $gap);
+        imagefilledrectangle($canvas, $x, $y, $x + $tileW, $y + $tileH, $white);
+        imagesetthickness($canvas, $border);
+        imagerectangle($canvas, $x + 2, $y + 2, $x + $tileW - 2, $y + $tileH - 2, $line);
+
+        $innerW = $tileW - ($pad * 2) - $border;
+        $innerH = $tileH - ($pad * 2) - $border;
+        $scale = min($innerW / max(1, $img['w']), $innerH / max(1, $img['h']));
+        $dstW = max(1, (int)round($img['w'] * $scale));
+        $dstH = max(1, (int)round($img['h'] * $scale));
+        $dstX = $x + (int)(($tileW - $dstW) / 2);
+        $dstY = $y + (int)(($tileH - $dstH) / 2);
+        imagecopyresampled($canvas, $src, $dstX, $dstY, 0, 0, $dstW, $dstH, $img['w'], $img['h']);
+        imagedestroy($src);
+    }
+
+    $dir = JOB_ROOT . '/designs/shop-reference';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    @chmod($dir, 0775);
+    if (!is_dir($dir) || !is_writable($dir)) {
+        imagedestroy($canvas);
+        return '';
+    }
+    $hash = substr(hash('sha1', (string)($job['id'] ?? '') . '|' . implode('|', $urls)), 0, 16);
+    $file = $dir . '/shop-wa-collage-' . $hash . '.jpg';
+    imagejpeg($canvas, $file, 88);
+    imagedestroy($canvas);
+    @chmod($file, 0664);
+    return shopWaAbsoluteMediaUrl($dashboardPdo, '/designs/shop-reference/' . basename($file));
+}
+
+function shopWaMainImageUrl(PDO $dashboardPdo, array $job): string {
+    $urls = shopWaReferenceImageUrls($dashboardPdo, $job);
+    if (count($urls) > 1) {
+        $collage = shopWaCollageUrl($dashboardPdo, $job, $urls);
+        if ($collage !== '') return $collage;
+    }
+    return $urls[0] ?? '';
+}
+
+function shopWaReadyPickupPhotoUrl(PDO $dashboardPdo, array $job): string {
+    $photo = trim((string)($job['foto_qc'] ?? ''));
+    if ($photo === '') return '';
+    $url = shopWaAbsoluteMediaUrl($dashboardPdo, $photo);
+    return shopWaImageInfo($url) ? $url : '';
+}
+
+function shopWaCompletedPhotoUrl(PDO $dashboardPdo, array $job): string {
+    $photo = trim((string)($job['foto_kendaraan'] ?? ''));
+    if ($photo === '') return '';
+    $url = shopWaAbsoluteMediaUrl($dashboardPdo, $photo);
+    return shopWaImageInfo($url) ? $url : '';
+}
+
+function shopWaReferenceLines(PDO $dashboardPdo, array $job, int $limit = 3): array {
+    $payload = json_decode((string)($job['ukuran_items'] ?? ''), true);
+    $refs = [];
+    $rawRefs = json_decode((string)($job['desain_referensi'] ?? ''), true);
+    if (is_array($rawRefs)) $refs = array_merge($refs, $rawRefs);
+    $items = is_array($payload['items'] ?? null) ? $payload['items'] : [];
+    foreach ($items as $item) {
+        if (!is_array($item)) continue;
+        foreach (($item['attachments'] ?? []) as $ref) $refs[] = $ref;
+    }
+    $refs = array_values(array_unique(array_filter(array_map(fn($ref) => trim((string)$ref), $refs))));
+    if (!$refs) return [];
+    $base = rtrim((string)(shopWaNotificationConfig($dashboardPdo)['base_url'] ?? ''), '/');
+    $lines = ['Referensi: ' . count($refs) . ' file'];
+    foreach (array_slice($refs, 0, $limit) as $ref) {
+        $lines[] = (preg_match('/^https?:\/\//i', $ref) || $base === '') ? $ref : $base . '/' . ltrim($ref, '/');
+    }
+    if (count($refs) > $limit) $lines[] = '... +' . (count($refs) - $limit) . ' file lain';
+    return $lines;
+}
+
+function shopWaLatestHistoryId(PDO $pdo, int $jobId, string $toStatus = ''): int {
+    try {
+        if ($toStatus !== '') {
+            $stmt = $pdo->prepare("SELECT id FROM JobOrderHistories WHERE job_order_id=? AND to_status=? ORDER BY id DESC LIMIT 1");
+            $stmt->execute([$jobId, $toStatus]);
+        } else {
+            $stmt = $pdo->prepare("SELECT id FROM JobOrderHistories WHERE job_order_id=? ORDER BY id DESC LIMIT 1");
+            $stmt->execute([$jobId]);
+        }
+        return (int)($stmt->fetchColumn() ?: 0);
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+function shopWaNotificationEventKey(PDO $pdo, array $job, string $event, array $meta): string {
+    if (!empty($meta['event_key'])) return substr(preg_replace('/[^A-Za-z0-9:._-]+/', '-', (string)$meta['event_key']), 0, 180);
+    $jobId = (int)($job['id'] ?? 0);
+    if ($event === 'created') return 'created';
+    if ($event === 'cancelled') return 'cancelled:' . substr(hash('sha1', (string)($meta['reason'] ?? '') . '|' . ($job['updatedAt'] ?? '')), 0, 16);
+    if ($event === 'status') {
+        $to = (string)($meta['to_status'] ?? $meta['status'] ?? $job['status'] ?? '');
+        $hid = (int)($meta['history_id'] ?? 0) ?: shopWaLatestHistoryId($pdo, $jobId, $to);
+        return $hid > 0 ? 'status:' . $hid : 'status:' . $to . ':' . (string)($job['updatedAt'] ?? '');
+    }
+    if ($event === 'payment') {
+        $paymentId = (int)($meta['payment_id'] ?? 0);
+        if ($paymentId > 0) return 'payment:' . $paymentId;
+        return 'payment:' . (string)($job['dp_amount'] ?? 0) . ':' . (int)($job['is_paid'] ?? 0) . ':' . (string)($job['updatedAt'] ?? '');
+    }
+    return $event . ':' . substr(hash('sha1', json_encode($meta, JSON_UNESCAPED_UNICODE) . '|' . ($job['updatedAt'] ?? '')), 0, 20);
+}
+
+function shopBuildWaNotificationMessage(PDO $dashboardPdo, array $job, array $origin, string $event, array $meta = []): string {
+    $cfg = shopWaNotificationConfig($dashboardPdo);
+    $base = rtrim((string)($cfg['base_url'] ?? ''), '/');
+    $checkout = (string)($origin['checkout_code'] ?? '');
+    $orderNumber = (string)($job['order_number'] ?? ('JO #' . ($job['id'] ?? '')));
+    $tracking = ($base !== '' && !empty($job['public_key'])) ? $base . '/tracking.php?key=' . rawurlencode((string)$job['public_key']) : '';
+    $dashboardLink = ($base !== '' && !empty($job['id'])) ? $base . '/?detail=' . (int)$job['id'] : '';
+    $customer = trim((string)($job['customer_name'] ?? '-'));
+    $phone = trim((string)($job['customer_phone'] ?? '-'));
+    $address = shopWaShortText($job['customer_address'] ?? '-', 220) ?: '-';
+    $deadline = shopWaDate($job['deadline'] ?? '');
+    $status = shopWaStatusLabel((string)($job['status'] ?? ''));
+    $material = trim((string)($job['material_type'] ?? '')) ?: '-';
+    $bahan = trim((string)($job['bahan_dari'] ?? ''));
+    if ($bahan !== '') $material .= ' / ' . $bahan;
+
+    $title = "🛒 *PESANAN SHOP BARU*";
+    $isCreated = $event === 'created';
+    $toStatusRaw = strtoupper(trim((string)($meta['to_status'] ?? $meta['status'] ?? $job['status'] ?? '')));
+    $isCompactStatus = $event === 'status';
+    $isReadyPickupStatus = $event === 'status' && $toStatusRaw === 'SIAP_JEMPUT';
+    $isDeliveryTransitStatus = $event === 'status' && $toStatusRaw === 'DALAM_PENGANTARAN';
+    $isCompletedStatus = $event === 'status' && $toStatusRaw === 'SELESAI';
+    $isPickupOrCompletedStatus = $isReadyPickupStatus || $isDeliveryTransitStatus || $isCompletedStatus;
+    $isCompactShopMessage = $isCreated || $isCompactStatus;
+    $eventLines = [];
+    if ($event === 'status') {
+        $from = shopWaStatusLabel((string)($meta['from_status'] ?? ''));
+        $to = shopWaStatusLabel($toStatusRaw);
+        if ($isReadyPickupStatus) {
+            $title = ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY'
+                ? "📦 *PESANAN SHOP SIAP DIANTAR*"
+                : "📦 *PESANAN SHOP SIAP DIJEMPUT*";
+        } elseif ($isDeliveryTransitStatus) {
+            $title = "🚚 *PESANAN SHOP DALAM PENGANTARAN*";
+        } elseif ($isCompletedStatus) {
+            $title = "✅ *PESANAN SHOP SUDAH DIJEMPUT*";
+        } else {
+            $title = "🔄 *UPDATE STATUS PESANAN SHOP*";
+            $eventLines[] = 'Status: ' . ($from !== '-' ? $from . ' -> ' : '') . $to;
+            if (!empty($meta['actor'])) $eventLines[] = 'Oleh: ' . shopWaShortText($meta['actor'], 80);
+            if (!empty($meta['note'])) $eventLines[] = 'Catatan: ' . shopWaShortText($meta['note'], 180);
+        }
+    } elseif ($event === 'payment') {
+        $title = "💳 *UPDATE PEMBAYARAN SHOP*";
+        if (isset($meta['amount'])) $eventLines[] = 'Pembayaran: ' . shopWaRp($meta['amount']);
+        if (!empty($meta['method'])) $eventLines[] = 'Metode: ' . (string)$meta['method'];
+        if (!empty($meta['actor'])) $eventLines[] = 'Dicatat oleh: ' . shopWaShortText($meta['actor'], 80);
+        if (!empty($meta['note'])) $eventLines[] = 'Catatan: ' . shopWaShortText($meta['note'], 180);
+    } elseif ($event === 'cancelled') {
+        $title = "❌ *PESANAN SHOP DIBATALKAN*";
+        if (!empty($meta['reason'])) $eventLines[] = 'Alasan: ' . shopWaShortText($meta['reason'], 220);
+        if (!empty($meta['cancel_fee'])) $eventLines[] = 'Biaya batal: ' . shopWaRp($meta['cancel_fee']);
+    } elseif ($event === 'updated') {
+        $title = "✏️ *UPDATE DATA PESANAN SHOP*";
+        if (!empty($meta['note'])) $eventLines[] = shopWaShortText($meta['note'], 220);
+    }
+
+    if ($isPickupOrCompletedStatus) {
+        $lines = [
+            $title,
+            'No. Order: *' . $orderNumber . '*',
+        ];
+    } elseif ($isCompactShopMessage) {
+        $lines = [
+            $title,
+            'No. Order: *' . $orderNumber . '*',
+        ];
+    } else {
+        $lines = [
+            $title,
+            '━━━━━━━━━━━━━━━━━━━━',
+            'No. Order: *' . $orderNumber . '*',
+        ];
+        if ($checkout !== '') $lines[] = 'Checkout: ' . $checkout;
+        $lines = array_merge($lines, [
+            'Pelanggan: *' . $customer . '*',
+            'WA: ' . $phone,
+            'Alamat: ' . $address,
+            'Material: ' . $material,
+            'Deadline: ' . $deadline,
+            'Status saat ini: *' . $status . '*',
+        ]);
+    }
+    if ($eventLines) {
+        $lines[] = '';
+        $lines = array_merge($lines, $eventLines);
+    }
+    if (!$isCompactShopMessage) {
+        $lines[] = '';
+        $lines[] = '*Pembayaran*';
+        foreach (shopWaPaymentLines($job) as $line) $lines[] = '- ' . $line;
+    }
+    $lines[] = '';
+    $lines[] = $isCompactShopMessage ? '*Detail Produk :*' : '*Detail Produk*';
+    $lines = array_merge($lines, $isCompactShopMessage ? shopWaProductDetailLines($job) : shopWaItemLines($job));
+    $refLines = $isCompactShopMessage ? [] : shopWaReferenceLines($dashboardPdo, $job);
+    if ($refLines) {
+        $lines[] = '';
+        $lines = array_merge($lines, $refLines);
+    }
+    if ($tracking !== '' || (!$isCompactShopMessage && $dashboardLink !== '')) {
+        $lines[] = '';
+        if ($tracking !== '') $lines[] = $isPickupOrCompletedStatus ? $tracking : 'Tracking: ' . $tracking;
+        if (!$isCompactShopMessage && $dashboardLink !== '') $lines[] = 'Dashboard: ' . $dashboardLink;
+    }
+    return implode("\n", $lines);
+}
+
+function shopNotifyWaGroupForJob(PDO $dashboardPdo, int $jobId, string $event, array $meta = []): array {
+    if ($jobId <= 0) return ['ok' => false, 'skipped' => true, 'reason' => 'invalid_job'];
+    $shop = getShopDB();
+    if (!$shop) return ['ok' => false, 'skipped' => true, 'reason' => 'shop_db_unavailable'];
+
+    $origin = shopFindOriginForJob($dashboardPdo, $jobId);
+    if (!$origin) return ['ok' => false, 'skipped' => true, 'reason' => 'not_shop_order'];
+
+    try {
+        $stmt = $dashboardPdo->prepare("SELECT * FROM JobDetails WHERE id=? LIMIT 1");
+        $stmt->execute([$jobId]);
+        $job = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$job) return ['ok' => false, 'skipped' => true, 'reason' => 'job_not_found'];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'skipped' => true, 'reason' => 'job_query_failed', 'error' => $e->getMessage()];
+    }
+
+    if (!shopWaShouldNotifyEvent($event, $job, $meta)) {
+        return ['ok' => true, 'skipped' => true, 'reason' => 'event_not_enabled_for_shop_group'];
+    }
+
+    $cfg = shopWaNotificationConfig($dashboardPdo);
+    $target = shopWaNotificationTarget($cfg);
+    $apiKey = trim((string)($cfg['wa_api_key'] ?? ''));
+    $botUrl = rtrim((string)($cfg['wa_bot_url'] ?? 'http://127.0.0.1:3001'), '/');
+    if ($target === '' || $apiKey === '' || $botUrl === '') {
+        return ['ok' => false, 'skipped' => true, 'reason' => 'wa_config_incomplete'];
+    }
+
+    $message = shopBuildWaNotificationMessage($dashboardPdo, $job, $origin, $event, $meta);
+    $eventKey = shopWaNotificationEventKey($dashboardPdo, $job, $event, $meta);
+    $hash = hash('sha256', $message);
+    $submissionId = !empty($origin['id']) ? (int)$origin['id'] : null;
+
+    try {
+        $ins = $shop->prepare("INSERT IGNORE INTO wa_notifications
+            (job_id, submission_id, event_key, target, message_hash, status)
+            VALUES (?,?,?,?,?,'pending')");
+        $ins->execute([$jobId, $submissionId, $eventKey, $target, $hash]);
+        if ($ins->rowCount() < 1) return ['ok' => true, 'skipped' => true, 'reason' => 'duplicate_event'];
+        $notificationId = (int)$shop->lastInsertId();
+    } catch (Throwable $e) {
+        return ['ok' => false, 'skipped' => true, 'reason' => 'log_insert_failed', 'error' => $e->getMessage()];
+    }
+
+    $preferredSession = findWaSessionForSales($dashboardPdo, $job['sales_name'] ?? 'Web Shop');
+    $toStatusRaw = strtoupper(trim((string)($meta['to_status'] ?? $meta['status'] ?? $job['status'] ?? '')));
+    $mediaUrl = '';
+    if ($event === 'created') {
+        $mediaUrl = shopWaMainImageUrl($dashboardPdo, $job);
+    } elseif ($event === 'status' && $toStatusRaw === 'SIAP_JEMPUT') {
+        $mediaUrl = shopWaReadyPickupPhotoUrl($dashboardPdo, $job);
+    } elseif ($event === 'status' && $toStatusRaw === 'SELESAI') {
+        $mediaUrl = shopWaCompletedPhotoUrl($dashboardPdo, $job);
+    }
+    if ($mediaUrl !== '') {
+        $result = sendWaToGrup($botUrl, $apiKey, '/send-media', [
+            'number' => $target,
+            'mediaUrl' => $mediaUrl,
+            'caption' => $message,
+        ], 'Shop WA ' . $event . ' ' . ($job['order_number'] ?? ('#' . $jobId)), $preferredSession);
+    } else {
+        $result = sendWaToGrup($botUrl, $apiKey, '/send-message', [
+            'number' => $target,
+            'message' => $message,
+        ], 'Shop WA ' . $event . ' ' . ($job['order_number'] ?? ('#' . $jobId)), $preferredSession);
+    }
+
+    $status = !empty($result['ok']) ? 'sent' : (!empty($result['buffered']) ? 'buffered' : 'failed');
+    try {
+        $shop->prepare("UPDATE wa_notifications SET status=?, wa_session=?, error_message=? WHERE id=?")
+            ->execute([
+                $status,
+                $result['session'] ?? null,
+                substr((string)($result['error'] ?? ''), 0, 1000) ?: null,
+                $notificationId,
+            ]);
+    } catch (Throwable $e) {}
+
+    return array_merge($result, [
+        'notification_id' => $notificationId,
+        'event_key' => $eventKey,
+        'target' => $target,
+        'status' => $status,
+    ]);
+}
+
 function syncToMitraViaApiResult(int $jobId): array {
     $cfg = mitraJobSyncApiConfig();
     $url = trim((string)($cfg['url'] ?? ''));
@@ -1884,7 +2885,7 @@ function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): voi
             return;
         }
 
-        if (!in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'SELESAI'], true)) {
+        if (!in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true)) {
             if (!empty($origin['id'])) {
                 $shop->prepare("UPDATE submissions SET status='imported_job', updated_at=NOW() WHERE id=? AND status IN ('submitted','imported_sq','imported_job')")
                     ->execute([(int)$origin['id']]);
@@ -2141,7 +3142,7 @@ function syncToMitra(PDO $pdo, int $jobId): void {
         $uid = (int)$mapping['user_id'];
         $hasOrderNumber = mitraSyncTableHasColumn($mitraPdo, $tbl, 'order_number');
 
-        $isFinalForMitra = in_array($job['status'], ['SIAP_JEMPUT', 'SELESAI'], true);
+        $isFinalForMitra = in_array($job['status'], ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true);
         $isReseller = ($mapping['job_sales_name'] ?? '') !== '*';
         $builtForInsert = mitraJobItems($job, $pdo, [], $isFinalForMitra, $isReseller);
         $items = $builtForInsert['items'];
@@ -2150,7 +3151,7 @@ function syncToMitra(PDO $pdo, int $jobId): void {
 
         // Map status
         $statusMap = [
-            'SELESAI' => 'selesai', 'SIAP_JEMPUT' => 'selesai',
+            'SELESAI' => 'selesai', 'SIAP_JEMPUT' => 'selesai', 'DALAM_PENGANTARAN' => 'proses',
             'DELETE' => 'dibatalkan',
         ];
         $mitraStatus = $statusMap[$job['status']] ?? 'proses';
@@ -2187,7 +3188,7 @@ function syncToMitra(PDO $pdo, int $jobId): void {
 
         // Copy foto_approved (desain disetujui konsumen) → url_bukti
         // HANYA kalau status sudah >= SVG_TO_DXF (artinya konsumen sudah setujui)
-        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
+        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
         $approvedPath = '';
         $approvedSub = null;
         if (in_array($job['status'], $approvedStatuses)) {

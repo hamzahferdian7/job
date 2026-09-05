@@ -219,6 +219,9 @@ function uploadAttachments(PDO $pdo, int $agendaId, int $userId): void {
         $dest = rtrim(AGENDA_UPLOAD_DIR, '/') . '/' . $fname;
         if (!move_uploaded_file($tmp, $dest)) jErr('Gagal menyimpan attachment', 500);
         @chmod($dest, 0644);
+        if (str_starts_with((string)$type, 'image/')) {
+            jobStampImageTimestamp($dest, 'Agenda Job');
+        }
 
         $pdo->prepare("INSERT INTO CalendarExternalAttachments
             (agenda_id, file_path, original_name, mime_type, size_bytes, uploaded_by)

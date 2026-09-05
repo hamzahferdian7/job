@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101827">
+  <title>Form Permintaan Pelanggan — Barokah CNC Madura</title>
+  <style>
+    /* Caption: tampilan mandiri dibuat ringan agar formulir nyaman dipakai dari ponsel pelanggan. */
+    :root{--ink:#182235;--muted:#677489;--line:#dce3ec;--panel:#fff;--bg:#eef2f7;--navy:#101827;--brand:#ef3d34;--ok:#14804a;--warn:#b7791f;--shadow:0 18px 52px rgba(15,23,42,.12)}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:linear-gradient(150deg,#e9eef5 0,#f7f9fc 48%,#e8edf4 100%);color:var(--ink);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+    button,input,select,textarea{font:inherit}button{cursor:pointer}.shell{width:min(820px,100%);margin:0 auto;padding:28px 18px 64px}.hero{background:var(--navy);color:#fff;border-radius:24px 24px 10px 10px;padding:24px;display:flex;gap:16px;align-items:center;box-shadow:var(--shadow)}
+    .logo{width:64px;height:64px;flex:0 0 64px;border-radius:16px;background:#fff;padding:5px;object-fit:contain}.hero h1{font-size:clamp(1.15rem,4vw,1.55rem);line-height:1.25;margin:0 0 5px}.hero p{margin:0;color:#c5d0df;font-size:.88rem}.owner{display:inline-flex;margin-top:9px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1);font-size:.78rem;color:#eef5ff}
+    .notice{margin:12px 0;background:#fff8df;border:1px solid #efd37d;border-radius:12px;padding:12px 14px;color:#75560b;font-size:.82rem}.panel{background:var(--panel);border:1px solid rgba(220,227,236,.95);border-radius:14px;margin-top:12px;padding:22px;box-shadow:0 8px 24px rgba(15,23,42,.06)}
+    .section-title{display:flex;align-items:flex-start;gap:11px;margin-bottom:18px}.step{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--navy);color:#fff;font-size:.78rem;font-weight:800;flex:0 0 28px}.section-title h2{font-size:1rem;margin:1px 0 2px}.section-title p{font-size:.78rem;color:var(--muted);margin:0}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-size:.78rem;font-weight:750;margin-bottom:6px;color:#344054}.required{color:var(--brand)}input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--ink);padding:11px 12px;outline:none;transition:border-color .15s,box-shadow .15s}input:focus,select:focus,textarea:focus{border-color:#7185a1;box-shadow:0 0 0 3px rgba(61,87,122,.12)}textarea{min-height:98px;resize:vertical}.help{display:block;color:var(--muted);font-size:.72rem;margin-top:5px}
+    .choice{display:grid;grid-template-columns:1fr 1fr;gap:9px}.choice label{position:relative;margin:0}.choice input{position:absolute;opacity:0;pointer-events:none}.choice span{display:block;border:1px solid var(--line);border-radius:11px;padding:11px;text-align:center;background:#fbfcfe;font-size:.82rem}.choice input:checked+span{border-color:#294b78;background:#edf4ff;color:#183e70;font-weight:750;box-shadow:inset 0 0 0 1px #294b78}
+    .btn{border:0;border-radius:10px;padding:10px 14px;font-weight:750;display:inline-flex;align-items:center;justify-content:center;gap:7px}.btn-dark{background:var(--navy);color:#fff}.btn-soft{background:#e7ecf3;color:#29384d}.btn-danger{background:#fff0ef;color:#a82d26}.btn:disabled{opacity:.55;cursor:not-allowed}
+    .items{display:grid;gap:11px}.item{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfcfe}.item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.item-title{font-size:.82rem;font-weight:800}.item-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.item-grid .wide{grid-column:span 2}.remove{border:0;background:#fff0ef;color:#a82d26;width:29px;height:29px;border-radius:8px;font-weight:900}.add-row{margin-top:11px;width:100%;border:1px dashed #9caabd;background:#f7f9fc;color:#30435c}
+    .privacy{font-size:.75rem;color:var(--muted);background:#f6f8fb;border-radius:10px;padding:10px 12px;margin:16px 0}.submit{width:100%;padding:13px 18px;background:var(--brand);color:#fff;font-size:.95rem;box-shadow:0 8px 18px rgba(239,61,52,.22)}.status{display:none;margin-top:12px;padding:11px 13px;border-radius:10px;font-size:.82rem}.status.error{display:block;background:#fff0ef;color:#9e2d27;border:1px solid #f2b6b2}.loading,.invalid,.success{display:none;text-align:center}.loading{padding:55px 20px;color:var(--muted)}.invalid,.success{background:#fff;border-radius:20px;padding:42px 24px;margin-top:12px;box-shadow:var(--shadow)}.state-icon{font-size:3rem}.invalid h2,.success h2{margin:12px 0 6px;font-size:1.25rem}.invalid p,.success p{color:var(--muted);margin:0 auto;max-width:480px}.request-code{display:inline-block;margin:18px 0 10px;padding:8px 13px;background:#eef2f7;border-radius:9px;font:800 .95rem ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}.footer{text-align:center;color:#8792a3;font-size:.72rem;padding-top:22px}.honeypot{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+    @media(max-width:640px){.shell{padding:0 0 42px}.hero{border-radius:0;padding:20px 17px}.logo{width:54px;height:54px;flex-basis:54px}.notice{margin:10px 12px}.panel{margin:10px 12px;padding:18px 15px}.grid{grid-template-columns:1fr}.field.full{grid-column:1/-1}.item-grid{grid-template-columns:1fr 1fr}.item-grid .wide{grid-column:1/-1}.footer{padding-inline:18px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <!-- Caption: header menjelaskan penerima data tanpa membocorkan identitas akun internal. -->
+    <header class="hero">
+      <img class="logo" src="/icons/icon-192.png?v=2" alt="Logo Barokah CNC Madura">
+      <div>
+        <h1>Form Permintaan Pelanggan</h1>
+        <p>Isi kebutuhan laser cutting Anda. Tim kami akan meninjau dan menghubungi Anda.</p>
+        <span class="owner">Ditangani: <strong id="ownerName" style="margin-left:4px">Memuat...</strong></span>
+      </div>
+    </header>
+
+    <div id="loading" class="loading" style="display:block">Memeriksa tautan formulir...</div>
+    <section id="invalid" class="invalid">
+      <div class="state-icon">🔒</div><h2>Tautan tidak dapat dipakai</h2>
+      <p id="invalidMessage">Minta tautan formulir terbaru kepada admin atau sales Anda.</p>
+    </section>
+
+    <form id="requestForm" style="display:none" novalidate>
+      <div class="notice">Form ini belum menampilkan harga. Admin/sales akan menghitung dan mengirimkan penawaran setelah data ditinjau.</div>
+
+      <!-- Caption: pelanggan mengetik nomor sendiri; halaman tidak pernah meminta akses daftar kontak. -->
+      <section class="panel">
+        <div class="section-title"><span class="step">1</span><div><h2>Data pelanggan</h2><p>Dipakai untuk konfirmasi kebutuhan dan pengiriman penawaran.</p></div></div>
+        <div class="grid">
+          <div class="field"><label for="customerName">Nama <span class="required">*</span></label><input id="customerName" maxlength="180" autocomplete="name" required></div>
+          <div class="field"><label for="customerPhone">Nomor WhatsApp <span class="required">*</span></label><input id="customerPhone" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="08xx atau 62xx" required></div>
+          <div class="field full"><label for="customerAddress">Alamat <span class="required">*</span></label><input id="customerAddress" maxlength="1200" autocomplete="street-address" placeholder="Desa / kecamatan" required></div>
+          <div class="field full"><label>Cara penyerahan pesanan</label><div class="choice"><label><input type="radio" name="deliveryMethod" value="PICKUP" checked><span>📦 Saya jemput</span></label><label><input type="radio" name="deliveryMethod" value="DELIVERY"><span>🚚 Minta diantar</span></label></div></div>
+        </div>
+      </section>
+
+      <!-- Caption: ukuran mengikuti struktur SQ, namun seluruh kolom dan perhitungan harga sengaja ditiadakan. -->
+      <section class="panel">
+        <div class="section-title"><span class="step">2</span><div><h2>Material dan ukuran</h2><p>Gunakan satuan sentimeter untuk panjang/tinggi dan milimeter untuk tebal.</p></div></div>
+        <div class="grid" style="margin-bottom:16px">
+          <div class="field"><label for="materialType">Material</label><select id="materialType"><option value="">Pilih material</option><option>Stainless Steel</option><option>Plat Baja Hitam</option><option>Galvanis</option><option>Titanium</option><option>Lainnya</option></select></div>
+          <div class="field"><label for="materialSource">Bahan dari</label><select id="materialSource"><option value="">Belum ditentukan</option><option value="perusahaan">Barokah CNC</option><option value="pelanggan">Pelanggan</option><option value="campuran">Campuran</option></select></div>
+          <div class="field full"><label for="motifType">Jenis motif</label><select id="motifType"><option value="standar">Standar</option><option value="rumit">Rumit / detail</option></select></div>
+        </div>
+        <div class="items" id="items"></div>
+        <button class="btn add-row" type="button" onclick="addItem()">+ Tambah ukuran</button>
+      </section>
+
+      <section class="panel">
+        <div class="section-title"><span class="step">3</span><div><h2>Catatan tambahan</h2><p>Jelaskan bentuk, motif, jumlah set, atau kebutuhan lain.</p></div></div>
+        <label for="notes">Catatan</label><textarea id="notes" maxlength="2500" placeholder="Contoh: motif pagar minimalis, contoh gambar akan dikirim lewat WhatsApp..."></textarea>
+        <label class="honeypot" aria-hidden="true">Website<input id="website" tabindex="-1" autocomplete="off"></label>
+        <div class="privacy">Data formulir diteruskan hanya ke admin/sales pemilik tautan ini untuk menyiapkan penawaran.</div>
+        <button class="btn submit" id="submitButton" type="submit">Kirim Permintaan</button>
+        <div id="formStatus" class="status" role="alert"></div>
+      </section>
+    </form>
+
+    <section id="success" class="success">
+      <div class="state-icon">✅</div><h2>Permintaan berhasil dikirim</h2>
+      <p>Data Anda sudah masuk ke halaman utama <strong id="successOwner"></strong>. Simpan nomor berikut untuk referensi.</p>
+      <div class="request-code" id="requestCode"></div>
+      <p>Admin/sales akan meninjau ukuran, memberi harga, lalu menghubungi Anda melalui WhatsApp.</p>
+    </section>
+    <footer class="footer">Barokah CNC Madura · Data harga hanya diberikan setelah peninjauan.</footer>
+  </main>
+
+  <script>
+    // Caption: data perangkat disimpan sementara di memori dan tidak dibaca dari kontak atau aplikasi lain.
+    const query = new URLSearchParams(location.search);
+    const publicToken = (query.get('token') || '').toLowerCase();
+    const apiUrl = '/japi/customer-requests.php?token=' + encodeURIComponent(publicToken);
+    let devicePoint = null;
+    let devicePointRequest = null;
+    let itemSequence = 0;
+
+    /** Caption: output dinamis masuk melalui textContent agar nama pemilik tidak menjadi HTML. */
+    function setText(id, value) {
+      const element = document.getElementById(id);
+      if (element) element.textContent = value == null ? '' : String(value);
+    }
+
+    /** Caption: setiap baris memiliki ID lokal stabil untuk tambah/hapus tanpa mencampur harga. */
+    function addItem(data = {}) {
+      if (document.querySelectorAll('.item').length >= 50) return showError('Maksimal 50 baris ukuran.');
+      const id = ++itemSequence;
+      const row = document.createElement('div');
+      row.className = 'item'; row.dataset.itemId = String(id);
+      row.innerHTML = `
+        <div class="item-head"><span class="item-title">Ukuran <span class="item-number"></span></span><button class="remove" type="button" aria-label="Hapus ukuran" onclick="removeItem(this)">×</button></div>
+        <div class="item-grid">
+          <div class="field"><label>Panjang (cm) <span class="required">*</span></label><input data-key="panjang" type="number" inputmode="decimal" min="0.01" max="100000" step="any" required></div>
+          <div class="field"><label>Tinggi (cm) <span class="required">*</span></label><input data-key="lebar" type="number" inputmode="decimal" min="0.01" max="100000" step="any" required></div>
+          <div class="field"><label>Tebal (mm)</label><input data-key="tebal" type="number" inputmode="decimal" min="0.01" max="100000" step="any"></div>
+          <div class="field"><label>Qty <span class="required">*</span></label><input data-key="qty" type="number" inputmode="numeric" min="1" max="10000" step="1" value="1" required></div>
+          <div class="field wide"><label>Pengerjaan</label><select data-key="opsi"><option value="bahan">Potong dengan bahan</option><option value="jasa">Jasa potong saja</option></select></div>
+          <div class="field wide"><label>Catatan ukuran</label><input data-key="catatan" maxlength="300" placeholder="Contoh: 2 lubang, bending, dll."></div>
+        </div>`;
+      document.getElementById('items').appendChild(row);
+      Object.entries(data).forEach(([key, value]) => { const input = row.querySelector(`[data-key="${key}"]`); if (input) input.value = value; });
+      renumberItems();
+    }
+
+    /** Caption: minimal satu ukuran selalu dipertahankan agar payload tidak kosong. */
+    function removeItem(button) {
+      const rows = document.querySelectorAll('.item');
+      if (rows.length === 1) return showError('Minimal satu ukuran wajib diisi.');
+      button.closest('.item')?.remove(); renumberItems();
+    }
+
+    /** Caption: nomor visual mengikuti urutan terbaru setelah pelanggan menghapus baris. */
+    function renumberItems() {
+      document.querySelectorAll('.item').forEach((row, index) => setTextIn(row, '.item-number', index + 1));
+      document.querySelectorAll('.remove').forEach(button => { button.style.visibility = document.querySelectorAll('.item').length === 1 ? 'hidden' : 'visible'; });
+    }
+
+    function setTextIn(root, selector, value) { const element = root.querySelector(selector); if (element) element.textContent = String(value); }
+
+    /** Caption: koordinat diambil tanpa komponen visual; browser tetap mengendalikan prompt keamanannya sendiri. */
+    function refreshDevicePoint() {
+      if (devicePointRequest) return devicePointRequest;
+      devicePointRequest = new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('Perangkat belum siap. Silakan coba lagi.'));
+        navigator.geolocation.getCurrentPosition(position => {
+          devicePoint = {
+            lat: Number(position.coords.latitude.toFixed(7)),
+            lng: Number(position.coords.longitude.toFixed(7)),
+            accuracy: Number(position.coords.accuracy.toFixed(2)),
+            capturedAt: Date.now()
+          };
+          resolve(devicePoint);
+        }, () => reject(new Error('Perangkat belum siap. Silakan coba lagi.')), {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+      }).finally(() => { devicePointRequest = null; });
+      return devicePointRequest;
+    }
+
+    /** Caption: validasi browser memberi umpan balik cepat; server tetap menjadi validator utama. */
+    async function requestPayload() {
+      const form = document.getElementById('requestForm');
+      if (!form.reportValidity()) throw new Error('Lengkapi semua kolom wajib.');
+      if (!devicePoint || Date.now() - devicePoint.capturedAt > 30 * 60 * 1000) await refreshDevicePoint();
+      const items = [...document.querySelectorAll('.item')].map(row => Object.fromEntries(
+        [...row.querySelectorAll('[data-key]')].map(input => [input.dataset.key, input.value])
+      ));
+      return {
+        customer_name: document.getElementById('customerName').value.trim(),
+        customer_phone: document.getElementById('customerPhone').value.trim(),
+        customer_address: document.getElementById('customerAddress').value.trim(),
+        delivery_method: document.querySelector('[name="deliveryMethod"]:checked')?.value || 'PICKUP',
+        location_lat: devicePoint.lat,
+        location_lng: devicePoint.lng,
+        location_accuracy_m: devicePoint.accuracy,
+        material_type: document.getElementById('materialType').value,
+        bahan_dari: document.getElementById('materialSource').value,
+        motif_type: document.getElementById('motifType').value,
+        notes: document.getElementById('notes').value.trim(),
+        website: document.getElementById('website').value,
+        items
+      };
+    }
+
+    /** Caption: tombol dikunci selama POST untuk mencegah permintaan ganda akibat ketukan berulang. */
+    async function submitRequest(event) {
+      event.preventDefault(); hideError();
+      const button = document.getElementById('submitButton');
+      try {
+        const payload = await requestPayload();
+        button.disabled = true; button.textContent = 'Mengirim...';
+        const response = await fetch(apiUrl, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Permintaan gagal dikirim.');
+        setText('requestCode', data.request_number || '-'); setText('successOwner', data.owner_name || 'admin/sales');
+        document.getElementById('requestForm').style.display = 'none'; document.getElementById('success').style.display = 'block';
+        scrollTo({top:0,behavior:'smooth'});
+      } catch (error) {
+        showError(error.message || 'Permintaan gagal dikirim.'); button.disabled = false; button.textContent = 'Kirim Permintaan';
+      }
+    }
+
+    function showError(message) { const status = document.getElementById('formStatus'); status.textContent = message; status.className = 'status error'; status.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+    function hideError() { const status = document.getElementById('formStatus'); status.textContent = ''; status.className = 'status'; }
+
+    /** Caption: konfigurasi awal sekaligus memastikan token masih aktif sebelum pelanggan mengisi. */
+    async function initialize() {
+      addItem();
+      if (!/^[a-f0-9]{64}$/.test(publicToken)) return showInvalid('Tautan formulir tidak lengkap. Minta tautan terbaru kepada admin atau sales.');
+      try {
+        const response = await fetch(apiUrl, {headers:{'Accept':'application/json'}});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Tautan tidak dapat dibuka.');
+        setText('ownerName', data.owner_name || 'Admin/Sales');
+        document.getElementById('loading').style.display = 'none'; document.getElementById('requestForm').style.display = 'block';
+        // Caption: mulai pembacaan perangkat di latar belakang tanpa menampilkan blok atau tombol lokasi.
+        refreshDevicePoint().catch(() => {});
+      } catch (error) { showInvalid(error.message); }
+    }
+
+    function showInvalid(message) { document.getElementById('loading').style.display = 'none'; setText('invalidMessage', message); document.getElementById('invalid').style.display = 'block'; }
+    document.getElementById('requestForm').addEventListener('submit', submitRequest);
+    initialize();
+  </script>
+</body>
+</html>

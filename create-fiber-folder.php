@@ -87,12 +87,14 @@ $financeDir    = SYS_ROOT . '/' . $fnameClean;
 $financePrefix = rtrim(str_replace('\\', '/', $financeDir), '/') . '/';
 
 // Cek apakah job ini sudah punya folder. Kalau masih menunjuk sales lama, buat ulang sesuai sales aktif.
-$existing = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE job_id = ?");
+$existing = $pdo->prepare("SELECT folder_path, customer_phone FROM FiberFolders WHERE job_id = ?");
 $existing->execute([$jobId]);
 if ($row = $existing->fetch(PDO::FETCH_ASSOC)) {
     $existingPath = $row['folder_path'] ?? '';
+    $existingPhone = preg_replace('/[^0-9]/', '', (string)($row['customer_phone'] ?? ''));
     $existingNorm = rtrim(str_replace('\\', '/', $existingPath), '/') . '/';
-    if (strpos($existingNorm, $financePrefix) === 0) {
+    $phoneMatches = !$customerPhone || !$existingPhone || $existingPhone === $customerPhone;
+    if (strpos($existingNorm, $financePrefix) === 0 && $phoneMatches) {
         if (!is_dir($existingPath)) {
             if (!mkdir($existingPath, 0777, true)) {
                 jsonErr('Gagal membuat folder: ' . $existingPath, 500);

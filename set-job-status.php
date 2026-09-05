@@ -56,27 +56,50 @@ try {
     $pdo = new PDO("mysql:host=".DB_HOST.";dbname=".DB_NAME.";charset=utf8", DB_USER, DB_PASS,
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     enforceInternetAccess($pdo, $payload);
+    $jobStmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
+    $jobStmt->execute([$jobId]);
+    $jobRow = $jobStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$jobRow) jsonErr('Job tidak ditemukan', 404);
+    $fromStatus = (string)($jobRow['status'] ?? '');
+    $historyNote = 'Update status produksi';
+    if ($fromStatus === 'SVG_TO_DXF' && $status === 'ANTRI_CUTTING') {
+        $detailState = clientDxfDetailState($jobRow);
+        if (!empty($detailState['is_client_dxf']) && empty($detailState['complete'])) {
+            if (!$isAdmin || empty($body['admin_override_details'])) {
+                jsonErr($isAdmin ? clientDxfIncompleteMessage($detailState) : 'Minta admin untuk melengkapi data', 422);
+            }
+            $historyNote = 'Admin skip kelengkapan data custom file client: ' . implode(', ', $detailState['missing'] ?? []);
+        }
+    }
     if (!$isAdmin && jobStatusRequiresDxf($status) && !jobHasActiveDxf($pdo, $jobId)) {
         jsonErr('Tidak bisa masuk status cutting: file DXF belum terhubung ke nota ini.', 422);
     }
     $pdo->prepare("UPDATE JobDetails SET status = ?, updatedAt = NOW() WHERE id = ?")
         ->execute([$status, $jobId]);
+    if ($fromStatus !== $status) {
+        $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
+                       VALUES (?,?,?,?,?,NOW())")
+            ->execute([$jobId, $fromStatus, $status, $payload['name'] ?? $payload['username'] ?? 'system', $historyNote]);
+    }
 
-    // Saat status jadi SVG_TO_DXF (atau setelahnya) = konsumen sudah setujui desain
-    // Capture revisi terakhir DesignSubmissions → foto_approved
-    $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
+    // Saat status jadi SVG_TO_DXF (atau setelahnya), jangan menimpa revisi yang
+    // sudah dipilih saat kirim produksi. Fallback latest hanya untuk data lama.
+    // Caption: status pengantaran tetap memakai desain yang sudah disetujui.
+    $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
     if (in_array($status, $approvedStatuses, true)) {
-        designImageEnsureColumns($pdo);
-        $subStmt = $pdo->prepare("SELECT COALESCE(NULLIF(jpg_clean_path, ''), NULLIF(jpg_path, '')) AS approved_path FROM DesignSubmissions WHERE job_order_id = ? AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '') AND (notes IS NULL OR notes NOT LIKE 'REVISI:%') ORDER BY revision_num DESC, id DESC LIMIT 1");
-        $subStmt->execute([$jobId]);
-        $latestJpg = $subStmt->fetchColumn();
-        if ($latestJpg) {
-            $pdo->prepare("UPDATE JobDetails SET foto_approved = ? WHERE id = ?")->execute([$latestJpg, $jobId]);
-        }
+        designImageBackfillApprovedFromLatest($pdo, $jobId, $jobRow);
     }
 
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => $status]);
     syncToMitra($pdo, $jobId);
+    if ($fromStatus !== $status) {
+        shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+            'from_status' => $fromStatus,
+            'to_status' => $status,
+            'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+            'note' => $historyNote,
+        ]);
+    }
 } catch (PDOException $e) { jsonErr('DB error: ' . $e->getMessage(), 500); }
 
 jsonOk(['jobId' => $jobId, 'status' => $status]);

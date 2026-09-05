@@ -58,5 +58,6 @@ $fpath = SQ_REF_DIR . '/' . $fname;
 
 if (!move_uploaded_file($_FILES['image']['tmp_name'], $fpath)) jErr('Gagal menyimpan gambar', 500);
 @chmod($fpath, 0644);
+jobStampImageTimestamp($fpath, 'Referensi SQ');
 
 jOk(['path' => '/designs/sq-reference/' . $fname]);

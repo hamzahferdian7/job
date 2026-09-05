@@ -60,7 +60,7 @@ foreach ($folders as $f) {
 
 // Load semua order numbers untuk auto-match by filename
 $allJobs = $pdo->query(
-    "SELECT id, order_number, customer_name, sales_name, status
+    "SELECT id, order_number, customer_name, sales_name, status, ukuran_items, total_price, material_type, bahan_dari, qty_total
      FROM JobDetails
      WHERE order_number IS NOT NULL AND order_number != ''"
 )->fetchAll(PDO::FETCH_ASSOC);
@@ -132,14 +132,23 @@ if (is_dir(FIBER_BASE)) {
 	            $pdo->prepare("UPDATE JobDetails SET file_dxf = ? WHERE id = ? AND (file_dxf IS NULL OR file_dxf = '')")
 	                ->execute([$dirPath, $aj['id']]);
 	            if ($aj['status'] === 'SVG_TO_DXF') {
-	                $upd = $pdo->prepare("UPDATE JobDetails SET status='ANTRI_CUTTING', updatedAt=NOW() WHERE id=? AND status='SVG_TO_DXF'");
-	                $upd->execute([$aj['id']]);
-	                if ($upd->rowCount() > 0) {
-	                    $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
-	                        ->execute([$aj['id'], 'SVG_TO_DXF', 'ANTRI_CUTTING', 'system', 'DXF filename exact match → otomatis Antri Cutting']);
-	                    $aj['status'] = 'ANTRI_CUTTING';
-	                    notifySSE('job_changed', ['action' => 'status', 'id' => $aj['id'], 'status' => 'ANTRI_CUTTING']);
-	                }
+                    $detailState = clientDxfDetailState($aj);
+                    if (empty($detailState['is_client_dxf']) || !empty($detailState['complete'])) {
+                        $upd = $pdo->prepare("UPDATE JobDetails SET status='ANTRI_CUTTING', updatedAt=NOW() WHERE id=? AND status='SVG_TO_DXF'");
+                        $upd->execute([$aj['id']]);
+                        if ($upd->rowCount() > 0) {
+                            $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
+                                ->execute([$aj['id'], 'SVG_TO_DXF', 'ANTRI_CUTTING', 'system', 'DXF filename exact match -> otomatis Antri Cutting']);
+                            $aj['status'] = 'ANTRI_CUTTING';
+                            notifySSE('job_changed', ['action' => 'status', 'id' => $aj['id'], 'status' => 'ANTRI_CUTTING']);
+                            shopNotifyWaGroupForJob($pdo, (int)$aj['id'], 'status', [
+                                'from_status' => 'SVG_TO_DXF',
+                                'to_status' => 'ANTRI_CUTTING',
+                                'actor' => 'system',
+                                'note' => 'DXF filename exact match otomatis Antri Cutting',
+                            ]);
+                        }
+                    }
 	            }
 	            $jobInfo = [
 	                'job_id'        => $aj['id'],
@@ -195,13 +204,22 @@ if (is_dir(FIBER_BASE)) {
 
                     // Auto-advance: SVG_TO_DXF → ANTRI_CUTTING saat DXF terhubung
                     if ($aj['status'] === 'SVG_TO_DXF') {
-                        $upd = $pdo->prepare("UPDATE JobDetails SET status='ANTRI_CUTTING', updatedAt=NOW() WHERE id=? AND status='SVG_TO_DXF'");
-                        $upd->execute([$aj['id']]);
-                        if ($upd->rowCount() > 0) {
+                        $detailState = clientDxfDetailState($aj);
+                        if (empty($detailState['is_client_dxf']) || !empty($detailState['complete'])) {
+                            $upd = $pdo->prepare("UPDATE JobDetails SET status='ANTRI_CUTTING', updatedAt=NOW() WHERE id=? AND status='SVG_TO_DXF'");
+                            $upd->execute([$aj['id']]);
+                            if ($upd->rowCount() > 0) {
 	                            $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
-	                                ->execute([$aj['id'], 'SVG_TO_DXF', 'ANTRI_CUTTING', 'system', 'DXF auto-match → otomatis Antri Cutting']);
-                            $aj['status'] = 'ANTRI_CUTTING';
-                            notifySSE('job_changed', ['action' => 'status', 'id' => $aj['id'], 'status' => 'ANTRI_CUTTING']);
+	                                ->execute([$aj['id'], 'SVG_TO_DXF', 'ANTRI_CUTTING', 'system', 'DXF auto-match -> otomatis Antri Cutting']);
+                                $aj['status'] = 'ANTRI_CUTTING';
+                                notifySSE('job_changed', ['action' => 'status', 'id' => $aj['id'], 'status' => 'ANTRI_CUTTING']);
+                                shopNotifyWaGroupForJob($pdo, (int)$aj['id'], 'status', [
+                                    'from_status' => 'SVG_TO_DXF',
+                                    'to_status' => 'ANTRI_CUTTING',
+                                    'actor' => 'system',
+                                    'note' => 'DXF auto-match otomatis Antri Cutting',
+                                ]);
+                            }
                         }
                     }
 

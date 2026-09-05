@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Caption: secret dan data nasabah/keuangan tidak boleh ikut commit GitHub.
+forbidden='(^|/)(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json|rclone\.conf|\.env($|\.)|backups/|designs/|payment/|audio/|voice-messages/)'
+staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
+if printf '%s\n' "$staged_files" | grep -Eq "$forbidden"; then
+  echo "COMMIT DITOLAK: secret, backup, atau upload runtime terdeteksi di staging." >&2
+  printf '%s\n' "$staged_files" | grep -E "$forbidden" >&2
+  exit 1
+fi
+
+# Caption: setiap perubahan PHP wajib lolos parser sebelum dapat dicatat.
+while IFS= read -r file; do
+  [ -z "$file" ] && continue
+  [ -f "$file" ] && php -l "$file" >/dev/null
+done < <(printf '%s\n' "$staged_files" | grep -E '\.php$' || true)
+
+php tools/check-backup-contract.php
+npm test
+
+# Caption: perubahan kontrak backup wajib membawa pembaruan dokumen recovery pada commit yang sama.
+if printf '%s\n' "$staged_files" | grep -Eq '^(app/Backup/|japi/backup\.php|systemd/dashboard-backup|tools/backup-watchdog\.php)'; then
+  if ! printf '%s\n' "$staged_files" | grep -qx 'docs/BACKUP-RECOVERY.md'; then
+    echo "COMMIT DITOLAK: perubahan backup wajib memperbarui docs/BACKUP-RECOVERY.md." >&2
+    exit 1
+  fi
+fi
+
+echo "Guardrail commit lulus."

@@ -1,5 +1,6 @@
 <?php
 header('Content-Type: application/json');
+require_once __DIR__ . '/db.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -31,7 +32,16 @@ while (file_exists($filepath)) {
     $counter++;
 }
 
-file_put_contents($filepath, base64_decode($base64));
+$written = file_put_contents($filepath, base64_decode($base64));
+if ($written === false) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Gagal menyimpan gambar']);
+    exit;
+}
+$stampContext = 'Bukti Job';
+if (!empty($input['jobId'])) $stampContext .= ' #' . (int)$input['jobId'];
+if (!empty($input['statusId'])) $stampContext .= ' ' . preg_replace('/[^A-Za-z0-9_\-]+/', '', (string)$input['statusId']);
+jobStampImageTimestamp($filepath, $stampContext);
 $savedUrl = '/payment/' . basename($filepath);
 
 // Save to manifest so detail view can display proof by jobId
@@ -49,8 +59,7 @@ if (!empty($input['jobId'])) {
 $statusId = $input['statusId'] ?? '';
 if (!empty($input['jobId']) && $statusId === 'DP_MASUK') {
     try {
-        require_once __DIR__ . '/db.php';
-        $pdo = getDB();
+            $pdo = getDB();
         $pdo->prepare("UPDATE Payments SET proof_url = ? WHERE job_id = ? AND proof_url IS NULL ORDER BY id DESC LIMIT 1")
             ->execute([$savedUrl, (int)$input['jobId']]);
         syncCashflowJobPaymentsForJob($pdo, (int)$input['jobId'], true);

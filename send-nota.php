@@ -4,7 +4,7 @@ require_once __DIR__ . '/db.php';
 /**
  * POST /send-nota.php  (multipart/form-data)
  * Auth: Bearer JWT
- * Fields: jobId (int), image (file PNG/JPG)
+ * Fields: jobId (int), image (file PNG/JPG), onlyIfUnsent (0|1, opsional)
  * Flow: simpan gambar nota → kirim via WA bot ke nomor pelanggan
  */
 
@@ -137,6 +137,55 @@ function findWaSalesSession(PDO $pdo, string $salesName): ?array {
     return null;
 }
 
+/**
+ * Caption pelanggan dibuat sengaja ringkas: nama dokumen + nomor JO saja.
+ */
+function notaCustomerCaption(array $job): string {
+    $orderNumber = trim((string)($job['order_number'] ?? ''));
+    return "🧾 *Nota Orderan*\n🔖 No. JO: *{$orderNumber}*";
+}
+
+/**
+ * Cari bukti nota yang sudah pernah diterbitkan oleh handler ini.
+ * File lama ikut dibaca agar JO yang pernah dikirim sebelum fitur otomatis aktif
+ * tidak menerima nota kedua saat berubah ke status Siap Jemput.
+ */
+function findPublishedNotaImage(string $orderNumber): ?string {
+    $slug = preg_replace('/[^A-Za-z0-9\-]/', '-', $orderNumber);
+    if ($slug === '') return null;
+
+    $files = array_merge(
+        glob(NOTA_IMG_DIR . '/nota-' . $slug . '-*') ?: [],
+        glob(NOTA_IMG_DIR . '/nota-auto-' . $slug . '-*') ?: []
+    );
+    if (!$files) return null;
+    usort($files, static fn($a, $b) => filemtime($b) <=> filemtime($a));
+
+    foreach ($files as $file) {
+        if (is_file($file) && filesize($file) > 0) return $file;
+    }
+    return null;
+}
+
+/**
+ * Kunci per JO mencegah dua browser menerbitkan nota otomatis secara bersamaan.
+ * Kunci dilepas otomatis ketika request PHP selesai.
+ */
+function acquireNotaPublishLock(int $jobId) {
+    $lockDir = NOTA_IMG_DIR . '/.locks';
+    if (!is_dir($lockDir) && !@mkdir($lockDir, 0777, true) && !is_dir($lockDir)) return false;
+    @chmod($lockDir, 0777);
+
+    $lockPath = $lockDir . '/job-' . $jobId . '.lock';
+    $handle = @fopen($lockPath, 'c');
+    if ($handle) @chmod($lockPath, 0666);
+    if (!$handle || !flock($handle, LOCK_EX | LOCK_NB)) {
+        if (is_resource($handle)) fclose($handle);
+        return false;
+    }
+    return $handle;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonErr('Method not allowed', 405);
 
 $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
@@ -146,7 +195,7 @@ if (!$jwt) jsonErr('Token tidak valid', 401);
 
 $jobId = (int)($_POST['jobId'] ?? 0);
 if (!$jobId) jsonErr('jobId tidak valid');
-if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) jsonErr('File gambar tidak ada atau error');
+$onlyIfUnsent = !empty($_POST['onlyIfUnsent']);
 
 // Ambil data job
 try {
@@ -160,6 +209,32 @@ $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job tidak ditemukan', 404);
 if (!$job['customer_phone']) jsonErr('Nomor HP pelanggan belum diisi', 422);
+// Caption: pengiriman nota yang sudah dimulai saat QC tidak gugur bila driver bergerak lebih cepat.
+if ($onlyIfUnsent && !in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true)) {
+    jsonErr('Penerbitan nota otomatis hanya boleh setelah pesanan siap.', 409);
+}
+
+// Mode otomatis memakai kunci + pemeriksaan historis agar satu JO tidak terkirim dua kali.
+$publishLock = null;
+if ($onlyIfUnsent) {
+    if (!is_dir(NOTA_IMG_DIR)) @mkdir(NOTA_IMG_DIR, 0777, true);
+    $publishLock = acquireNotaPublishLock($jobId);
+    if (!$publishLock) jsonErr('Gagal mengunci proses penerbitan nota. Silakan coba lagi.', 503);
+
+    $publishedImage = findPublishedNotaImage((string)$job['order_number']);
+    if ($publishedImage) {
+        jsonOk([
+            'message' => 'Nota ' . $job['order_number'] . ' sebelumnya sudah pernah diterbitkan/dikirim.',
+            'skipped' => true,
+            'alreadySent' => true,
+            'imagePath' => '/designs/nota-images/' . basename($publishedImage),
+        ]);
+    }
+}
+
+if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) {
+    jsonErr('File gambar tidak ada atau error');
+}
 
 // Normalkan nomor HP
 $phone = preg_replace('/[^0-9]/', '', $job['customer_phone']);
@@ -222,36 +297,76 @@ if ($sessionId) {
     $isFallback = true;
 }
 
-// Buat caption
-$total  = (float)($job['total_price'] ?? 0);
-$diskon = (float)($job['diskon'] ?? 0);
-$dp     = (float)($job['dp_amount'] ?? 0);
-$grand  = $total - $diskon;
-$sisa   = max(0, $grand - $dp);
-$fmtRp  = function($v) { return 'Rp ' . number_format((float)$v, 0, ',', '.'); };
-
-$caption = getMsgTemplate('kirim_nota', [
-    'nomor_order'      => $job['order_number'],
-    'nama_pelanggan'   => $job['customer_name'],
-    'total_harga'      => $fmtRp($total),
-    'dp'               => $fmtRp($dp),
-    'sisa_tagihan'     => $job['is_paid'] ? 'LUNAS' : $fmtRp($sisa),
-    'deadline'         => $job['deadline'] ?? '-',
-    'material'         => $job['material_type'] ?? '-',
-]);
+// Caption WA pelanggan hanya memuat teks yang diminta dan nomor JO.
+$caption = notaCustomerCaption($job);
 
 // Kirim gambar ke nomor pelanggan
 $imgUrl = $BOT_LOCAL . '/designs/nota-images/' . $fname;
 if ($isFallback) {
+    // Mode otomatis tetap diarahkan ke pelanggan dan masuk antrean sesi pemilik
+    // jika WA offline; jangan bergantung pada sales meneruskan nota manual.
+    if ($onlyIfUnsent) {
+        $targetSession = $sessionId ?: 'main';
+        $queued = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+            'number' => $phone,
+            'mediaUrl' => $imgUrl,
+            'caption' => $caption,
+            '_strict_session' => true,
+        ], 'Nota otomatis pelanggan ' . $job['order_number'], $targetSession);
+
+        if ($queued['ok'] ?? false) {
+            jsonOk([
+                'message' => 'Nota berhasil dikirim ke pelanggan.',
+                'usedSession' => $queued['session'] ?? $targetSession,
+                'fallback' => false,
+                'manualForward' => false,
+                'phone' => $phone,
+            ]);
+        }
+        if ($queued['buffered'] ?? false) {
+            jsonOk([
+                'message' => 'WA pemilik order sedang offline. Nota sudah masuk antrean pelanggan.',
+                'usedSession' => $targetSession,
+                'fallback' => false,
+                'manualForward' => false,
+                'buffered' => true,
+                'phone' => $phone,
+            ]);
+        }
+
+        @unlink($fpath);
+        jsonErr('Nota otomatis belum dapat dikirim ke pelanggan.', 502);
+    }
+
     if ($isAdminSales && !$salesPhone) {
+        $queued = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+            'number' => $phone,
+            'mediaUrl' => $imgUrl,
+            'caption' => $caption,
+            '_strict_session' => true,
+        ], 'Nota pelanggan ' . $job['order_number'], $sessionId ?: 'main');
+
+        if (($queued['buffered'] ?? false)) {
+            jsonOk([
+                'message' => 'WA utama/admin sedang offline. Nota belum dikirim; sudah masuk antrian WA.',
+                'usedSession' => $sessionId ?: 'main',
+                'fallback' => false,
+                'manualForward' => false,
+                'buffered' => true,
+                'phone' => $phone,
+            ]);
+        }
+        if ($onlyIfUnsent) @unlink($fpath);
         jsonErr('WA utama/admin sedang offline. Nota belum dikirim ke pelanggan.', 502);
     }
     if (!$salesPhone) {
+        if ($onlyIfUnsent) @unlink($fpath);
         jsonErr('WA sales sedang offline dan nomor WA sales belum terdaftar. Nota belum dikirim ke pelanggan.', 422);
     }
     $salesPhoneNorm = preg_replace('/[^0-9]/', '', $salesPhone);
     if (str_starts_with($salesPhoneNorm, '0')) $salesPhoneNorm = '62' . substr($salesPhoneNorm, 1);
     if (!$salesPhoneNorm) {
+        if ($onlyIfUnsent) @unlink($fpath);
         jsonErr('Nomor WA sales tidak valid. Nota belum dikirim ke pelanggan.', 422);
     }
 
@@ -272,6 +387,7 @@ if ($isFallback) {
     ], 'Handoff nota manual ' . $job['order_number']);
 
     if (!($handoff['ok'] ?? false) && !($handoff['buffered'] ?? false)) {
+        if ($onlyIfUnsent) @unlink($fpath);
         jsonErr('WA sales offline dan tidak ada WA aktif untuk menitipkan nota. Nota belum dikirim ke pelanggan.', 502);
     }
 
@@ -288,20 +404,35 @@ if ($isFallback) {
     ]);
 }
 
-$r = curlPost($WA_BOT_URL . '/send-media', [
-    'api_key'     => $WA_API_KEY,
-    'number'      => $phone,
-    'mediaUrl'    => $imgUrl,
-    'caption'     => $caption,
-    'session'     => $usedSession,
-    'fromSession' => $usedSession,
-]);
+$send = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+    'number' => $phone,
+    'mediaUrl' => $imgUrl,
+    'caption' => $caption,
+    '_strict_session' => true,
+], 'Nota pelanggan ' . $job['order_number'], $usedSession);
 
-if ($r['code'] !== 200) {
-    @unlink($fpath);
-    $errMsg = waErrorMessage($r['body']);
-    $errCode = (stripos($errMsg, 'Nomor WhatsApp tidak ditemukan/aktif') !== false) ? 422 : 502;
-    jsonErr('Gagal kirim WA: ' . substr($errMsg, 0, 200), $errCode);
+if (($send['ok'] ?? false)) {
+    jsonOk([
+        'message' => 'Nota berhasil dikirim ke pelanggan.',
+        'usedSession' => $send['session'] ?? $usedSession,
+        'fallback' => false,
+        'manualForward' => false,
+        'phone' => $phone,
+    ]);
 }
 
-jsonOk(['message' => 'Nota berhasil dikirim ke pelanggan.', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'phone' => $phone]);
+if (($send['buffered'] ?? false)) {
+    jsonOk([
+        'message' => 'Nota belum terkirim; sudah masuk antrian WA.',
+        'usedSession' => $usedSession,
+        'fallback' => false,
+        'manualForward' => false,
+        'buffered' => true,
+        'phone' => $phone,
+    ]);
+}
+
+$errMsg = (string)($send['error'] ?? 'WA bot tidak mengembalikan pesan error');
+$errCode = (stripos($errMsg, 'Nomor WhatsApp tidak ditemukan/aktif') !== false) ? 422 : 502;
+if ($onlyIfUnsent || $errCode === 422) @unlink($fpath);
+jsonErr('Gagal kirim WA: ' . substr($errMsg, 0, 200), $errCode);

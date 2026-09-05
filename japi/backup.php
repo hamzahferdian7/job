@@ -5,6 +5,7 @@
  * GET    /japi/backup/                     → list backup files
  * POST   /japi/backup/                     → create new SQL backup (mysqldump)
  * POST   /japi/backup/?type=media          → create new media archive
+ * POST   /japi/backup/?type=integrations   → create integration source/media archive
  * POST   /japi/backup/?type=source         → create new source archive
  * POST   /japi/backup/?type=config         → create new config archive
  * DELETE /japi/backup/?file=X              → delete backup file
@@ -33,344 +34,55 @@ define('FIBER_DIR',   '/home/barokah/fiber');
 define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
 define('RCLONE_CONF', JOB_DIR . '/rclone.conf');
 define('RCLONE_CMD',  'rclone --config ' . RCLONE_CONF);
+require_once JOB_DIR . '/app/Backup/GoogleDriveOAuth.php';
+require_once JOB_DIR . '/app/Backup/BackupService.php';
 
-// ─── Helper: gdrive destination ─────────────────────────────────────────────
+// ─── Caption: wrapper kompatibilitas menuju mesin backup terpusat ───────────
 function gdriveBase() {
-    $gconf = file_exists(GDRIVE_CONF) ? (json_decode(file_get_contents(GDRIVE_CONF), true) ?: []) : [];
-    if (empty($gconf['enabled'])) return null;
-    $folderId = $gconf['folderId'] ?? '';
-    return $folderId ? "gdrive:{$folderId}" : 'gdrive:Dashboard Barokah CNC Madura';
-}
-
-function rcloneCopy($localFile, $remotePath) {
-    $dest = gdriveBase();
-    if (!$dest) return false;
-    $fullDest = $remotePath ? "$dest/$remotePath" : $dest;
-    exec(RCLONE_CMD . " copy " . escapeshellarg($localFile) . " " . escapeshellarg($fullDest) . " 2>&1", $out, $code);
-    return $code === 0;
-}
-
-function rcloneSync($localDir, $remotePath) {
-    $dest = gdriveBase();
-    if (!$dest) return false;
-    $fullDest = "$dest/$remotePath";
-    exec(RCLONE_CMD . " sync " . escapeshellarg($localDir) . " " . escapeshellarg($fullDest) . " 2>&1", $out, $code);
-    return $code === 0;
-}
-
-function cleanupOldBackups($pattern, $keep) {
-    $files = glob($pattern) ?: [];
-    usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
-    foreach (array_slice($files, $keep) as $old) @unlink($old);
-}
-
-function backupResult($type, $filepath, $gdrivePath = '', $upload = true) {
-    $gdriveOk = $upload && $gdrivePath ? rcloneCopy($filepath, $gdrivePath) : false;
-    return [
-        'type'          => $type,
-        'filename'      => basename($filepath),
-        'size'          => filesize($filepath),
-        'sizeFormatted' => formatSize(filesize($filepath)),
-        'gdrive'        => $gdriveOk,
-    ];
+    return BcmBackupService::gdriveBase();
 }
 
 function createSqlBackup($ts = null, $upload = true) {
-    $ts = $ts ?: date('Y-m-d_His');
-    $filepath = BACKUP_ROOT . "/backup_Dashboard_BCM_{$ts}.sql";
-    $cmd = 'mysqldump -u ' . escapeshellarg(DB_USER) . ' -p' . escapeshellarg(DB_PASS)
-        . ' ' . escapeshellarg(DB_NAME) . ' > ' . escapeshellarg($filepath) . ' 2>&1';
-    exec($cmd, $output, $code);
-    if ($code !== 0 || !file_exists($filepath) || filesize($filepath) === 0) {
-        @unlink($filepath);
-        throw new RuntimeException('Backup SQL gagal: ' . implode("\n", $output));
-    }
-    cleanupOldBackups(BACKUP_ROOT . '/backup_Dashboard_BCM_*.sql', 7);
-    return backupResult('sql', $filepath, 'SQL', $upload);
+    return (new BcmBackupService())->create('sql', $ts, $upload);
 }
 
 function createMediaBackup($ts = null, $upload = true) {
-    $ts = $ts ?: date('Y-m-d_His');
-    $filepath = BACKUP_ROOT . "/media_{$ts}.tar.gz";
-    $mediaDirs = [];
-    foreach (['designs', 'payment'] as $d) {
-        if (is_dir(JOB_DIR . "/$d")) $mediaDirs[] = $d;
-    }
-    if (!$mediaDirs) {
-        throw new RuntimeException('Folder media tidak ditemukan');
-    }
-    $tarCmd = 'tar czf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg(JOB_DIR)
-        . ' ' . implode(' ', array_map('escapeshellarg', $mediaDirs)) . ' 2>&1';
-    exec($tarCmd, $output, $code);
-    if ($code !== 0 || !file_exists($filepath) || filesize($filepath) === 0) {
-        @unlink($filepath);
-        throw new RuntimeException('Backup media gagal: ' . implode("\n", $output));
-    }
-    cleanupOldBackups(BACKUP_ROOT . '/media_*.tar.gz', 3);
-    return backupResult('media', $filepath, 'Media', $upload);
+    return (new BcmBackupService())->create('media', $ts, $upload);
 }
 
 function createSourceBackup($ts = null, $upload = true) {
-    $ts = $ts ?: date('Y-m-d_His');
-    $filepath = BACKUP_ROOT . "/source_{$ts}.tar.gz";
-    $installScript = JOB_DIR . '/INSTALL.sh';
-    $installContent = <<<'BASH'
-#!/bin/bash
-# Dashboard Barokah CNC Madura - Install Script
-# Jalankan: bash INSTALL.sh
-set -e
-echo "=== Install Dashboard Barokah CNC Madura ==="
+    return (new BcmBackupService())->create('source', $ts, $upload);
+}
 
-echo "[1/4] Install node dependencies..."
-npm install --production 2>/dev/null || echo "SKIP npm (tidak ada package.json atau npm belum terinstall)"
-
-echo "[2/4] Buat direktori media..."
-mkdir -p designs/{submissions,reference,qc-photos,plat-photos,sq-images,sq-reference,bukti-pelunasan} payment backups
-
-echo "[3/4] Set permissions..."
-chmod -R 755 designs payment backups 2>/dev/null || true
-
-echo "[4/4] Selesai!"
-echo ""
-echo "Langkah selanjutnya:"
-echo "  1. Restore database:  mysql -u USER -p Dashboard_BCM < backups/backup_xxx.sql"
-echo "  2. Restore media:     tar xzf backups/media_xxx.tar.gz -C /home/barokah/job/"
-echo "  3. Restore config:    tar xzf backups/config_xxx.tar.gz lalu copy file ke tempatnya"
-echo "  4. Edit db.php sesuai kredensial DB server baru"
-echo "  5. Start PM2:         pm2 start server.js --name dashboard-bcm"
-echo "  6. Setup nginx:       cp config/job.conf /etc/nginx/sites-available/ && nginx -t && systemctl reload nginx"
-echo ""
-BASH;
-    @file_put_contents($installScript, $installContent);
-    @chmod($installScript, 0755);
-
-    $excludes = '--exclude=node_modules --exclude=backups --exclude=designs --exclude=payment --exclude=.git --exclude=.claude';
-    $cmd = 'tar czf ' . escapeshellarg($filepath) . " $excludes -C "
-        . escapeshellarg(dirname(JOB_DIR)) . ' ' . basename(JOB_DIR) . ' 2>&1';
-    exec($cmd, $output, $code);
-    @unlink($installScript);
-    if ($code !== 0 || !file_exists($filepath) || filesize($filepath) === 0) {
-        @unlink($filepath);
-        throw new RuntimeException('Backup source gagal: ' . implode("\n", $output));
-    }
-    cleanupOldBackups(BACKUP_ROOT . '/source_*.tar.gz', 3);
-    return backupResult('source', $filepath, 'Source', $upload);
+function createIntegrationsBackup($ts = null, $upload = true) {
+    return (new BcmBackupService())->create('integrations', $ts, $upload);
 }
 
 function createConfigBackup($ts = null, $upload = true) {
-    $ts = $ts ?: date('Y-m-d_His');
-    $filepath = BACKUP_ROOT . "/config_{$ts}.tar.gz";
-    $cfgCheck = [
-        JOB_DIR . '/db.php',
-        JOB_DIR . '/wa-config.json',
-        JOB_DIR . '/msg-templates.json',
-        JOB_DIR . '/mitra-image-config.php',
-        JOB_DIR . '/package.json',
-        JOB_DIR . '/gdrive-config.json',
-        JOB_DIR . '/Petunjuk Recovery.txt',
-        JOB_DIR . '/CLAUDE.md',
-        '/etc/nginx/sites-available/job.conf',
-    ];
-    $tmpCfg = sys_get_temp_dir() . '/bcm-config-' . $ts;
-    @mkdir($tmpCfg, 0755, true);
-    foreach ($cfgCheck as $cf) {
-        if (file_exists($cf)) {
-            $dest = $tmpCfg . '/' . str_replace('/', '_', ltrim($cf, '/'));
-            @copy($cf, $dest);
-        }
-    }
-    exec('HOME=/home/barokah pm2 save 2>/dev/null');
-    $pm2Dump = '/home/barokah/.pm2/dump.pm2';
-    if (file_exists($pm2Dump)) @copy($pm2Dump, $tmpCfg . '/pm2-dump.json');
-    foreach (glob(SYSTEMD_DIR . '/dashboard-backup*') as $sf) {
-        @copy($sf, $tmpCfg . '/' . basename($sf));
-    }
-
-    $cmd = 'tar czf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg(dirname($tmpCfg))
-        . ' ' . basename($tmpCfg) . ' 2>&1';
-    exec($cmd, $output, $code);
-    exec('rm -rf ' . escapeshellarg($tmpCfg));
-    if ($code !== 0 || !file_exists($filepath) || filesize($filepath) === 0) {
-        @unlink($filepath);
-        throw new RuntimeException('Backup config gagal: ' . implode("\n", $output));
-    }
-    cleanupOldBackups(BACKUP_ROOT . '/config_*.tar.gz', 3);
-    return backupResult('config', $filepath, 'Config', $upload);
+    return (new BcmBackupService())->create('config', $ts, $upload);
 }
 
 function createBackupByType($type, $ts = null, $upload = true) {
     return match ($type) {
         'sql'    => createSqlBackup($ts, $upload),
         'media'  => createMediaBackup($ts, $upload),
+        'integrations' => createIntegrationsBackup($ts, $upload),
         'source' => createSourceBackup($ts, $upload),
         'config' => createConfigBackup($ts, $upload),
         default  => throw new InvalidArgumentException('Tipe backup tidak valid'),
     };
 }
 
-// ─── CLI cron handlers ──────────────────────────────────────────────────────
+// ─── Caption: CLI baru berhenti dengan exit non-zero saat cloud/artefak gagal ─
 if (php_sapi_name() === 'cli') {
-    if (!is_dir(BACKUP_ROOT)) mkdir(BACKUP_ROOT, 0755, true);
-    $ts = date('Y-m-d_His');
-
-    // ── --cron-backup: Full backup (SQL + Media + Source + Config) ──────
-    if (in_array('--cron-backup', $argv ?? [])) {
-        echo "[" . date('c') . "] Starting full backup...\n";
-
-        // 1. SQL dump
-        $sqlFile = BACKUP_ROOT . "/backup_Dashboard_BCM_{$ts}.sql";
-        $cmd = sprintf('mysqldump -u %s -p%s %s > %s 2>&1',
-            escapeshellarg(DB_USER), escapeshellarg(DB_PASS), escapeshellarg(DB_NAME), escapeshellarg($sqlFile));
-        exec($cmd, $out, $code);
-        if ($code === 0 && file_exists($sqlFile) && filesize($sqlFile) > 0) {
-            echo "  SQL: OK (" . round(filesize($sqlFile)/1024) . " KB)\n";
-            rcloneCopy($sqlFile, 'SQL');
-        } else {
-            echo "  SQL: FAILED\n";
-        }
-
-        // 2. Media archive (designs/ + payment/)
-        $mediaFile = BACKUP_ROOT . "/media_{$ts}.tar.gz";
-        $mediaDirs = [];
-        foreach (['designs', 'payment'] as $d) {
-            if (is_dir(JOB_DIR . "/$d")) $mediaDirs[] = $d;
-        }
-        if ($mediaDirs) {
-            $tarCmd = 'tar czf ' . escapeshellarg($mediaFile) . ' -C ' . escapeshellarg(JOB_DIR) . ' ' . implode(' ', $mediaDirs) . ' 2>&1';
-            exec($tarCmd, $out, $code);
-            if ($code === 0 && file_exists($mediaFile)) {
-                echo "  Media: OK (" . round(filesize($mediaFile)/1024/1024, 1) . " MB)\n";
-                rcloneCopy($mediaFile, 'Media');
-                // Hapus archive lokal media lama (simpan 3 terakhir)
-                $oldMedia = glob(BACKUP_ROOT . '/media_*.tar.gz');
-                usort($oldMedia, fn($a,$b) => filemtime($b) - filemtime($a));
-                foreach (array_slice($oldMedia, 3) as $old) @unlink($old);
-            } else {
-                echo "  Media: FAILED\n";
-            }
-        }
-
-        // 3. Source archive (code files — exclude heavy dirs) + install script
-        $sourceFile = BACKUP_ROOT . "/source_{$ts}.tar.gz";
-        // Buat install script sementara
-        $installScript = JOB_DIR . '/INSTALL.sh';
-        $installContent = <<<'BASH'
-#!/bin/bash
-# Dashboard Barokah CNC Madura - Install Script
-# Jalankan: bash INSTALL.sh
-set -e
-echo "=== Install Dashboard Barokah CNC Madura ==="
-
-# 1. Install dependencies
-echo "[1/4] Install node dependencies..."
-npm install --production 2>/dev/null || echo "SKIP npm (tidak ada package.json atau npm belum terinstall)"
-
-# 2. Pastikan direktori media ada
-echo "[2/4] Buat direktori media..."
-mkdir -p designs/{submissions,reference,qc-photos,plat-photos,sq-images,sq-reference,bukti-pelunasan} payment backups
-
-# 3. Set permissions
-echo "[3/4] Set permissions..."
-chmod -R 755 designs payment backups 2>/dev/null || true
-
-# 4. Info selanjutnya
-echo "[4/4] Selesai!"
-echo ""
-echo "Langkah selanjutnya:"
-echo "  1. Restore database:  mysql -u USER -p Dashboard_BCM < backups/backup_xxx.sql"
-echo "  2. Restore media:     tar xzf backups/media_xxx.tar.gz -C /home/barokah/job/"
-echo "  3. Restore config:    tar xzf backups/config_xxx.tar.gz lalu copy file ke tempatnya"
-echo "  4. Edit db.php sesuai kredensial DB server baru"
-echo "  5. Start PM2:         pm2 start server.js --name dashboard-bcm"
-echo "  6. Setup nginx:       cp config/job.conf /etc/nginx/sites-available/ && nginx -t && systemctl reload nginx"
-echo ""
-BASH;
-        @file_put_contents($installScript, $installContent);
-        @chmod($installScript, 0755);
-
-        $excludes = '--exclude=node_modules --exclude=backups --exclude=designs --exclude=payment --exclude=.git --exclude=.claude';
-        $srcCmd = "tar czf " . escapeshellarg($sourceFile) . " $excludes -C " . escapeshellarg(dirname(JOB_DIR)) . " " . basename(JOB_DIR) . " 2>&1";
-        exec($srcCmd, $out, $code);
-        @unlink($installScript); // Hapus setelah di-tar
-        if ($code === 0 && file_exists($sourceFile)) {
-            echo "  Source: OK (" . round(filesize($sourceFile)/1024) . " KB)\n";
-            rcloneCopy($sourceFile, 'Source');
-            $oldSrc = glob(BACKUP_ROOT . '/source_*.tar.gz');
-            usort($oldSrc, fn($a,$b) => filemtime($b) - filemtime($a));
-            foreach (array_slice($oldSrc, 3) as $old) @unlink($old);
-        } else {
-            echo "  Source: FAILED\n";
-        }
-
-        // 4. Config archive
-        $configFile = BACKUP_ROOT . "/config_{$ts}.tar.gz";
-        $configFiles = [];
-        $cfgCheck = [
-            JOB_DIR . '/db.php',
-            JOB_DIR . '/wa-config.json',
-            JOB_DIR . '/msg-templates.json',
-            JOB_DIR . '/mitra-image-config.php',
-            JOB_DIR . '/package.json',
-            JOB_DIR . '/gdrive-config.json',
-            JOB_DIR . '/Petunjuk Recovery.txt',
-            JOB_DIR . '/CLAUDE.md',
-            '/etc/nginx/sites-available/job.conf',
-        ];
-        // Buat temp dir berisi config
-        $tmpCfg = sys_get_temp_dir() . '/bcm-config-' . $ts;
-        @mkdir($tmpCfg, 0755, true);
-        foreach ($cfgCheck as $cf) {
-            if (file_exists($cf)) {
-                $dest = $tmpCfg . '/' . str_replace('/', '_', ltrim($cf, '/'));
-                copy($cf, $dest);
-            }
-        }
-        // PM2 ecosystem
-        exec('HOME=/home/barokah pm2 save 2>/dev/null');
-        $pm2Dump = '/home/barokah/.pm2/dump.pm2';
-        if (file_exists($pm2Dump)) copy($pm2Dump, $tmpCfg . '/pm2-dump.json');
-        // Systemd timers
-        foreach (glob(SYSTEMD_DIR . '/dashboard-backup*') as $sf) {
-            copy($sf, $tmpCfg . '/' . basename($sf));
-        }
-
-        exec("tar czf " . escapeshellarg($configFile) . " -C " . escapeshellarg(dirname($tmpCfg)) . " " . basename($tmpCfg) . " 2>&1", $out, $code);
-        exec("rm -rf " . escapeshellarg($tmpCfg));
-        if ($code === 0 && file_exists($configFile)) {
-            echo "  Config: OK (" . round(filesize($configFile)/1024) . " KB)\n";
-            rcloneCopy($configFile, 'Config');
-            $oldCfg = glob(BACKUP_ROOT . '/config_*.tar.gz');
-            usort($oldCfg, fn($a,$b) => filemtime($b) - filemtime($a));
-            foreach (array_slice($oldCfg, 3) as $old) @unlink($old);
-        } else {
-            echo "  Config: FAILED\n";
-        }
-
-        // Cleanup old SQL dumps (simpan 7 terakhir)
-        $oldSql = glob(BACKUP_ROOT . '/backup_Dashboard_BCM_*.sql');
-        usort($oldSql, fn($a,$b) => filemtime($b) - filemtime($a));
-        foreach (array_slice($oldSql, 7) as $old) @unlink($old);
-
-        echo "[" . date('c') . "] Full backup complete.\n";
-        exit(0);
-    }
-
-    // ── --cron-dxf: DXF sync to Google Drive ──────────────────────────────
-    if (in_array('--cron-dxf', $argv ?? [])) {
-        echo "[" . date('c') . "] Starting DXF sync...\n";
-        if (!is_dir(FIBER_DIR)) {
-            echo "  SKIP: Fiber directory not found\n";
-            exit(0);
-        }
-        $dest = gdriveBase();
-        if (!$dest) {
-            echo "  SKIP: Google Drive not configured\n";
-            exit(0);
-        }
-        $ok = rcloneSync(FIBER_DIR, 'Media/DXF');
-        echo "  DXF sync: " . ($ok ? 'OK' : 'FAILED') . "\n";
-        echo "[" . date('c') . "] DXF sync complete.\n";
-        exit($ok ? 0 : 1);
+    $cliLogger = static function (string $message): void { fwrite(STDOUT, $message . PHP_EOL); };
+    $backupService = new BcmBackupService($cliLogger);
+    if (in_array('--cron-backup', $argv ?? [], true)) exit($backupService->runFullBackup());
+    if (in_array('--cron-dxf', $argv ?? [], true)) exit($backupService->copyExternalMedia());
+    if (in_array('--sync-existing', $argv ?? [], true)) exit($backupService->syncExistingBackups());
+    if (in_array('--healthcheck', $argv ?? [], true)) {
+        echo json_encode($backupService->health(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+        exit(($backupService->health()['status'] ?? '') === 'ok' ? 0 : 1);
     }
 }
 
@@ -420,17 +132,14 @@ function hasPermission($jwt, array $roles) {
 }
 
 function formatSize($bytes) {
-    if ($bytes >= 1073741824) return round($bytes / 1073741824, 2) . ' GB';
-    if ($bytes >= 1048576)    return round($bytes / 1048576, 2) . ' MB';
-    if ($bytes >= 1024)       return round($bytes / 1024, 2) . ' KB';
-    return $bytes . ' B';
+    return BcmBackupService::formatSize((int)$bytes);
 }
 
 function gdriveErrorMessage($output) {
     $msg = trim((string)$output);
     if ($msg === '') return 'Google Drive belum merespons. Coba Test Koneksi lagi.';
     if (str_contains($msg, 'invalid_grant')) {
-        return 'Token Google Drive sudah tidak valid/expired. Login Google ulang dari tab Backup & Cloud.';
+        return 'Token Google Drive tidak valid/expired. Pastikan OAuth Audience berstatus In production, lalu Login Google ulang dari tab Backup & Cloud.';
     }
     if (str_contains($msg, 'invalid_client')) {
         return 'OAuth Client ID/Secret Google Drive tidak valid. Periksa ulang credentials.';
@@ -455,6 +164,11 @@ if (!hasPermission($jwt, ['job_admin'])) jsonErr('Akses ditolak', 403);
 
 $pdo = getDB();
 enforceInternetAccess($pdo, $jwt);
+
+// Caption: health endpoint memperlihatkan hasil nyata job terakhir tanpa membuka secret.
+if ($method === 'GET' && isset($_GET['health'])) {
+    jsonOk(['health' => (new BcmBackupService())->health()]);
+}
 
 // ─── Download backup file ────────────────────────────────────────────────────
 if ($method === 'GET' && isset($_GET['download'])) {
@@ -570,22 +284,27 @@ if (isset($_GET['gdrive'])) {
     if ($gdriveAction === 'settings' && $method === 'GET') {
         $cfgOutput = trim(shell_exec("$_RC config show gdrive 2>/dev/null") ?: '');
         $hasConfig = str_contains($cfgOutput, 'type = drive') && str_contains($cfgOutput, 'token');
-        $testOutput = $hasConfig ? (shell_exec("$_RC about gdrive: --json 2>&1") ?: '') : '';
-        $about = $testOutput ? json_decode($testOutput, true) : null;
-        $connected = $hasConfig && $about && isset($about['total']);
+        $service = new BcmBackupService();
+        $connection = $hasConfig ? $service->testGoogleDrive() : ['ok' => false, 'error' => 'Konfigurasi rclone belum tersedia.'];
+        $connected = $hasConfig && $connection['ok'];
         jsonOk([
             'connected' => $connected,
             'enabled'   => $gconf['enabled'] ?? false,
             'folderId'  => $gconf['folderId'] ?? '',
             'method'    => $gconf['method'] ?? '',
-            'error'     => $connected ? '' : gdriveErrorMessage($testOutput),
+            'error'     => $connected ? '' : gdriveErrorMessage($connection['error'] ?? ''),
+            'health'    => $service->health(),
         ]);
     }
 
     if ($gdriveAction === 'settings' && $method === 'POST') {
         $body = json_decode(file_get_contents('php://input'), true) ?: [];
         if (isset($body['enabled'])) $gconf['enabled'] = (bool)$body['enabled'];
-        if (isset($body['folderId'])) $gconf['folderId'] = trim($body['folderId']);
+        if (isset($body['folderId'])) {
+            $folderId = trim($body['folderId']);
+            if ($folderId !== '' && !preg_match('/^[A-Za-z0-9_-]+$/', $folderId)) jsonErr('ID folder Google Drive tidak valid');
+            $gconf['folderId'] = $folderId;
+        }
         file_put_contents(GDRIVE_CONF, json_encode($gconf, JSON_PRETTY_PRINT));
         jsonOk(['saved' => true]);
     }
@@ -603,6 +322,7 @@ if (isset($_GET['gdrive'])) {
             $confContent .= "\n[gdrive]\ntype = drive\ntoken = $token\n";
         }
         file_put_contents($confFile, $confContent);
+        @chmod($confFile, 0660);
 
         $output = shell_exec("$_RC about gdrive: --json 2>&1") ?: '';
         $about = json_decode($output, true);
@@ -650,7 +370,7 @@ if (isset($_GET['gdrive'])) {
         if (!$cid || !$csec) jsonErr('Client ID dan Client Secret wajib diisi');
         $written = file_put_contents(OAUTH_CONF, json_encode(['client_id' => $cid, 'client_secret' => $csec], JSON_PRETTY_PRINT));
         if ($written === false) jsonErr('Gagal menyimpan credentials. Cek permission file.');
-        @chmod(OAUTH_CONF, 0666);
+        @chmod(OAUTH_CONF, 0660);
         jsonOk(['saved' => true]);
     }
 
@@ -660,12 +380,13 @@ if (isset($_GET['gdrive'])) {
         if (empty($oconf['client_id']) || empty($oconf['client_secret'])) {
             jsonErr('OAuth credentials belum dikonfigurasi');
         }
-        $redirectUri = 'https://job.barokahcncmadura.my.id/gdrive-callback.php';
+        $redirectUri = BcmGoogleDriveOAuth::REDIRECT_URI;
         $params = http_build_query([
             'client_id'     => $oconf['client_id'],
             'redirect_uri'  => $redirectUri,
             'response_type' => 'code',
-            'scope'         => 'https://www.googleapis.com/auth/drive',
+            // Caption: backup hanya perlu mengelola file yang dibuat aplikasi, bukan seluruh isi Drive pengguna.
+            'scope'         => BcmGoogleDriveOAuth::GOOGLE_SCOPE,
             'access_type'   => 'offline',
             'prompt'        => 'consent',
         ]);
@@ -685,8 +406,6 @@ if (isset($_GET['gdrive'])) {
     }
 
     if ($gdriveAction === 'sync-all' && $method === 'POST') {
-        $dest = gdriveBase() ?: 'gdrive:Dashboard Barokah CNC Madura';
-        $_rc = RCLONE_CMD;
         $statusFile = $BACKUP_DIR . '/.gdrive-sync-status.json';
 
         // Cek apakah sedang sync
@@ -703,10 +422,12 @@ if (isset($_GET['gdrive'])) {
 
         // Hitung total file
         $totalFiles = count(glob($BACKUP_DIR . '/backup_*.sql') ?: [])
-                    + count(glob($BACKUP_DIR . '/*.sql.gz') ?: [])
                     + count(glob($BACKUP_DIR . '/media_*.tar.gz') ?: [])
+                    + count(glob($BACKUP_DIR . '/integrations_*.tar.gz') ?: [])
                     + count(glob($BACKUP_DIR . '/source_*.tar.gz') ?: [])
-                    + count(glob($BACKUP_DIR . '/config_*.tar.gz') ?: []);
+                    + count(glob($BACKUP_DIR . '/config_*.tar.gz') ?: [])
+                    + count(glob($BACKUP_DIR . '/*.sha256') ?: [])
+                    + count(glob($BACKUP_DIR . '/manifest_*.json') ?: []);
 
         // Tulis status awal
         file_put_contents($statusFile, json_encode([
@@ -714,23 +435,11 @@ if (isset($_GET['gdrive'])) {
             'total' => $totalFiles, 'message' => 'Memulai upload...'
         ]));
 
-        // Jalankan sync di background via shell script
+        // Caption: worker memakai service yang sama agar verifikasi dan status error konsisten.
         $syncScript = $BACKUP_DIR . '/.gdrive-sync.sh';
         $logFile = $BACKUP_DIR . '/.gdrive-sync.log';
-        $scriptContent = "#!/bin/bash\n";
-        $scriptContent .= "status=0\n";
-        $scriptContent .= "echo 'Starting sync...' > '$logFile'\n";
-        $scriptContent .= "$_rc copy '$BACKUP_DIR' '$dest/SQL' --include 'backup_*.sql' --include '*.sql.gz' 2>>'$logFile' || status=1\n";
-        $scriptContent .= "$_rc copy '$BACKUP_DIR' '$dest/Media' --include 'media_*.tar.gz' 2>>'$logFile' || status=1\n";
-        $scriptContent .= "$_rc copy '$BACKUP_DIR' '$dest/Source' --include 'source_*.tar.gz' 2>>'$logFile' || status=1\n";
-        $scriptContent .= "$_rc copy '$BACKUP_DIR' '$dest/Config' --include 'config_*.tar.gz' 2>>'$logFile' || status=1\n";
-        $scriptContent .= "if [ \"\$status\" -eq 0 ]; then\n";
-        $scriptContent .= "  echo '{\"status\":\"done\",\"finished_at\":\"'\"$(date -Iseconds)\"'\",\"total\":$totalFiles}' > '$statusFile'\n";
-        $scriptContent .= "  echo 'Sync complete' >> '$logFile'\n";
-        $scriptContent .= "else\n";
-        $scriptContent .= "  echo '{\"status\":\"error\",\"finished_at\":\"'\"$(date -Iseconds)\"'\",\"total\":$totalFiles,\"message\":\"Sync gagal, cek log rclone\"}' > '$statusFile'\n";
-        $scriptContent .= "  echo 'Sync failed' >> '$logFile'\n";
-        $scriptContent .= "fi\n";
+        $scriptContent = "#!/bin/bash\nset -u\n";
+        $scriptContent .= '/usr/bin/php ' . escapeshellarg(__FILE__) . ' --sync-existing >> ' . escapeshellarg($logFile) . " 2>&1\n";
         file_put_contents($syncScript, $scriptContent);
         chmod($syncScript, 0755);
 
@@ -757,9 +466,10 @@ if (isset($_GET['gdrive'])) {
         if (($st['status'] ?? '') === 'running') {
             $pid = $st['pid'] ?? 0;
             if ($pid && !file_exists("/proc/$pid")) {
-                // Proses sudah selesai tapi status belum terupdate
-                $st['status'] = 'done';
+                // Caption: proses hilang tanpa status final adalah error, bukan sukses semu.
+                $st['status'] = 'error';
                 $st['finished_at'] = date('c');
+                $st['message'] = 'Worker sync berhenti sebelum menulis hasil verifikasi.';
                 file_put_contents($statusFile, json_encode($st));
             }
         }
@@ -816,6 +526,7 @@ if ($method === 'GET') {
         glob($BACKUP_DIR . '/*.sql') ?: [],
         glob($BACKUP_DIR . '/*.sql.gz') ?: [],
         glob($BACKUP_DIR . '/media_*.tar.gz') ?: [],
+        glob($BACKUP_DIR . '/integrations_*.tar.gz') ?: [],
         glob($BACKUP_DIR . '/source_*.tar.gz') ?: [],
         glob($BACKUP_DIR . '/config_*.tar.gz') ?: [],
         glob($BACKUP_DIR . '/pre-restore_*.sql') ?: []
@@ -826,6 +537,7 @@ if ($method === 'GET') {
         $name = basename($f);
         $type = 'sql';
         if (str_starts_with($name, 'media_'))       $type = 'media';
+        elseif (str_starts_with($name, 'integrations_')) $type = 'integrations';
         elseif (str_starts_with($name, 'source_'))   $type = 'source';
         elseif (str_starts_with($name, 'config_'))   $type = 'config';
         elseif (str_starts_with($name, 'pre-restore_')) $type = 'pre-restore';
@@ -875,25 +587,16 @@ if ($method === 'POST' && isset($_GET['restore'])) {
         jsonErr('Password salah', 401);
     }
 
-    // Buat backup otomatis sebelum restore (safety net)
-    $safetyFile = $BACKUP_DIR . '/pre-restore_' . date('Y-m-d_His') . '.sql';
-    $safetyCmd = 'mysqldump -u ' . escapeshellarg(DB_USER) . ' -p' . escapeshellarg(DB_PASS)
-        . ' ' . escapeshellarg(DB_NAME) . ' > ' . escapeshellarg($safetyFile) . ' 2>&1';
-    exec($safetyCmd);
-
-    // Restore
-    $restoreCmd = 'mysql -u ' . escapeshellarg(DB_USER) . ' -p' . escapeshellarg(DB_PASS)
-        . ' ' . escapeshellarg(DB_NAME) . ' < ' . escapeshellarg($filepath) . ' 2>&1';
-    exec($restoreCmd, $restoreOut, $restoreCode);
-
-    if ($restoreCode !== 0) {
-        jsonErr('Restore gagal: ' . implode("\n", $restoreOut));
+    // Caption: service memverifikasi checksum dan membuat safety dump semua database terkait.
+    try {
+        $restore = (new BcmBackupService())->restoreDatabase($filepath);
+        jsonOk([
+            'message' => 'Database utama, toko, dan integrasi berhasil di-restore dari ' . $filename,
+            'safetyBackup' => $restore['safetyBackup'],
+        ]);
+    } catch (Throwable $exception) {
+        jsonErr($exception->getMessage());
     }
-
-    jsonOk([
-        'message'      => 'Database berhasil di-restore dari ' . $filename,
-        'safetyBackup' => basename($safetyFile),
-    ]);
 }
 
 // ─── POST: restore archive (media/source/config) ────────────────────────────
@@ -927,17 +630,17 @@ if ($method === 'POST' && isset($_GET['restore-archive'])) {
     $result = ['type' => $type, 'file' => $filename];
 
     if ($type === 'media') {
-        // Extract media archive (designs/ + payment/) ke JOB_DIR
+        // Caption: arsip media memuat desain, bukti pembayaran, audio, dan pesan suara.
         $cmd = 'tar xzf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg(JOB_DIR) . ' 2>&1';
         exec($cmd, $out, $code);
         if ($code !== 0) jsonErr('Restore media gagal: ' . implode("\n", $out));
-        $result['message'] = 'Media (foto, desain, payment) berhasil di-restore';
+        $result['message'] = 'Media (foto, desain, bukti pembayaran, audio, pesan suara) berhasil di-restore';
     }
 
     if ($type === 'source') {
         // Safety: backup current source dulu
         $safetySource = $BACKUP_DIR . '/pre-restore-source_' . date('Y-m-d_His') . '.tar.gz';
-        $excludes = '--exclude=node_modules --exclude=backups --exclude=designs --exclude=payment --exclude=.git --exclude=.claude';
+        $excludes = '--exclude=node_modules --exclude=backups --exclude=designs --exclude=payment --exclude=audio --exclude=voice-messages --exclude=.git --exclude=.claude';
         exec("tar czf " . escapeshellarg($safetySource) . " $excludes -C " . escapeshellarg(dirname(JOB_DIR)) . " " . basename(JOB_DIR) . " 2>&1");
         $result['safetyBackup'] = basename($safetySource);
 
@@ -964,32 +667,25 @@ if ($method === 'POST' && isset($_GET['restore-archive'])) {
         $srcDir = $extracted[0] ?? $tmpDir;
         $restored = [];
 
-        // Map flattened filenames back to original paths
-        $configMap = [
-            '_home_barokah_job_db.php'              => JOB_DIR . '/db.php',
-            '_home_barokah_job_wa-config.json'       => JOB_DIR . '/wa-config.json',
-            '_home_barokah_job_msg-templates.json'    => JOB_DIR . '/msg-templates.json',
-            '_home_barokah_job_mitra-image-config.php' => JOB_DIR . '/mitra-image-config.php',
-            '_home_barokah_job_package.json'          => JOB_DIR . '/package.json',
-            '_home_barokah_job_gdrive-config.json'    => JOB_DIR . '/gdrive-config.json',
-            '_home_barokah_job_Petunjuk Recovery.txt' => JOB_DIR . '/Petunjuk Recovery.txt',
-            '_home_barokah_job_CLAUDE.md'             => JOB_DIR . '/CLAUDE.md',
-            '_etc_nginx_sites-available_job.conf'     => '/etc/nginx/sites-available/job.conf',
-        ];
+        // Caption: restore hanya menuju path yang ada di katalog resmi, tidak mempercayai path dari archive.
+        $configMap = [];
+        $catalogFiles = BcmBackupCatalog::configurationFiles();
+        foreach (BcmBackupCatalog::systemdPatterns() as $pattern) {
+            $catalogFiles = array_merge($catalogFiles, glob($pattern) ?: []);
+        }
+        foreach (array_unique($catalogFiles) as $catalogFile) {
+            $configMap['_' . str_replace(['/', '\\'], '_', ltrim($catalogFile, '/'))] = $catalogFile;
+        }
 
         foreach (glob($srcDir . '/*') as $f) {
             $base = basename($f);
             if (isset($configMap[$base])) {
                 if (copy($f, $configMap[$base])) {
+                    if (preg_match('/(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json|rclone\.conf)$/', $configMap[$base])) {
+                        @chmod($configMap[$base], 0660);
+                    }
                     $restored[] = $configMap[$base];
                 }
-            } elseif ($base === 'pm2-dump.json') {
-                copy($f, '/home/barokah/.pm2/dump.pm2');
-                $restored[] = 'pm2-dump.json';
-            } elseif (str_starts_with($base, 'dashboard-backup')) {
-                $dest = SYSTEMD_DIR . '/' . $base;
-                copy($f, $dest);
-                $restored[] = $base;
             }
         }
 
@@ -1008,11 +704,17 @@ if ($method === 'POST') {
     @ignore_user_abort(true);
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
     $type = strtolower(trim($_GET['type'] ?? $body['type'] ?? 'sql'));
-    $valid = ['sql', 'media', 'source', 'config'];
+    $valid = ['sql', 'media', 'integrations', 'source', 'config'];
     if (!in_array($type, $valid, true)) jsonErr('Tipe backup tidak valid');
 
     try {
         $backup = createBackupByType($type);
+        if (!empty($backup['remoteAttempted']) && empty($backup['gdrive'])) {
+            jsonErr('Backup lokal tersimpan sebagai ' . $backup['filename'] . ', tetapi Google Drive gagal: ' . ($backup['remoteError'] ?? 'verifikasi cloud gagal'), 503);
+        }
+        if (empty($backup['remoteAttempted']) && gdriveBase() === null) {
+            jsonErr('Backup lokal tersimpan sebagai ' . $backup['filename'] . ', tetapi Google Drive sedang nonaktif atau konfigurasi tujuannya tidak valid.', 503);
+        }
         jsonOk(['backup' => $backup]);
     } catch (Throwable $e) {
         jsonErr($e->getMessage());

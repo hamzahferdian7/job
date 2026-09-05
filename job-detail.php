@@ -45,7 +45,8 @@ $statusLabels = [
     'PROSES_CUTTING' => ['Proses Cutting','#0ea5e9'],
     'FINISHING' => ['Finishing','#14b8a6'],
     'QC' => ['Quality Control','#f97316'],
-    'SIAP_JEMPUT' => ['Siap Dijemput','#22c55e'],
+    'SIAP_JEMPUT' => [(($j['delivery_method'] ?? 'PICKUP') === 'DELIVERY' ? 'Siap Diantar' : 'Siap Dijemput'),'#22c55e'],
+    'DALAM_PENGANTARAN' => ['Dalam Pengantaran','#0ea5e9'],
     'SELESAI' => ['Selesai','#10b981'],
 ];
 $st = $statusLabels[$j['status'] ?? ''] ?? [$j['status'] ?? '-', '#6b7280'];

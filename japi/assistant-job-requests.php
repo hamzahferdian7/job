@@ -108,6 +108,7 @@ function uploadProofFile(): string {
     $target = $dir . '/' . $name;
     if (!move_uploaded_file($file['tmp_name'], $target)) jsonErr('Gagal menyimpan bukti', 500);
     @chmod($target, 0644);
+    jobStampImageTimestamp($target, 'Bukti Request Job');
     return '/designs/bukti-pembayaran/' . $name;
 }
 
@@ -135,7 +136,7 @@ function requestListSql(bool $isAdmin, bool $isFinance, bool $isAssistant, strin
     $sql = "SELECT r.*,
                    sq.quote_number, sq.sales_name AS sq_sales_name, sq.assistant_name AS sq_assistant_name,
                    sq.assist_for_sales, sq.customer_name, sq.customer_phone, sq.customer_address,
-                   sq.material_type, sq.bahan_dari, sq.ukuran_items, sq.qty_total, sq.total_price, sq.extra_charges,
+                   sq.material_type, sq.bahan_dari, sq.ukuran_items, sq.stair_details, sq.qty_total, sq.total_price, sq.extra_charges,
                    sq.diskon, sq.notes AS sq_notes, sq.referensi_motif, sq.status AS sq_status,
                    jo.order_number
             FROM AssistantJobRequests r
@@ -252,7 +253,7 @@ if ($method === 'PUT') {
                 r.converted_jo_id AS request_converted_jo_id,
                 sq.quote_number, sq.sales_name AS sq_sales_name, sq.assistant_name AS sq_assistant_name,
                 sq.assist_for_sales, sq.customer_name, sq.customer_phone, sq.customer_address,
-                sq.material_type, sq.bahan_dari, sq.ukuran_items, sq.qty_total, sq.total_price, sq.extra_charges,
+                sq.material_type, sq.bahan_dari, sq.ukuran_items, sq.stair_details, sq.qty_total, sq.total_price, sq.extra_charges,
                 sq.diskon, sq.notes AS sq_notes, sq.referensi_motif, sq.status AS sq_status,
                 sq.converted_jo_id AS sq_converted_jo_id
          FROM AssistantJobRequests r
@@ -362,10 +363,10 @@ if ($method === 'PUT') {
             "INSERT INTO JobDetails
              (public_key, order_number, sales_name, assistant_name,
               customer_name, customer_phone, customer_address,
-              job_name, material_type, bahan_dari, ukuran_items, qty_total, priority,
+              job_name, material_type, bahan_dari, ukuran_items, stair_details, qty_total, priority,
               status, date_in, deadline, total_price, extra_charges, diskon, dp_amount, is_paid,
               notes, desain_referensi, createdAt, updatedAt)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         )->execute([
             $pubKey,
             $orderNum,
@@ -378,6 +379,7 @@ if ($method === 'PUT') {
             $row['material_type'] ?? null,
             $row['bahan_dari'] ?? null,
             $row['ukuran_items'] ?? null,
+            $row['stair_details'] ?? null,
             $qtyTotal,
             'normal',
             'DP_MASUK',

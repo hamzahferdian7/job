@@ -1,0 +1,9 @@
+[Unit]
+Description=Dashboard BCM backup freshness watchdog
+Documentation=file:///home/barokah/job/docs/BACKUP-RECOVERY.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/barokah/job
+ExecStart=/usr/bin/php /home/barokah/job/tools/backup-watchdog.php
+SyslogIdentifier=dashboard-backup-health

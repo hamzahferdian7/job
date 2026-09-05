@@ -61,6 +61,67 @@ button{cursor:pointer}
 .product-img img{width:100%;height:100%;object-fit:cover}
 .product-body{padding:10px}
 .product-title{font-size:.88rem;line-height:1.35;min-height:38px;color:#111827}
+.custom-upload-card{cursor:pointer;display:flex;flex-direction:column;min-height:100%;border-style:dashed;border-color:#9bd7a2;background:linear-gradient(180deg,#ffffff,#f0fdf4)}
+.custom-upload-card:focus-visible{outline:3px solid rgba(3,172,14,.22);outline-offset:2px}
+.custom-upload-face{aspect-ratio:1/1;display:grid;place-items:center;background:#ecfdf5;border-bottom:1px dashed #b7e4bd}
+.custom-upload-plus{width:68px;height:68px;border-radius:999px;background:#03ac0e;color:#fff;display:grid;place-items:center;font-size:3rem;font-weight:300;line-height:1;box-shadow:0 12px 28px rgba(3,172,14,.22)}
+.custom-upload-card .product-title{min-height:0}
+.custom-upload-modal{display:grid;grid-template-columns:minmax(260px,.9fr) minmax(320px,1.1fr);gap:16px}
+.custom-dxf-preview{border:1px solid var(--line);border-radius:8px;background:#fff;min-height:320px;display:grid;grid-template-rows:auto auto 1fr auto;overflow:hidden}
+.custom-dxf-toolbar{display:flex;align-items:center;gap:6px;padding:7px 9px;background:#0d0d0d;border-bottom:1px solid #222;color:#a3a3a3}
+.custom-dxf-toolbar button{border:1px solid #333;background:#1a1a1a;color:#ddd;border-radius:6px;padding:5px 10px;font-size:.76rem;font-weight:800;cursor:pointer}
+.custom-dxf-toolbar button:hover:not(:disabled){background:#262626;color:#fff}
+.custom-dxf-toolbar button:disabled{opacity:.42;cursor:not-allowed}
+.custom-dxf-toolbar span{font-size:.72rem;color:#777;min-width:44px;text-align:center}
+.custom-dxf-canvas-wrap{min-height:280px;position:relative;overflow:hidden;background:#fff}
+.custom-dxf-preview canvas{width:100%;height:100%;min-height:280px;background:#fff;display:block;cursor:grab;touch-action:none}
+.custom-dxf-preview canvas.is-dragging{cursor:grabbing}
+.custom-dxf-status{padding:9px 11px;background:#fff;border-top:1px solid var(--line);font-size:.78rem;color:#475569;line-height:1.45}
+#customDxfModal{inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0}
+#customDxfModal .modal-body{flex:1;min-height:0;overflow:hidden}
+#customDxfModal .custom-upload-modal{height:100%;min-height:0;grid-template-columns:minmax(300px,420px) minmax(420px,1fr)}
+#customDxfModal .custom-upload-modal > div:first-child{min-height:0;overflow:auto;padding-right:2px}
+#customDxfModal .custom-dxf-preview{height:100%;min-height:0}
+#customDxfModal .custom-dxf-canvas-wrap{min-height:0}
+#customDxfModal .custom-dxf-preview canvas{min-height:0}
+.custom-file-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:#fff}
+.custom-file-row button{border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:6px;padding:7px 10px;font-weight:800;white-space:nowrap}
+.custom-file-row button:hover{background:#eef2f7}
+.custom-file-row span{font-size:.82rem;color:#374151;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.custom-ref-source{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.custom-ref-source label{border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:7px;font-size:.8rem;font-weight:800;color:#374151}
+.custom-ref-source input{width:auto}
+.custom-ref-catalog-row{display:none}
+.custom-ref-product-select{display:none}
+.custom-ref-panel{display:none;gap:8px;padding:10px;border-bottom:1px solid var(--line);background:#f8fafc}
+.custom-ref-gallery{position:relative;min-height:360px;display:flex;align-items:center;gap:12px;overflow-x:auto;overflow-y:hidden;padding:18px 12px 24px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,#f8fafc 0%,#fff 72%);perspective:900px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+.custom-ref-gallery::-webkit-scrollbar{height:8px}
+.custom-ref-gallery::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:999px}
+.custom-ref-card{position:relative;flex:0 0 138px;height:168px;border:1px solid #dbe3ef;border-radius:8px;background:#fff;overflow:hidden;cursor:pointer;scroll-snap-align:center;transform:rotateY(-13deg) scale(.92);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,flex-basis .18s ease,height .18s ease;box-shadow:0 12px 22px rgba(15,23,42,.1);text-align:left;padding:0;font:inherit;color:inherit}
+.custom-ref-card:nth-child(2n){transform:rotateY(11deg) scale(.92)}
+.custom-ref-card:hover{z-index:3;transform:rotateY(0) scale(1.05);border-color:var(--green);box-shadow:0 16px 28px rgba(15,23,42,.18)}
+.custom-ref-card.active{z-index:4;flex-basis:300px;height:336px;transform:rotateY(0) scale(1);border-color:var(--green);box-shadow:0 18px 34px rgba(15,23,42,.2)}
+.custom-ref-card img{display:block;width:100%;height:122px;object-fit:cover;background:#eef2f7;transition:transform .18s ease}
+.custom-ref-card:hover img,.custom-ref-card.active img{transform:scale(1.04)}
+.custom-ref-card.active img{height:272px;object-fit:contain;background:#fff}
+.custom-ref-title{display:block;padding:8px 8px 0;font-size:.74rem;font-weight:800;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.custom-ref-cat{display:block;padding:2px 8px 8px;font-size:.66rem;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.custom-ref-card.active .custom-ref-title{font-size:.9rem;padding:10px 12px 0}
+.custom-ref-card.active .custom-ref-cat{font-size:.74rem;padding:3px 12px 10px}
+.custom-ref-card.active::after{content:"Dipilih";position:absolute;top:7px;right:7px;border-radius:999px;background:var(--green);color:#fff;font-size:.62rem;font-weight:900;padding:3px 7px}
+.custom-ref-empty{width:100%;padding:38px 14px;text-align:center;color:#64748b;font-size:.82rem;font-weight:800}
+.custom-ref-preview{width:100%;max-height:170px;object-fit:cover;border:1px solid var(--line);border-radius:7px;background:#f8fafc;margin-top:8px;display:none}
+.custom-mode-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.custom-mode-options label{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;gap:8px;align-items:flex-start;font-size:.82rem;line-height:1.35}
+.custom-mode-options input{width:auto;margin-top:2px}
+.custom-mode-options span{display:block;color:var(--muted);font-size:.74rem;margin-top:2px}
+.admin-setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.admin-switch{display:inline-flex;align-items:center;gap:10px;font-weight:800;color:#202223}
+.admin-switch input{display:none}
+.admin-switch-track{width:48px;height:26px;border-radius:999px;background:#cbd5e1;position:relative;transition:.18s}
+.admin-switch-track::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.18);transition:.18s}
+.admin-switch input:checked + .admin-switch-track{background:#03ac0e}
+.admin-switch input:checked + .admin-switch-track::after{transform:translateX(22px)}
 .price{font-weight:900;color:var(--green);font-size:1rem;margin-top:8px}
 .strike{font-size:.72rem;color:#9ca3af;text-decoration:line-through;margin-left:4px}
 .meta{font-size:.72rem;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -305,7 +366,7 @@ button{cursor:pointer}
 .admin-collapsible-body{border-top:1px solid #ebedf0;padding:12px 14px}
 .admin-collapsible-body.collapsed{display:none}
 .admin-size-table-wrap{overflow-x:auto;border:1px solid #d8dde6;border-radius:8px;background:#fff}
-.admin-size-table{width:100%;min-width:430px;border-collapse:collapse;font-size:.8rem}
+.admin-size-table{width:100%;min-width:700px;border-collapse:collapse;font-size:.8rem}
 .admin-size-table th{background:#f6f7f8;border-bottom:1px solid #d8dde6;padding:8px;color:#64748b;text-align:left;text-transform:uppercase;font-size:.68rem}
 .admin-size-table td{padding:8px;border-bottom:1px solid #ebedf0;vertical-align:middle}
 .admin-size-table tr:last-child td{border-bottom:0}
@@ -313,6 +374,13 @@ button{cursor:pointer}
 .admin-size-table input:focus{border-color:#6b9dfb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 .admin-size-no{height:34px;border-radius:7px;background:#eef2f7;color:#334155;font-weight:900;display:grid;place-items:center}
 .admin-size-actions{display:flex;justify-content:flex-start;margin-top:10px}
+.admin-size-rate,.admin-size-price{text-align:right;white-space:nowrap;color:#111827}
+.admin-size-rate span{color:#64748b}
+.admin-size-price strong{font-weight:900;color:var(--green)}
+.admin-size-pricing-summary{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid #d8dde6;border-radius:8px;padding:10px;background:#f8fafc}
+.admin-size-pricing-summary span{font-size:.8rem;color:#475569}
+.admin-size-pricing-summary strong{display:block;color:#111827;font-size:.95rem;margin-top:2px}
+.admin-size-pricing-summary .admin-actions{margin-left:auto}
 .admin-option-builder{display:grid;gap:10px}
 .admin-option-group{border:1px solid #d8dde6;border-radius:8px;background:#fafafa;padding:10px;display:grid;gap:10px}
 .admin-option-head{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:8px;align-items:end}
@@ -357,10 +425,10 @@ button{cursor:pointer}
 .image-lightbox img{max-width:92vw;max-height:88vh;width:auto;height:auto;object-fit:contain;border-radius:8px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.45)}
 .image-lightbox-close{position:fixed;top:18px;right:18px;width:40px;height:40px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(15,23,42,.76);color:#fff;font-size:1.6rem;line-height:1;display:grid;place-items:center}
 @keyframes adminSpin{to{transform:rotate(360deg)}}
-@media(max-width:980px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{grid-template-columns:1fr}.hero-side{display:none}.detail{grid-template-columns:1fr}.top-inner{grid-template-columns:1fr}.top-actions{justify-content:space-between}.logo{justify-content:center}}
+@media(max-width:980px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{grid-template-columns:1fr}.hero-side{display:none}.detail,.custom-upload-modal{grid-template-columns:1fr}.top-inner{grid-template-columns:1fr}.top-actions{justify-content:space-between}.logo{justify-content:center}#customDxfModal .modal-body{overflow:auto}#customDxfModal .custom-upload-modal{height:auto;min-height:100%;grid-template-columns:1fr}#customDxfModal .custom-upload-modal > div:first-child{overflow:visible}.custom-dxf-preview{height:min(64vh,560px)}}
 @media(max-width:920px){.admin-shell{grid-template-columns:1fr}.admin-menu-toggle{display:grid;flex:0 0 auto}.admin-side{position:fixed;top:58px;bottom:0;left:0;width:238px;max-width:82vw;z-index:70;overflow:auto;padding:12px;white-space:normal;transform:translateX(-105%);transition:transform .22s ease;box-shadow:10px 0 28px rgba(15,23,42,.18)}.admin-side.open{transform:translateX(0)}.admin-side-backdrop{position:fixed;inset:58px 0 0 0;background:rgba(15,23,42,.38);z-index:65;opacity:0;pointer-events:none;display:block;transition:opacity .18s ease}.admin-side-backdrop.open{opacity:1;pointer-events:auto}.admin-nav{display:grid;gap:3px}.admin-nav button{width:100%;height:auto;padding:10px;justify-content:flex-start}.admin-nav-label,.admin-side-section{display:block}.admin-nav-icon{font-size:1.05rem}.admin-grid-2,.admin-grid-3,.admin-stats{grid-template-columns:1fr}.admin-top{padding:0 12px;gap:10px}.admin-top .admin-logo{min-width:auto}.admin-search{display:none}}
 @media(max-width:760px){.admin-product-card-list{grid-template-columns:44px minmax(0,1fr);align-items:start}.admin-product-card-list .admin-product-price,.admin-product-card-list .admin-product-actions-row{grid-column:2}.admin-product-card-list .admin-product-actions-row{justify-content:flex-start}.admin-product-card-tile,.admin-product-card-content{grid-template-columns:72px minmax(0,1fr)}.admin-product-card-tile .admin-product-preview,.admin-product-card-content .admin-product-preview{width:72px;height:72px}.admin-product-card-content .admin-product-preview,.admin-product-card-content .admin-product-info{grid-row:auto}.admin-product-card-content .admin-product-price,.admin-product-card-content .admin-product-status{grid-column:2;grid-row:auto;text-align:left}.admin-product-card-content .admin-product-actions-row{grid-column:1/-1;grid-row:auto;justify-content:flex-start}.admin-product-browser.icons-xlarge{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));--product-thumb:112px}}
-@media(max-width:560px){.main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.product-body{padding:8px}.top-inner{padding:8px 10px}.modal{inset:0;max-height:100vh;border-radius:0}.drawer{width:100vw}.hero-main{padding:18px}.hero-main h2{font-size:1.2rem}.checkout-identity-edit{grid-template-columns:1fr}.checkout-item{grid-template-columns:48px 1fr}.checkout-item-price{grid-column:2;text-align:left}.checkout-methods,.checkout-amount-options{grid-template-columns:1fr}.checkout-bank-row,.admin-bank-row{align-items:flex-start;flex-direction:column}.admin-content{padding:14px}.admin-form-grid,.admin-option-head,.admin-option-value,.admin-variant-summary-row{grid-template-columns:1fr}.admin-top .btn{padding:7px 9px}.admin-user span{display:none}}
+@media(max-width:560px){.main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.product-body{padding:8px}.top-inner{padding:8px 10px}.modal{inset:0;max-height:100vh;border-radius:0}.drawer{width:100vw}.hero-main{padding:18px}.hero-main h2{font-size:1.2rem}.custom-mode-options{grid-template-columns:1fr}.custom-ref-card.active{flex-basis:240px;height:300px}.custom-ref-card.active img{height:236px}.custom-dxf-preview canvas{min-height:220px}.checkout-identity-edit{grid-template-columns:1fr}.checkout-item{grid-template-columns:48px 1fr}.checkout-item-price{grid-column:2;text-align:left}.checkout-methods,.checkout-amount-options{grid-template-columns:1fr}.checkout-bank-row,.admin-bank-row{align-items:flex-start;flex-direction:column}.admin-content{padding:14px}.admin-form-grid,.admin-option-head,.admin-option-value,.admin-variant-summary-row{grid-template-columns:1fr}.admin-top .btn{padding:7px 9px}.admin-user span{display:none}}
 
 /* ── Visual polish: shop motion layer ── */
 :root{--shop-line:rgba(15,23,42,.09);--shop-glow:rgba(3,172,14,.16);--shop-cyan:rgba(6,182,212,.12);--focus-ring:0 0 0 3px rgba(3,172,14,.16);--lift-shadow:0 16px 36px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.06)}
@@ -379,6 +447,8 @@ body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),t
 .topbar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--green),#06b6d4,transparent);animation:shopTrace 4.8s ease-in-out infinite}
 @keyframes shopTrace{0%,100%{opacity:.28;transform:scaleX(.55)}50%{opacity:1;transform:scaleX(1)}}
 .hero{position:relative}
+.hero-close{position:absolute;top:10px;left:10px;z-index:4;width:30px;height:30px;border:1px solid rgba(185,28,28,.22);border-radius:999px;background:#ef4444;color:#fff;font-size:1.15rem;line-height:1;font-weight:800;display:grid;place-items:center;box-shadow:0 8px 18px rgba(185,28,28,.22)}
+.hero-close:hover{background:#dc2626;color:#fff;transform:translateY(-1px)}
 .hero-main{position:relative;overflow:hidden;background:linear-gradient(135deg,#e8f8ea,#ffffff 58%,#ecfeff)}
 .hero-main::after{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 40%,rgba(255,255,255,.70) 50%,transparent 62%);transform:translateX(-130%);animation:shopHeroSheen 6.5s ease-in-out infinite;pointer-events:none}
 @keyframes shopHeroSheen{0%,32%{transform:translateX(-130%)}58%,100%{transform:translateX(130%)}}
@@ -403,6 +473,28 @@ body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),t
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--green),#14b8a6);border-radius:8px}
 ::selection{background:rgba(3,172,14,.24);color:#0f172a}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+
+/* ── Performance guard: pertahankan polish, kurangi repaint berat ── */
+body::before{animation:none!important;background-size:46px 46px,46px 46px,46px 46px;opacity:.20;will-change:auto}
+body::after,.login-page::before,.hero-main::after{display:none!important}
+.topbar,.drawer-bg,.modal-bg{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.topbar::after{animation:none!important;opacity:.45}
+.btn,.tab,.qty button,.search button{isolation:isolate;transform:none!important;box-shadow:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease}
+.btn::after,.tab::after,.qty button::after,.search button::after{display:none!important}
+.btn-primary,.btn-danger,.search button{color:#fff!important}
+.btn-ghost,.tab,.qty button{color:#374151}
+.product,.history-card.clickable,.option-card{contain:layout paint}
+.product>*{position:relative;z-index:2}
+.product::before{opacity:.12;z-index:1}
+.product:hover,.history-card.clickable:hover,.option-card:hover{transform:none;box-shadow:var(--container-shadow)}
+.drawer,.modal{animation:shopPanelIn .16s ease-out}
+.product-img img,.gallery-main img,.thumbs img,.cart-item img{transition:transform .14s ease}
+.product:hover .product-img img,.gallery-main img:hover,.thumbs img:hover,.cart-item img:hover{filter:none}
+@media (hover:none),(max-width:768px){
+  .btn:hover,.tab:hover,.qty button:hover,.search button:hover,.product:hover,.history-card.clickable:hover{transform:none!important;box-shadow:none!important}
+  .product:hover::before{transform:translateX(-130%)!important}
+  .product:hover .product-img img,.gallery-main img:hover,.thumbs img:hover,.cart-item img:hover{transform:none!important}
+}
 </style>
 </head>
 <body>
@@ -430,13 +522,14 @@ body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),t
       <div class="top-actions">
         <button class="btn btn-ghost" onclick="showHistory()">Riwayat</button>
         <button class="btn btn-primary" onclick="openCart()">Keranjang <span id="cartCount">0</span></button>
-        <button class="btn btn-ghost" onclick="logout()">Keluar</button>
+        <button class="btn btn-danger" onclick="logout()">Keluar</button>
       </div>
     </div>
   </div>
   <main class="main">
     <div class="tabs" id="categoryTabs"></div>
-    <section class="hero">
+    <section class="hero" id="customerHero">
+      <button type="button" class="hero-close" onclick="hideCustomerHero()" title="Tutup" aria-label="Tutup katalog">&times;</button>
       <div class="hero-main">
         <h2>Katalog Laser Cutting Barokah CNC Madura</h2>
         <p>Pilih produk, tentukan opsi, isi ukuran jika diminta, lalu konfirmasi pembayaran. Pesanan langsung masuk ke dashboard sebagai nota DP Masuk.</p>
@@ -471,11 +564,12 @@ body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),t
       </nav>
       <div class="admin-side-section">Kanal penjualan</div>
       <nav class="admin-nav">
+        <button data-admin-nav="whatsapp" onclick="setAdminView('whatsapp')" title="Integrasi WA"><span class="admin-nav-icon">☎</span><span class="admin-nav-label">Integrasi WA</span></button>
         <button onclick="previewStorefront()" title="Toko Online"><span class="admin-nav-icon">🛒</span><span class="admin-nav-label">Toko Online</span></button>
       </nav>
       <div class="admin-side-section">Akun</div>
       <nav class="admin-nav">
-        <button onclick="logout()" title="Keluar"><span class="admin-nav-icon">⏻</span><span class="admin-nav-label">Keluar</span></button>
+        <button onclick="logout()" title="Keluar" style="color:#b42318"><span class="admin-nav-icon">⏻</span><span class="admin-nav-label">Keluar</span></button>
       </nav>
     </aside>
     <main class="admin-content" id="adminContent"></main>
@@ -494,6 +588,7 @@ body::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),t
 
 <div class="modal-bg" id="modalBg" onclick="closeModal()"></div>
 <div class="modal" id="productModal"></div>
+<div class="modal" id="customDxfModal"></div>
 <div class="modal" id="historyModal"></div>
 <div class="modal" id="checkoutModal"></div>
 <div class="modal" id="adminOrderModal"></div>
@@ -530,11 +625,13 @@ let currentProduct = null;
 let currentImage = '';
 let cart = [];
 let paymentInfo = {};
+let shopSettings = { client_custom_upload_enabled: 1 };
+let customDxfState = { file: null, fileType: '', referenceFile: null, referenceProductId: 0, referenceProductImage: '', referenceScrollFrame: 0, commands: [], bounds: null, previewReady: false, lineLength: 0, submitting: false, view: null, dragging: null };
 let imageLightboxHistoryOpen = false;
 let isShopAdmin = false;
 let customerHistoryData = { submissions: [], jobs: [] };
 let customerHistoryTab = 'checkout';
-let adminData = { accounts: [], categories: [], products: [], submissions: [], mitra_logs: [], payment_info: {}, qris_settings: {} };
+let adminData = { accounts: [], categories: [], products: [], submissions: [], mitra_logs: [], payment_info: {}, qris_settings: {}, wa_settings: {}, shop_settings: {} };
 let adminView = 'home';
 let adminEditingProduct = false;
 let adminEditingAccount = null;
@@ -545,25 +642,76 @@ const forceStorefront = new URLSearchParams(location.search).get('storefront') =
 
 const rupiah = n => 'Rp ' + Math.round(Number(n)||0).toLocaleString('id-ID');
 const esc = s => { const d=document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
-const productPrice = p => Number(p.sale_price != null ? p.sale_price : p.price || 0);
 const cartKey = () => 'bcm_shop_cart_' + (account?.id || 'guest');
 const productImage = p => p.primary_image || p.images?.[0]?.image_url || '/icons/logo-square.png';
 const sizeNumberText = n => {
   const v = Number(n || 0);
   return v > 0 ? String(v).replace('.', ',') : '';
 };
+const TEMP_SIZE_CM2_PRICES = [
+  { tebal: 5, harga: 123 },
+  { tebal: 2.6, harga: 112 },
+  { tebal: 1.2, harga: 60 }
+];
+function tempSizeCm2Price(tebal) {
+  const t = Number(tebal || 0);
+  if (t <= 0) return 0;
+  const row = TEMP_SIZE_CM2_PRICES.find(r => Math.abs(Number(r.tebal) - t) < 0.01);
+  return row ? Number(row.harga || 0) : 0;
+}
+function productSizePricing(row = {}) {
+  const panjang = Number(row?.panjang ?? row?.panjang_cm ?? 0);
+  const lebar = Number(row?.lebar ?? row?.lebar_cm ?? row?.tinggi ?? 0);
+  const tebal = Number(row?.tebal ?? row?.tebal_mm ?? row?.thickness ?? 0);
+  const hargaCm2 = tempSizeCm2Price(tebal);
+  const areaCm2 = panjang > 0 && lebar > 0 ? panjang * lebar : 0;
+  const hargaPcs = areaCm2 > 0 && hargaCm2 > 0 ? Math.round(areaCm2 * hargaCm2) : 0;
+  return { area_cm2: areaCm2, harga_cm2: hargaCm2, harga_pcs: hargaPcs };
+}
+function productDefaultSizePrice(row = {}) {
+  const saved = Number(row?.harga_pcs ?? row?.price ?? row?.unit_price ?? 0);
+  if (saved > 0) return saved;
+  return productSizePricing(row).harga_pcs;
+}
 const productDefaultSizes = p => {
   const rows = Array.isArray(p?.default_sizes) ? p.default_sizes : [];
-  const clean = rows.map(row => ({
-    panjang: Number(row?.panjang ?? row?.panjang_cm ?? 0),
-    lebar: Number(row?.lebar ?? row?.lebar_cm ?? row?.tinggi ?? 0),
-    tebal: Number(row?.tebal ?? row?.tebal_mm ?? row?.thickness ?? 0)
-  })).filter(row => row.panjang > 0 && row.lebar > 0);
+  const clean = rows.map(row => {
+    const out = {
+      panjang: Number(row?.panjang ?? row?.panjang_cm ?? 0),
+      lebar: Number(row?.lebar ?? row?.lebar_cm ?? row?.tinggi ?? 0),
+      tebal: Number(row?.tebal ?? row?.tebal_mm ?? row?.thickness ?? 0)
+    };
+    const pricing = productSizePricing(out);
+    const savedCm2 = Number(row?.harga_cm2 ?? row?.price_cm2 ?? 0);
+    const savedPcs = Number(row?.harga_pcs ?? row?.price ?? 0);
+    out.harga_cm2 = savedCm2 > 0 ? savedCm2 : pricing.harga_cm2;
+    out.harga_pcs = savedPcs > 0 ? savedPcs : pricing.harga_pcs;
+    return out;
+  }).filter(row => row.panjang > 0 && row.lebar > 0);
   if (clean.length) return clean;
   const panjang = Number(p?.default_panjang_cm || 0);
   const lebar = Number(p?.default_lebar_cm || 0);
-  return panjang > 0 && lebar > 0 ? [{ panjang, lebar, tebal: 0 }] : [];
+  if (panjang <= 0 || lebar <= 0) return [];
+  const row = { panjang, lebar, tebal: 0 };
+  return [{ ...row, ...productSizePricing(row) }];
 };
+function productUsesSizePricing(p) {
+  if (p?.sale_price != null) return false;
+  if (Number(p?.custom_enabled || 0) === 1) return false;
+  const rows = productDefaultSizes(p);
+  const savedPrice = Number(p?.price || 0);
+  const firstSizePrice = Number(rows[0]?.harga_pcs || 0);
+  return savedPrice <= 0 || (firstSizePrice > 0 && Math.abs(savedPrice - firstSizePrice) < 0.5);
+}
+function productUnitBasePrice(p, sizeIndex = 0) {
+  if (p?.sale_price != null) return Number(p.sale_price || 0);
+  if (Number(p?.custom_enabled || 0) === 1) return Number(p?.price || 0);
+  const rows = productDefaultSizes(p);
+  const savedPrice = Number(p?.price || 0);
+  const sizePrice = Number(rows[Math.max(0, Number(sizeIndex || 0))]?.harga_pcs || 0);
+  return productUsesSizePricing(p) && sizePrice > 0 ? sizePrice : savedPrice;
+}
+const productPrice = p => productUnitBasePrice(p, 0);
 const sizeTextWithThickness = row => {
   const base = `${sizeNumberText(row?.panjang)} x ${sizeNumberText(row?.lebar)} cm`;
   const tebal = Number(row?.tebal || 0);
@@ -577,6 +725,16 @@ const productDefaultSizeText = p => {
 };
 const RASTER_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
 const RASTER_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const DESIGN_FILE_ACCEPT = '.dxf,.svg,.crv3d,application/dxf,application/x-dxf,image/vnd.dxf,image/svg+xml,application/svg+xml';
+const DXF_ACCEPT = DESIGN_FILE_ACCEPT;
+const CUSTOM_DXF_MATERIAL_OPTIONS = [
+  { material: 'Galvanis', tebal: '1.2', label: 'Galvanis 1,2 mm' },
+  { material: 'Plat Hitam', tebal: '1.5', label: 'Plat Hitam 1,5 mm' },
+  { material: 'Plat Hitam', tebal: '2', label: 'Plat Hitam 2 mm' },
+  { material: 'Plat Hitam', tebal: '5', label: 'Plat Hitam 5 mm' },
+  { material: 'Galvanil', tebal: '2.6', label: 'Galvanil 2,6 mm' },
+  { material: 'Campuran', tebal: 'campuran', label: 'Campuran' }
+];
 
 function isRasterImageFile(file) {
   const type = String(file?.type || '').toLowerCase();
@@ -606,6 +764,11 @@ function toast(msg) {
   el.style.display = 'block';
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => el.style.display = 'none', 2600);
+}
+
+function hideCustomerHero() {
+  const hero = document.getElementById('customerHero');
+  if (hero) hero.style.display = 'none';
 }
 
 async function api(url, opts = {}) {
@@ -706,6 +869,7 @@ async function bootCustomer() {
   categories = data.categories || [];
   products = data.products || [];
   paymentInfo = data.payment_info || {};
+  shopSettings = data.shop_settings || { client_custom_upload_enabled: 1 };
   cart = JSON.parse(localStorage.getItem(cartKey()) || '[]');
   document.getElementById('loginPage').style.display = 'none';
   document.getElementById('adminApp').style.display = 'none';
@@ -738,7 +902,9 @@ async function loadAdminData() {
     submissions: data.submissions || [],
     mitra_logs: data.mitra_logs || [],
     payment_info: data.payment_info || {},
-    qris_settings: data.qris_settings || {}
+    qris_settings: data.qris_settings || {},
+    wa_settings: data.wa_settings || {},
+    shop_settings: data.shop_settings || {}
   };
 }
 
@@ -998,24 +1164,41 @@ function adminNormalizeDefaultSizes(product) {
   return productDefaultSizes(product).map(row => ({
     panjang: Number(row.panjang || 0),
     lebar: Number(row.lebar || 0),
-    tebal: Number(row.tebal || 0)
+    tebal: Number(row.tebal || 0),
+    harga_cm2: Number(row.harga_cm2 || 0),
+    harga_pcs: Number(row.harga_pcs || 0)
   }));
 }
 
 function adminDefaultSizeRows() {
-  return [...document.querySelectorAll('#adminDefaultSizeBody tr')].map(tr => ({
-    panjang: adminParseDecimal(tr.querySelector('[data-size-field="panjang"]')?.value || ''),
-    lebar: adminParseDecimal(tr.querySelector('[data-size-field="lebar"]')?.value || ''),
-    tebal: adminParseDecimal(tr.querySelector('[data-size-field="tebal"]')?.value || '')
-  }));
+  return [...document.querySelectorAll('#adminDefaultSizeBody tr')].map(tr => {
+    const row = {
+      panjang: adminParseDecimal(tr.querySelector('[data-size-field="panjang"]')?.value || ''),
+      lebar: adminParseDecimal(tr.querySelector('[data-size-field="lebar"]')?.value || ''),
+      tebal: adminParseDecimal(tr.querySelector('[data-size-field="tebal"]')?.value || '')
+    };
+    const pricing = productSizePricing(row);
+    return { ...row, harga_cm2: pricing.harga_cm2, harga_pcs: pricing.harga_pcs };
+  });
+}
+
+function adminDefaultSizePriceSummary(rows = adminDefaultSizeRows()) {
+  const priced = rows.map(row => productDefaultSizePrice(row)).filter(price => price > 0);
+  return {
+    primary: priced[0] || 0,
+    total: priced.reduce((sum, price) => sum + price, 0)
+  };
 }
 
 function adminDefaultSizeRowHtml(row = {}, index = 0) {
+  const pricing = productSizePricing(row);
   return `<tr>
     <td><span class="admin-size-no">${index + 1}</span></td>
-    <td><input data-size-field="panjang" value="${adminDecimalValue(row.panjang)}" inputmode="decimal" placeholder="0"></td>
-    <td><input data-size-field="lebar" value="${adminDecimalValue(row.lebar)}" inputmode="decimal" placeholder="0"></td>
-    <td><input data-size-field="tebal" value="${adminDecimalValue(row.tebal)}" inputmode="decimal" placeholder="Opsional"></td>
+    <td><input data-size-field="panjang" value="${adminDecimalValue(row.panjang)}" inputmode="decimal" placeholder="0" oninput="adminDefaultSizePricingChanged()"></td>
+    <td><input data-size-field="lebar" value="${adminDecimalValue(row.lebar)}" inputmode="decimal" placeholder="0" oninput="adminDefaultSizePricingChanged()"></td>
+    <td><input data-size-field="tebal" value="${adminDecimalValue(row.tebal)}" inputmode="decimal" placeholder="Opsional" oninput="adminDefaultSizePricingChanged()"></td>
+    <td class="admin-size-rate"><span data-size-rate>${pricing.harga_cm2 ? rupiah(pricing.harga_cm2) : '-'}</span></td>
+    <td class="admin-size-price"><strong data-size-price>${pricing.harga_pcs ? rupiah(pricing.harga_pcs) : '-'}</strong></td>
     <td><button type="button" class="btn btn-danger" onclick="adminRemoveDefaultSize(${index})">Hapus</button></td>
   </tr>`;
 }
@@ -1031,14 +1214,83 @@ function adminDefaultSizesHtml(product) {
     <div id="adminDefaultSizesBody" class="admin-collapsible-body ${open ? '' : 'collapsed'}">
       <div class="admin-size-table-wrap">
         <table class="admin-size-table">
-          <thead><tr><th style="width:54px">No</th><th>Panjang cm</th><th>Tinggi/Lebar cm</th><th>Tebal mm</th><th style="width:90px"></th></tr></thead>
+          <thead><tr><th style="width:54px">No</th><th>Panjang cm</th><th>Tinggi/Lebar cm</th><th>Tebal mm</th><th>Harga/cm2</th><th>Harga Baris</th><th style="width:90px"></th></tr></thead>
           <tbody id="adminDefaultSizeBody">${(rows.length ? rows : [{ panjang:'', lebar:'', tebal:'' }]).map(adminDefaultSizeRowHtml).join('')}</tbody>
         </table>
+      </div>
+      <div class="admin-size-pricing-summary">
+        <span>Harga default<strong id="adminDefaultSizePrimaryPrice">-</strong></span>
+        <span>Total semua baris<strong id="adminDefaultSizeTotalPrice">-</strong></span>
+        <div class="admin-actions">
+          <button type="button" class="btn btn-ghost" onclick="adminApplyDefaultSizePrice('primary')">Pakai Default</button>
+          <button type="button" class="btn btn-ghost" onclick="adminApplyDefaultSizePrice('total')">Pakai Total</button>
+        </div>
       </div>
       <div class="admin-size-actions"><button type="button" class="btn btn-ghost" onclick="adminAddDefaultSize()">+ Tambah Baris</button></div>
       <div class="admin-mini" style="margin-top:8px">Ukuran ini dipakai otomatis ke nota jika produk tidak mewajibkan pelanggan isi ukuran. Jika lebih dari satu baris, pelanggan memilih ukuran saat tambah keranjang.</div>
     </div>
   </div>`;
+}
+
+function adminDefaultSizePricingChanged() {
+  adminRefreshDefaultSizePricing(true);
+}
+
+function adminRefreshDefaultSizePricing(applyAuto = false) {
+  const rows = adminDefaultSizeRows();
+  [...document.querySelectorAll('#adminDefaultSizeBody tr')].forEach((tr, i) => {
+    const pricing = productSizePricing(rows[i] || {});
+    const rate = tr.querySelector('[data-size-rate]');
+    const price = tr.querySelector('[data-size-price]');
+    if (rate) rate.textContent = pricing.harga_cm2 ? rupiah(pricing.harga_cm2) : '-';
+    if (price) price.textContent = pricing.harga_pcs ? rupiah(pricing.harga_pcs) : '-';
+  });
+  const summary = adminDefaultSizePriceSummary(rows);
+  const primaryEl = document.getElementById('adminDefaultSizePrimaryPrice');
+  const totalEl = document.getElementById('adminDefaultSizeTotalPrice');
+  if (primaryEl) primaryEl.textContent = summary.primary ? rupiah(summary.primary) : '-';
+  if (totalEl) totalEl.textContent = summary.total ? rupiah(summary.total) : '-';
+  const priceEl = document.getElementById('adminProdPrice');
+  if (applyAuto && priceEl && summary.primary > 0) {
+    const currentPrice = adminParseMoney(priceEl.value);
+    let mode = priceEl.dataset.autoMode || '';
+    if (!mode && priceEl.dataset.autoPricing !== '0') {
+      if (summary.total > 0 && Math.abs(currentPrice - summary.total) < 1 && Math.abs(summary.total - summary.primary) >= 1) mode = 'total';
+      else if (!priceEl.value.trim() || Math.abs(currentPrice - summary.primary) < 1) mode = 'primary';
+    }
+    const autoPrice = mode === 'total' ? summary.total : summary.primary;
+    const lastAutoPrice = Number(priceEl.dataset.lastAutoPrice || 0);
+    const shouldAuto = priceEl.dataset.autoPricing === '1'
+      || !priceEl.value.trim()
+      || (priceEl.dataset.autoPricing !== '0' && (Math.abs(currentPrice - autoPrice) < 1 || (lastAutoPrice > 0 && Math.abs(currentPrice - lastAutoPrice) < 1)));
+    if (shouldAuto && autoPrice > 0) {
+      priceEl.value = adminMoneyValue(autoPrice);
+      priceEl.dataset.autoPricing = '1';
+      priceEl.dataset.autoMode = mode === 'total' ? 'total' : 'primary';
+      priceEl.dataset.lastAutoPrice = String(autoPrice);
+    }
+  }
+}
+
+function adminApplyDefaultSizePrice(mode = 'primary') {
+  const summary = adminDefaultSizePriceSummary();
+  const price = mode === 'total' ? summary.total : summary.primary;
+  if (price <= 0) return toast('Harga ukuran belum bisa dihitung');
+  const priceEl = document.getElementById('adminProdPrice');
+  if (!priceEl) return;
+  priceEl.value = adminMoneyValue(price);
+  priceEl.dataset.autoPricing = '1';
+  priceEl.dataset.autoMode = mode === 'total' ? 'total' : 'primary';
+  priceEl.dataset.lastAutoPrice = String(price);
+  toast(mode === 'total' ? 'Total ukuran masuk ke harga' : 'Harga default masuk ke harga');
+}
+
+function adminMarkManualProductPrice() {
+  const priceEl = document.getElementById('adminProdPrice');
+  if (priceEl) {
+    priceEl.dataset.autoPricing = '0';
+    priceEl.dataset.autoMode = '';
+  }
 }
 
 function adminToggleDefaultSizes() {
@@ -1055,6 +1307,7 @@ function adminSetDefaultSizeRows(rows) {
   if (!body) return;
   const normalized = (rows && rows.length ? rows : [{ panjang:'', lebar:'', tebal:'' }]);
   body.innerHTML = normalized.map(adminDefaultSizeRowHtml).join('');
+  adminRefreshDefaultSizePricing(true);
 }
 
 function adminAddDefaultSize() {
@@ -1312,6 +1565,7 @@ function renderAdminView() {
   if (adminView === 'customers') return renderAdminCustomers();
   if (adminView === 'categories') return renderAdminCategories();
   if (adminView === 'mitra') return renderAdminMitra();
+  if (adminView === 'whatsapp') return renderAdminWhatsapp();
   return renderAdminHome();
 }
 
@@ -1325,7 +1579,7 @@ function renderAdminHome() {
       <div class="admin-stat"><strong>${adminData.submissions.length}</strong><span>Total pesanan</span></div>
       <div class="admin-stat"><strong>${pendingOrders}</strong><span>Pesanan berjalan</span></div>
       <div class="admin-stat"><strong>${activeProducts}</strong><span>Produk aktif</span></div>
-      <div class="admin-stat"><strong>${failedSync}</strong><span>Gagal kirim</span></div>
+      <div class="admin-stat"><strong>${failedSync}</strong><span>Gagal kirim mitra</span></div>
     </div>
     <div class="admin-grid-2">
       <section class="admin-card">
@@ -1345,6 +1599,55 @@ function renderAdminHome() {
         }).join('')}</tbody></table>` : '<div class="admin-empty">Belum ada pesanan toko.</div>'}
       </section>
     </div>`;
+}
+
+function renderAdminWhatsapp() {
+  const wa = adminData.wa_settings || {};
+  const waActive = !!wa.bot_configured;
+  document.getElementById('adminContent').innerHTML = adminHeader('Integrasi WhatsApp', 'Target notifikasi milestone pesanan Shop.', `<button class="btn btn-ghost" onclick="loadAdminData().then(renderAdminView)">Muat Ulang</button>`) + `
+    <section class="admin-card">
+      <h2>Pengaturan WA Shop</h2>
+      <div class="admin-form">
+        <div>${adminPill(waActive ? 'Aktif' : 'Belum aktif')} <span class="admin-mini" style="margin-left:8px">${waActive ? 'Siap kirim notifikasi shop.' : 'Target/API WA belum lengkap.'}</span></div>
+        <div>
+          <label>Grup WA Shop</label>
+          <input id="adminWaShopTarget" value="${esc(wa.grup_shop || '')}" placeholder="ID grup/nomor khusus Shop" style="font-family:monospace">
+        </div>
+        <div class="admin-mini">Target efektif: <code>${esc(wa.effective_target || '-')}</code>. Notifikasi dikirim saat checkout, ditinjau pelanggan, siap jemput, dan selesai. Grup produksi tetap memakai pengaturan produksi.</div>
+        <div class="admin-actions">
+          <button class="btn btn-ghost" onclick="testAdminWaSettings()">Test WA</button>
+          <button class="btn btn-primary" onclick="saveAdminWaSettings()">Simpan WA Shop</button>
+        </div>
+      </div>
+    </section>`;
+}
+
+async function saveAdminWaSettings() {
+  try {
+    const body = {
+      action: 'save_wa_settings',
+      grup_shop: document.getElementById('adminWaShopTarget')?.value.trim() || ''
+    };
+    const data = await apiAdmin(ADMIN, { method:'POST', json: body });
+    if (data.wa_settings) adminData.wa_settings = data.wa_settings;
+    renderAdminView();
+    toast('Pengaturan WA Shop tersimpan');
+  } catch (e) {
+    toast(e.message || 'Gagal menyimpan WA Shop');
+  }
+}
+
+async function testAdminWaSettings() {
+  const number = document.getElementById('adminWaShopTarget')?.value.trim() || adminData.wa_settings?.effective_target || '';
+  if (!number) return toast('Isi grup WA Shop dulu');
+  try {
+    const data = await apiAdmin(ADMIN, { method:'POST', json:{ action:'test_wa_settings', number } });
+    if (data.wa_settings) adminData.wa_settings = data.wa_settings;
+    renderAdminView();
+    toast(data.message || 'Test WA Shop terkirim');
+  } catch (e) {
+    toast(e.message || 'Gagal test WA Shop');
+  }
 }
 
 function renderAdminOrders() {
@@ -1464,6 +1767,7 @@ function openAdminOrder(id) {
               ${opt ? `<div class="meta">${esc(opt)}</div>` : ''}
               ${size ? `<div class="meta">${esc(size)}</div>` : ''}
               ${it.note || it.catatan ? `<div class="meta">${esc(it.note || it.catatan)}</div>` : ''}
+              ${it.design_file_url ? `<div class="meta"><a href="${esc(it.design_file_url)}" target="_blank" onclick="event.stopPropagation()">File desain ${esc(String(it.design_file_type || 'file').toUpperCase())}</a></div>` : ''}
               ${refs.length ? `<div class="admin-mini" style="margin-top:6px;font-weight:800">Referensi customer</div><div class="admin-order-ref">${refs.map(src => `<img src="${esc(src)}" alt="" onclick="openImageLightbox(this.src)">`).join('')}</div>` : ''}
             </div>
             <div style="text-align:right;white-space:nowrap">
@@ -1679,13 +1983,27 @@ function renderAdminProducts() {
   const prod = showForm ? (adminEditingProduct || {}) : {};
   adminProductView = normalizeAdminProductView(adminProductView);
   const catOptions = adminCategoryOptions(prod.category_id || '');
+  const customUploadOn = Number(adminData.shop_settings?.client_custom_upload_enabled ?? 1) === 1;
+  const customUploadSettingsHtml = `<section class="admin-card" style="margin-bottom:14px">
+    <div class="admin-setting-row">
+      <div>
+        <h2 style="margin-bottom:3px">Upload Custom Client</h2>
+        <div class="admin-mini">Tampilkan tombol + upload DXF/SVG/CRV3D sebagai item pertama katalog client.</div>
+      </div>
+      <label class="admin-switch">
+        <span>Tampilkan tombol + upload client</span>
+        <input id="adminCustomUploadToggle" type="checkbox" ${customUploadOn ? 'checked' : ''} onchange="saveAdminCustomUploadSetting(this.checked)">
+        <span class="admin-switch-track"></span>
+      </label>
+    </div>
+  </section>`;
   const formHtml = showForm ? `<section class="admin-card">
         <h2>${prod.id ? 'Edit Produk' : 'Tambah Produk'}</h2>
         <div class="admin-form">
           <div class="admin-form-grid">
             <div><label>Nama Produk</label><input id="adminProdName" value="${esc(prod.name || '')}"></div>
             <div><label>Kategori</label><select id="adminProdCategory" data-previous-value="${esc(prod.category_id || '')}" onchange="handleAdminProductCategoryChange(this)">${catOptions}</select></div>
-            <div><label>Harga</label><input id="adminProdPrice" value="${adminMoneyValue(prod.price)}" inputmode="numeric"></div>
+            <div><label>Harga</label><input id="adminProdPrice" value="${adminMoneyValue(prod.price)}" inputmode="numeric" oninput="adminMarkManualProductPrice()"></div>
             <div><label>Harga Promo</label><input id="adminProdSale" value="${adminMoneyValue(prod.sale_price)}" inputmode="numeric"></div>
             <div><label>Status</label><select id="adminProdStatus"><option value="1" ${Number(prod.is_active ?? 1) ? 'selected' : ''}>Aktif</option><option value="0" ${Number(prod.is_active ?? 1) ? '' : 'selected'}>Nonaktif</option></select></div>
             <div></div>
@@ -1741,7 +2059,7 @@ function renderAdminProducts() {
           <div class="admin-actions"><button class="btn btn-ghost" onclick="closeAdminProductForm()">Batal</button><button class="btn btn-primary" onclick="saveAdminProduct()">${prod.id ? 'Simpan Produk' : 'Tambah Produk'}</button></div>
         </div>
       </section>` : '';
-  document.getElementById('adminContent').innerHTML = adminHeader('Produk', 'Kelola katalog preorder, harga saat checkout, opsi, dan spesifikasi.', `<button class="btn btn-ghost" onclick="openNewAdminProduct()">Tambah Produk</button>`) + `
+  document.getElementById('adminContent').innerHTML = adminHeader('Produk', 'Kelola katalog preorder, harga saat checkout, opsi, dan spesifikasi.', `<button class="btn btn-ghost" onclick="openNewAdminProduct()">Tambah Produk</button>`) + customUploadSettingsHtml + `
     <div class="${showForm ? 'admin-grid-2' : ''}">
       ${formHtml}
       <section class="admin-card">
@@ -1752,6 +2070,22 @@ function renderAdminProducts() {
   if (showForm) {
     renderAdminMedia();
     setAdminMasterSvgs(adminProductMasterSvgs(prod));
+    adminRefreshDefaultSizePricing(true);
+  }
+}
+
+async function saveAdminCustomUploadSetting(enabled) {
+  const previous = Number(adminData.shop_settings?.client_custom_upload_enabled ?? 1) === 1;
+  adminData.shop_settings = { ...(adminData.shop_settings || {}), client_custom_upload_enabled: enabled ? 1 : 0 };
+  try {
+    const data = await apiAdmin(ADMIN, { method:'POST', json:{ action:'save_custom_upload_settings', client_custom_upload_enabled: enabled ? 1 : 0 } });
+    adminData.shop_settings = data.shop_settings || adminData.shop_settings;
+    toast(enabled ? 'Tombol upload client ditampilkan' : 'Tombol upload client disembunyikan');
+  } catch (ex) {
+    adminData.shop_settings = { ...(adminData.shop_settings || {}), client_custom_upload_enabled: previous ? 1 : 0 };
+    const toggle = document.getElementById('adminCustomUploadToggle');
+    if (toggle) toggle.checked = previous;
+    toast(ex.message || 'Gagal menyimpan setting upload client');
   }
 }
 
@@ -2257,18 +2591,34 @@ function renderCategories() {
     categories.map(c => `<button class="tab ${activeCategory==c.id?'active':''}" onclick="activeCategory='${c.id}';renderCategories();renderProducts()">${esc(c.name)}</button>`).join('');
 }
 
+function shopClientCustomUploadEnabled() {
+  return Number(shopSettings?.client_custom_upload_enabled ?? 1) === 1;
+}
+
+function customUploadCardHtml() {
+  return `<article class="product custom-upload-card" onclick="openCustomDxfModal()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCustomDxfModal()}">
+    <div class="custom-upload-face"><div class="custom-upload-plus">+</div></div>
+    <div class="product-body">
+      <div class="product-title">Upload File Custom</div>
+      <div class="price">Tambah Produk</div>
+      <div class="meta">DXF, SVG, atau CRV3D</div>
+    </div>
+  </article>`;
+}
+
 function renderProducts() {
   const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
   let rows = products.filter(p => activeCategory === 'all' || String(p.category_id || '') === String(activeCategory));
   if (q) rows = rows.filter(p => [p.name, p.description, p.category_name].join(' ').toLowerCase().includes(q));
   const grid = document.getElementById('productGrid');
-  if (!rows.length) {
+  const addCard = shopClientCustomUploadEnabled() ? customUploadCardHtml() : '';
+  if (!rows.length && !addCard) {
     grid.className = '';
     grid.innerHTML = '<div class="empty">Produk belum tersedia atau tidak cocok dengan pencarian.</div>';
     return;
   }
   grid.className = 'grid';
-  grid.innerHTML = rows.map(p => `<article class="product" onclick="openProduct(${p.id})">
+  const productCards = rows.map(p => `<article class="product" onclick="openProduct(${p.id})">
     <div class="product-img"><img src="${esc(productImage(p))}" alt=""></div>
     <div class="product-body">
       <div class="product-title">${esc(p.name)}</div>
@@ -2276,6 +2626,1128 @@ function renderProducts() {
       <div class="meta">${esc(p.category_name || 'Produk Barokah CNC')}</div>
     </div>
   </article>`).join('');
+  grid.innerHTML = addCard + productCards;
+}
+
+function resetCustomDxfState() {
+  customDxfState = { file: null, fileType: '', referenceFile: null, referenceProductId: 0, referenceProductImage: '', referenceScrollFrame: 0, commands: [], bounds: null, previewReady: false, lineLength: 0, submitting: false, view: null, dragging: null };
+  customDxfUpdateViewControls();
+}
+
+function customDxfCategoryOptionsHtml() {
+  return '<option value="">Pilih kategori</option>' + categories.map(cat => `<option value="${esc(cat.id)}">${esc(cat.name)}</option>`).join('');
+}
+
+function customDxfMaterialOptionsHtml() {
+  return '<option value="">Pilih material</option>' + CUSTOM_DXF_MATERIAL_OPTIONS.map(row => {
+    const value = `${row.material}|${row.tebal}`;
+    return `<option value="${esc(value)}">${esc(row.label)}</option>`;
+  }).join('');
+}
+
+function customDxfReferenceProductOptionsHtml(selectedId = '') {
+  const rows = customDxfReferenceProducts();
+  return '<option value="">Pilih produk katalog</option>' + rows.map(p => `<option value="${esc(p.id)}" ${String(selectedId) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+}
+
+function customDxfReferenceProducts() {
+  const categoryId = String(document.getElementById('customDxfCategory')?.value || '');
+  return products.filter(p => !categoryId || String(p.category_id || '') === categoryId);
+}
+
+function customDxfReferenceGalleryHtml() {
+  const rows = customDxfReferenceProducts();
+  if (!rows.length) return '<div class="custom-ref-empty">Produk katalog belum tersedia untuk kategori ini.</div>';
+  return rows.map(p => {
+    const img = productImage(p);
+    const active = Number(customDxfState.referenceProductId || 0) === Number(p.id);
+    return `<button type="button" class="custom-ref-card ${active ? 'active' : ''}" data-product-id="${esc(p.id)}" onmouseenter="customDxfPickReferenceProduct(${Number(p.id) || 0})" onfocus="customDxfPickReferenceProduct(${Number(p.id) || 0}, true)" onclick="customDxfPickReferenceProduct(${Number(p.id) || 0}, true)" title="${esc(p.name || 'Produk katalog')}">
+      <img src="${esc(img)}" alt="">
+      <span class="custom-ref-title">${esc(p.name || 'Produk katalog')}</span>
+      <span class="custom-ref-cat">${esc(p.category_name || 'Produk Barokah CNC')}</span>
+    </button>`;
+  }).join('');
+}
+
+function openCustomDxfModal() {
+  resetCustomDxfState();
+  const modal = document.getElementById('customDxfModal');
+  modal.innerHTML = `<div class="modal-head">
+      <h2>Upload File Custom</h2>
+      <button class="btn btn-ghost" onclick="closeModal()">Tutup</button>
+    </div>
+    <div class="modal-body">
+      <form class="custom-upload-modal" onsubmit="submitCustomDxf(event)">
+        <div>
+          <div class="field"><label>Nama garapan *</label><input id="customDxfWorkName" required placeholder="Contoh: Pagar motif daun" oninput="updateCustomDxfSubmitState()"></div>
+          <div class="field"><label>Kategori *</label><select id="customDxfCategory" required onchange="customDxfCategoryChanged()">${customDxfCategoryOptionsHtml()}</select></div>
+          <div class="field">
+            <label>Mode file *</label>
+            <div class="custom-mode-options">
+              <label><input type="radio" name="customDxfMode" value="raw" onchange="customDxfModeChanged()"><div><strong>Mentah perlu diedit</strong><span>Masuk proses desain dulu.</span></div></label>
+              <label><input type="radio" name="customDxfMode" value="fixed" onchange="customDxfModeChanged()"><div><strong>Sudah fix</strong><span>Masuk ditinjau pelanggan dulu.</span></div></label>
+            </div>
+          </div>
+          <div class="field">
+            <label>File master *</label>
+            <input id="customDxfFile" type="file" accept="${DESIGN_FILE_ACCEPT}" onchange="handleCustomDxfFile(this)" style="display:none">
+            <div class="custom-file-row">
+              <button type="button" onclick="document.getElementById('customDxfFile')?.click()">Masukkan File Master</button>
+              <span id="customDxfFileName">Belum ada file</span>
+            </div>
+          </div>
+          <div class="field" id="customDxfReferenceField" style="display:none">
+            <label>Gambar referensi motif *</label>
+            <div class="custom-ref-source">
+              <label><input type="radio" name="customDxfReferenceSource" value="catalog" checked onchange="customDxfReferenceSourceChanged()"><span>Produk katalog</span></label>
+              <label><input type="radio" name="customDxfReferenceSource" value="upload" onchange="customDxfReferenceSourceChanged()"><span>Upload gambar</span></label>
+            </div>
+            <input id="customDxfReferenceFile" type="file" accept="${RASTER_IMAGE_ACCEPT}" onchange="handleCustomDxfReferenceFile(this)" style="display:none">
+            <div class="custom-file-row" id="customDxfReferenceUploadRow" style="display:none">
+              <button type="button" onclick="document.getElementById('customDxfReferenceFile')?.click()">Masukkan Gambar Referensi</button>
+              <span id="customDxfReferenceName">Belum ada gambar</span>
+            </div>
+            <div id="customDxfReferenceCatalogRow" class="custom-ref-catalog-row">
+              <select id="customDxfReferenceProduct" class="custom-ref-product-select" onchange="handleCustomDxfReferenceProduct(this)">${customDxfReferenceProductOptionsHtml()}</select>
+            </div>
+          </div>
+          <div class="field"><label>Banyaknya *</label><input id="customDxfQty" type="number" min="1" step="1" value="1" required oninput="updateCustomDxfSubmitState()"></div>
+          <div class="field"><label>Material / Jenis Bahan *</label><select id="customDxfMaterial" required onchange="updateCustomDxfSubmitState()">${customDxfMaterialOptionsHtml()}</select></div>
+          <div class="field"><label>Catatan</label><textarea id="customDxfNotes" placeholder="Catatan ukuran, finishing, atau revisi"></textarea></div>
+          <div class="admin-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeModal()">Batal</button>
+            <button type="submit" id="customDxfSubmitBtn" class="btn btn-primary" disabled>Submit File</button>
+          </div>
+        </div>
+        <div class="custom-dxf-preview">
+          <div class="custom-dxf-toolbar">
+            <button type="button" id="customDxfZoomIn" onclick="customDxfZoom(1.3)" disabled>＋</button>
+            <button type="button" id="customDxfZoomOut" onclick="customDxfZoom(1/1.3)" disabled>－</button>
+            <span id="customDxfZoomLabel">-</span>
+            <button type="button" id="customDxfFitBtn" onclick="customDxfPreviewFit()" disabled>⊡ Fit</button>
+          </div>
+          <div id="customDxfReferenceCatalogPanel" class="custom-ref-panel">
+            <div id="customDxfReferenceGallery" class="custom-ref-gallery" onpointermove="customDxfReferencePointerMove(event)" onscroll="customDxfReferenceGalleryScrolled()">${customDxfReferenceGalleryHtml()}</div>
+          </div>
+          <div class="custom-dxf-canvas-wrap">
+            <canvas id="customDxfCanvas" width="640" height="420"></canvas>
+          </div>
+          <div id="customDxfStatus" class="custom-dxf-status">Upload file DXF, SVG, atau CRV3D untuk menampilkan preview.</div>
+        </div>
+      </form>
+    </div>`;
+  showModal('customDxfModal');
+  bindCustomDxfPreviewEvents();
+  customDxfUpdateViewControls();
+}
+
+function customDxfModeValue() {
+  return document.querySelector('input[name="customDxfMode"]:checked')?.value || '';
+}
+
+function customDxfReferenceSourceValue() {
+  return document.querySelector('input[name="customDxfReferenceSource"]:checked')?.value || 'catalog';
+}
+
+function customDxfCategoryChanged() {
+  customDxfState.referenceProductId = 0;
+  customDxfState.referenceProductImage = '';
+  customDxfRefreshReferenceProducts(customDxfReferenceSourceValue() === 'catalog', true);
+  updateCustomDxfSubmitState();
+}
+
+function customDxfRefreshReferenceProducts(autoSelect = false, shouldScroll = false) {
+  const rows = customDxfReferenceProducts();
+  const currentProduct = rows.find(p => Number(p.id) === Number(customDxfState.referenceProductId || 0));
+  if (currentProduct) {
+    customDxfState.referenceProductId = Number(currentProduct.id) || 0;
+    customDxfState.referenceProductImage = productImage(currentProduct);
+  } else if (autoSelect && rows.length) {
+    customDxfState.referenceProductId = Number(rows[0].id) || 0;
+    customDxfState.referenceProductImage = productImage(rows[0]);
+  } else {
+    customDxfState.referenceProductId = 0;
+    customDxfState.referenceProductImage = '';
+  }
+  const select = document.getElementById('customDxfReferenceProduct');
+  if (select) {
+    select.innerHTML = customDxfReferenceProductOptionsHtml(customDxfState.referenceProductId || '');
+    select.value = customDxfState.referenceProductId ? String(customDxfState.referenceProductId) : '';
+  }
+  customDxfRenderReferenceGallery(shouldScroll);
+  customDxfRenderReferencePreview();
+}
+
+function customDxfModeChanged() {
+  const isRaw = customDxfModeValue() === 'raw';
+  const field = document.getElementById('customDxfReferenceField');
+  if (field) field.style.display = isRaw ? 'flex' : 'none';
+  if (!isRaw) {
+    customDxfClearReference();
+    const uploadRow = document.getElementById('customDxfReferenceUploadRow');
+    const catalogPanel = document.getElementById('customDxfReferenceCatalogPanel');
+    if (uploadRow) uploadRow.style.display = 'none';
+    if (catalogPanel) catalogPanel.style.display = 'none';
+  } else {
+    customDxfReferenceSourceChanged(false);
+  }
+  updateCustomDxfSubmitState();
+}
+
+function customDxfClearReference() {
+  customDxfState.referenceFile = null;
+  customDxfState.referenceProductId = 0;
+  customDxfState.referenceProductImage = '';
+  const fileInput = document.getElementById('customDxfReferenceFile');
+  const fileLabel = document.getElementById('customDxfReferenceName');
+  const productSelect = document.getElementById('customDxfReferenceProduct');
+  if (fileInput) fileInput.value = '';
+  if (fileLabel) fileLabel.textContent = 'Belum ada gambar';
+  if (productSelect) productSelect.value = '';
+  customDxfRenderReferenceGallery();
+  customDxfRenderReferencePreview();
+}
+
+function customDxfReferenceSourceChanged(reset = true) {
+  const source = customDxfReferenceSourceValue();
+  const isRaw = customDxfModeValue() === 'raw';
+  const uploadRow = document.getElementById('customDxfReferenceUploadRow');
+  const catalogRow = document.getElementById('customDxfReferenceCatalogRow');
+  const catalogPanel = document.getElementById('customDxfReferenceCatalogPanel');
+  if (uploadRow) uploadRow.style.display = source === 'upload' && isRaw ? 'flex' : 'none';
+  if (catalogRow) catalogRow.style.display = 'none';
+  if (catalogPanel) catalogPanel.style.display = source === 'catalog' && isRaw ? 'grid' : 'none';
+  if (reset) customDxfClearReference();
+  if (source === 'catalog') {
+    customDxfState.referenceFile = null;
+    const fileInput = document.getElementById('customDxfReferenceFile');
+    const fileLabel = document.getElementById('customDxfReferenceName');
+    if (fileInput) fileInput.value = '';
+    if (fileLabel) fileLabel.textContent = 'Belum ada gambar';
+    customDxfRefreshReferenceProducts(true, true);
+  } else {
+    customDxfState.referenceProductId = 0;
+    customDxfState.referenceProductImage = '';
+    customDxfRefreshReferenceProducts(false);
+  }
+  updateCustomDxfSubmitState();
+}
+
+function customDxfRenderReferenceGallery(shouldScroll = false) {
+  const gallery = document.getElementById('customDxfReferenceGallery');
+  if (!gallery) return;
+  gallery.innerHTML = customDxfReferenceGalleryHtml();
+  customDxfApplyReferenceActive(shouldScroll);
+}
+
+function customDxfApplyReferenceActive(shouldScroll = false) {
+  const gallery = document.getElementById('customDxfReferenceGallery');
+  if (!gallery) return;
+  gallery.querySelectorAll('.custom-ref-card').forEach(card => {
+    card.classList.toggle('active', Number(card.dataset.productId || 0) === Number(customDxfState.referenceProductId || 0));
+  });
+  if (!shouldScroll) return;
+  const active = gallery.querySelector('.custom-ref-card.active');
+  if (!active) return;
+  setTimeout(() => {
+    try { active.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } catch (e) {}
+  }, 0);
+}
+
+function customDxfReferencePointerMove(event) {
+  if (customDxfModeValue() !== 'raw' || customDxfReferenceSourceValue() !== 'catalog') return;
+  if (event.pointerType === 'touch') return;
+  const gallery = event.currentTarget;
+  const card = event.target?.closest?.('.custom-ref-card');
+  if (!card || !gallery?.contains(card)) return;
+  const productId = parseInt(card.dataset.productId || '0', 10) || 0;
+  if (productId && Number(customDxfState.referenceProductId || 0) !== productId) {
+    customDxfPickReferenceProduct(productId);
+  }
+}
+
+function customDxfReferenceGalleryScrolled() {
+  if (customDxfModeValue() !== 'raw' || customDxfReferenceSourceValue() !== 'catalog') return;
+  if (customDxfState.referenceScrollFrame) return;
+  customDxfState.referenceScrollFrame = requestAnimationFrame(() => {
+    customDxfState.referenceScrollFrame = 0;
+    customDxfPickNearestReferenceProduct();
+  });
+}
+
+function customDxfPickNearestReferenceProduct() {
+  const gallery = document.getElementById('customDxfReferenceGallery');
+  if (!gallery) return;
+  const rect = gallery.getBoundingClientRect();
+  const center = rect.left + rect.width / 2;
+  let bestId = 0;
+  let bestDistance = Infinity;
+  gallery.querySelectorAll('.custom-ref-card').forEach(card => {
+    const cardRect = card.getBoundingClientRect();
+    const distance = Math.abs((cardRect.left + cardRect.right) / 2 - center);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestId = parseInt(card.dataset.productId || '0', 10) || 0;
+    }
+  });
+  if (bestId && Number(customDxfState.referenceProductId || 0) !== bestId) {
+    customDxfPickReferenceProduct(bestId);
+  }
+}
+
+function customDxfRenderReferencePreview() {
+  const img = document.getElementById('customDxfReferencePreview');
+  if (!img) return;
+  if (customDxfState.referenceProductImage) {
+    img.src = customDxfState.referenceProductImage;
+    img.style.display = 'block';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+  }
+}
+
+function customDxfPickReferenceProduct(productId, shouldScroll = false) {
+  const product = products.find(p => Number(p.id) === Number(productId || 0));
+  customDxfState.referenceProductId = product ? (Number(product.id) || 0) : 0;
+  customDxfState.referenceProductImage = product ? productImage(product) : '';
+  const select = document.getElementById('customDxfReferenceProduct');
+  if (select) select.value = customDxfState.referenceProductId ? String(customDxfState.referenceProductId) : '';
+  customDxfApplyReferenceActive(shouldScroll);
+  customDxfRenderReferencePreview();
+  updateCustomDxfSubmitState();
+}
+
+function customDxfValidFile(file) {
+  return !!file && /\.(dxf|svg|crv3d)$/i.test(file.name || '');
+}
+
+function customDesignFileType(file) {
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return ['dxf', 'svg', 'crv3d'].includes(ext) ? ext : '';
+}
+
+function customDxfMaterialSelection() {
+  const el = document.getElementById('customDxfMaterial');
+  const raw = String(el?.value || '');
+  const [material = '', tebal = ''] = raw.split('|');
+  return {
+    material: material.trim(),
+    tebal: tebal.trim(),
+    label: el?.selectedOptions?.[0]?.textContent?.trim() || ''
+  };
+}
+
+function updateCustomDxfSubmitState() {
+  const btn = document.getElementById('customDxfSubmitBtn');
+  if (!btn) return;
+  const hasName = !!document.getElementById('customDxfWorkName')?.value.trim();
+  const hasCategory = !!document.getElementById('customDxfCategory')?.value;
+  const qty = parseInt(document.getElementById('customDxfQty')?.value || '0', 10) || 0;
+  const mode = customDxfModeValue();
+  const refSource = customDxfReferenceSourceValue();
+  const hasReference = mode !== 'raw' || (refSource === 'catalog' ? customDxfState.referenceProductId > 0 : !!customDxfState.referenceFile);
+  const material = customDxfMaterialSelection();
+  btn.disabled = customDxfState.submitting || !hasName || !hasCategory || !mode || !hasReference || qty < 1 || !material.material || !material.tebal || !customDxfState.file || !customDxfState.previewReady;
+  customDxfUpdateViewControls();
+}
+
+function customDxfSetStatus(text, ok = false) {
+  const el = document.getElementById('customDxfStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = ok ? '#166534' : '#475569';
+}
+
+function customDxfCanvasFrame(minWidth = 360, minHeight = 260) {
+  const canvas = document.getElementById('customDxfCanvas');
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) throw new Error('Canvas preview tidak tersedia.');
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.max(minWidth, Math.round(rect.width || 640));
+  const height = Math.max(minHeight, Math.round(rect.height || 420));
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  return { canvas, ctx, width, height, dpr };
+}
+
+function customDxfResetView() {
+  const canvas = document.getElementById('customDxfCanvas');
+  if (canvas) canvas.classList.remove('is-dragging');
+  customDxfState.view = null;
+  customDxfState.dragging = null;
+  customDxfUpdateViewControls();
+}
+
+function customDxfCanZoom() {
+  return !!(customDxfState.view && customDxfState.view.type === 'dxf');
+}
+
+function customDxfViewZoomText() {
+  const view = customDxfState.view;
+  if (!view || !view.scale || !view.fitScale) return '-';
+  return `${Math.round((view.scale / view.fitScale) * 100)}%`;
+}
+
+function customDxfUpdateViewControls() {
+  const active = customDxfCanZoom();
+  ['customDxfZoomIn', 'customDxfZoomOut', 'customDxfFitBtn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !active;
+  });
+  const label = document.getElementById('customDxfZoomLabel');
+  if (label) label.textContent = active ? customDxfViewZoomText() : '-';
+}
+
+function bindCustomDxfPreviewEvents() {
+  const canvas = document.getElementById('customDxfCanvas');
+  if (!canvas || canvas.dataset.boundZoom === '1') return;
+  canvas.dataset.boundZoom = '1';
+  canvas.addEventListener('wheel', customDxfPreviewWheel, { passive: false });
+  canvas.addEventListener('pointerdown', customDxfPreviewPointerDown);
+  canvas.addEventListener('pointermove', customDxfPreviewPointerMove);
+  canvas.addEventListener('pointerup', customDxfPreviewPointerUp);
+  canvas.addEventListener('pointercancel', customDxfPreviewPointerUp);
+  canvas.addEventListener('dblclick', customDxfPreviewFit);
+}
+
+function customDxfPreviewFit() {
+  if (!customDxfCanZoom()) return;
+  renderCustomDxfPreviewView(true);
+}
+
+function customDxfZoom(factor) {
+  const canvas = document.getElementById('customDxfCanvas');
+  if (!canvas || !customDxfCanZoom()) return;
+  const rect = canvas.getBoundingClientRect();
+  customDxfZoomAt(factor, (rect.width || canvas.width) / 2, (rect.height || canvas.height) / 2);
+}
+
+function customDxfZoomAt(factor, sx, sy) {
+  const view = customDxfState.view;
+  if (!view || view.type !== 'dxf' || !view.scale) return;
+  const base = view.fitScale || view.scale || 1;
+  const next = Math.min(Math.max(view.scale * factor, base * 0.08), base * 120);
+  if (!Number.isFinite(next) || next <= 0) return;
+  const ratio = next / view.scale;
+  view.offsetX = sx - (sx - view.offsetX) * ratio;
+  view.offsetY = sy - (sy - view.offsetY) * ratio;
+  view.scale = next;
+  renderCustomDxfPreviewView(false);
+}
+
+function customDxfPreviewWheel(event) {
+  if (!customDxfCanZoom()) return;
+  event.preventDefault();
+  customDxfZoomAt(event.deltaY < 0 ? 1.12 : 0.89, event.offsetX, event.offsetY);
+}
+
+function customDxfPreviewPointerDown(event) {
+  if (!customDxfCanZoom() || event.button !== 0) return;
+  const view = customDxfState.view;
+  customDxfState.dragging = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, ox: view.offsetX, oy: view.offsetY };
+  event.currentTarget?.classList.add('is-dragging');
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+}
+
+function customDxfPreviewPointerMove(event) {
+  const drag = customDxfState.dragging;
+  const view = customDxfState.view;
+  if (!drag || !view || view.type !== 'dxf') return;
+  view.offsetX = drag.ox + (event.clientX - drag.x);
+  view.offsetY = drag.oy + (event.clientY - drag.y);
+  renderCustomDxfPreviewView(false);
+  event.preventDefault();
+}
+
+function customDxfPreviewPointerUp(event) {
+  const drag = customDxfState.dragging;
+  if (drag && event?.pointerId != null && drag.pointerId !== event.pointerId) return;
+  customDxfState.dragging = null;
+  const canvas = document.getElementById('customDxfCanvas');
+  if (canvas) {
+    canvas.classList.remove('is-dragging');
+    try {
+      if (event?.pointerId != null && canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture?.(event.pointerId);
+    } catch (e) {}
+  }
+}
+
+function drawCustomPreviewGrid(ctx, width, height) {
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < width; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+  for (let y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+}
+
+function customDxfFileSizeText(file) {
+  const size = Number(file?.size || 0);
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`;
+  if (size >= 1024) return `${Math.round(size / 1024).toLocaleString('id-ID')} KB`;
+  return `${size.toLocaleString('id-ID')} B`;
+}
+
+function customDxfCanvasText(ctx, text, maxWidth) {
+  const value = String(text || '');
+  if (!value) return '';
+  if (ctx.measureText(value).width <= maxWidth) return value;
+  let out = value;
+  while (out.length > 8 && ctx.measureText(out + '...').width > maxWidth) out = out.slice(0, -1);
+  return out.length > 8 ? out + '...' : value.slice(0, 8);
+}
+
+function drawCustomFileCardPreview(file, fileType) {
+  customDxfResetView();
+  const { ctx, width, height } = customDxfCanvasFrame();
+  drawCustomPreviewGrid(ctx, width, height);
+  const cardW = Math.min(width - 56, 360);
+  const cardH = 210;
+  const x = (width - cardW) / 2;
+  const y = (height - cardH) / 2;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x, y, cardW, cardH, 12) : ctx.rect(x, y, cardW, cardH);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f766e';
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x + 24, y + 24, 82, 82, 14) : ctx.rect(x + 24, y + 24, 82, 82);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 21px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(fileType || 'file').toUpperCase(), x + 65, y + 66);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillText(customDxfCanvasText(ctx, file?.name || 'File desain', cardW - 138), x + 124, y + 52);
+  ctx.fillStyle = '#475569';
+  ctx.font = '500 14px system-ui, sans-serif';
+  ctx.fillText(`Ukuran: ${customDxfFileSizeText(file)}`, x + 124, y + 82);
+  ctx.fillText('Preview file siap dikirim', x + 124, y + 108);
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillText('Barokah CNC custom upload', x + 24, y + 164);
+}
+
+function drawCustomSvgPreview(text) {
+  return new Promise((resolve, reject) => {
+    if (!/<svg[\s>]/i.test(String(text || ''))) return reject(new Error('Isi file SVG tidak valid.'));
+    customDxfResetView();
+    const { ctx, width, height } = customDxfCanvasFrame();
+    drawCustomPreviewGrid(ctx, width, height);
+    const blob = new Blob([text], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const iw = img.naturalWidth || width;
+        const ih = img.naturalHeight || height;
+        const pad = 28;
+        const scale = Math.min((width - pad * 2) / iw, (height - pad * 2) / ih, 1);
+        const drawW = Math.max(1, iw * scale);
+        const drawH = Math.max(1, ih * scale);
+        const x = (width - drawW) / 2;
+        const y = (height - drawH) / 2;
+        ctx.drawImage(img, x, y, drawW, drawH);
+        URL.revokeObjectURL(url);
+        resolve();
+      } catch (ex) {
+        URL.revokeObjectURL(url);
+        reject(ex);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Preview SVG gagal dirender.'));
+    };
+    img.src = url;
+  });
+}
+
+function handleCustomDxfFile(input) {
+  const file = input?.files?.[0];
+  const label = document.getElementById('customDxfFileName');
+  if (label) label.textContent = file?.name || 'Belum ada file';
+  customDxfState.file = null;
+  customDxfState.fileType = '';
+  customDxfState.commands = [];
+  customDxfState.bounds = null;
+  customDxfState.lineLength = 0;
+  customDxfState.previewReady = false;
+  customDxfResetView();
+  updateCustomDxfSubmitState();
+  if (!customDxfValidFile(file)) {
+    if (input) input.value = '';
+    if (label) label.textContent = 'Belum ada file';
+    customDxfSetStatus('File wajib berformat .dxf, .svg, atau .crv3d.');
+    return toast('File wajib .dxf, .svg, atau .crv3d');
+  }
+  const fileType = customDesignFileType(file);
+  if (fileType === 'crv3d') {
+    drawCustomFileCardPreview(file, fileType);
+    customDxfState.file = file;
+    customDxfState.fileType = fileType;
+    customDxfState.previewReady = true;
+    customDxfSetStatus('Preview file CRV3D siap dikirim. Isi CRV3D tidak bisa dirender di browser.', true);
+    updateCustomDxfSubmitState();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const text = String(reader.result || '');
+      let len = '';
+      if (fileType === 'svg') {
+        await drawCustomSvgPreview(text);
+      } else {
+        const parsed = parseCustomDxf(text);
+        drawCustomDxfPreview(parsed.commands, parsed.bounds);
+        customDxfState.commands = parsed.commands;
+        customDxfState.bounds = parsed.bounds;
+        customDxfState.lineLength = parsed.lineLength;
+        len = parsed.lineLength > 0 ? ` Panjang garis terdeteksi ${customDxfNumberText(parsed.lineLength)} cm.` : '';
+      }
+      customDxfState.file = file;
+      customDxfState.fileType = fileType;
+      customDxfState.previewReady = true;
+      customDxfSetStatus(`Preview ${fileType.toUpperCase()} berhasil tampil.${len}`, true);
+    } catch (ex) {
+      customDxfState.file = null;
+      customDxfState.fileType = '';
+      customDxfState.previewReady = false;
+      customDxfSetStatus(ex.message || 'Preview file gagal.');
+      toast(ex.message || 'Preview file gagal');
+    }
+    updateCustomDxfSubmitState();
+  };
+  reader.onerror = () => {
+    customDxfSetStatus('Gagal membaca file desain.');
+    updateCustomDxfSubmitState();
+  };
+  reader.readAsText(file);
+}
+
+function handleCustomDxfReferenceFile(input) {
+  const file = input?.files?.[0];
+  const label = document.getElementById('customDxfReferenceName');
+  customDxfState.referenceFile = null;
+  if (!file) {
+    if (label) label.textContent = 'Belum ada gambar';
+    updateCustomDxfSubmitState();
+    return;
+  }
+  if (!isRasterImageFile(file)) {
+    if (input) input.value = '';
+    if (label) label.textContent = 'Belum ada gambar';
+    updateCustomDxfSubmitState();
+    return toast('Gambar referensi harus JPG, PNG, atau WEBP');
+  }
+  customDxfState.referenceFile = file;
+  if (label) label.textContent = file.name || 'Gambar referensi dipilih';
+  updateCustomDxfSubmitState();
+}
+
+function handleCustomDxfReferenceProduct(select) {
+  customDxfPickReferenceProduct(parseInt(select?.value || '0', 10) || 0);
+}
+
+function customDxfPairs(text) {
+  const lines = String(text || '').replace(/\u0000/g, '').split(/\r\n|\r|\n/);
+  const pairs = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([lines[i].trim(), lines[i + 1].trim()]);
+  return pairs;
+}
+
+function customDxfUnitScaleToCm(pairs) {
+  for (let i = 0; i < pairs.length - 1; i++) {
+    if (pairs[i][0] === '9' && String(pairs[i][1] || '').toUpperCase() === '$INSUNITS') {
+      for (let j = i + 1; j < Math.min(pairs.length, i + 8); j++) {
+        if (pairs[j][0] !== '70') continue;
+        const unit = Number(pairs[j][1] || 0);
+        if (unit === 1) return 2.54;
+        if (unit === 2) return 30.48;
+        if (unit === 4) return 0.1;
+        if (unit === 5) return 1;
+        if (unit === 6) return 100;
+        return 0.1;
+      }
+    }
+  }
+  return 0.1;
+}
+
+function customDxfValues(entity) {
+  const values = {};
+  (entity.pairs || []).forEach(([code, value]) => {
+    if (!values[code]) values[code] = [];
+    values[code].push(value);
+  });
+  return values;
+}
+
+function customDxfNum(values, code, index = 0) {
+  const raw = values?.[code]?.[index];
+  if (raw == null || raw === '') return 0;
+  return Number(String(raw).replace(',', '.')) || 0;
+}
+
+function customDxfSections(pairs) {
+  const sections = [];
+  let section = null;
+  for (const pair of pairs) {
+    const [code, value] = pair;
+    const upper = String(value || '').toUpperCase();
+    if (code === '0' && upper === 'SECTION') {
+      section = { name: '', pairs: [] };
+      continue;
+    }
+    if (section && code === '2' && !section.name) {
+      section.name = upper;
+      continue;
+    }
+    if (section && code === '0' && upper === 'ENDSEC') {
+      sections.push(section);
+      section = null;
+      continue;
+    }
+    if (section) section.pairs.push(pair);
+  }
+  return sections;
+}
+
+function customDxfRecords(pairs) {
+  const records = [];
+  let current = null;
+  for (const [code, value] of pairs) {
+    if (code === '0') {
+      if (current) records.push(current);
+      current = { type: String(value || '').toUpperCase(), pairs: [] };
+    } else if (current) {
+      current.pairs.push([code, value]);
+    }
+  }
+  if (current) records.push(current);
+  return records;
+}
+
+function customDxfNormalizeRecords(records) {
+  const out = [];
+  let polyline = null;
+  for (const rec of records) {
+    if (rec.type === 'POLYLINE') {
+      if (polyline) out.push(polyline);
+      polyline = { ...rec, vertices: [] };
+      continue;
+    }
+    if (rec.type === 'VERTEX' && polyline) {
+      polyline.vertices.push(rec);
+      continue;
+    }
+    if (rec.type === 'SEQEND') {
+      if (polyline) out.push(polyline);
+      polyline = null;
+      continue;
+    }
+    if (polyline) {
+      out.push(polyline);
+      polyline = null;
+    }
+    if (!['BLOCK', 'ENDBLK', 'ENDSEC'].includes(rec.type)) out.push(rec);
+  }
+  if (polyline) out.push(polyline);
+  return out;
+}
+
+function customDxfBlocks(sections) {
+  const blocks = {};
+  sections.filter(s => s.name === 'BLOCKS').forEach(section => {
+    let block = null;
+    customDxfRecords(section.pairs).forEach(rec => {
+      if (rec.type === 'BLOCK') {
+        if (block?.name) blocks[block.name] = { baseX: block.baseX, baseY: block.baseY, entities: customDxfNormalizeRecords(block.records) };
+        const values = customDxfValues(rec);
+        block = {
+          name: String((values['2'] || values['3'] || [''])[0] || ''),
+          baseX: customDxfNum(values, '10'),
+          baseY: customDxfNum(values, '20'),
+          records: []
+        };
+        return;
+      }
+      if (rec.type === 'ENDBLK') {
+        if (block?.name) blocks[block.name] = { baseX: block.baseX, baseY: block.baseY, entities: customDxfNormalizeRecords(block.records) };
+        block = null;
+        return;
+      }
+      if (block) block.records.push(rec);
+    });
+    if (block?.name) blocks[block.name] = { baseX: block.baseX, baseY: block.baseY, entities: customDxfNormalizeRecords(block.records) };
+  });
+  return blocks;
+}
+
+const CUSTOM_DXF_IDENTITY = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+function customDxfMatrixMultiply(m1, m2) {
+  return {
+    a: m1.a * m2.a + m1.c * m2.b,
+    b: m1.b * m2.a + m1.d * m2.b,
+    c: m1.a * m2.c + m1.c * m2.d,
+    d: m1.b * m2.c + m1.d * m2.d,
+    e: m1.a * m2.e + m1.c * m2.f + m1.e,
+    f: m1.b * m2.e + m1.d * m2.f + m1.f
+  };
+}
+function customDxfTransformMatrix(tx, ty, sx = 1, sy = 1, rotationDeg = 0) {
+  const rad = rotationDeg * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  return { a: sx * cos, b: sx * sin, c: -sy * sin, d: sy * cos, e: tx, f: ty };
+}
+function customDxfPoint(x, y, m = CUSTOM_DXF_IDENTITY) {
+  return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+}
+function customDxfMatrixScale(m) {
+  const sx = Math.hypot(m.a, m.b) || 1;
+  const sy = Math.hypot(m.c, m.d) || sx;
+  return { sx, sy, avg: (Math.abs(sx) + Math.abs(sy)) / 2, rot: Math.atan2(m.b, m.a) };
+}
+function customDxfVertexFromValues(values) {
+  return { x: customDxfNum(values, '10'), y: customDxfNum(values, '20'), bulge: customDxfNum(values, '42') };
+}
+function customDxfLwVertices(entity) {
+  const pts = [];
+  let current = null;
+  (entity.pairs || []).forEach(([code, value]) => {
+    if (code === '10') {
+      current = { x: Number(String(value).replace(',', '.')) || 0, y: 0, bulge: 0 };
+      pts.push(current);
+    } else if (code === '20' && current) {
+      current.y = Number(String(value).replace(',', '.')) || 0;
+    } else if (code === '42' && current) {
+      current.bulge = Number(String(value).replace(',', '.')) || 0;
+    }
+  });
+  return pts;
+}
+function customDxfPolylineVertices(entity) {
+  if (entity.type === 'LWPOLYLINE') return customDxfLwVertices(entity);
+  return (entity.vertices || []).map(v => customDxfVertexFromValues(customDxfValues(v)));
+}
+
+function customDxfEntityCommands(entity, blocks, matrix = CUSTOM_DXF_IDENTITY, depth = 0) {
+  if (!entity || depth > 8) return [];
+  const type = String(entity.type || '').toUpperCase();
+  const values = customDxfValues(entity);
+  const color = '#00e5ff';
+  if (type === 'INSERT') {
+    const name = String((values['2'] || [''])[0] || '');
+    const block = blocks[name];
+    if (!block) return [];
+    const tx = customDxfNum(values, '10');
+    const ty = customDxfNum(values, '20');
+    const sx = customDxfNum(values, '41') || 1;
+    const sy = customDxfNum(values, '42') || sx;
+    const rot = customDxfNum(values, '50') || 0;
+    const insert = customDxfMatrixMultiply(
+      customDxfTransformMatrix(tx, ty, sx, sy, rot),
+      { a: 1, b: 0, c: 0, d: 1, e: -Number(block.baseX || 0), f: -Number(block.baseY || 0) }
+    );
+    const nextMatrix = customDxfMatrixMultiply(matrix, insert);
+    return (block.entities || []).flatMap(row => customDxfEntityCommands(row, blocks, nextMatrix, depth + 1));
+  }
+  if (type === 'LINE') {
+    const p1 = customDxfPoint(customDxfNum(values, '10'), customDxfNum(values, '20'), matrix);
+    const p2 = customDxfPoint(customDxfNum(values, '11'), customDxfNum(values, '21'), matrix);
+    return [{ t: 'L', c: color, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }];
+  }
+  if (type === 'CIRCLE') {
+    const center = customDxfPoint(customDxfNum(values, '10'), customDxfNum(values, '20'), matrix);
+    const r = customDxfNum(values, '40') * customDxfMatrixScale(matrix).avg;
+    return r > 0 ? [{ t: 'C', c: color, cx: center.x, cy: center.y, r }] : [];
+  }
+  if (type === 'ARC') {
+    const center = customDxfPoint(customDxfNum(values, '10'), customDxfNum(values, '20'), matrix);
+    const sc = customDxfMatrixScale(matrix);
+    const r = customDxfNum(values, '40') * sc.avg;
+    const sa = customDxfNum(values, '50') * Math.PI / 180 + sc.rot;
+    const ea = customDxfNum(values, '51') * Math.PI / 180 + sc.rot;
+    return r > 0 ? [{ t: 'A', c: color, cx: center.x, cy: center.y, r, sa, ea }] : [];
+  }
+  if (type === 'ELLIPSE') {
+    const center = customDxfPoint(customDxfNum(values, '10'), customDxfNum(values, '20'), matrix);
+    const axis = customDxfPoint(customDxfNum(values, '11'), customDxfNum(values, '21'), { ...matrix, e: 0, f: 0 });
+    const rx = Math.hypot(axis.x, axis.y);
+    const ry = rx * (customDxfNum(values, '40') || 1);
+    const rot = Math.atan2(axis.y, axis.x);
+    return rx > 0 && ry > 0 ? [{ t: 'E', c: color, cx: center.x, cy: center.y, rx, ry, rot, sa: customDxfNum(values, '41'), ea: customDxfNum(values, '42') || Math.PI * 2 }] : [];
+  }
+  if (type === 'LWPOLYLINE' || type === 'POLYLINE') {
+    const pts = customDxfPolylineVertices(entity).map(p => ({ ...customDxfPoint(p.x, p.y, matrix), bulge: p.bulge || 0 }));
+    const closed = (values['70'] || []).some(flag => (Number(flag) & 1) === 1);
+    return pts.length > 1 ? [{ t: 'P', c: color, pts, closed }] : [];
+  }
+  if (type === 'SPLINE') {
+    const xs = values['11']?.length ? values['11'] : (values['10'] || []);
+    const ys = values['21']?.length ? values['21'] : (values['20'] || []);
+    const pts = [];
+    for (let i = 0; i < Math.min(xs.length, ys.length); i++) pts.push(customDxfPoint(Number(String(xs[i]).replace(',', '.')) || 0, Number(String(ys[i]).replace(',', '.')) || 0, matrix));
+    const closed = (values['70'] || []).some(flag => (Number(flag) & 1) === 1);
+    return pts.length > 1 ? [{ t: 'S', c: color, pts, closed }] : [];
+  }
+  return [];
+}
+
+function customDxfCmdBounds(cmd) {
+  if (!cmd) return null;
+  if (cmd.t === 'L') return { minX: Math.min(cmd.x1, cmd.x2), minY: Math.min(cmd.y1, cmd.y2), maxX: Math.max(cmd.x1, cmd.x2), maxY: Math.max(cmd.y1, cmd.y2) };
+  if (cmd.t === 'C' || cmd.t === 'A') return { minX: cmd.cx - cmd.r, minY: cmd.cy - cmd.r, maxX: cmd.cx + cmd.r, maxY: cmd.cy + cmd.r };
+  if (cmd.t === 'E') return { minX: cmd.cx - cmd.rx, minY: cmd.cy - cmd.ry, maxX: cmd.cx + cmd.rx, maxY: cmd.cy + cmd.ry };
+  if ((cmd.t === 'P' || cmd.t === 'S') && cmd.pts?.length) {
+    let minX = cmd.pts[0].x, maxX = cmd.pts[0].x, minY = cmd.pts[0].y, maxY = cmd.pts[0].y;
+    cmd.pts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+    return { minX, minY, maxX, maxY };
+  }
+  return null;
+}
+
+function customDxfBounds(commands) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  commands.forEach(cmd => {
+    const b = customDxfCmdBounds(cmd);
+    if (!b) return;
+    minX = Math.min(minX, b.minX); minY = Math.min(minY, b.minY); maxX = Math.max(maxX, b.maxX); maxY = Math.max(maxY, b.maxY);
+  });
+  if (!Number.isFinite(minX)) return null;
+  const pad = Math.max(maxX - minX, maxY - minY, 1) * 0.05;
+  return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+}
+
+function customDxfBulgeLength(a, b) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!a.bulge || Math.abs(a.bulge) < 1e-9 || d < 1e-9) return d;
+  const theta = 4 * Math.atan(Math.abs(a.bulge));
+  const r = d / (2 * Math.sin(theta / 2));
+  return r * theta;
+}
+
+function customDxfCommandLength(cmd) {
+  if (!cmd) return 0;
+  if (cmd.t === 'L') return Math.hypot(cmd.x2 - cmd.x1, cmd.y2 - cmd.y1);
+  if (cmd.t === 'C') return 2 * Math.PI * cmd.r;
+  if (cmd.t === 'A') {
+    let angle = ((cmd.ea - cmd.sa) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    if (angle <= 0) angle = Math.PI * 2;
+    return cmd.r * angle;
+  }
+  if (cmd.t === 'E') {
+    const h = Math.pow(cmd.rx - cmd.ry, 2) / Math.pow(cmd.rx + cmd.ry || 1, 2);
+    return Math.PI * (cmd.rx + cmd.ry) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
+  }
+  if (cmd.t === 'P' || cmd.t === 'S') {
+    let len = 0;
+    const pts = cmd.pts || [];
+    for (let i = 0; i < pts.length; i++) {
+      const next = pts[i + 1] || (cmd.closed ? pts[0] : null);
+      if (!next) break;
+      len += cmd.t === 'P' ? customDxfBulgeLength(pts[i], next) : Math.hypot(next.x - pts[i].x, next.y - pts[i].y);
+    }
+    return len;
+  }
+  return 0;
+}
+
+function parseCustomDxf(text) {
+  const pairs = customDxfPairs(text);
+  if (!pairs.length) throw new Error('Isi DXF kosong atau tidak valid.');
+  const sections = customDxfSections(pairs);
+  const blocks = customDxfBlocks(sections);
+  const unitScale = customDxfUnitScaleToCm(pairs);
+  const entities = sections
+    .filter(s => s.name === 'ENTITIES')
+    .flatMap(section => customDxfNormalizeRecords(customDxfRecords(section.pairs)));
+  const commands = entities.flatMap(entity => customDxfEntityCommands(entity, blocks)).filter(Boolean);
+  const bounds = customDxfBounds(commands);
+  if (!commands.length || !bounds) throw new Error('Entity DXF belum bisa dipreview. Coba file DXF lain.');
+  const lineLength = commands.reduce((sum, cmd) => sum + customDxfCommandLength(cmd), 0) * unitScale;
+  return { commands, bounds, lineLength: Math.round(lineLength * 100) / 100 };
+}
+
+function drawCustomDxfCmd(ctx, cmd) {
+  switch (cmd.t) {
+    case 'L':
+      ctx.moveTo(cmd.x1, cmd.y1); ctx.lineTo(cmd.x2, cmd.y2); break;
+    case 'C':
+      ctx.moveTo(cmd.cx + cmd.r, cmd.cy); ctx.arc(cmd.cx, cmd.cy, cmd.r, 0, Math.PI * 2); break;
+    case 'A':
+      ctx.moveTo(cmd.cx + cmd.r * Math.cos(cmd.sa), cmd.cy + cmd.r * Math.sin(cmd.sa));
+      ctx.arc(cmd.cx, cmd.cy, cmd.r, cmd.sa, cmd.ea, false); break;
+    case 'E':
+      ctx.save(); ctx.translate(cmd.cx, cmd.cy); ctx.rotate(cmd.rot || 0);
+      ctx.scale(1, (cmd.ry || 1) / (cmd.rx || 1)); ctx.arc(0, 0, cmd.rx || 1, cmd.sa || 0, cmd.ea || Math.PI * 2, false); ctx.restore(); break;
+    case 'P': {
+      if (!cmd.pts?.length) break;
+      ctx.moveTo(cmd.pts[0].x, cmd.pts[0].y);
+      for (let i = 0; i < cmd.pts.length; i++) {
+        const v = cmd.pts[i], nxt = cmd.pts[i + 1] || (cmd.closed ? cmd.pts[0] : null);
+        if (!nxt) break;
+        if (!v.bulge || Math.abs(v.bulge) < 1e-9) {
+          ctx.lineTo(nxt.x, nxt.y);
+        } else {
+          const dx = nxt.x - v.x, dy = nxt.y - v.y, d = Math.hypot(dx, dy);
+          if (d < 1e-9) continue;
+          const theta = 4 * Math.atan(Math.abs(v.bulge));
+          const r = d / (2 * Math.sin(theta / 2));
+          const dir = v.bulge > 0 ? 1 : -1;
+          const cx = v.x + dx / 2 - dir * dy / 2 / Math.tan(theta / 2);
+          const cy = v.y + dy / 2 + dir * dx / 2 / Math.tan(theta / 2);
+          ctx.arc(cx, cy, r, Math.atan2(v.y - cy, v.x - cx), Math.atan2(nxt.y - cy, nxt.x - cx), v.bulge < 0);
+        }
+      }
+      if (cmd.closed) ctx.closePath();
+      break;
+    }
+    case 'S':
+      if (!cmd.pts?.length) break;
+      ctx.moveTo(cmd.pts[0].x, cmd.pts[0].y);
+      for (let i = 1; i < cmd.pts.length - 1; i++) {
+        const mx = (cmd.pts[i].x + cmd.pts[i + 1].x) / 2;
+        const my = (cmd.pts[i].y + cmd.pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(cmd.pts[i].x, cmd.pts[i].y, mx, my);
+      }
+      if (cmd.pts.length > 1) ctx.lineTo(cmd.pts[cmd.pts.length - 1].x, cmd.pts[cmd.pts.length - 1].y);
+      if (cmd.closed) ctx.closePath();
+      break;
+  }
+}
+
+function drawCustomDxfPreview(commands, bounds) {
+  if (!bounds) throw new Error('Canvas preview tidak tersedia.');
+  customDxfState.view = { type: 'dxf', commands, bounds, scale: 0, fitScale: 0, offsetX: 0, offsetY: 0 };
+  renderCustomDxfPreviewView(true);
+}
+
+function renderCustomDxfPreviewView(fit = false) {
+  const view = customDxfState.view;
+  if (!view || view.type !== 'dxf') return;
+  const { ctx, width, height, dpr } = customDxfCanvasFrame();
+  const commands = view.commands || [];
+  const bounds = view.bounds;
+  if (!commands.length || !bounds) return;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  const bw = Math.max(1, bounds.maxX - bounds.minX);
+  const bh = Math.max(1, bounds.maxY - bounds.minY);
+  const pad = 26;
+  const sc = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh);
+  if (!Number.isFinite(sc) || sc <= 0) return;
+  view.fitScale = sc;
+  if (fit || !view.scale) {
+    view.scale = sc;
+    view.offsetX = (width - bw * sc) / 2 - bounds.minX * sc;
+    view.offsetY = (height - bh * sc) / 2 + bounds.maxY * sc;
+  }
+  ctx.save();
+  ctx.setTransform(view.scale * dpr, 0, 0, -view.scale * dpr, view.offsetX * dpr, view.offsetY * dpr);
+  ctx.lineWidth = 0.7 / view.scale;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#111827';
+  ctx.beginPath();
+  commands.forEach(cmd => drawCustomDxfCmd(ctx, cmd));
+  ctx.stroke();
+  ctx.restore();
+  customDxfUpdateViewControls();
+}
+
+function customDxfNumberText(n) {
+  return Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
+function customDxfPreviewBlob() {
+  return new Promise((resolve, reject) => {
+    const canvas = document.getElementById('customDxfCanvas');
+    if (!canvas) return reject(new Error('Preview belum tersedia'));
+    const view = customDxfState.view;
+    const snapshot = view?.type === 'dxf'
+      ? { scale: view.scale, fitScale: view.fitScale, offsetX: view.offsetX, offsetY: view.offsetY }
+      : null;
+    if (snapshot) renderCustomDxfPreviewView(true);
+    canvas.toBlob(blob => {
+      if (snapshot && customDxfState.view === view) {
+        Object.assign(view, snapshot);
+        renderCustomDxfPreviewView(false);
+      }
+      blob ? resolve(blob) : reject(new Error('Gagal membuat PNG preview'));
+    }, 'image/png', 0.92);
+  });
+}
+
+async function submitCustomDxf(event) {
+  event.preventDefault();
+  if (customDxfState.submitting) return;
+  const workName = document.getElementById('customDxfWorkName')?.value.trim() || '';
+  const categoryId = document.getElementById('customDxfCategory')?.value || '';
+  const mode = customDxfModeValue();
+  const refSource = customDxfReferenceSourceValue();
+  const qty = parseInt(document.getElementById('customDxfQty')?.value || '0', 10) || 0;
+  const material = customDxfMaterialSelection();
+  if (!workName) return toast('Nama garapan wajib diisi');
+  if (!categoryId) return toast('Kategori wajib dipilih');
+  if (!mode) return toast('Mode file wajib dipilih');
+  if (mode === 'raw' && refSource === 'catalog' && customDxfState.referenceProductId < 1) return toast('Produk katalog referensi wajib dipilih');
+  if (mode === 'raw' && refSource !== 'catalog' && !customDxfState.referenceFile) return toast('Gambar referensi motif wajib dimasukkan');
+  if (qty < 1) return toast('Banyaknya wajib diisi');
+  if (!material.material || !material.tebal) return toast('Material / jenis bahan wajib dipilih');
+  if (!customDxfState.file || !customDxfState.previewReady) return toast('Preview file wajib berhasil tampil dulu');
+
+  customDxfState.submitting = true;
+  updateCustomDxfSubmitState();
+  customDxfSetStatus('Mengirim file desain dan preview...');
+  try {
+    const previewBlob = await customDxfPreviewBlob();
+    const fd = new FormData();
+    fd.append('work_name', workName);
+    fd.append('category_id', categoryId);
+    fd.append('file_mode', mode);
+    fd.append('qty', String(qty));
+    fd.append('material_type', material.material);
+    fd.append('bahan_dari', 'perusahaan');
+    fd.append('tebal', material.tebal);
+    fd.append('notes', document.getElementById('customDxfNotes')?.value.trim() || '');
+    fd.append('design_file', customDxfState.file);
+    fd.append('reference_source', refSource);
+    if (refSource === 'catalog') fd.append('reference_product_id', String(customDxfState.referenceProductId || 0));
+    if (refSource !== 'catalog' && customDxfState.referenceFile) fd.append('reference_image', customDxfState.referenceFile);
+    fd.append('preview_image', previewBlob, 'preview-file.png');
+    const res = await fetch(SHOP + '?action=custom-dxf-submit', { method:'POST', headers:{ Authorization:'Bearer ' + token }, body:fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Submit file gagal');
+    closeModal();
+    toast(data.wa_warning || data.message || 'Custom file berhasil dikirim');
+    customerHistoryTab = 'jobs';
+    await showHistory();
+  } catch (ex) {
+    customDxfSetStatus(ex.message || 'Submit file gagal');
+    toast(ex.message || 'Submit file gagal');
+  } finally {
+    customDxfState.submitting = false;
+    updateCustomDxfSubmitState();
+  }
 }
 
 function openProduct(id) {
@@ -2295,7 +3767,7 @@ function openProduct(id) {
         <div>
           <div class="badge">${esc(currentProduct.category_name || 'Produk')}</div>
           <h2>${esc(currentProduct.name)}</h2>
-          <div class="detail-price">${rupiah(productPrice(currentProduct))}</div>
+          <div id="detailPrice" class="detail-price">${rupiah(productPrice(currentProduct))}</div>
           <p style="color:var(--muted);line-height:1.6">${esc(currentProduct.description || 'Produk custom dari Barokah CNC Madura.')}</p>
           <div class="option-list">${renderProductOptions(currentProduct)}</div>
           ${renderDefaultSizeChoice(currentProduct)}
@@ -2307,19 +3779,26 @@ function openProduct(id) {
     </div>`;
   showModal('productModal');
   updateAutoThicknessLabel();
+  updateDetailPrice();
 }
 
 function renderDefaultSizeChoice(p) {
   if (Number(p?.custom_enabled || 0)) return '';
   const rows = productDefaultSizes(p);
   if (!rows.length) return '';
+  const showRowPrices = productUsesSizePricing(p);
+  const optionText = row => {
+    const price = productDefaultSizePrice(row);
+    return showRowPrices && price > 0 ? `${sizeTextWithThickness(row)} - ${rupiah(price)}` : sizeTextWithThickness(row);
+  };
   if (rows.length === 1) {
-    return `<div class="option-card"><label>Ukuran produk</label><strong>${esc(sizeTextWithThickness(rows[0]))}</strong><div class="admin-mini">Ukuran ini otomatis masuk ke nota.</div></div>`;
+    const price = productDefaultSizePrice(rows[0]);
+    return `<div class="option-card"><label>Ukuran produk</label><strong>${esc(sizeTextWithThickness(rows[0]))}</strong>${showRowPrices && price > 0 ? `<div class="admin-mini">${rupiah(price)}</div>` : ''}<div class="admin-mini">Ukuran ini otomatis masuk ke nota.</div></div>`;
   }
   return `<div class="option-card">
     <label>Pilih ukuran produk</label>
-    <select id="defaultSizeSelect">
-      ${rows.map((row, i) => `<option value="${i}">${esc(sizeTextWithThickness(row))}</option>`).join('')}
+    <select id="defaultSizeSelect" onchange="updateDetailPrice()">
+      ${rows.map((row, i) => `<option value="${i}">${esc(optionText(row))}</option>`).join('')}
     </select>
     <div class="admin-mini" style="margin-top:6px">Ukuran terpilih otomatis masuk ke nota.</div>
   </div>`;
@@ -2330,7 +3809,7 @@ function renderProductOptions(p) {
   return p.options.map(o => {
     const values = Array.isArray(o.values) ? o.values : [];
     if (values.length) {
-      return `<div class="option-card"><label>${esc(o.name)}</label><select data-option-id="${o.id}" data-option-name="${esc(o.name)}" onchange="updateAutoThicknessLabel()">
+      return `<div class="option-card"><label>${esc(o.name)}</label><select data-option-id="${o.id}" data-option-name="${esc(o.name)}" onchange="updateProductOptionState()">
         ${values.map(v => {
           const label = typeof v === 'string' ? v : (v.label || v.value || '');
           const delta = typeof v === 'object' ? Number(v.price_delta || v.delta || 0) : 0;
@@ -2375,6 +3854,30 @@ function updateAutoThicknessLabel() {
   }));
   const t = plateThicknessFromSelections(selected);
   box.textContent = t ? `${t} mm` : 'Dari bahan';
+}
+
+function selectedDefaultSizeIndex() {
+  return Math.max(0, Number(document.getElementById('defaultSizeSelect')?.value || 0));
+}
+
+function currentDetailOptionDelta() {
+  return [...document.querySelectorAll('#productModal [data-option-id]')]
+    .reduce((sum, el) => sum + Number(el.selectedOptions?.[0]?.dataset?.delta || 0), 0);
+}
+
+function currentProductUnitPrice() {
+  if (!currentProduct) return 0;
+  return productUnitBasePrice(currentProduct, selectedDefaultSizeIndex()) + currentDetailOptionDelta();
+}
+
+function updateDetailPrice() {
+  const el = document.getElementById('detailPrice');
+  if (el) el.textContent = rupiah(currentProductUnitPrice());
+}
+
+function updateProductOptionState() {
+  updateAutoThicknessLabel();
+  updateDetailPrice();
 }
 
 function renderCustomInputs(p = currentProduct) {
@@ -2448,10 +3951,11 @@ function addCurrentToCart() {
     lebar: document.getElementById('customL')?.value.trim() || '',
     tebal: document.getElementById('customT')?.value.trim() || ''
   };
+  let sizeIndex = 0;
   if (!needsSize) {
     const defaultSizes = productDefaultSizes(currentProduct);
     if (defaultSizes.length) {
-      let sizeIndex = Math.max(0, Number(document.getElementById('defaultSizeSelect')?.value || 0));
+      sizeIndex = selectedDefaultSizeIndex();
       if (!defaultSizes[sizeIndex]) sizeIndex = 0;
       custom.panjang = sizeNumberText(defaultSizes[sizeIndex].panjang);
       custom.lebar = sizeNumberText(defaultSizes[sizeIndex].lebar);
@@ -2465,7 +3969,7 @@ function addCurrentToCart() {
     return;
   }
   const note = document.getElementById('customNote')?.value.trim() || '';
-  const unit = productPrice(currentProduct) + selected.reduce((s,o)=>s + Number(o.price_delta || 0), 0);
+  const unit = productUnitBasePrice(currentProduct, sizeIndex) + selected.reduce((s,o)=>s + Number(o.price_delta || 0), 0);
   cart.push({
     key: Date.now() + '-' + Math.random().toString(16).slice(2),
     product_id: currentProduct.id,
@@ -2966,7 +4470,8 @@ function customerSubmissionTitle(submission) {
 }
 
 function customerCancelBlockedStatus(status) {
-  return ['PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'SELESAI'].includes(String(status || '').toUpperCase());
+  // Caption: tombol batal disembunyikan setelah pesanan dibawa driver.
+  return ['PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'].includes(String(status || '').toUpperCase());
 }
 
 function customerCancelNeedsFeeStatus(status) {
@@ -3070,6 +4575,7 @@ function openCustomerSubmissionDetail(index) {
               ${opt ? `<div class="meta">${esc(opt)}</div>` : ''}
               ${size ? `<div class="meta">${esc(size)}</div>` : ''}
               ${item.note || item.catatan ? `<div class="meta">${esc(item.note || item.catatan)}</div>` : ''}
+              ${item.design_file_url ? `<div class="meta"><a href="${esc(item.design_file_url)}" target="_blank" onclick="event.stopPropagation()">File desain ${esc(String(item.design_file_type || 'file').toUpperCase())}</a></div>` : ''}
               ${refs.length ? `<div class="admin-mini" style="margin-top:6px;font-weight:800">Referensi customer</div><div class="admin-order-ref">${refs.map(src => `<img src="${esc(src)}" alt="" onclick="openImageLightbox(this.src)">`).join('')}</div>` : ''}
             </div>
             <div style="text-align:right;white-space:nowrap">
@@ -3149,7 +4655,7 @@ function showModal(id) {
 function closeModal() {
   clearInterval(qrisStatusTimer);
   document.getElementById('modalBg').style.display = 'none';
-  ['productModal','historyModal','checkoutModal','adminOrderModal','adminBankModal'].forEach(id => document.getElementById(id).style.display = 'none');
+  ['productModal','customDxfModal','historyModal','checkoutModal','adminOrderModal','adminBankModal'].forEach(id => document.getElementById(id).style.display = 'none');
 }
 
 function openImageLightbox(src) {
@@ -3191,7 +4697,7 @@ if ('serviceWorker' in navigator) {
       refreshingShop = true;
       location.reload();
     });
-    navigator.serviceWorker.register('/shop/sw.js?v=20260623-product-bottom', { scope: '/shop/' })
+    navigator.serviceWorker.register('/shop/sw.js?v=20260804-css-perf', { scope: '/shop/' })
       .then(reg => reg.update())
       .catch(() => {});
   });

@@ -108,7 +108,8 @@ $limit = max(1, min(500, (int)($_GET['limit'] ?? 300)));
 $candidateLimit = min(700, max($limit * 3, $limit));
 
 $approvedStatuses = [
-    'SVG_TO_DXF', 'ANTRI_CUTTING', 'PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'SELESAI',
+    // Caption: job tetap tersedia di galeri ketika barang sedang diantar.
+    'SVG_TO_DXF', 'ANTRI_CUTTING', 'PROSES_CUTTING', 'FINISHING', 'QC', 'SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI',
 ];
 $statusPlaceholders = implode(',', array_fill(0, count($approvedStatuses), '?'));
 

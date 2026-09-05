@@ -16,6 +16,7 @@ $japiBase = $baseUrl . '/japi';
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Buat Nota – Barokah CNC</title>
+<script src="/assets/js/vector-design.js?v=2.27.11"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0e17;color:#e2e2ef;min-height:100vh;padding-bottom:60px;font-size:15px}
@@ -52,6 +53,34 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .grand-total .value{font-size:1rem;font-weight:700;color:#22c55e}
 .btn-add-item{width:100%;padding:10px;background:#2a2540;border:1px dashed #3d3560;color:#a78bfa;border-radius:8px;font-size:.85rem;cursor:pointer;margin-top:4px}
 .btn-add-item:active{background:#3d3560}
+.item-add-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.item-card.is-stair{background:rgba(6,182,212,.055);border-color:rgba(6,182,212,.42);box-shadow:inset 3px 0 0 #06b6d4}
+.mobile-stair-preview{color:#22d3ee;background:#0f0e17;border:1px solid rgba(6,182,212,.3);border-radius:7px;overflow:hidden}
+.mobile-stair-preview .stair-design-svg{display:block;width:100%;height:auto}
+.mobile-stair-preview .stair-design-svg text{fill:#b8b5ca;font:11px 'Segoe UI',sans-serif}
+.mobile-stair-preview .stair-value-manual{fill:#ef4444!important;font-weight:700}
+.mobile-stair-preview .stair-value-auto{fill:#94a3b8!important;font-weight:600}
+.mobile-stair-preview .stair-point-label{fill:#ef4444!important;font-weight:700}
+.mobile-stair-controls{display:grid;gap:7px;margin-top:10px}
+.mobile-stair-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mobile-stair-controls .item-field{min-width:0}
+.mobile-stair-controls .item-field label{font-size:.62rem;white-space:nowrap}
+.mobile-stair-controls .item-field input{min-width:0;padding:8px 3px;font-size:.72rem}
+.mobile-stair-controls .item-field.is-manual input{color:#f87171;border-color:rgba(239,68,68,.65)}
+.mobile-stair-controls .item-field.is-auto input{color:#94a3b8;border-color:rgba(148,163,184,.38)}
+.mobile-stair-direction{grid-column:1/-1}
+.mobile-stair-custom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.mobile-stair-custom label{display:flex!important;align-items:center;justify-content:center;gap:4px;padding:8px 4px;background:#151827;border:1px solid #2a2540;border-radius:7px;color:#b8b5ca!important;font-size:.65rem!important}
+.mobile-stair-custom input{width:auto!important;margin:0}
+.mobile-stair-status{grid-column:1/-1;padding:8px;border-radius:6px;background:#151827;color:#9994b3;font-size:.7rem}
+.mobile-stair-status.is-valid{color:#22c55e}.mobile-stair-status.is-error{color:#f87171}.mobile-stair-status.is-info{color:#fbbf24}
+.mobile-stair-open{margin-top:9px;width:100%;padding:9px;border:1px solid rgba(6,182,212,.45);border-radius:7px;background:#151827;color:#22d3ee;font-weight:700;font-size:.78rem}
+.mobile-stair-open.is-ready{color:#22c55e;border-color:rgba(34,197,94,.45)}
+.mobile-stair-overlay{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.72);display:flex;align-items:flex-end}
+.mobile-stair-modal{width:100%;max-height:96vh;display:flex;flex-direction:column;background:#1a1625;border:1px solid #2a2540;border-radius:16px 16px 0 0;overflow:hidden}
+.mobile-stair-head{display:flex;align-items:center;gap:8px;padding:13px 14px;border-bottom:1px solid #2a2540}.mobile-stair-head h2{font-size:.95rem;flex:1}.mobile-stair-close{background:none;border:none;color:#9994b3;font-size:1.5rem;padding:2px 6px}
+.mobile-stair-body{padding:10px;overflow-y:auto}.mobile-stair-foot{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;padding:10px;border-top:1px solid #2a2540}.mobile-stair-foot .btn{padding:11px;font-size:.82rem}
+.item-field input[readonly]{color:#22d3ee;background:#121a24}
 
 /* Images */
 .img-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -166,7 +195,7 @@ select option{background:#1a1625}
       </div>
       <div class="field" id="field_bahan">
         <label>Status Bahan <span class="req">*</span></label>
-        <select id="f_bahan" oninput="clearInvalid('field_bahan')">
+        <select id="f_bahan" oninput="clearInvalid('field_bahan');onMobileBahanChange()">
           <option value="">-- Pilih --</option>
           <option value="perusahaan">Dari Perusahaan</option>
           <option value="pelanggan">Dari Pelanggan</option>
@@ -181,7 +210,10 @@ select option{background:#1a1625}
   <div class="section">
     <div class="section-title">📐 Detail Ukuran &amp; Harga</div>
     <div id="itemsList"></div>
-    <button class="btn-add-item" onclick="addItem()">＋ Tambah Baris Ukuran</button>
+    <div class="item-add-actions">
+      <button class="btn-add-item" onclick="addItem()">＋ Baris Ukuran</button>
+      <button class="btn-add-item" onclick="addStairItem()" style="color:#22d3ee">＋ Tangga</button>
+    </div>
     <div class="grand-total" style="margin-top:12px">
       <span class="label">Total Keseluruhan</span>
       <span class="value" id="grandTotalDisp">Rp 0</span>
@@ -281,7 +313,7 @@ select option{background:#1a1625}
 <script>
 const JAPI = '<?= $japiBase ?>';
 let TOKEN = null, USER_NAME = '';
-let mItems = [];   // [{panjang,lebar,tebal,qty,opsi,harga_m2,total}]
+let mItems = [];   // [{panjang,lebar,tebal,qty,opsi,harga_m2,total,jenis?...}]
 let mImages = [];  // [dataUrl, ...]
 
 // ─── Init ────────────────────────────────────────────────────────────────────
@@ -310,7 +342,19 @@ function isExpired(t) {
   try { const p = JSON.parse(atob(t.split('.')[1])); return p.exp && p.exp < Date.now()/1000; }
   catch(e) { return true; }
 }
-function newItem() { return { panjang:'', lebar:'', tebal:'', qty:1, opsi:'bahan', harga_m2:'', total:0 }; }
+/** Caption: factory yang sama menjaga item kotak dan tangga mudah dibedakan saat troubleshooting. */
+function newItem(type = 'kotak') {
+  const item = { panjang:'', lebar:'', tebal:'', qty:1, opsi:'bahan', harga_m2:'', total:0 };
+  // Caption: sumber manual disimpan supaya angka input merah dan hasil hitung abu-abu.
+  if (type === 'tangga') Object.assign(item, {
+    jenis:'tangga', arah_tangga:'kanan',
+    stair_ab:'', stair_bc:'', stair_cd:'', stair_at:'', stair_dt:'', stair_da:'', stair_dh:'', stair_ch:'', stair_manual_fields:[], stair_custom_fields:[],
+    stair_link_ab_cd:true, stair_link_bc_da:true,
+  });
+  return item;
+}
+
+let _mobileStairDraft = null;
 
 // ─── Screens ─────────────────────────────────────────────────────────────────
 function showLogin() {
@@ -380,7 +424,145 @@ function dispRp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
 
 // ─── Items ────────────────────────────────────────────────────────────────────
 function addItem() { mItems.push(newItem()); renderItems(); }
+function addStairItem() {
+  mItems.push(newItem('tangga'));
+  renderItems();
+  requestAnimationFrame(() => openMobileStairDetail(mItems.length - 1));
+}
 function removeItem(i) { if (mItems.length > 1) { mItems.splice(i,1); renderItems(); } }
+
+/** Caption: sumber bahan mobile menentukan bidang harga tanpa mengubah bentuk produksi. */
+function mobileStairMaterialSource() {
+  return document.getElementById('f_bahan')?.value || 'perusahaan';
+}
+
+function onMobileBahanChange() {
+  renderItems();
+}
+
+/** Caption: samakan P/T mobile dengan bidang penagihan sesuai sumber bahan. */
+function syncMobileStairTotals(item, materialSource = mobileStairMaterialSource()) {
+  if (item?.jenis !== 'tangga' || !window.VectorDesign) return null;
+  const profile = VectorDesign.stairProfileMetrics(item);
+  const billing = VectorDesign.stairBillingMetrics(item, materialSource, profile);
+  if (profile.hasAny) {
+    item.stair_manual_fields = [...(profile.manualFields || [])];
+    item.stair_custom_fields = [...(profile.customFields || [])];
+    item.stair_link_ab_cd = Boolean(profile.links?.abCd);
+    item.stair_link_bc_da = Boolean(profile.links?.bcDa);
+    Object.entries(profile.values || {}).forEach(([code, value]) => {
+      item[`stair_${code}`] = value > 0 ? Number(value.toFixed(4)) : '';
+    });
+  }
+  if (billing.valid) {
+    item.panjang = Number(billing.widthCm.toFixed(4));
+    item.lebar = Number(billing.heightCm.toFixed(4));
+    const price = parseFloat(item.harga_m2) || 0;
+    item.harga_pcs = Math.round(billing.areaM2 * price);
+    item.total = Math.round(item.harga_pcs * (parseFloat(item.qty) || 1));
+  } else if (profile.hasAny) {
+    item.panjang = '';
+    item.lebar = '';
+    item.harga_pcs = 0;
+    item.total = 0;
+  }
+  return { ...profile, billing };
+}
+
+/** Caption: modal mobile memakai empat input utama dan checkbox custom supaya layar tidak sesak. */
+function mobileStairDetailHtml(item) {
+  const profile = VectorDesign.stairProfileMetrics(item);
+  const materialSource = mobileStairMaterialSource();
+  const billing = VectorDesign.stairBillingMetrics(item, materialSource, profile);
+  const manual = new Set(profile.manualFields || []);
+  const custom = new Set(profile.customFields || VectorDesign.stairCustomFields(item));
+  const customEditFields = VectorDesign.STAIR_CUSTOM_EDIT_FIELDS;
+  const visibleCustomFields = customEditFields.filter(code => custom.has(code));
+  const displayCode = code => VectorDesign.stairFieldLabel(code);
+  const input = code => {
+    const sourceClass = manual.has(code) ? 'is-manual' : (VectorDesign.numberValue(item[`stair_${code}`]) > 0 ? 'is-auto' : '');
+    return `<div class="item-field ${sourceClass}" data-mobile-stair-holder="${code}"><label>${displayCode(code)}</label><input data-mobile-stair-field="${code}" type="text" inputmode="decimal" value="${VectorDesign.stairDisplayValue(item[`stair_${code}`])}" placeholder="cm" oninput="this.value=VectorDesign.stairInputValue(this.value);editMobileStairDraft('${code}',this.value)"></div>`;
+  };
+  const toggle = code => `<label><input type="checkbox" ${custom.has(code) ? 'checked' : ''} onchange="toggleMobileStairCustom('${code}',this.checked)">${displayCode(code)}</label>`;
+  return `<div class="mobile-stair-preview" id="mobileStairPreview">${VectorDesign.stairPreviewSvg(item, { materialSource })}</div><div class="mobile-stair-controls"><div class="mobile-stair-fields">${VectorDesign.STAIR_PRIMARY_FIELDS.map(input).join('')}</div><div class="mobile-stair-custom">${customEditFields.map(toggle).join('')}</div>${visibleCustomFields.length ? `<div class="mobile-stair-fields">${visibleCustomFields.map(input).join('')}</div>` : ''}<div class="item-field mobile-stair-direction"><label>ARAH</label><select id="mobileStairDirection" onchange="changeMobileStairDirection(this.value)"><option value="kanan" ${item.arah_tangga !== 'kiri' ? 'selected' : ''}>Naik ke Kanan</option><option value="kiri" ${item.arah_tangga === 'kiri' ? 'selected' : ''}>Naik ke Kiri</option></select></div><div id="mobileStairStatus" class="mobile-stair-status ${billing.valid ? 'is-valid' : 'is-error'}">${billing.valid ? `${billing.label}: ${VectorDesign.stairDisplayValue(billing.widthCm)} × ${VectorDesign.stairDisplayValue(billing.heightCm)} cm` : (profile.errors?.[0] || 'Isi AB, AT, dan BC atau DT.')}</div></div>`;
+}
+
+function openMobileStairDetail(index) {
+  const source = mItems[index];
+  if (!source || source.jenis !== 'tangga' || !window.VectorDesign) return;
+  const item = JSON.parse(JSON.stringify(source));
+  VectorDesign.persistResolvedStairProfile(item, VectorDesign.resolveStairProfileDimensions(item));
+  _mobileStairDraft = { index, item };
+  document.getElementById('mobileStairOverlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'mobileStairOverlay';
+  overlay.className = 'mobile-stair-overlay';
+  overlay.innerHTML = `<div class="mobile-stair-modal"><div class="mobile-stair-head"><h2>📐 Detail Tangga — Baris ${index + 1}</h2><button class="mobile-stair-close" onclick="closeMobileStairDetail()">×</button></div><div class="mobile-stair-body">${mobileStairDetailHtml(item)}</div><div class="mobile-stair-foot"><button class="btn btn-ghost" onclick="closeMobileStairDetail()">Batal</button><button class="btn btn-primary" onclick="saveMobileStairDetail()">Simpan Detail</button></div></div>`;
+  // Caption: tap area gelap tidak menutup modal supaya input tangga tidak hilang tanpa sengaja.
+  document.body.appendChild(overlay);
+}
+
+function closeMobileStairDetail() {
+  document.getElementById('mobileStairOverlay')?.remove();
+  _mobileStairDraft = null;
+}
+
+/** Caption: pembaruan parsial menjaga keyboard dan fokus input mobile tetap terbuka. */
+function refreshMobileStairDetail(result = null) {
+  const item = _mobileStairDraft?.item;
+  const overlay = document.getElementById('mobileStairOverlay');
+  if (!item || !overlay) return;
+  const profile = VectorDesign.stairProfileMetrics(item);
+  const materialSource = mobileStairMaterialSource();
+  const billing = VectorDesign.stairBillingMetrics(item, materialSource, profile);
+  const manual = new Set(profile.manualFields || []);
+  const preview = overlay.querySelector('#mobileStairPreview');
+  if (preview) preview.innerHTML = VectorDesign.stairPreviewSvg(item, { materialSource });
+  VectorDesign.STAIR_PROFILE_FIELDS.forEach(code => {
+    const input = overlay.querySelector(`[data-mobile-stair-field="${code}"]`);
+    const holder = input?.closest('[data-mobile-stair-holder]');
+    if (input && input !== document.activeElement) input.value = VectorDesign.stairDisplayValue(item[`stair_${code}`]);
+    holder?.classList.toggle('is-manual', manual.has(code));
+    holder?.classList.toggle('is-auto', !manual.has(code) && VectorDesign.numberValue(item[`stair_${code}`]) > 0);
+  });
+  const status = overlay.querySelector('#mobileStairStatus');
+  if (status) {
+    const released = result?.releasedLinks?.map(pair => pair === 'ab_cd' ? 'AB–CD' : 'BC–DA') || [];
+    status.textContent = released.length ? `Kunci ${released.join(' dan ')} dilepas otomatis.` : (billing.valid ? `${billing.label}: ${VectorDesign.stairDisplayValue(billing.widthCm)} × ${VectorDesign.stairDisplayValue(billing.heightCm)} cm` : (profile.errors?.[0] || 'Lengkapi ukuran tangga.'));
+    status.className = `mobile-stair-status ${released.length ? 'is-info' : (profile.valid ? 'is-valid' : 'is-error')}`;
+  }
+}
+
+function editMobileStairDraft(code, value) {
+  if (!_mobileStairDraft?.item) return;
+  refreshMobileStairDetail(VectorDesign.applyStairProfileEdit(_mobileStairDraft.item, code, value));
+}
+function toggleMobileStairLink(pair, enabled) {
+  if (!_mobileStairDraft?.item) return;
+  refreshMobileStairDetail(VectorDesign.applyStairProfileLink(_mobileStairDraft.item, pair, enabled));
+}
+function toggleMobileStairCustom(code, enabled) {
+  if (!_mobileStairDraft?.item) return;
+  const result = VectorDesign.applyStairProfileCustomField(_mobileStairDraft.item, code, enabled);
+  const body = document.querySelector('#mobileStairOverlay .mobile-stair-body');
+  if (body) body.innerHTML = mobileStairDetailHtml(_mobileStairDraft.item);
+  refreshMobileStairDetail(result);
+}
+function changeMobileStairDirection(value) {
+  if (!_mobileStairDraft?.item) return;
+  _mobileStairDraft.item.arah_tangga = value === 'kiri' ? 'kiri' : 'kanan';
+  refreshMobileStairDetail();
+}
+function saveMobileStairDetail() {
+  if (!_mobileStairDraft?.item) return;
+  const { index, item } = _mobileStairDraft;
+  const profile = syncMobileStairTotals(item, mobileStairMaterialSource());
+  if (!profile?.valid) return refreshMobileStairDetail();
+  mItems[index] = item;
+  calcItemTotal(index);
+  closeMobileStairDetail();
+  renderItems();
+}
 
 function updateItem(i, field, value) {
   mItems[i][field] = value;
@@ -403,24 +585,32 @@ function calcGrandTotal() {
 }
 
 function renderItems() {
+  // Caption: hitung ulang total profil dari sumber bahan sebelum kartu ditampilkan.
+  const materialSource = mobileStairMaterialSource();
+  mItems.forEach(item => syncMobileStairTotals(item, materialSource));
   const gt = calcGrandTotal();
   document.getElementById('grandTotalDisp').textContent = dispRp(gt);
 
   const list = document.getElementById('itemsList');
-  list.innerHTML = mItems.map((it, i) => `
-    <div class="item-card">
+  list.innerHTML = mItems.map((it, i) => {
+    const stair = it.jenis === 'tangga';
+    const profile = stair && window.VectorDesign ? VectorDesign.stairProfileMetrics(it) : null;
+    const billing = stair && profile ? VectorDesign.stairBillingMetrics(it, materialSource, profile) : null;
+    const sizeReadonly = stair ? 'readonly aria-readonly="true"' : '';
+    const lengthEvents = stair ? '' : `onchange="updateItem(${i},'panjang',this.value)" oninput="liveItem(${i},'panjang',this.value)"`;
+    const heightEvents = stair ? '' : `onchange="updateItem(${i},'lebar',this.value)" oninput="liveItem(${i},'lebar',this.value)"`;
+    return `
+    <div class="item-card ${stair ? 'is-stair' : ''}">
       <div class="item-no">Baris ${i+1}</div>
       ${mItems.length > 1 ? `<button class="item-del" onclick="removeItem(${i})" title="Hapus baris">✕</button>` : ''}
       <div class="item-grid">
         <div class="item-field">
-          <label>Panjang (cm)</label>
-          <input type="text" inputmode="decimal" value="${it.panjang}" placeholder="0"
-            onchange="updateItem(${i},'panjang',this.value)" oninput="liveItem(${i},'panjang',this.value)">
+          <label>${stair ? (billing?.customerMaterial ? 'AB Penagihan' : 'Panjang Kebutuhan') : 'Panjang'} (cm)</label>
+          <input type="text" inputmode="decimal" value="${stair ? VectorDesign.stairDisplayValue(it.panjang) : it.panjang}" placeholder="${stair ? 'otomatis' : '0'}" ${sizeReadonly} ${lengthEvents}>
         </div>
         <div class="item-field">
-          <label>Tinggi (cm)</label>
-          <input type="text" inputmode="decimal" value="${it.lebar}" placeholder="0"
-            onchange="updateItem(${i},'lebar',this.value)" oninput="liveItem(${i},'lebar',this.value)">
+          <label>${stair ? (billing?.customerMaterial ? 'AT Penagihan' : 'Tinggi Kebutuhan') : 'Tinggi'} (cm)</label>
+          <input type="text" inputmode="decimal" value="${stair ? VectorDesign.stairDisplayValue(it.lebar) : it.lebar}" placeholder="${stair ? 'otomatis' : '0'}" ${sizeReadonly} ${heightEvents}>
         </div>
         <div class="item-field">
           <label>Tebal (mm)</label>
@@ -438,8 +628,10 @@ function renderItems() {
             onchange="updateItemPrice(${i},this.value)" oninput="liveItemPrice(${i},this.value)">
         </div>
       </div>
+      ${stair ? `<button type="button" class="mobile-stair-open ${profile?.valid ? 'is-ready' : ''}" onclick="openMobileStairDetail(${i})">📐 ${profile?.valid ? 'Edit' : 'Lengkapi'} Detail Tangga</button>` : ''}
       <div class="item-total">${it.total > 0 ? '= ' + dispRp(it.total) : ''}</div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function liveItem(i, field, val) {
@@ -515,10 +707,25 @@ async function doSubmit() {
     return;
   }
 
+  // Caption: profil tangga baru tidak boleh terkirim sebagian karena hasil DXF akan ambigu.
+  const invalidStairIndex = mItems.findIndex(item => {
+    if (item?.jenis !== 'tangga') return false;
+    const usesProfile = ['stair_ab','stair_bc','stair_cd','stair_at','stair_dt','stair_da','stair_dh','stair_ch'].some(field => Object.prototype.hasOwnProperty.call(item, field));
+    return usesProfile && !VectorDesign.stairProfileMetrics(item).valid;
+  });
+  if (invalidStairIndex >= 0) {
+    const profile = VectorDesign.stairProfileMetrics(mItems[invalidStairIndex]);
+    showErr(errEl, `Tangga baris ${invalidStairIndex + 1}: ${profile.errors[0] || 'isi ukuran profil sampai satu ukuran lain dapat dihitung otomatis.'}`);
+    document.getElementById('itemsList')?.scrollIntoView({behavior:'smooth'});
+    return;
+  }
+
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Menyimpan...';
 
   // Compute items / totals
+  // Caption: pilihan bahan terakhir wajib diterapkan sebelum payload harga dibuat.
+  mItems.forEach(item => syncMobileStairTotals(item, bahan || 'perusahaan'));
   mItems.forEach((_,i) => calcItemTotal(i));
   const grandTotal  = calcGrandTotal();
   const firstTebal  = mItems[0]?.tebal || null;
@@ -534,6 +741,7 @@ async function doSubmit() {
     material_type:    material,
     bahan_dari:       bahan || null,
     ukuran_items:     JSON.stringify({ items: mItems }),
+    stair_details:    window.VectorDesign ? VectorDesign.stairDetailsJson(mItems) : JSON.stringify({ version: 1, rows: [] }),
     qty_total:        totalQty || 1,
     priority:         document.getElementById('f_priority').value,
     date_in:          document.getElementById('f_date_in').value,

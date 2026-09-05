@@ -93,7 +93,8 @@ $statusLabels = [
     'REVIEW_DESAIN' => 'Review Desain', 'SVG_TO_DXF' => 'Konversi File',
     'ANTRI_CUTTING' => 'Antri Cutting', 'PROSES_CUTTING' => 'Proses Cutting',
     'FINISHING' => 'Finishing', 'QC' => 'Quality Check',
-    'SIAP_JEMPUT' => 'Siap Jemput', 'SELESAI' => 'Selesai'
+    'SIAP_JEMPUT' => (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY' ? 'Siap Diantar' : 'Siap Jemput'),
+    'DALAM_PENGANTARAN' => 'Dalam Perjalanan', 'SELESAI' => (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY' ? 'Sudah Sampai' : 'Selesai')
 ];
 $statusLabel = $statusLabels[$job['status']] ?? $job['status'];
 

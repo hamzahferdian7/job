@@ -1,5 +1,5 @@
 // Service Worker — Barokah CNC Dashboard PWA
-const CACHE_NAME = 'bcm-v3-20260610';
+const CACHE_NAME = 'bcm-v4-20260804-css-perf';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
@@ -23,7 +23,7 @@ self.addEventListener('fetch', event => {
     fetch(event.request, url.pathname === '/' || url.pathname.endsWith('.html') ? { cache: 'no-store' } : undefined)
       .then(res => {
         // Cache successful responses for offline fallback
-        if (res.ok && (url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.startsWith('/icons/'))) {
+        if (res.ok && (url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/assets/'))) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
         }

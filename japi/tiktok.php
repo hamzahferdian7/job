@@ -63,16 +63,27 @@ function tkQueueRows(PDO $pdo, string $status): array
     $where = '';
     $params = [];
     if (in_array($status, $allowed, true)) {
-        $where = 'WHERE q.status = ?';
+        $where = 'WHERE status = ?';
         $params[] = $status;
     }
-    $sql = "SELECT q.*, j.order_number, j.customer_name, j.customer_address, j.material_type, j.ukuran_items, j.status AS job_status
-            FROM TikTokQcQueue q
+    $sql = "SELECT q.*, g.buffer_group_count, j.order_number, j.customer_name, j.customer_address, j.material_type, j.ukuran_items, j.status AS job_status
+            FROM (
+              SELECT MIN(id) AS id,
+                     COUNT(*) AS buffer_group_count,
+                     MAX(updatedAt) AS group_updatedAt
+              FROM TikTokQcQueue
+              {$where}
+              GROUP BY CASE
+                WHEN mode='buffer' AND publish_id IS NOT NULL AND TRIM(publish_id) <> ''
+                  THEN CONCAT('buffer:', publish_id)
+                ELSE CONCAT('row:', id)
+              END
+            ) g
+            INNER JOIN TikTokQcQueue q ON q.id = g.id
             LEFT JOIN JobDetails j ON j.id = q.job_id
-            {$where}
             ORDER BY
               CASE q.status WHEN 'failed' THEN 0 WHEN 'queued' THEN 1 WHEN 'uploaded' THEN 2 ELSE 3 END,
-              q.updatedAt DESC
+              g.group_updatedAt DESC
             LIMIT 200";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -95,19 +106,23 @@ if (isset($body['action'])) $action = strtolower(trim((string)$body['action']));
 try {
     if ($method === 'GET') {
         if ($action === 'status') {
+            $bufferLocal = tiktokFinalizeDueBufferPosts($pdo);
             tkOk([
                 'config' => tiktokPublicConfig(tiktokReadConfig()),
                 'account' => tiktokPublicAccount(tiktokActiveAccount($pdo)),
                 'counts' => tiktokQueueCounts($pdo),
                 'legacy_qc' => tiktokExistingQcStats($pdo),
+                'buffer_local' => $bufferLocal,
             ]);
         }
 
         if ($action === 'queue') {
+            $bufferLocal = tiktokFinalizeDueBufferPosts($pdo);
             $status = strtolower(trim((string)($_GET['status'] ?? 'all')));
             tkOk([
                 'items' => tkQueueRows($pdo, $status),
                 'counts' => tiktokQueueCounts($pdo),
+                'buffer_local' => $bufferLocal,
             ]);
         }
 
@@ -116,6 +131,8 @@ try {
             if (!$id) tkErr('id wajib diisi');
             $item = tiktokQueueItem($pdo, $id);
             if (!$item) tkErr('Queue tidak ditemukan', 404);
+            tiktokFinalizeDueBufferPosts($pdo);
+            $item = tiktokQueueItem($pdo, $id);
             tkOk(['item' => $item]);
         }
 
@@ -217,8 +234,21 @@ try {
         if ($action === 'publish-status') {
             $id = (int)($body['id'] ?? $_GET['id'] ?? 0);
             if (!$id) tkErr('id wajib diisi');
+            $item = tiktokQueueItem($pdo, $id);
+            if (!$item) tkErr('Queue tidak ditemukan', 404);
+            if (($item['mode'] ?? '') === 'buffer' && !empty($item['publish_id'])) {
+                if (empty($body['confirm_api_usage'])) tkErr('Konfirmasi penggunaan API Buffer wajib diisi');
+                $sync = tiktokSyncBufferStatuses($pdo, 50, [(string)$item['publish_id']]);
+                tkOk(['publish_status' => ['source' => 'buffer', 'sync' => $sync], 'item' => tiktokQueueItem($pdo, $id)]);
+            }
             $status = tiktokFetchPublishStatus($pdo, $id);
             tkOk(['publish_status' => $status]);
+        }
+
+        if ($action === 'sync-buffer') {
+            if (empty($body['confirm_api_usage'])) tkErr('Konfirmasi penggunaan API Buffer wajib diisi');
+            $sync = tiktokSyncBufferStatuses($pdo, (int)($body['limit'] ?? 200));
+            tkOk(['buffer_sync' => $sync, 'counts' => tiktokQueueCounts($pdo)]);
         }
 
         if ($action === 'import-existing-qc') {
@@ -231,7 +261,11 @@ try {
         if ($action === 'retry') {
             $id = (int)($body['id'] ?? $_GET['id'] ?? 0);
             if (!$id) tkErr('id wajib diisi');
-            $pdo->prepare("UPDATE TikTokQcQueue SET status='queued', last_error=NULL, skippedAt=NULL, updatedAt=NOW() WHERE id=?")
+            $pdo->prepare("UPDATE TikTokQcQueue
+                           SET status='queued', mode='draft', publish_id=NULL,
+                               buffer_status=NULL, buffer_due_at=NULL, buffer_sent_at=NULL, buffer_external_url=NULL,
+                               last_error=NULL, uploadedAt=NULL, skippedAt=NULL, updatedAt=NOW()
+                           WHERE id=?")
                 ->execute([$id]);
             if (function_exists('notifySSE')) notifySSE('tiktok_queue_changed', ['id' => $id]);
             tkOk(['item' => tiktokQueueItem($pdo, $id)]);

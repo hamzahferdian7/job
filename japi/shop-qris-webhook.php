@@ -36,6 +36,10 @@ try {
         notifySSE('job_changed', ['action' => 'created', 'id' => (int)$job['job_id'], 'source' => 'shop']);
         syncToMitra($dashboard, (int)$job['job_id']);
         syncClientOmset($dashboard, (int)$job['job_id']);
+        shopNotifyWaGroupForJob($dashboard, (int)$job['job_id'], 'created', [
+            'event_key' => 'created',
+            'note' => 'Pembayaran QRIS terkonfirmasi.',
+        ]);
     }
     shopJsonOk($result);
 } catch (Throwable $e) {

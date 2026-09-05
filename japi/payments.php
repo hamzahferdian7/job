@@ -3,9 +3,11 @@
  * Payments API
  * GET    /japi/payments.php?job_id=X  → list pembayaran untuk job
  * POST   /japi/payments.php           → tambah pembayaran baru
+ * POST   action=attach_proof           → pulihkan gambar pada riwayat lama
  * DELETE /japi/payments.php?id=X      → hapus pembayaran (admin only)
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/payment-proof-lib.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -42,9 +44,20 @@ $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'GET') {
     $jobId = (int)($_GET['job_id'] ?? 0);
     if (!$jobId) jsonErr('job_id wajib');
-    $stmt = $pdo->prepare("SELECT * FROM Payments WHERE job_id = ? ORDER BY created_at ASC");
+    $stmt = $pdo->prepare("SELECT * FROM Payments WHERE job_id = ? ORDER BY created_at ASC, id ASC");
     $stmt->execute([$jobId]);
-    echo json_encode(['data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Caption: URL rusak tetap ditampilkan sebagai peringatan, bukan hilang diam-diam di browser.
+    foreach ($payments as &$payment) {
+        $proofUrl = trim((string)($payment['proof_url'] ?? ''));
+        $payment['proof_missing'] = $proofUrl !== '' && !jobPaymentProofUrlExists($proofUrl);
+        $payment['proof_expected_missing'] = $proofUrl === ''
+            && strcasecmp(trim((string)($payment['recorded_by'] ?? '')), 'Tim Finishing') === 0
+            && str_starts_with((string)($payment['notes'] ?? ''), 'Pelunasan')
+            && (float)($payment['amount'] ?? 0) > 50000;
+    }
+    unset($payment);
+    echo json_encode(['data' => $payments]);
     exit;
 }
 
@@ -59,10 +72,43 @@ if ($method === 'POST') {
     if (!$jobId) jsonErr('job_id wajib');
 
     // Cek job exists
-    $jStmt = $pdo->prepare("SELECT id, sales_name, status, total_price, diskon FROM JobDetails WHERE id = ? AND status != 'DELETE'");
+    $jStmt = $pdo->prepare("SELECT id, order_number, sales_name, status, total_price, diskon FROM JobDetails WHERE id = ? AND status != 'DELETE'");
     $jStmt->execute([$jobId]);
     $job = $jStmt->fetch(PDO::FETCH_ASSOC);
     if (!$job) jsonErr('Job tidak ditemukan', 404);
+
+    // Caption: recovery hanya menempelkan gambar ke record lama; nominal pembayaran tidak disentuh.
+    if ($action === 'attach_proof') {
+        if (!$isAdmin && !$isFinishing) jsonErr('Hanya admin atau tim finishing yang bisa memulihkan bukti', 403);
+        $paymentId = (int)($_POST['payment_id'] ?? 0);
+        if (!$paymentId) jsonErr('payment_id wajib');
+
+        $paymentStmt = $pdo->prepare("SELECT id, proof_url FROM Payments WHERE id = ? AND job_id = ? LIMIT 1");
+        $paymentStmt->execute([$paymentId, $jobId]);
+        $payment = $paymentStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$payment) jsonErr('Riwayat pembayaran tidak ditemukan', 404);
+        $currentProofUrl = trim((string)($payment['proof_url'] ?? ''));
+        if ($currentProofUrl !== '' && jobPaymentProofUrlExists($currentProofUrl)) {
+            jsonErr('Bukti pembayaran ini masih tersedia dan tidak perlu dipulihkan', 409);
+        }
+        if (empty($_FILES['proof'])) jsonErr('Pilih gambar bukti pembayaran');
+
+        try {
+            $proofUrl = storeJobPaymentProof($_FILES['proof'], $jobId, (string)($job['order_number'] ?? ''), 'recovery');
+            $updateStmt = $pdo->prepare("UPDATE Payments SET proof_url = ? WHERE id = ? AND job_id = ?");
+            $updateStmt->execute([$proofUrl, $paymentId, $jobId]);
+        } catch (PaymentProofUploadException $e) {
+            jsonErr($e->getMessage(), $e->httpStatus);
+        } catch (Throwable $e) {
+            error_log('Gagal memulihkan bukti payment #' . $paymentId . ': ' . $e->getMessage());
+            jsonErr('Gagal menghubungkan bukti ke riwayat pembayaran', 500);
+        }
+
+        rememberJobPaymentProof($jobId, $proofUrl);
+        syncCashflowJobPaymentsForJob($pdo, $jobId, true);
+        notifySSE('job_changed', ['action' => 'payment_proof_recovered', 'id' => $jobId]);
+        jsonOk(['payment_id' => $paymentId, 'proof_url' => $proofUrl]);
+    }
 
     // Permission: admin, sales pemilik, finishing (dalam tupoksi)
     $isOwner = ($myName && $job['sales_name'] === $myName);
@@ -82,24 +128,26 @@ if ($method === 'POST') {
         foreach ($alloc['affected_job_ids'] ?: [$jobId] as $affectedJobId) {
             notifySSE('job_changed', ['action' => 'payment', 'id' => (int)$affectedJobId]);
             syncToMitra($pdo, (int)$affectedJobId);
+            shopNotifyWaGroupForJob($pdo, (int)$affectedJobId, 'payment', [
+                'event_key' => 'payment:redistribute:' . $jobId . ':' . (int)$affectedJobId . ':' . substr(hash('sha1', json_encode($alloc)), 0, 12),
+                'amount' => $alloc['moved'] ?? 0,
+                'method' => 'alokasi lebih bayar',
+                'actor' => $myName ?: 'system',
+                'note' => 'Alokasi lebih bayar',
+            ]);
         }
         jsonOk(['allocation' => $alloc]);
     }
 
     if ($amount <= 0) jsonErr('Nominal harus lebih dari 0');
 
-    // Simpan bukti foto (jika ada)
+    // Caption: file opsional, tetapi jika dipilih maka kegagalan upload harus menghentikan transaksi.
     $proofUrl = null;
-    if (!empty($_FILES['proof']) && $_FILES['proof']['error'] === UPLOAD_ERR_OK) {
-        $proofDir = dirname(__DIR__) . '/designs/bukti-pembayaran';
-        if (!is_dir($proofDir)) @mkdir($proofDir, 0777, true);
-        $ext = strtolower(pathinfo($_FILES['proof']['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg','jpeg','png','webp'])) $ext = 'jpg';
-        $fname = 'pay-' . $jobId . '-' . date('Ymd-His') . '.' . $ext;
-        $fpath = $proofDir . '/' . $fname;
-        if (move_uploaded_file($_FILES['proof']['tmp_name'], $fpath)) {
-            @chmod($fpath, 0644);
-            $proofUrl = '/designs/bukti-pembayaran/' . $fname;
+    if (!empty($_FILES['proof']) && (int)($_FILES['proof']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        try {
+            $proofUrl = storeJobPaymentProof($_FILES['proof'], $jobId, (string)($job['order_number'] ?? ''), 'payment');
+        } catch (PaymentProofUploadException $e) {
+            jsonErr($e->getMessage(), $e->httpStatus);
         }
     }
 
@@ -119,9 +167,27 @@ if ($method === 'POST') {
         jsonErr('Gagal menyimpan pembayaran: ' . $e->getMessage(), 500);
     }
 
+    // Caption: manifest cadangan memudahkan recovery tanpa menggantikan relasi utama di Payments.
+    rememberJobPaymentProof($jobId, $proofUrl);
+
     foreach ($alloc['affected_job_ids'] ?: [$jobId] as $affectedJobId) {
         notifySSE('job_changed', ['action' => 'payment', 'id' => $affectedJobId]);
         syncToMitra($pdo, (int)$affectedJobId);
+        $affectedAmount = (int)$affectedJobId === $jobId ? (float)($alloc['source_amount'] ?? $amount) : 0.0;
+        foreach (($alloc['allocations'] ?? []) as $allocationRow) {
+            if ((int)($allocationRow['job_id'] ?? 0) === (int)$affectedJobId) {
+                $affectedAmount = (float)($allocationRow['amount'] ?? 0);
+                break;
+            }
+        }
+        shopNotifyWaGroupForJob($pdo, (int)$affectedJobId, 'payment', [
+            'event_key' => 'payment:' . ((int)($alloc['source_payment_id'] ?? 0) ?: substr(hash('sha1', $jobId . '|' . $amount . '|' . microtime(true)), 0, 12)) . ':' . (int)$affectedJobId,
+            'payment_id' => (int)($alloc['source_payment_id'] ?? 0),
+            'amount' => $affectedAmount > 0 ? $affectedAmount : $amount,
+            'method' => $payMethod,
+            'actor' => $myName ?: 'system',
+            'note' => $notes ?: 'Pembayaran',
+        ]);
     }
 
     jsonOk([

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Driver • Barokah CNC</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1120;--card:#172033;--line:#2b3851;--text:#eef4ff;--muted:#9cadc6;--blue:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#fbbf24}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,sans-serif;min-height:100vh}.wrap{max-width:680px;margin:auto;padding:14px 12px 100px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 11px;margin:6px 0;box-shadow:0 4px 15px #0002}.row{display:flex;gap:9px;align-items:center}.between{justify-content:space-between}.pill{font-size:9px;font-weight:800;padding:3px 6px;border-radius:99px;background:#243553;color:#bcd4ff;max-width:130px;text-align:center}.pill.go{background:#164e3a;color:#9ff4c9}.pill.ready{background:#173f63;color:#a9d8ff}.pill.wait{background:#3b3117;color:#ffe19a}.order{font-weight:800;color:#8fc1ff;font-size:12px}.customer{font-size:18px;font-weight:800;margin:5px 0}.address{color:#cad5e7;line-height:1.45;margin:8px 0}.btn{border:0;border-radius:10px;padding:12px 14px;font-weight:800;color:#fff;background:var(--blue);cursor:pointer;text-decoration:none;text-align:center}.btn:disabled{opacity:.45}.btn.green{background:#168a47}.btn.red{background:var(--red)}.btn.ghost{background:#26344c}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:13px}.actions .full{grid-column:1/-1}.notice{padding:11px 13px;border-radius:10px;background:#102b24;color:#9ff4c9;margin:10px 0}.notice.warn{background:#352b0b;color:#ffe28a}.login{margin-top:15vh}.field{display:block;margin:11px 0}.field span{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}.field input{width:100%;border:1px solid var(--line);background:#0d1628;color:var(--text);padding:13px;border-radius:10px;font-size:16px}.empty{text-align:center;color:var(--muted);padding:45px 20px}.hidden{display:none!important}#gpsBar{position:fixed;left:0;right:0;bottom:0;background:#0d1728;border-top:1px solid var(--line);padding:12px 15px;text-align:center;font-size:12px;color:var(--muted)}#gpsBar strong{color:var(--green)}
+    /* Caption: kartu muatan memisahkan informasi operasional dari aksi perjalanan. */
+    .group{margin:14px 0}.group-title{font-size:13px;margin:0 2px 5px}.card-summary{cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.card-summary:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:8px}.compact-name{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.compact-name span{font-weight:400;color:var(--muted)}.detail-toggle{display:block;margin-top:2px;font-size:10px;color:#8fc1ff;white-space:nowrap}.detail-toggle .chevron{display:inline-block;margin-left:2px;transition:transform .18s}.card.expanded .chevron{transform:rotate(180deg)}.compact-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.card-details{border-top:1px solid var(--line);margin-top:9px;padding-top:10px}.pay{font-size:9px;font-weight:800;border-radius:99px;padding:3px 6px;white-space:nowrap}.pay.paid{background:#12482f;color:#a6f4c9}.pay.unpaid{background:#4a241f;color:#ffbbb1}.detail-head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px;align-items:start}.material-line{font-size:clamp(8px,2.5vw,10px);font-weight:700;margin-top:4px;color:#dce6f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dispatch-date{text-align:right}.dispatch-date span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.dispatch-date strong{display:block;font-size:13px;margin-top:2px}.dispatch-date small{display:block;font-size:10px;margin-top:2px}.load{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px;background:#101827}.load-title{font-size:12px;font-weight:800;margin:0 2px 6px}.load-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:7px}.load-table{width:100%;min-width:272px;border-collapse:collapse;table-layout:fixed}.load-table th,.load-table td{padding:6px 5px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:middle}.load-table th:last-child,.load-table td:last-child{border-right:0}.load-table tbody tr:last-child td{border-bottom:0}.load-table th{background:#17233a;color:var(--muted);font-size:9px;line-height:1.1;text-align:left;text-transform:uppercase;letter-spacing:.03em}.load-table td{font-size:11px;line-height:1.25;color:#e2eaf7}.load-table .size-number{width:28px;text-align:center}.load-table .size-thickness{width:49px;text-align:center;white-space:nowrap}.load-table .size-qty{width:94px;padding-left:3px;padding-right:3px}.size-note{display:block;margin-top:2px;font-size:9px;white-space:normal}.load-counter{display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}.load-counter button{width:26px;height:26px;padding:0;border:1px solid #405170;border-radius:5px;background:#23314a;color:#fff;font-size:17px;line-height:1;cursor:pointer}.load-counter button:disabled{opacity:.35;cursor:not-allowed}.load-counter span{min-width:34px;text-align:center;font-size:11px;font-weight:800}.load-counter.done span{color:#8df0b8}.load-warning{margin-top:7px;padding:7px 8px;border:1px solid #6b5417;border-radius:7px;background:#352b0b;color:#ffe28a;font-size:10px;line-height:1.35}.weight{margin-top:8px;padding:8px;border-radius:7px;background:#342d13;color:#ffe39a;font-size:11px;line-height:1.4}.design{display:block;margin-top:10px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#0d1628}.design img{display:block;width:100%;max-height:280px;object-fit:contain}.design-empty{margin-top:9px;padding:11px;border:1px dashed var(--line);border-radius:9px;color:var(--muted);font-size:12px;text-align:center}
+    /* Caption: warning QC tampil dekat tombol hanya setelah driver mencoba menaikkan plat yang belum lolos. */
+    .load-alert{margin-top:7px;padding:7px 8px;border:1px solid #a87b12;border-radius:7px;background:#352b0b;color:#ffe28a;font-size:10px;line-height:1.35}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section id="loginPanel" class="card login hidden">
+      <h1>🚚 Masuk Aplikasi Driver</h1>
+      <label class="field"><span>Username</span><input id="username" autocomplete="username"></label>
+      <label class="field"><span>Password</span><input id="password" type="password" autocomplete="current-password"></label>
+      <button class="btn" style="width:100%" onclick="loginDriver()">Masuk</button>
+      <p id="loginError" style="color:#ff9b9b"></p>
+    </section>
+
+    <section id="appPanel" class="hidden">
+      <header><div><h1>🚚 Daftar Pengantaran</h1><small id="driverName"></small></div><button class="btn ghost" onclick="logoutDriver()">Keluar</button></header>
+      <div id="systemNotice"></div>
+      <div id="deliveryList"><div class="empty">Memuat pengantaran…</div></div>
+    </section>
+  </main>
+  <div id="gpsBar" class="hidden">GPS belum aktif</div>
+
+  <script>
+    let token=localStorage.getItem('job_token')||'';
+    let user={};
+    try{user=JSON.parse(localStorage.getItem('job_user')||'{}')}catch(e){}
+    let deliveries=[];
+    let gpsWatch=null;
+    let activeJobId=Number(localStorage.getItem('driver_active_job')||0);
+    let lastGpsSent=0;
+    const expandedDeliveryJobs=new Set();
+    const loadSaveTimers={};
+    const loadSavePromises={};
+    const loadWarningTimers={};
+
+    /** Caption: permintaan API driver selalu membawa token login yang sama dengan dashboard. */
+    async function api(url,options={}){
+      options.headers={...(options.headers||{}),Authorization:'Bearer '+token};
+      const response=await fetch(url,options);const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Permintaan gagal');return data;
+    }
+
+    /** Caption: login hanya menerima akun yang mempunyai izin Driver atau Admin. */
+    async function loginDriver(){
+      const error=document.getElementById('loginError');error.textContent='';
+      try{
+        const response=await fetch('/japi/auth.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.value.trim(),password:password.value})});
+        const data=await response.json();if(!response.ok)throw new Error(data.error||'Login gagal');
+        const permissions=data.user?.permissions||[];
+        if(!permissions.includes('job_driver')&&!permissions.includes('job_admin'))throw new Error('Akun ini belum diberi izin Driver');
+        token=data.token;user=data.user;localStorage.setItem('job_token',token);localStorage.setItem('job_user',JSON.stringify(user));boot();
+      }catch(e){error.textContent=e.message}
+    }
+
+    /** Caption: logout menghentikan GPS supaya posisi tidak terus dikirim setelah sesi berakhir. */
+    function logoutDriver(){stopGps();localStorage.removeItem('job_token');localStorage.removeItem('job_user');localStorage.removeItem('driver_active_job');location.reload()}
+
+    /** Caption: navigasi driver memakai alamat pelanggan tanpa bergantung pada titik peta form. */
+    function destinationUrl(job){
+      const address=job.delivery_address||job.customer_address||'';
+      if(address)return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+      if(job.delivery_maps_url)return job.delivery_maps_url;
+      if(job.delivery_lat&&job.delivery_lng)return `https://www.google.com/maps/dir/?api=1&destination=${job.delivery_lat},${job.delivery_lng}`;
+      return '#';
+    }
+
+    /** Caption: teks dari database di-escape sebelum ditampilkan pada kartu driver. */
+    function esc(value){const d=document.createElement('div');d.textContent=value??'';return d.innerHTML}
+
+    const statusLabels={DP_MASUK:'DP Masuk',PROSES_DESAIN:'Proses Desain',REVIEW_DESAIN:'Review Desain',SVG_TO_DXF:'Convert SVG ke DXF',ANTRI_CUTTING:'Antri Cutting',PROSES_CUTTING:'Proses Cutting',FINISHING:'Finishing',QC:'Quality Control',SIAP_JEMPUT:'Siap Diantar',DALAM_PENGANTARAN:'Dalam Perjalanan'};
+
+    /** Caption: angka ukuran dan berat diringkas tanpa kehilangan satuan operasional. */
+    function num(value,digits=2){return Number(value||0).toLocaleString('id-ID',{maximumFractionDigits:digits})}
+
+    /** Caption: tanggal operasional ditampilkan dengan nama hari agar mudah disiapkan driver. */
+    function dateLabel(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return value||'-';return new Date(value+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'short',year:'numeric'})}
+
+    /** Caption: sumber bahan diterjemahkan agar driver tahu karakter umum muatannya. */
+    function materialSource(value){return ({perusahaan:'dari Perusahaan',pelanggan:'dari Pelanggan',campuran:'Campuran'})[value]||'-'}
+
+    /** Caption: hitungan muatan lokal selalu dibatasi qty tiap ukuran sebelum disimpan. */
+    function loadState(job){
+      const items=Array.isArray(job.size_items)?job.size_items:[];
+      let raw=job.delivery_load_checklist||{};
+      if(typeof raw==='string'){try{raw=JSON.parse(raw)||{}}catch(e){raw={}}}
+      const checklist={};let loaded=0,target=0;
+      items.forEach((item,index)=>{const max=Math.max(1,parseInt(item.qty)||1);const count=Math.max(0,Math.min(max,parseInt(raw[index])||0));checklist[index]=count;loaded+=count;target+=max});
+      return {checklist,loaded,target,complete:target===0||loaded>=target};
+    }
+
+    /** Caption: counter hanya dikunci total setelah perjalanan dimulai; kenaikan sebelumnya tetap tunduk pada batas QC. */
+    function canEditLoad(job){return !['DALAM_PENGANTARAN','SELESAI','DELETE'].includes(job.status)}
+
+    /** Caption: batas qty per nomor berasal dari kelulusan QC yang sudah dinormalisasi backend. */
+    function approvedLoadQty(job,index){
+      const maximum=Math.max(1,parseInt(job.size_items?.[index]?.qty)||1);
+      const raw=job.delivery_load_limits?.[index]??job.delivery_load_limits?.[String(index)]??0;
+      return Math.max(0,Math.min(maximum,parseInt(raw)||0));
+    }
+
+    /** Caption: penolakan QC muncul sementara tepat di kartu yang sedang disentuh driver. */
+    function showLoadWarning(jobId,message){
+      const target=document.getElementById(`loadAlert_${jobId}`);
+      if(!target){showNotice(message,true);return}
+      target.textContent=`⚠ ${message}`;target.classList.remove('hidden');
+      clearTimeout(loadWarningTimers[jobId]);
+      loadWarningTimers[jobId]=setTimeout(()=>target.classList.add('hidden'),5000);
+    }
+
+    /** Caption: rincian ukuran menjadi tabel ringkas dan hanya menampilkan kontrol qty muatan per baris. */
+    function loadHtml(job){
+      const items=Array.isArray(job.size_items)?job.size_items:[];
+      const state=loadState(job);const editable=canEditLoad(job);
+      const rows=items.map((item,index)=>{
+        const max=Math.max(1,parseInt(item.qty)||1);
+        const count=state.checklist[index]||0;
+        const done=count>=max;
+        const buttons=editable
+          ? `<button type="button" aria-label="Kurangi muatan item ${index+1}" onclick="adjustLoad(${job.id},${index},-1)">−</button><span>${done?'🔒 ':''}${count}/${max}</span><button type="button" aria-label="Tambah muatan item ${index+1}" onclick="adjustLoad(${job.id},${index},1)">+</button>`
+          : `<button type="button" aria-label="Kurangi muatan item ${index+1}" disabled>−</button><span>${done?'🔒 ':''}${count}/${max}</span><button type="button" aria-label="Tambah muatan item ${index+1}" disabled>+</button>`;
+        const counter=`<div class="load-counter ${done?'done':''}">${buttons}</div>`;
+        const note=item.catatan?`<span class="size-note muted">${esc(item.catatan)}</span>`:'';
+        return `<tr><td class="size-number"><strong>${index+1}</strong></td><td>${num(item.panjang)} × ${num(item.lebar)} cm${note}</td><td class="size-thickness">${num(item.tebal)} mm</td><td class="size-qty">${counter}</td></tr>`;
+      }).join('');
+      const sizes=items.length
+        ? `<div class="load-table-wrap"><table class="load-table"><thead><tr><th class="size-number">No</th><th>Ukuran</th><th class="size-thickness">Tebal</th><th class="size-qty">Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<div class="muted">Ukuran belum lengkap.</div>';
+      const loadAlert=`<div id="loadAlert_${job.id}" class="load-alert hidden" role="alert"></div>`;
+      const weight=job.estimated_weight||{};
+      const weightInfo=Number(weight.calculable_items||0)>0
+        ? `<div class="weight"><strong>Estimasi berat muatan = ${num(weight.estimated_finished_kg)} kg</strong></div>`
+        : '<div class="weight">Estimasi berat muatan belum dapat dihitung.</div>';
+      return `<div class="load"><div class="load-title">📐 Daftar ukuran</div>${sizes}${loadAlert}${weightInfo}</div>`;
+    }
+
+    /** Caption: tombol tambah menyegarkan izin QC lalu menolak hanya nomor yang belum diluluskan. */
+    async function adjustLoad(jobId,index,delta){
+      let job=deliveries.find(item=>Number(item.id)===Number(jobId));
+      if(!job||!canEditLoad(job)){showLoadWarning(jobId,'Muatan sudah dikunci karena pengantaran telah dimulai.');return}
+      let state=loadState(job);let max=Math.max(1,parseInt(job.size_items?.[index]?.qty)||1);
+      if(delta>0&&(state.checklist[index]||0)>=approvedLoadQty(job,index)){
+        if(loadSaveTimers[jobId]||loadSavePromises[jobId]){
+          try{await persistLoad(jobId)}catch(e){await loadDeliveries();showLoadWarning(jobId,e.message);return}
+        }
+        await loadDeliveries();
+        job=deliveries.find(item=>Number(item.id)===Number(jobId));
+        if(!job)return;
+        state=loadState(job);max=Math.max(1,parseInt(job.size_items?.[index]?.qty)||1);
+        const approved=approvedLoadQty(job,index);const current=state.checklist[index]||0;
+        if(current>=approved){
+          const message=approved>0
+            ? `QC baru meluluskan ${approved}/${max} lembar untuk plat nomor ${index+1}.`
+            : `Plat nomor ${index+1} belum diluluskan QC. Selesaikan finishing lalu minta pemeriksaan QC.`;
+          showLoadWarning(jobId,message);return;
+        }
+      }
+      if(delta<0&&(state.checklist[index]||0)<=0)return;
+      state.checklist[index]=Math.max(0,Math.min(max,(state.checklist[index]||0)+delta));
+      job.delivery_load_checklist=state.checklist;render();
+      clearTimeout(loadSaveTimers[jobId]);loadSaveTimers[jobId]=setTimeout(()=>persistLoad(jobId).catch(async e=>{await loadDeliveries();showLoadWarning(jobId,e.message)}),250);
+    }
+
+    /** Caption: penyimpanan counter memakai antrean per Nota supaya urutan perubahan tetap konsisten. */
+    async function persistLoad(jobId){
+      clearTimeout(loadSaveTimers[jobId]);delete loadSaveTimers[jobId];
+      const job=deliveries.find(item=>Number(item.id)===Number(jobId));if(!job)return;
+      const checklist=loadState(job).checklist;
+      const previous=loadSavePromises[jobId]||Promise.resolve();
+      const request=previous.catch(()=>{}).then(()=>api('/japi/delivery.php?action=load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId,checklist})}));
+      loadSavePromises[jobId]=request;
+      try{return await request}finally{if(loadSavePromises[jobId]===request)delete loadSavePromises[jobId]}
+    }
+
+    /** Caption: hanya gambar desain approved yang ditampilkan sebagai pegangan identifikasi muatan. */
+    function designHtml(job){
+      return job.approved_design_url
+        ? `<a class="design" href="${esc(job.approved_design_url)}" target="_blank" rel="noopener"><img src="${esc(job.approved_design_url)}" alt="Desain disetujui ${esc(job.order_number)}" loading="lazy" onerror="this.parentElement.outerHTML='<div class=\'design-empty\'>Gambar desain gagal dimuat.</div>'"></a>`
+        : '<div class="design-empty">Desain yang disetujui belum tersedia.</div>';
+    }
+
+    /** Caption: klik kartu hanya membuka detail; aksi perjalanan muncul bila statusnya memang siap. */
+    function toggleDeliveryCard(jobId){
+      if(expandedDeliveryJobs.has(jobId))expandedDeliveryJobs.delete(jobId);else expandedDeliveryJobs.add(jobId);
+      render();
+    }
+
+    /** Caption: tampilan awal hanya berisi identitas, alamat, progres, dan status pembayaran. */
+    function deliveryCard(job){
+      const running=job.status==='DALAM_PENGANTARAN';
+      const ready=job.status==='SIAP_JEMPUT';
+      const expanded=expandedDeliveryJobs.has(Number(job.id));
+      const mine=Number(job.delivery_driver_id||0)===Number(user.id||0)||user.permissions?.includes('job_admin');
+      const pillClass=running?'go':ready?'ready':'wait';
+      const status=statusLabels[job.status]||job.status||'Diproses';
+      const scheduleLabel=ready||running?'Jadwal kirim':'Estimasi kirim';
+      const scheduleValue=ready||running
+        ? (job.delivery_scheduled_date?dateLabel(job.delivery_scheduled_date):'Belum ditentukan')
+        : (job.delivery_estimated_date?dateLabel(job.delivery_estimated_date):'Menunggu deadline');
+      const estimateNote=!ready&&!running?'<small>Bisa maju jika selesai lebih cepat</small>':'';
+      const material=`${job.material_type||'-'} - ${materialSource(job.bahan_dari)}`;
+      const load=loadState(job);
+      let operation='';
+      if(ready) operation=`<button class="btn green" onclick="startDelivery(${job.id})" ${load.complete?'':'disabled'}>${load.complete?'Plat/barang dinaikkan':`Lengkapi muatan ${load.loaded}/${load.target}`}</button>`;
+      else if(running&&mine) operation=`<button class="btn green" onclick="resumeGps(${job.id})">Aktifkan GPS</button>`;
+      else if(running) operation='<button class="btn" disabled>Driver lain</button>';
+      const detail=`<div class="card-details" onclick="event.stopPropagation()"><div class="detail-head"><div><span class="order">${esc(job.order_number)}</span><div class="material-line">${esc(material)}</div></div><div class="dispatch-date"><span>${scheduleLabel}</span><strong>${esc(scheduleValue)}</strong>${estimateNote}</div></div>${loadHtml(job)}${designHtml(job)}<div class="actions"><a class="btn ghost ${operation?'':'full'}" href="${esc(destinationUrl(job))}" target="_blank" rel="noopener">Buka Maps</a>${operation}${running&&mine?`<label class="btn full" style="cursor:pointer">📸 Foto Tiba & Selesaikan<input type="file" accept="image/*" capture="environment" class="hidden" onchange="arrive(${job.id},this)"></label>`:''}</div>${job.delivery_driver_name?`<div class="muted" style="margin-top:8px">Driver: ${esc(job.delivery_driver_name)}</div>`:''}</div>`;
+      const destination=job.delivery_address||job.customer_address||'-';
+      return `<article class="card ${expanded?'expanded':''}"><div class="card-summary" role="button" tabindex="0" aria-expanded="${expanded?'true':'false'}" onclick="toggleDeliveryCard(${job.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDeliveryCard(${job.id})}"><div style="min-width:0"><div class="compact-name" title="${esc(job.customer_name)} - ${esc(destination)}">${esc(job.customer_name)} <span>- ${esc(destination)}</span></div><span class="detail-toggle">${expanded?'Tutup':'Lihat detail'} <span class="chevron">⌄</span></span></div><div class="compact-right"><span class="pay ${job.payment_paid?'paid':'unpaid'}">${job.payment_paid?'LUNAS':'BELUM LUNAS'}</span><span class="pill ${pillClass}">${esc(status).toUpperCase()}</span></div></div>${expanded?detail:''}</article>`;
+    }
+
+    /** Caption: daftar dipisah menurut kesiapan supaya driver bisa fokus sekaligus ancang-ancang. */
+    function deliveryGroup(title,jobs){
+      if(!jobs.length)return '';
+      return `<section class="group"><h2 class="group-title">${title} (${jobs.length})</h2>${jobs.map(deliveryCard).join('')}</section>`;
+    }
+
+    /** Caption: semua Nota Diantar aktif ditampilkan, termasuk yang masih berada di proses produksi. */
+    function render(){
+      const root=document.getElementById('deliveryList');
+      if(!deliveries.length){root.innerHTML='<div class="card empty">Belum ada pesanan yang direncanakan untuk diantar.</div>';return}
+      const running=deliveries.filter(job=>job.status==='DALAM_PENGANTARAN');
+      const ready=deliveries.filter(job=>job.status==='SIAP_JEMPUT');
+      const upcoming=deliveries.filter(job=>!['DALAM_PENGANTARAN','SIAP_JEMPUT'].includes(job.status));
+      root.innerHTML=deliveryGroup('🚚 Sedang diantar',running)+deliveryGroup('📦 Siap diantar',ready)+deliveryGroup('🕒 Akan diantar',upcoming);
+    }
+
+    /** Caption: pengantaran baru dimulai setelah driver mengonfirmasi barang sudah dinaikkan. */
+    async function startDelivery(jobId){
+      if(!confirm('Pastikan semua barang sudah dinaikkan. Mulai pengantaran sekarang?'))return;
+      try{await persistLoad(jobId);await api('/japi/delivery.php?action=start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})});activeJobId=jobId;localStorage.setItem('driver_active_job',jobId);await loadDeliveries();resumeGps(jobId)}catch(e){showNotice(e.message,true)}
+    }
+
+    /** Caption: browser mengirim posisi terakhir berkala hanya selama status Dalam Pengantaran. */
+    function resumeGps(jobId){
+      if(!navigator.geolocation)return showNotice('GPS tidak tersedia di perangkat ini',true);
+      activeJobId=jobId;localStorage.setItem('driver_active_job',jobId);stopGps(false);
+      const bar=document.getElementById('gpsBar');bar.classList.remove('hidden');bar.innerHTML='Meminta izin GPS…';
+      gpsWatch=navigator.geolocation.watchPosition(async position=>{
+        const now=Date.now();if(now-lastGpsSent<8000)return;lastGpsSent=now;
+        try{await api('/japi/delivery.php?action=location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId,lat:position.coords.latitude,lng:position.coords.longitude,accuracy:position.coords.accuracy})});bar.innerHTML='<strong>● GPS aktif</strong> · posisi terkirim '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch(e){bar.textContent='GPS: '+e.message}
+      },error=>{bar.textContent='GPS gagal: '+error.message},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+    }
+
+    /** Caption: watcher GPS dihentikan saat selesai atau berganti akun. */
+    function stopGps(clear=true){if(gpsWatch!==null)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;document.getElementById('gpsBar').classList.add('hidden');if(clear){activeJobId=0;localStorage.removeItem('driver_active_job')}}
+
+    /** Caption: foto kedatangan wajib terunggah sebelum status berubah menjadi Selesai. */
+    async function arrive(jobId,input){
+      const file=input.files?.[0];if(!file)return;
+      if(!confirm('Pesanan sudah tiba di lokasi tujuan?')){input.value='';return}
+      const form=new FormData();form.append('jobId',jobId);form.append('photo',file);
+      try{showNotice('Mengunggah foto tiba…');await api('/japi/delivery.php?action=arrive',{method:'POST',body:form});stopGps();showNotice('Pesanan selesai dan foto tiba tersimpan.');await loadDeliveries()}catch(e){showNotice(e.message,true)}finally{input.value=''}
+    }
+
+    /** Caption: pemberitahuan operasional memakai warna berbeda untuk sukses dan gagal. */
+    function showNotice(message,error=false){document.getElementById('systemNotice').innerHTML=`<div class="notice ${error?'warn':''}">${esc(message)}</div>`}
+
+    /** Caption: data armada dimuat ulang tanpa menampilkan koordinat pelanggan kepada publik. */
+    async function loadDeliveries(){try{const data=await api('/japi/delivery.php?action=list');deliveries=data.data||[];render()}catch(e){showNotice(e.message,true)}}
+
+    /** Caption: saat aplikasi dibuka kembali, perjalanan milik driver melanjutkan pengiriman GPS. */
+    async function boot(){
+      const permissions=user.permissions||[];
+      if(!token||(!permissions.includes('job_driver')&&!permissions.includes('job_admin'))){loginPanel.classList.remove('hidden');appPanel.classList.add('hidden');return}
+      loginPanel.classList.add('hidden');appPanel.classList.remove('hidden');driverName.textContent=`Halo, ${user.name||user.username||'Driver'} 👋`;await loadDeliveries();
+      const active=deliveries.find(j=>Number(j.id)===activeJobId&&j.status==='DALAM_PENGANTARAN'&&Number(j.delivery_driver_id||0)===Number(user.id||0));if(active)resumeGps(active.id);
+    }
+    boot();setInterval(()=>{if(token)loadDeliveries()},30000);
+  </script>
+</body>
+</html>

@@ -1,10 +1,11 @@
 <?php
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/WhatsApp/DraftSizeAccess.php';
 /**
  * Konfirmasi pesanan dijemput → status SELESAI + kirim WA ke grup produksi
  * POST /konfirmasi-jemput.php  (multipart/form-data)
- * Auth: Bearer JWT (job_finishing, job_admin)
+ * Auth: Bearer JWT (job_finishing, job_admin, atau sales pemilik job)
  * Body: jobId (int), platNomor (string), kendaraanPhoto (file, opsional)
  */
 
@@ -52,7 +53,7 @@ $payload = verifyJwt($m[1], JWT_SECRET);
 if (!$payload) jsonErr('Token tidak valid', 401);
 
 $perms = (array)($payload['permissions'] ?? []);
-if (!array_intersect($perms, ['job_admin', 'job_finishing'])) jsonErr('Tidak ada izin', 403);
+if (!array_intersect($perms, ['job_admin', 'job_finishing', 'job_finance'])) jsonErr('Tidak ada izin', 403);
 
 $jobId     = (int)($_POST['jobId'] ?? 0);
 $platNomor = strtoupper(trim($_POST['platNomor'] ?? ''));
@@ -63,12 +64,23 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
+ensureDeliverySchema($pdo);
 
 $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
 $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job order tidak ditemukan', 404);
 if ($job['status'] !== 'SIAP_JEMPUT') jsonErr('Job harus dalam status Siap Dijemput');
+if (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY') jsonErr('Pesanan diantar harus diselesaikan oleh driver dengan foto tiba', 422);
+
+$isAdmin = in_array('job_admin', $perms, true);
+$isFinishing = in_array('job_finishing', $perms, true);
+$isSales = in_array('job_finance', $perms, true);
+$actorName = trim((string)($payload['name'] ?? $payload['username'] ?? ''));
+$isOwner = $actorName !== '' && strcasecmp(trim((string)($job['sales_name'] ?? '')), $actorName) === 0;
+if (!$isAdmin && !$isFinishing && !($isSales && $isOwner)) {
+    jsonErr('Akses ditolak: sales hanya dapat menyelesaikan job miliknya sendiri', 403);
+}
 
 $orderSlug = preg_replace('/[^A-Za-z0-9\-]/', '-', $job['order_number']);
 if (!is_dir(PLAT_DIR)) @mkdir(PLAT_DIR, 0777, true);
@@ -84,6 +96,7 @@ if (!empty($_FILES['kendaraanPhoto']) && $_FILES['kendaraanPhoto']['error'] === 
         $fpath = PLAT_DIR . '/' . $fname;
         if (move_uploaded_file($tmpFile, $fpath)) {
             @chmod($fpath, 0644);
+            jobStampImageTimestamp($fpath, $job['order_number'] . ' Jemput');
             $kendaraanPhotoPath = '/designs/plat-photos/' . $fname;
         }
     }
@@ -104,8 +117,16 @@ try {
     $pdo->prepare(
         "UPDATE JobDetails SET status='SELESAI', foto_kendaraan=?, plat_nomor=?, updatedAt=NOW() WHERE id=?"
     )->execute([$kendaraanPhotoPath, $platNomor ?: null, $jobId]);
+    // Caption: capability download ukuran dikosongkan segera setelah serah-terima selesai.
+    draftSizeAccessInvalidate($pdo, $jobId, 'SELESAI');
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SELESAI']);
     syncToMitra($pdo, $jobId);
+    shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+        'from_status' => 'SIAP_JEMPUT',
+        'to_status' => 'SELESAI',
+        'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+        'note' => $note,
+    ]);
 } catch (PDOException $e) {
     jsonErr('Gagal memperbarui status: ' . $e->getMessage(), 500);
 }

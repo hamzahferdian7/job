@@ -25,10 +25,13 @@ function shopAdminCleanDefaultSizes($value): array {
         $lebar = shopNum($row['lebar'] ?? $row['lebar_cm'] ?? $row['tinggi'] ?? 0);
         $tebal = shopNum($row['tebal'] ?? $row['tebal_mm'] ?? $row['thickness'] ?? 0);
         if ($panjang <= 0 || $lebar <= 0) continue;
+        $pricing = shopProductDefaultSizePricing(['panjang' => $panjang, 'lebar' => $lebar, 'tebal' => $tebal]);
         $rows[] = [
             'panjang' => $panjang,
             'lebar' => $lebar,
             'tebal' => $tebal > 0 ? $tebal : '',
+            'harga_cm2' => $pricing['harga_cm2'] > 0 ? $pricing['harga_cm2'] : '',
+            'harga_pcs' => $pricing['harga_pcs'] > 0 ? $pricing['harga_pcs'] : '',
         ];
     }
     return $rows;
@@ -53,6 +56,18 @@ function shopAdminSaveSetting(PDO $dashboard, string $key, string $value): void 
         VALUES (?,?,NOW(),NOW())
         ON DUPLICATE KEY UPDATE value=VALUES(value), updatedAt=NOW()")
         ->execute([$key, $value]);
+}
+
+function shopAdminWaSettingsPayload(PDO $dashboard): array {
+    $waCfg = shopWaNotificationConfig($dashboard);
+    $waTarget = shopWaNotificationTarget($waCfg);
+    return [
+        'grup_shop' => (string)($waCfg['grup_shop'] ?? ''),
+        'grup_produksi' => (string)($waCfg['grup_produksi'] ?? ''),
+        'effective_target' => $waTarget,
+        'fallback_to_produksi' => false,
+        'bot_configured' => trim((string)($waCfg['wa_api_key'] ?? '')) !== '' && trim((string)($waCfg['wa_bot_url'] ?? '')) !== '' && $waTarget !== '',
+    ];
 }
 
 function shopAdminUpsertClient(PDO $dashboard, array $body): ?int {
@@ -148,6 +163,8 @@ if ($method === 'GET') {
             'notification_url' => $qrisCfg['notification_url'],
             'cancellation_fee' => shopCancellationFee($dashboard),
         ],
+        'wa_settings' => shopAdminWaSettingsPayload($dashboard),
+        'shop_settings' => shopClientSettings($dashboard),
     ]);
 }
 
@@ -165,6 +182,48 @@ if ($method === 'POST' && in_array(($_GET['action'] ?? ''), ['upload-svg', 'uplo
 if ($method === 'POST') {
     $body = shopAdminBody();
     $action = (string)($body['action'] ?? '');
+
+    if ($action === 'save_wa_settings') {
+        $current = [];
+        if (is_file(SETTINGS_FILE)) {
+            $decoded = json_decode((string)file_get_contents(SETTINGS_FILE), true);
+            if (is_array($decoded)) $current = $decoded;
+        }
+        $current['grup_shop'] = trim((string)($body['grup_shop'] ?? ''));
+        if (file_put_contents(SETTINGS_FILE, json_encode($current, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) === false) {
+            shopJsonErr('Gagal menyimpan grup WA Shop', 500);
+        }
+        shopJsonOk(['wa_settings' => shopAdminWaSettingsPayload($dashboard)]);
+    }
+
+    if ($action === 'save_custom_upload_settings') {
+        $enabled = !empty($body['client_custom_upload_enabled']) ? '1' : '0';
+        shopAdminSaveSetting($dashboard, 'shop_client_custom_upload_enabled', $enabled);
+        shopJsonOk(['shop_settings' => shopClientSettings($dashboard)]);
+    }
+
+    if ($action === 'test_wa_settings') {
+        $cfg = shopWaNotificationConfig($dashboard);
+        $targetRaw = trim((string)($body['number'] ?? '')) ?: shopWaNotificationTarget($cfg);
+        $targets = shopParseWaNotifyTargets($targetRaw);
+        $target = $targets[0] ?? $targetRaw;
+        $apiKey = trim((string)($cfg['wa_api_key'] ?? ''));
+        $botUrl = rtrim((string)($cfg['wa_bot_url'] ?? 'http://127.0.0.1:3001'), '/');
+        if ($target === '') shopJsonErr('Nomor/ID grup WA Shop belum diisi');
+        if ($apiKey === '') shopJsonErr('API key WA Bot belum diisi');
+        $r = sendWaToGrup($botUrl, $apiKey, '/send-message', [
+            'number' => $target,
+            'message' => '✅ Test notifikasi Shop BCM. Rincian pesanan dan update shop akan dikirim ke grup ini.',
+        ], 'Test WA Shop Admin');
+        if (!empty($r['ok']) || !empty($r['buffered'])) {
+            shopJsonOk([
+                'message' => !empty($r['ok']) ? 'Pesan test berhasil dikirim.' : 'WA belum siap, pesan test masuk antrean.',
+                'wa' => $r,
+                'wa_settings' => shopAdminWaSettingsPayload($dashboard),
+            ]);
+        }
+        shopJsonErr('Gagal mengirim test WA: ' . ($r['error'] ?? 'WA bot tidak merespons'), 502);
+    }
 
     if ($action === 'save_account') {
         $id = (int)($body['id'] ?? 0);
@@ -327,6 +386,10 @@ if ($method === 'POST') {
             if ($fallbackPanjang > 0 && $fallbackLebar > 0) {
                 $defaultSizes[] = ['panjang' => $fallbackPanjang, 'lebar' => $fallbackLebar, 'tebal' => ''];
             }
+        }
+        if ($price <= 0 && $defaultSizes) {
+            $autoPrice = shopDefaultSizePrice($defaultSizes[0]);
+            if ($autoPrice > 0) $price = $autoPrice;
         }
         $defaultPanjang = $defaultSizes ? $defaultSizes[0]['panjang'] : null;
         $defaultLebar = $defaultSizes ? $defaultSizes[0]['lebar'] : null;

@@ -99,11 +99,15 @@ if (($_GET['action'] ?? '') === 'advance') {
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     } catch (PDOException $e) { jsonErr('DB error', 500); }
     enforceInternetAccess($pdo, $payload);
-    $stmt = $pdo->prepare("SELECT id, status FROM JobDetails WHERE id = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
     $stmt->execute([$jobId]);
     $job = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$job) jsonErr('Job tidak ditemukan', 404);
     if ($job['status'] !== 'SVG_TO_DXF') jsonErr('Job harus dalam status Convert SVG → DXF');
+    $detailState = clientDxfDetailState($job);
+    if (!empty($detailState['is_client_dxf']) && empty($detailState['complete'])) {
+        jsonErr('Minta admin untuk melengkapi data', 422);
+    }
     // Pastikan ada DXF terhubung
     $ff = $pdo->prepare("SELECT folder_path FROM FiberFolders WHERE job_id = ? LIMIT 1");
     $ff->execute([$jobId]);
@@ -119,6 +123,12 @@ if (($_GET['action'] ?? '') === 'advance') {
         ->execute([$jobId, 'SVG_TO_DXF', 'ANTRI_CUTTING', $payload['name'] ?? 'desainer', 'DXF sudah ada → Lanjut Antri Cutting']);
     notifySSE('fiber_changed', ['action' => 'existing_dxf_queued', 'jobId' => $jobId]);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
+    shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+        'from_status' => 'SVG_TO_DXF',
+        'to_status' => 'ANTRI_CUTTING',
+        'actor' => $payload['name'] ?? 'desainer',
+        'note' => 'DXF sudah ada, lanjut Antri Cutting',
+    ]);
     jsonOk(['message' => 'Status → Antri Cutting']);
 }
 
@@ -231,6 +241,12 @@ try {
         ->execute([$jobId, 'SVG_TO_DXF', 'ANTRI_CUTTING', $payload['name'] ?? 'desainer', count($savedFiles) . ' DXF diimport via portal desainer']);
     notifySSE('fiber_changed', ['action' => 'designer_imported', 'jobId' => $jobId, 'files' => $savedFiles]);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
+    shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+        'from_status' => 'SVG_TO_DXF',
+        'to_status' => 'ANTRI_CUTTING',
+        'actor' => $payload['name'] ?? 'desainer',
+        'note' => count($savedFiles) . ' DXF diimport via portal desainer',
+    ]);
 } catch (PDOException $e) {
     jsonErr('File DXF tersimpan tapi status gagal diperbarui: ' . $e->getMessage(), 500);
 }

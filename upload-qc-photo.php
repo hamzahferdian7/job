@@ -10,7 +10,7 @@ require_once __DIR__ . '/japi/tiktok-lib.php';
  *
  * WA dikirim menggunakan session WA milik pembuat nota (WASales).
  * Jika session sales tidak tersedia, kiriman grup boleh memakai WA aktif.
- * Notif pelanggan tidak memakai fallback ke sales lain; dititipkan ke sales untuk kirim manual.
+ * Foto QC tetap dikirim ke pelanggan; gambar nota dikirim terpisah lewat send-nota.php.
  */
 
 define('PHOTO_DIR',  __DIR__ . '/designs/qc-photos');
@@ -60,7 +60,6 @@ function enqueuePendingWa(PDO $pdo, string $endpoint, array $payload, string $co
         return false;
     }
 }
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonErr('Method not allowed', 405);
 
 $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
@@ -82,6 +81,7 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
+ensureDeliverySchema($pdo);
 
 // Ambil data job
 $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
@@ -89,6 +89,15 @@ $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job order tidak ditemukan', 404);
 if ($job['status'] !== 'QC') jsonErr('Job harus dalam status QC untuk upload foto');
+$isDelivery = ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY';
+$deliveryDate = $isDelivery
+    ? deliveryNextDate(
+        $pdo,
+        new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')),
+        trim((string)($job['delivery_scheduled_date'] ?? '')) ?: null
+    )
+    : null;
+if ($deliveryDate) $job['delivery_scheduled_date'] = $deliveryDate->format('Y-m-d');
 
 $photoRelPath = null;
 
@@ -114,6 +123,7 @@ if ($skipPhoto) {
     $fpath     = PHOTO_DIR . '/' . $fname;
     if (!move_uploaded_file($tmpFile, $fpath)) jsonErr('Gagal menyimpan foto');
     @chmod($fpath, 0644);
+    jobStampImageTimestamp($fpath, $job['order_number'] . ' QC');
     $photoRelPath = '/designs/qc-photos/' . $fname;
 }
 
@@ -172,11 +182,15 @@ $caption = getMsgTemplate('qc_selesai', [
     'material'       => $material ?: '-',
     'deadline'       => $deadlineFmt ?: '-',
 ]);
+if ($isDelivery) {
+    $caption = str_replace('Barang siap untuk dijemput.', 'Barang siap untuk dijadwalkan ke armada pengantaran.', $caption);
+}
 
 // Update status → SIAP_JEMPUT + simpan foto_qc (DULU, baru kirim WA)
 try {
-    $pdo->prepare("UPDATE JobDetails SET status='SIAP_JEMPUT', foto_qc=?, updatedAt=NOW() WHERE id=?")
-        ->execute([$photoRelPath, $jobId]);
+    // Caption: muatan parsial yang sudah lolos QC dipertahankan saat seluruh pesanan dinyatakan siap.
+    $pdo->prepare('UPDATE JobDetails SET status=\'SIAP_JEMPUT\', foto_qc=?, delivery_scheduled_date=?, updatedAt=NOW() WHERE id=?')
+        ->execute([$photoRelPath, $deliveryDate?->format('Y-m-d'), $jobId]);
     $actor = trim((string)($payload['name'] ?? $payload['username'] ?? 'system'));
     $pdo->prepare(
         "INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
@@ -184,6 +198,12 @@ try {
     )->execute([$jobId, $actor ?: 'system']);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SIAP_JEMPUT']);
     syncToMitra($pdo, $jobId);
+    shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+        'from_status' => 'QC',
+        'to_status' => 'SIAP_JEMPUT',
+        'actor' => $actor ?: 'system',
+        'note' => 'Upload foto QC',
+    ]);
 } catch (PDOException $e) {
     jsonErr('Foto tersimpan tapi status gagal diperbarui: ' . $e->getMessage(), 500);
 }
@@ -209,29 +229,25 @@ if ($WA_GRP_PROD && $WA_API_KEY) {
     $waSendError = 'Konfigurasi WA grup produksi/API key belum lengkap';
 }
 
-// Auto-notif ke pelanggan (delayed 60 detik) — jika toggle sales aktif
+// Foto QC dikirim ke setiap pelanggan. Gambar nota menyusul melalui worker server.
 $autoNotifSent = false;
 $autoNotifBuffered = false;
 $manualNotifSent = false;
 $manualNotifBuffered = false;
 $extraNotif = ['targets' => [], 'sent' => 0, 'buffered' => 0, 'failed' => 0, 'errors' => []];
-$autoNotif = true;
-try {
-    if ($creator) {
-        $tStmt = $pdo->prepare("SELECT auto_notif_pelanggan FROM WASales WHERE user_name = ? LIMIT 1");
-        $tStmt->execute([$creator]);
-        $val = $tStmt->fetchColumn();
-        if ($val !== false) $autoNotif = (bool)$val;
-    }
-} catch (Exception $e) { /* non-fatal */ }
-if ($autoNotif && ($job['customer_phone'] ?? '')) {
+if ($job['customer_phone'] ?? '') {
     $custPhone = preg_replace('/[^0-9]/', '', $job['customer_phone'] ?? '');
     if (str_starts_with($custPhone, '0')) $custPhone = '62' . substr($custPhone, 1);
     $salesPhoneNorm = preg_replace('/[^0-9]/', '', $salesPhone ?? '');
     if (str_starts_with($salesPhoneNorm, '0')) $salesPhoneNorm = '62' . substr($salesPhoneNorm, 1);
-    $customerCaption = getMsgTemplate('notif_selesai_pelanggan', [
-        'nomor_order' => $job['order_number'],
-    ]);
+    // Caption: jadwal dihitung sekarang untuk handoff manual dan akan disegarkan lagi saat antrean dikirim.
+    $customerCaption = $isDelivery
+        ? deliveryReadyCustomerMessage($pdo, $job)
+        : readyPickupCustomerMessage(
+            $pdo,
+            (string)$job['order_number'],
+            getRawMsgTemplate('notif_selesai_pelanggan')
+        );
 
     if (($waBuffered || !$waSent || $isFallback) && $custPhone && $preferredSession) {
         $autoNotifBuffered = enqueuePendingWa($pdo, '/send-media', [
@@ -240,7 +256,8 @@ if ($autoNotif && ($job['customer_phone'] ?? '')) {
             'caption' => $customerCaption,
             '_preferred_session' => $preferredSession,
             '_strict_session' => true,
-        ], 'Notif pelanggan siap jemput ' . $job['order_number'], $waSendError ?: 'WA sales belum siap');
+            '_ready_pickup_job_id' => $jobId,
+        ], 'Notif pelanggan ' . ($isDelivery ? 'siap diantar ' : 'siap jemput ') . $job['order_number'], $waSendError ?: 'WA sales belum siap');
     }
 
     if ($isFallback) {
@@ -265,12 +282,34 @@ if ($autoNotif && ($job['customer_phone'] ?? '')) {
             $manualNotifSent = ($handoff['ok'] ?? false) || ($handoff['buffered'] ?? false);
             $manualNotifBuffered = (bool)($handoff['buffered'] ?? false);
         }
-    } else {
-        if ($waSent) {
-            @exec('php ' . __DIR__ . '/wa-delayed-customer.php ' . (int)$jobId . ' ' . escapeshellarg($usedSession) . ' > /dev/null 2>&1 &');
-            $autoNotifSent = true;
-        }
     }
+
+    // Jika belum masuk antrean, worker khusus memastikan foto QC tetap dikirim
+    // walau kiriman grup gagal atau sales order belum memiliki pemetaan sesi WA.
+    if (!$autoNotifBuffered && $custPhone) {
+        $customerSession = $preferredSession ?: ($usedSession ?: 'main');
+        $customerWorker = __DIR__ . '/wa-delayed-customer.php';
+        // Gunakan PHP CLI eksplisit; PHP_BINARY dari request web menunjuk php-fpm.
+        $customerCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($customerWorker)
+            . ' ' . (int)$jobId . ' ' . escapeshellarg($customerSession)
+            . ' > /dev/null 2>&1 &';
+        @exec($customerCommand);
+        $autoNotifSent = true;
+    }
+}
+
+// Worker server memastikan nota tetap terbit walau browser operator ditutup/belum refresh.
+$notaAutoScheduled = false;
+if ($job['customer_phone'] ?? '') {
+    $notaWorker = __DIR__ . '/tools/send-ready-pickup-nota.php';
+    $notaLog = PHOTO_DIR . '/../nota-images/nota-worker.log';
+    // Worker harus memakai PHP CLI agar dapat berjalan mandiri setelah request selesai.
+    $notaCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($notaWorker)
+        // Argumen sesi dikosongkan agar worker mengikuti aturan pemilik WA dari handler nota.
+        . ' ' . (int)$jobId . ' ' . escapeshellarg('') . ' 65'
+        . ' >> ' . escapeshellarg($notaLog) . ' 2>&1 &';
+    @exec($notaCommand);
+    $notaAutoScheduled = true;
 }
 
 if ($WA_API_KEY && $WA_BOT_URL) {
@@ -293,10 +332,28 @@ if ($isFallback && $salesPhone) {
 
 $tiktokQueued = false;
 $tiktokQueueError = null;
+$tiktokBufferQueued = false;
+$tiktokBufferError = null;
+$tiktokBufferPostId = null;
 try {
     $actor = trim((string)($payload['name'] ?? $payload['username'] ?? ''));
     $tiktok = tiktokQueueQcPhoto($pdo, $jobId, $photoRelPath, $actor);
     $tiktokQueued = !empty($tiktok['queued']);
+    $queueId = (int)($tiktok['item']['id'] ?? 0);
+    if ($queueId > 0) {
+        try {
+            require_once __DIR__ . '/japi/buffer.php';
+            $buffer = bfAutoQueueTikTokQcItem($pdo, $queueId);
+            $tiktokBufferQueued = !empty($buffer['post']['id']);
+            $tiktokBufferPostId = $tiktokBufferQueued ? (string)$buffer['post']['id'] : null;
+        } catch (Throwable $e) {
+            $tiktokBufferError = $e->getMessage();
+            try {
+                $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
+                    ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
+            } catch (Throwable $ignored) {}
+        }
+    }
 } catch (Throwable $e) {
     $tiktokQueueError = $e->getMessage();
 }
@@ -305,13 +362,14 @@ jsonOk([
     'message'         => ($waSent
         ? 'Foto QC berhasil dikirim ke grup produksi.'
         : ($waBuffered
-            ? 'Foto QC tersimpan, status → Siap Dijemput. WA produksi masuk antrean tertunda.'
-            : 'Foto QC tersimpan, status → Siap Dijemput. WA produksi gagal dikirim.'))
+            ? 'Foto QC tersimpan, status → ' . ($isDelivery ? 'Siap Diantar' : 'Siap Dijemput') . '. WA produksi masuk antrean tertunda.'
+            : 'Foto QC tersimpan, status → ' . ($isDelivery ? 'Siap Diantar' : 'Siap Dijemput') . '. WA produksi gagal dikirim.'))
         . ($autoNotifSent ? ' Notif pelanggan akan dikirim dalam 1 menit.' : '')
         . ($autoNotifBuffered ? ' Notif pelanggan ikut masuk antrean WA sales.' : '')
         . ($manualNotifSent ? ' Notif pelanggan dititipkan ke sales untuk dikirim manual.' : '')
         . (($extraNotif['sent'] ?? 0) ? ' Notif tambahan terkirim.' : '')
-        . (($extraNotif['buffered'] ?? 0) ? ' Notif tambahan masuk antrean.' : ''),
+        . (($extraNotif['buffered'] ?? 0) ? ' Notif tambahan masuk antrean.' : '')
+        . ($tiktokBufferQueued ? ' Foto QC masuk Buffer Queue TikTok.' : ''),
     'photo_path'      => $photoRelPath,
     'wa_sent'         => $waSent,
     'waBuffered'      => $waBuffered,
@@ -322,7 +380,11 @@ jsonOk([
     'autoNotifBuffered' => $autoNotifBuffered,
     'manualForward'   => $manualNotifSent,
     'manualBuffered'  => $manualNotifBuffered,
+    'notaAutoScheduled' => $notaAutoScheduled,
     'extraNotif'      => $extraNotif,
     'tiktokQueued'    => $tiktokQueued,
     'tiktokQueueError'=> $tiktokQueueError,
+    'tiktokBufferQueued' => $tiktokBufferQueued,
+    'tiktokBufferPostId' => $tiktokBufferPostId,
+    'tiktokBufferError'=> $tiktokBufferError,
 ]);

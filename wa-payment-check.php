@@ -52,11 +52,11 @@ function saveWaPaymentProof(string $imgBase64, string $mimetype, string $prefix,
     return '/designs/bukti-tf/' . $fname;
 }
 
-// ── Match phone → JobDetails (SIAP_JEMPUT, belum lunas) ────────────────────
+// ── Match phone → job yang sudah siap/diantar tetapi belum lunas ───────────
 $stmt = $pdo->prepare(
     "SELECT id, customer_name, order_number, sales_name, total_price, diskon, dp_amount
      FROM JobDetails
-     WHERE status = 'SIAP_JEMPUT'
+     WHERE status IN ('SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI')
        AND (is_paid IS NULL OR is_paid = 0)
        AND REGEXP_REPLACE(customer_phone, '[^0-9]', '') LIKE ?
      LIMIT 5"
@@ -83,7 +83,15 @@ $imgBase64 = $mediaData['data'];
 $mimetype  = $mediaData['mimetype'] ?? 'image/jpeg';
 
 $waConfig = file_exists(SETTINGS_FILE) ? (json_decode(file_get_contents(SETTINGS_FILE), true) ?: []) : [];
-$orKey    = $waConfig['openrouter_key'] ?? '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';
+/**
+ * Caption: kunci OCR hanya dibaca dari environment/config lokal server agar
+ * secret integrasi tidak pernah menjadi bagian dari source atau backup GitHub.
+ */
+$orKey = trim((string)(getenv('OPENROUTER_API_KEY') ?: ($waConfig['openrouter_key'] ?? '')));
+if ($orKey === '') {
+    error_log('OCR pembayaran dilewati: OPENROUTER_API_KEY belum dikonfigurasi.');
+    exit;
+}
 
 $ocrPrompt = 'Ini gambar bukti transfer bank. Ekstrak HANYA nominal/jumlah uang yang ditransfer. '
            . 'Jawab HANYA dengan angka bulat tanpa titik, koma, atau simbol mata uang. '
@@ -123,7 +131,7 @@ $WA_API_KEY  = $waConfig['wa_api_key']           ?? '';
 $WA_GRP_PROD = $waConfig['grup_produksi']        ?? '';
 
 // ══════════════════════════════════════════════════════════════════════════════
-// BAGIAN 1: Proses Job SIAP_JEMPUT → tandai lunas (existing logic)
+// BAGIAN 1: Proses job siap/diantar → tandai lunas
 // ══════════════════════════════════════════════════════════════════════════════
 if ($jobs) {
     // Baca setting toleransi dari DB
@@ -162,6 +170,21 @@ if ($jobs) {
 	            foreach ($allocation['affected_job_ids'] ?: [(int)$job['id']] as $affectedJobId) {
 	                notifySSE('job_changed', ['action' => 'payment', 'id' => (int)$affectedJobId]);
 	                syncToMitra($pdo, (int)$affectedJobId);
+	                $affectedAmount = (int)$affectedJobId === (int)$job['id'] ? (float)($allocation['source_amount'] ?? $nominal) : 0.0;
+	                foreach (($allocation['allocations'] ?? []) as $allocationRow) {
+	                    if ((int)($allocationRow['job_id'] ?? 0) === (int)$affectedJobId) {
+	                        $affectedAmount = (float)($allocationRow['amount'] ?? 0);
+	                        break;
+	                    }
+	                }
+	                shopNotifyWaGroupForJob($pdo, (int)$affectedJobId, 'payment', [
+	                    'event_key' => 'payment:auto-wa:' . ((int)($allocation['source_payment_id'] ?? 0) ?: (int)$job['id']) . ':' . (int)$affectedJobId,
+	                    'payment_id' => (int)($allocation['source_payment_id'] ?? 0),
+	                    'amount' => $affectedAmount > 0 ? $affectedAmount : $nominal,
+	                    'method' => 'transfer',
+	                    'actor' => 'Auto TF dari WA ' . ($sessionId ?: '-'),
+	                    'note' => 'Pelunasan auto-detect',
+	                ]);
 	            }
         } catch (Throwable $e) { continue; }
 

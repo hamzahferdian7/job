@@ -12,6 +12,7 @@
  */
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/design-image-lib.php';
+require_once dirname(__DIR__) . '/app/WhatsApp/DraftSizeAccess.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -19,7 +20,7 @@ header('Access-Control-Allow-Headers: Authorization, Content-Type');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 const STATUSES = ['DP_MASUK','PROSES_DESAIN','REVIEW_DESAIN','SVG_TO_DXF',
-                  'ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
+                  'ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
 
 function jsonErr($msg, $code = 400) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
 
@@ -51,6 +52,73 @@ function hasPermission($jwt, array $roles) {
     return false;
 }
 
+/**
+ * Caption: koordinat realtime hanya boleh keluar kepada admin atau sales yang
+ * namanya tercatat sebagai penanggung jawab nota tersebut.
+ */
+function redactDeliveryLocation(array $job, array $jwt): array {
+    $name = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
+    $isAdmin = hasPermission($jwt, ['job_admin']);
+    $isResponsibleSales = hasPermission($jwt, ['job_finance'])
+        && $name !== ''
+        && strcasecmp(trim((string)($job['sales_name'] ?? '')), $name) === 0;
+    if (!$isAdmin && !$isResponsibleSales) {
+        foreach (['delivery_last_lat','delivery_last_lng','delivery_last_accuracy_m','delivery_last_seen_at'] as $field) {
+            unset($job[$field]);
+        }
+    }
+    return $job;
+}
+
+/** Caption: metode, alamat pelanggan, dan koordinat lama dinormalisasi sebelum SQL. */
+function normalizeDeliveryInput(array &$body, bool $applyDefault = true): void {
+    if ($applyDefault || array_key_exists('delivery_method', $body)) {
+        $method = strtoupper(trim((string)($body['delivery_method'] ?? 'PICKUP')));
+        $body['delivery_method'] = $method === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
+    }
+    // Caption: saat Diantar, alamat pelanggan otomatis menjadi alamat tujuan tunggal.
+    if (($body['delivery_method'] ?? '') === 'DELIVERY' && array_key_exists('customer_address', $body)) {
+        $body['delivery_address'] = trim((string)($body['customer_address'] ?? ''));
+    }
+    foreach (['delivery_lat', 'delivery_lng'] as $field) {
+        if (array_key_exists($field, $body)) {
+            $value = trim((string)($body[$field] ?? ''));
+            $body[$field] = $value === '' ? null : (is_numeric($value) ? (float)$value : $value);
+        }
+    }
+    // Caption: tanggal kosong disimpan sebagai NULL agar pembuatan nota dari SQ tidak ditolak kolom DATE.
+    if (array_key_exists('delivery_scheduled_date', $body)) {
+        $value = trim((string)($body['delivery_scheduled_date'] ?? ''));
+        $body['delivery_scheduled_date'] = $value === '' ? null : $value;
+    }
+}
+
+/** Caption: pengantaran memakai alamat pelanggan dan titik peta tanpa alamat tujuan kedua. */
+function validateDeliveryInput(PDO $pdo, array $body): void {
+    if (($body['delivery_method'] ?? 'PICKUP') !== 'DELIVERY') return;
+    $address = trim((string)($body['customer_address'] ?? $body['delivery_address'] ?? ''));
+    if ($address === '') jsonErr('Alamat pelanggan wajib diisi untuk pengantaran');
+    $mapsUrl = trim((string)($body['delivery_maps_url'] ?? ''));
+    if ($mapsUrl === '' || !preg_match('~^https?://~i', $mapsUrl)) jsonErr('Pilih titik tujuan pada peta');
+    $mapsHost = strtolower((string)(parse_url($mapsUrl, PHP_URL_HOST) ?: ''));
+    if (!preg_match('/(^|\.)(google\.com|google\.co\.id|maps\.app\.goo\.gl|goo\.gl)$/', $mapsHost)) {
+        jsonErr('Titik tujuan pengantaran tidak valid');
+    }
+    $lat = $body['delivery_lat'] ?? null;
+    $lng = $body['delivery_lng'] ?? null;
+    if ($lat === null || $lng === null || !is_numeric($lat) || !is_numeric($lng)) jsonErr('Pilih titik tujuan pada peta');
+    if ($lat < -90 || $lat > 90) jsonErr('Latitude tujuan tidak valid');
+    if ($lng < -180 || $lng > 180) jsonErr('Longitude tujuan tidak valid');
+    $scheduled = trim((string)($body['delivery_scheduled_date'] ?? ''));
+    if ($scheduled !== '') {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $scheduled, new DateTimeZone('Asia/Jakarta'));
+        $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta'));
+        if (!$date || $date->format('Y-m-d') !== $scheduled || $date < $today || !deliveryIsValidDate($pdo, $date)) {
+            jsonErr('Tanggal pengantaran tidak sesuai jadwal armada atau merupakan hari libur');
+        }
+    }
+}
+
 function generateOrderNumber(PDO $pdo): string {
     $today  = date('Ymd');
     $prefix = 'JO-' . $today . '-';
@@ -75,6 +143,10 @@ function addHistory(PDO $pdo, int $jobId, ?string $from, string $to, string $by,
     $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
                    VALUES (?,?,?,?,?,NOW())")
         ->execute([$jobId, $from, $to, $by, $note]);
+    if (in_array($to, ['SELESAI', 'DELETE'], true)) {
+        // Caption: reset fisik bersifat best-effort; resolver tetap fail-closed dari status/riwayat job.
+        try { draftSizeAccessInvalidate($pdo, $jobId, $to); } catch (Throwable $error) {}
+    }
 }
 
 function paymentMethodFrom($value): string {
@@ -164,7 +236,7 @@ if ($method === 'GET') {
         $histStmt = $pdo->prepare("SELECT * FROM JobOrderHistories WHERE job_order_id = ? ORDER BY id ASC");
         $histStmt->execute([$id]);
         $job['history'] = $histStmt->fetchAll();
-        echo json_encode($job);
+        echo json_encode(redactDeliveryLocation($job, $jwt));
     } else {
         $limit        = min((int)($_GET['limit'] ?? 500), 1000);
         $statusFilter = $_GET['status'] ?? null;
@@ -185,7 +257,8 @@ if ($method === 'GET') {
                  LIMIT $limit"
             );
         }
-        echo json_encode(['data' => $stmt->fetchAll()]);
+        $rows = array_map(static fn(array $row): array => redactDeliveryLocation($row, $jwt), $stmt->fetchAll());
+        echo json_encode(['data' => $rows]);
     }
     exit;
 }
@@ -219,7 +292,7 @@ if ($method === 'POST') {
         $pdo->beginTransaction();
 
         if ($sourceSqId > 0) {
-            $sqStmt = $pdo->prepare("SELECT id, status, converted_jo_id FROM SalesQuotations WHERE id = ? LIMIT 1 FOR UPDATE");
+            $sqStmt = $pdo->prepare("SELECT * FROM SalesQuotations WHERE id = ? LIMIT 1 FOR UPDATE");
             $sqStmt->execute([$sourceSqId]);
             $sourceSq = $sqStmt->fetch(PDO::FETCH_ASSOC);
             if (!$sourceSq) throw new RuntimeException('SQ tidak ditemukan');
@@ -233,14 +306,20 @@ if ($method === 'POST') {
 
                 $existingJob['already_converted'] = true;
                 $pdo->commit();
-                echo json_encode($existingJob);
+                echo json_encode(redactDeliveryLocation($existingJob, $jwt));
                 exit;
             }
 
             if (($sourceSq['status'] ?? '') !== 'PENAWARAN') {
                 throw new RuntimeException('SQ ini sudah tidak berstatus Penawaran');
             }
+            foreach (['delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date'] as $field) {
+                if (!array_key_exists($field, $body)) $body[$field] = $sourceSq[$field] ?? null;
+            }
         }
+
+        normalizeDeliveryInput($body);
+        validateDeliveryInput($pdo, $body);
 
         $orderNum   = generateOrderNumber($pdo);
         $now        = date('Y-m-d H:i:s');
@@ -262,11 +341,12 @@ if ($method === 'POST') {
             "INSERT INTO JobDetails
              (public_key, order_number, client_id, invoice_id, sales_name, assistant_name,
               customer_name, customer_phone, customer_email, customer_address,
-              job_name, material_type, bahan_dari, ukuran_items, qty_total, priority,
+              delivery_method, delivery_address, delivery_lat, delivery_lng, delivery_maps_url, delivery_scheduled_date,
+              job_name, material_type, bahan_dari, ukuran_items, stair_details, qty_total, priority,
               status, date_in, deadline, total_price, extra_charges, diskon, dp_amount, is_paid,
               notes, catatan_desainer, catatan_produksi, catatan_konsumen,
               desain_referensi, createdAt, updatedAt)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         )->execute([
             $pubKey,
             $orderNum,
@@ -278,10 +358,17 @@ if ($method === 'POST') {
             $body['customer_phone']     ?? null,
             $body['customer_email']     ?? null,
             $body['customer_address']   ?? null,
+            $body['delivery_method']    ?? 'PICKUP',
+            $body['delivery_address']   ?? null,
+            $body['delivery_lat']       ?? null,
+            $body['delivery_lng']       ?? null,
+            $body['delivery_maps_url']  ?? null,
+            $body['delivery_scheduled_date'] ?? null,
             $body['job_name'],
             $body['material_type']      ?? null,
             $body['bahan_dari']         ?? null,
             $body['ukuran_items']       ?? $body['size'] ?? null,
+            $body['stair_details']      ?? null,
             (int)($body['qty_total']    ?? $body['qty'] ?? 1),
             $body['priority']           ?? 'normal',
             $status,
@@ -332,6 +419,7 @@ if ($method === 'POST') {
                 $salesName,
                 'DP saat buat nota'
             );
+            recalcJobPayment($pdo, $newId);
         }
 
         $pdo->commit();
@@ -348,7 +436,7 @@ if ($method === 'POST') {
 
     $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
     $stmt->execute([$newId]);
-    echo json_encode($stmt->fetch());
+    echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
     exit;
 }
 
@@ -362,9 +450,9 @@ if ($method === 'PUT') {
 
     $actor = $jwt['name'] ?? $jwt['username'] ?? 'system';
 
-    $myName  = $jwt['name'] ?? $jwt['username'] ?? '';
+    $myName  = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
     $isAdmin = hasPermission($jwt, ['job_admin']);
-    $isOwner = ($myName !== '' && (string)($job['sales_name'] ?? '') === $myName);
+    $isOwner = ($myName !== '' && strcasecmp(trim((string)($job['sales_name'] ?? '')), $myName) === 0);
 
     if ($action === 'restore') {
         if (!$isAdmin) jsonErr('Akses ditolak: hanya admin yang bisa memulihkan job', 403);
@@ -405,8 +493,14 @@ if ($method === 'PUT') {
         notifySSE('job_changed', ['action' => 'restored', 'id' => $id, 'status' => $restoreStatus]);
         syncToMitra($pdo, $id);
         syncClientOmset($pdo, $id);
+        shopNotifyWaGroupForJob($pdo, $id, 'status', [
+            'from_status' => 'DELETE',
+            'to_status' => $restoreStatus,
+            'actor' => $actor,
+            'note' => 'Dipulihkan dari Trash',
+        ]);
         $stmt->execute([$id]);
-        echo json_encode($stmt->fetch());
+        echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
         exit;
     }
 
@@ -447,19 +541,36 @@ if ($method === 'PUT') {
                     UPDATE SalesQuotations
                     SET status = 'PENAWARAN',
                         converted_jo_id = NULL,
+                        stair_details = ?,
+                        delivery_method = ?,
+                        delivery_address = ?,
+                        delivery_lat = ?,
+                        delivery_lng = ?,
+                        delivery_maps_url = ?,
+                        delivery_scheduled_date = ?,
                         createdAt = CASE WHEN createdAt < DATE_SUB(NOW(), INTERVAL 7 DAY) THEN NOW() ELSE createdAt END,
                         updatedAt = NOW()
                     WHERE id = ?
-                ")->execute([$sqId]);
+                ")->execute([
+                    $job['stair_details'] ?? null,
+                    $job['delivery_method'] ?? 'PICKUP',
+                    $job['delivery_address'] ?? null,
+                    $job['delivery_lat'] ?? null,
+                    $job['delivery_lng'] ?? null,
+                    $job['delivery_maps_url'] ?? null,
+                    $job['delivery_scheduled_date'] ?? null,
+                    $sqId,
+                ]);
             } else {
                 $sqAction = 'created';
                 $sqNumber = generateSqNumber($pdo);
                 $pdo->prepare(
                     "INSERT INTO SalesQuotations
-	                     (quote_number, sales_name, assistant_name, customer_name, customer_phone, customer_address, material_type,
-	                      bahan_dari, ukuran_items, qty_total, total_price, extra_charges, diskon, notes, referensi_motif,
+	                     (quote_number, sales_name, assistant_name, customer_name, customer_phone, customer_address,
+                          delivery_method, delivery_address, delivery_lat, delivery_lng, delivery_maps_url, delivery_scheduled_date, material_type,
+	                      bahan_dari, ukuran_items, stair_details, qty_total, total_price, extra_charges, diskon, notes, referensi_motif,
 	                      status, createdAt, updatedAt)
-	                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())"
+	                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())"
                 )->execute([
                     $sqNumber,
                     $job['sales_name']        ?? null,
@@ -467,9 +578,16 @@ if ($method === 'PUT') {
                     $job['customer_name']     ?? '',
                     $job['customer_phone']    ?? null,
                     $job['customer_address']  ?? null,
+                    $job['delivery_method']   ?? 'PICKUP',
+                    $job['delivery_address']  ?? null,
+                    $job['delivery_lat']      ?? null,
+                    $job['delivery_lng']      ?? null,
+                    $job['delivery_maps_url'] ?? null,
+                    $job['delivery_scheduled_date'] ?? null,
                     $job['material_type']     ?? null,
                     $job['bahan_dari']        ?? null,
                     $job['ukuran_items']      ?? null,
+	                    $job['stair_details']      ?? null,
 	                    (int)($job['qty_total']     ?? 0),
 	                    (float)($job['total_price'] ?? 0),
 	                    $job['extra_charges']      ?? null,
@@ -495,77 +613,120 @@ if ($method === 'PUT') {
         notifySSE('sq_changed', ['action' => $sqAction, 'id' => $sqId]);
         syncToMitra($pdo, $id);
         syncClientOmset($pdo, $id);
+        shopNotifyWaGroupForJob($pdo, $id, 'cancelled', [
+            'event_key' => 'return-to-sq:' . $id . ':' . ($sqId ?: 0),
+            'reason' => 'Dikembalikan ke Penawaran' . ($sqNumber ? ' (' . $sqNumber . ')' : ''),
+        ]);
         echo json_encode(['success' => true, 'jobId' => $id, 'sqId' => $sqId, 'quote_number' => $sqNumber, 'status' => 'PENAWARAN']);
         exit;
     }
 
     if ($action === 'advance' || $action === 'demote') {
+        $isSales = hasPermission($jwt, ['job_finance']);
         $canChangeStatus = $isAdmin || $isOwner || hasPermission($jwt, ['job_produksi', 'job_finishing']);
         if (!$canChangeStatus) jsonErr('Akses ditolak: bukan admin, pembuat nota, produksi, atau finishing', 403);
         $actionBody = json_decode(file_get_contents('php://input'), true) ?: [];
         $expectedStatus = trim((string)($actionBody['expected_status'] ?? ''));
         if ($expectedStatus !== '' && $expectedStatus !== (string)$job['status']) {
             $job['already_changed'] = true;
-            echo json_encode($job);
+            echo json_encode(redactDeliveryLocation($job, $jwt));
             exit;
         }
 
         $fromStatus = (string)$job['status'];
+        if ($fromStatus === 'DALAM_PENGANTARAN' && !$isAdmin) {
+            jsonErr('Status perjalanan hanya dapat dibatalkan oleh admin', 403);
+        }
+        if (!$isAdmin && $isSales && $isOwner && $fromStatus === 'SIAP_JEMPUT') {
+            jsonErr('Sales harus menyelesaikan job melalui konfirmasi pembayaran dan jemput', 403);
+        }
         $idx = array_search($fromStatus, STATUSES, true);
         if ($idx === false) jsonErr('Status tidak dikenal');
         if ($action === 'advance') {
             if ($idx >= count(STATUSES) - 1) jsonErr('Sudah di status akhir');
             $newStatus = STATUSES[$idx + 1];
+            if ($fromStatus === 'SIAP_JEMPUT' && ($job['delivery_method'] ?? 'PICKUP') === 'PICKUP') {
+                $newStatus = 'SELESAI';
+            } elseif ($fromStatus === 'SIAP_JEMPUT' && ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY') {
+                jsonErr('Pengantaran harus dimulai dari aplikasi driver setelah barang dinaikkan', 422);
+            }
         } else {
             if ($idx <= 0) jsonErr('Sudah di status awal');
             $newStatus = STATUSES[$idx - 1];
+            if ($fromStatus === 'SELESAI' && ($job['delivery_method'] ?? 'PICKUP') === 'PICKUP') {
+                $newStatus = 'SIAP_JEMPUT';
+            }
+        }
+        $statusNote = $action === 'advance' ? 'Maju status' : 'Mundur status';
+        if ($action === 'advance' && $fromStatus === 'SVG_TO_DXF' && $newStatus === 'ANTRI_CUTTING') {
+            $detailState = clientDxfDetailState($job);
+            if (!empty($detailState['is_client_dxf']) && empty($detailState['complete'])) {
+                if (!$isAdmin || empty($actionBody['admin_override_details'])) {
+                    jsonErr($isAdmin ? clientDxfIncompleteMessage($detailState) : 'Minta admin untuk melengkapi data', 422);
+                }
+                $statusNote = 'Admin skip kelengkapan data custom file client: ' . implode(', ', $detailState['missing'] ?? []);
+            }
         }
         if (!$isAdmin && $action === 'advance' && jobStatusRequiresDxf($newStatus) && !jobHasActiveDxf($pdo, $id)) {
             jsonErr('Tidak bisa masuk Antri Cutting: file DXF belum terhubung ke nota ini.', 422);
         }
-        $upd = $pdo->prepare("UPDATE JobDetails SET status=?, updatedAt=NOW() WHERE id=? AND status=?");
+        $statusSet = ($fromStatus === 'DALAM_PENGANTARAN' && $newStatus === 'SIAP_JEMPUT')
+            ? 'status=?, delivery_tracking_active=0, updatedAt=NOW()'
+            : 'status=?, updatedAt=NOW()';
+        $upd = $pdo->prepare("UPDATE JobDetails SET {$statusSet} WHERE id=? AND status=?");
         $upd->execute([$newStatus, $id, $fromStatus]);
         if ($upd->rowCount() < 1) {
             $stmt->execute([$id]);
             $fresh = $stmt->fetch();
             if ($fresh) $fresh['already_changed'] = true;
-            echo json_encode($fresh ?: ['already_changed' => true, 'id' => $id]);
+            echo json_encode($fresh ? redactDeliveryLocation($fresh, $jwt) : ['already_changed' => true, 'id' => $id]);
             exit;
         }
 
-        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','SELESAI'];
+        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
         if (in_array($newStatus, $approvedStatuses, true)) {
             try {
-                designImageEnsureColumns($pdo);
-                $subStmt = $pdo->prepare(
-                    "SELECT COALESCE(NULLIF(jpg_clean_path, ''), NULLIF(jpg_path, '')) AS approved_path
-                     FROM DesignSubmissions
-                     WHERE job_order_id = ?
-                       AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '')
-                       AND (notes IS NULL OR notes NOT LIKE 'REVISI:%')
-                     ORDER BY revision_num DESC, id DESC
-                     LIMIT 1"
-                );
-                $subStmt->execute([$id]);
-                $latestJpg = $subStmt->fetchColumn();
-                if ($latestJpg) {
-                    $pdo->prepare("UPDATE JobDetails SET foto_approved = ? WHERE id = ?")
-                        ->execute([$latestJpg, $id]);
-                }
+                designImageBackfillApprovedFromLatest($pdo, $id, $job);
             } catch (Exception $e) { /* non-fatal */ }
         }
 
-        addHistory($pdo, $id, $fromStatus, $newStatus, $actor,
-            $action === 'advance' ? 'Maju status' : 'Mundur status');
+        addHistory($pdo, $id, $fromStatus, $newStatus, $actor, $statusNote);
         notifySSE('job_changed', ['action' => 'status', 'id' => $id, 'status' => $newStatus]);
         syncToMitra($pdo, $id);
+        shopNotifyWaGroupForJob($pdo, $id, 'status', [
+            'from_status' => $fromStatus,
+            'to_status' => $newStatus,
+            'actor' => $actor,
+            'note' => $statusNote,
+        ]);
         $stmt->execute([$id]);
-        echo json_encode($stmt->fetch());
+        echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
         exit;
     }
 
     // Update fields biasa
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
+    normalizeDeliveryInput($body, false);
+    $deliveryFieldsTouched = array_intersect(
+        array_keys($body),
+        ['delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date']
+    );
+    if ($deliveryFieldsTouched) validateDeliveryInput($pdo, array_merge($job, $body));
+    if (isset($body['status']) && !in_array((string)$body['status'], STATUSES, true)) jsonErr('Status tidak dikenal');
+    if (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY'
+        && isset($body['status'])
+        && in_array((string)$body['status'], ['DALAM_PENGANTARAN','SELESAI'], true)
+        && (string)$body['status'] !== (string)$job['status']) {
+        jsonErr('Status perjalanan hanya dapat diubah melalui aplikasi driver', 422);
+    }
+    $isSales = hasPermission($jwt, ['job_finance']);
+
+    // Sales wajib memakai alur pembayaran + konfirmasi jemput saat menyelesaikan job.
+    // Ini mencegah perubahan status langsung yang melewati pencatatan serah-terima.
+    if (!$isAdmin && $isSales && $isOwner && ($job['status'] ?? '') === 'SIAP_JEMPUT'
+        && array_key_exists('status', $body) && (string)$body['status'] !== 'SIAP_JEMPUT') {
+        jsonErr('Sales harus menyelesaikan job melalui konfirmasi pembayaran dan jemput', 403);
+    }
 
     // QC checklist: produksi/finishing boleh update tanpa harus admin/owner
     $isQcCheckOnly  = (count($body) === 1 && array_key_exists('qc_checklist', $body));
@@ -598,7 +759,8 @@ if ($method === 'PUT') {
 
     $allowed = [
         'customer_name','customer_phone','customer_email','customer_address',
-        'job_name','material_type','bahan_dari','ukuran_items','qty_total','priority',
+        'delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date',
+        'job_name','material_type','bahan_dari','ukuran_items','stair_details','qty_total','priority',
         'status','date_in','deadline','total_price','extra_charges','diskon','dp_amount','is_paid',
         'notes','catatan_desainer','catatan_produksi','catatan_konsumen',
         'desain_referensi','assistant_name','client_id','qc_checklist','cutting_checklist',
@@ -632,6 +794,20 @@ if ($method === 'PUT') {
     }
 
     if (!$sets) jsonErr('Tidak ada field yang diupdate');
+    $manualStatusNote = 'Update manual';
+    if (isset($body['status']) && $body['status'] !== $job['status'] && $job['status'] === 'SVG_TO_DXF' && $body['status'] === 'ANTRI_CUTTING') {
+        $candidateJob = $job;
+        foreach (['total_price', 'material_type', 'ukuran_items', 'size', 'qty_total', 'qty'] as $field) {
+            if (array_key_exists($field, $body)) $candidateJob[$field] = $body[$field];
+        }
+        $detailState = clientDxfDetailState($candidateJob);
+        if (!empty($detailState['is_client_dxf']) && empty($detailState['complete'])) {
+            if (!$isAdmin || empty($body['admin_override_details'])) {
+                jsonErr($isAdmin ? clientDxfIncompleteMessage($detailState) : 'Minta admin untuk melengkapi data', 422);
+            }
+            $manualStatusNote = 'Admin skip kelengkapan data custom file client: ' . implode(', ', $detailState['missing'] ?? []);
+        }
+    }
     if (!$isAdmin && isset($body['status']) && $body['status'] !== $job['status'] && jobStatusRequiresDxf((string)$body['status']) && !jobHasActiveDxf($pdo, $id)) {
         jsonErr('Tidak bisa masuk status cutting: file DXF belum terhubung ke nota ini.', 422);
     }
@@ -646,6 +822,13 @@ if ($method === 'PUT') {
 	    $pdo->prepare("UPDATE JobDetails SET " . implode(', ', $sets) . " WHERE id = ?")
 	        ->execute($vals);
 
+        $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
+        if (isset($body['status']) && $body['status'] !== $job['status'] && in_array((string)$body['status'], $approvedStatuses, true)) {
+            try {
+                designImageBackfillApprovedFromLatest($pdo, $id, $job);
+            } catch (Exception $e) { /* non-fatal */ }
+        }
+
 	    if ($extraChargeChanged || $totalChanged) {
 	        addHistory($pdo, $id, $job['status'], $body['status'] ?? $job['status'], $actor, 'Biaya tambahan diperbarui');
 	    }
@@ -654,20 +837,21 @@ if ($method === 'PUT') {
 	    if (array_key_exists('dp_amount', $body) || array_key_exists('dp_payment_method', $body) || $replaceCashflowAttachment) {
 	        $dpAmt = array_key_exists('dp_amount', $body) ? (float)$body['dp_amount'] : (float)($job['dp_amount'] ?? 0);
 	        if ($dpAmt > 0) {
-	            syncInitialPayment(
-	                $pdo,
-	                $id,
-	                $dpAmt,
-	                paymentMethodFrom($body['dp_payment_method'] ?? 'transfer'),
-	                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
-	                $actor,
-	                'DP saat buat nota'
-	            );
-	        }
-	    }
+		            syncInitialPayment(
+		                $pdo,
+		                $id,
+		                $dpAmt,
+		                paymentMethodFrom($body['dp_payment_method'] ?? 'transfer'),
+		                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
+		                $actor,
+		                'DP saat buat nota'
+		            );
+		            recalcJobPayment($pdo, $id);
+		        }
+		    }
 
 	    if (isset($body['status']) && $body['status'] !== $job['status']) {
-	        addHistory($pdo, $id, $job['status'], $body['status'], $actor, 'Update manual');
+	        addHistory($pdo, $id, $job['status'], $body['status'], $actor, $manualStatusNote);
 	    }
 
     // Jika is_paid berubah dari 0 → 1, hitung komisi (sama seperti tandai-lunas.php)
@@ -679,8 +863,16 @@ if ($method === 'PUT') {
     syncToMitra($pdo, $id);
     syncClientOmset($pdo, $id);
     syncCashflowJobPaymentsForJob($pdo, $id, $replaceCashflowAttachment ?? false);
+    if (isset($body['status']) && $body['status'] !== $job['status']) {
+        shopNotifyWaGroupForJob($pdo, $id, 'status', [
+            'from_status' => $job['status'],
+            'to_status' => $body['status'],
+            'actor' => $actor,
+            'note' => $manualStatusNote,
+        ]);
+    }
     $stmt->execute([$id]);
-    echo json_encode($stmt->fetch());
+    echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
     exit;
 }
 
@@ -701,6 +893,10 @@ if ($method === 'DELETE') {
     notifySSE('job_changed', ['action' => 'deleted', 'id' => $id]);
     syncToMitra($pdo, $id);
     syncClientOmset($pdo, $id);
+    shopNotifyWaGroupForJob($pdo, $id, 'cancelled', [
+        'event_key' => 'deleted:' . $id,
+        'reason' => 'Dihapus oleh ' . $actor,
+    ]);
     echo json_encode(['success' => true]);
     exit;
 }

@@ -1,0 +1,126 @@
+/* Caption: editor tangga berada di overlay khusus agar tabel Nota/SQ tetap ringkas. */
+.stair-detail-overlay { z-index: 1600 !important; padding: 14px; }
+.stair-detail-modal { width: min(960px, 96vw); max-width: 960px !important; }
+.stair-detail-modal .modal-body { max-height: min(74vh, 760px); overflow-y: auto; }
+.stair-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.stair-detail-layout,
+.stair-design-preview,
+.stair-design-controls,
+.stair-profile-fields,
+.stair-basic-fields,
+.stair-design-controls label { min-width: 0; max-width: 100%; }
+.stair-design-preview {
+  min-width: 0;
+  color: var(--cyan);
+  background: var(--bg);
+  border: 1px solid rgba(56, 189, 248, .28);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.stair-design-svg { display: block; width: 100%; height: auto; min-height: 105px; }
+.stair-design-svg text { fill: var(--text2); font: 11px 'Segoe UI', system-ui, sans-serif; }
+/* Caption: angka dimensi dibuat ringkas agar tidak menutupi garis maupun nama titik pada bentuk pendek. */
+svg.stair-design-svg text.stair-measure-label { font-size: 8px; }
+.stair-design-svg .stair-value-manual { fill: #ef4444; font-weight: 700; }
+.stair-design-svg .stair-value-auto { fill: #94a3b8; font-weight: 600; }
+.stair-design-svg .stair-point-label { fill: #ef4444; font-weight: 700; }
+.stair-design-svg .stair-reference-title { fill: #94a3b8; font-size: 12px; font-weight: 600; }
+.stair-design-controls { display: grid; gap: 8px; }
+.stair-profile-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stair-profile-fields-primary,
+.stair-profile-fields-custom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stair-basic-fields { display: grid; grid-template-columns: minmax(180px, 280px); gap: 8px; }
+.stair-design-controls label { display: grid; gap: 4px; color: var(--text2); font-size: .73rem; }
+.stair-profile-fields label span { min-height: 1.2em; }
+.stair-profile-fields label b { color: var(--cyan); letter-spacing: .04em; }
+.stair-design-controls input,
+.stair-design-controls select {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--bg3);
+  border-radius: 6px;
+}
+.stair-profile-fields label.is-manual input { color: #f87171; border-color: rgba(239, 68, 68, .65); }
+.stair-profile-fields label.is-auto input { color: #94a3b8; border-color: rgba(148, 163, 184, .38); }
+.stair-profile-fields input[readonly] { color: #94a3b8; background: color-mix(in srgb, #94a3b8 7%, var(--bg)); cursor: not-allowed; }
+.stair-custom-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text2); font-size: .73rem; }
+.stair-custom-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.stair-custom-controls label {
+  display: inline-flex;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--bg3);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--cyan) 6%, var(--bg2));
+  cursor: pointer;
+}
+.stair-custom-controls input { width: auto; margin: 0; }
+.stair-detail-status { padding: 8px 10px; border-radius: 6px; font-size: .75rem; background: var(--bg3); color: var(--text2); }
+.stair-detail-status.is-valid { color: var(--green); }
+.stair-detail-status.is-error { color: var(--red); }
+.stair-detail-status.is-info { color: var(--yellow); }
+.btn-stair-detail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 28px;
+  min-height: 26px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 55%, var(--bg3));
+  border-radius: 5px;
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 8%, var(--bg2));
+  font-size: .66rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn-stair-label { display: none; }
+.btn-stair-detail.is-ready { color: var(--green); border-color: color-mix(in srgb, var(--green) 48%, var(--bg3)); }
+.btn-stair-detail:hover { filter: brightness(1.12); }
+/* Caption: ikon dan panjang tagihan tetap satu baris tanpa memaksa kolom tabel melebar. */
+.stair-size-cell { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+tr[data-item-type="tangga"] input[readonly] {
+  color: var(--cyan);
+  background: rgba(56, 189, 248, .07);
+  background: color-mix(in srgb, var(--cyan) 7%, var(--bg));
+  cursor: default;
+}
+/* Caption: jenis tangga dikenali dari warna baris sehingga nomor tidak memerlukan badge teks tambahan. */
+tr[data-item-type="tangga"] { background: rgba(6, 182, 212, .055); }
+tr[data-item-type="tangga"] > td:first-child {
+  color: var(--cyan) !important;
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cyan) 72%, transparent);
+}
+/* Caption: akses cepat SVG/DXF ditempatkan sejajar judul Detail Ukuran sesuai alur kerja operator. */
+.detail-vector-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.detail-vector-heading h3 { margin: 0 !important; }
+.vector-inline-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vector-inline-actions .btn { color: var(--cyan); border-color: rgba(56, 189, 248, .5); border-color: color-mix(in srgb, var(--cyan) 50%, var(--bg3)); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .stair-detail-overlay { padding: 0; align-items: flex-end; }
+  .stair-detail-modal { width: 100%; max-width: none !important; max-height: 96vh; border-radius: 14px 14px 0 0; }
+  .stair-detail-modal .modal-body { max-height: calc(96vh - 126px); padding: 10px; }
+  .stair-design-svg { min-height: 90px; }
+  .stair-profile-fields, .stair-profile-fields-primary, .stair-profile-fields-custom { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .stair-profile-fields label { font-size: .62rem; }
+  .stair-profile-fields input { padding: 7px 4px; font-size: .72rem; }
+  .stair-field-caption { display: none; }
+  .stair-custom-row { display: grid; gap: 6px; }
+  .stair-custom-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stair-custom-controls label { justify-content: center; padding: 7px 4px; font-size: .68rem; }
+  .stair-basic-fields { grid-template-columns: minmax(0, 1fr); }
+  .btn-stair-detail { width: 27px; padding: 3px; }
+  .detail-vector-heading { align-items: flex-start; }
+}

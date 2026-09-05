@@ -121,18 +121,11 @@ $jwtPayload = [
 if (!$noExpire) $jwtPayload['exp'] = time() + 8 * 3600;
 $token = makeJwt($jwtPayload, JWT_SECRET);
 
-// Ambil info rekening dari WASales berdasarkan name/username user
+// Caption: ambil rekening berdasarkan identitas sales agar variasi nama login tetap memakai rekening yang sama.
 $bankInfo = null;
 try {
-    $bStmt = $pdo->prepare("SELECT bank_name, bank_account, bank_holder FROM WASales WHERE user_name = ? OR user_name = ? LIMIT 1");
-    $bStmt->execute([$user['name'], $user['username']]);
-    $bankInfo = $bStmt->fetch(PDO::FETCH_ASSOC) ?: null;
-    // Fallback: admin pakai rekening Ferdian
-    if (!$bankInfo && $isAdmin) {
-        $bStmt2 = $pdo->prepare("SELECT bank_name, bank_account, bank_holder FROM WASales WHERE user_name = 'Ferdian' LIMIT 1");
-        $bStmt2->execute();
-        $bankInfo = $bStmt2->fetch(PDO::FETCH_ASSOC) ?: null;
-    }
+    $bankInfo = findSalesBankInfo($pdo, $user['name'] ?? '');
+    if (!$bankInfo) $bankInfo = findSalesBankInfo($pdo, $user['username'] ?? '');
 } catch (Exception $e) { /* kolom belum ada, lanjut */ }
 
 // internet_access = hasil checkInternetAccess (sudah memperhitungkan port, IP publik, dan setting)

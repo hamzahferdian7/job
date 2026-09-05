@@ -130,7 +130,7 @@ function tiktokEnsureTables(PDO $pdo): void
         caption TEXT NULL,
         caption_status ENUM('pending','generated','failed') NOT NULL DEFAULT 'pending',
         status ENUM('queued','uploaded','failed','skipped') NOT NULL DEFAULT 'queued',
-        mode ENUM('draft','direct') NOT NULL DEFAULT 'draft',
+        mode ENUM('draft','direct','buffer') NOT NULL DEFAULT 'draft',
         publish_id VARCHAR(220) NULL,
         last_error TEXT NULL,
         attempts INT NOT NULL DEFAULT 0,
@@ -144,6 +144,47 @@ function tiktokEnsureTables(PDO $pdo): void
         KEY idx_tiktok_qc_status (status),
         KEY idx_tiktok_qc_updated (updatedAt)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $cols = [];
+        $stmt = $pdo->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+                             WHERE TABLE_SCHEMA = DATABASE()
+                               AND TABLE_NAME = 'TikTokQcQueue'");
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $col) $cols[(string)$col] = true;
+        if (empty($cols['buffer_status'])) {
+            $pdo->exec("ALTER TABLE TikTokQcQueue
+                        ADD COLUMN buffer_status VARCHAR(40) NULL AFTER publish_id");
+        }
+        if (empty($cols['buffer_due_at'])) {
+            $pdo->exec("ALTER TABLE TikTokQcQueue
+                        ADD COLUMN buffer_due_at DATETIME NULL AFTER buffer_status");
+        }
+        if (empty($cols['buffer_sent_at'])) {
+            $pdo->exec("ALTER TABLE TikTokQcQueue
+                        ADD COLUMN buffer_sent_at DATETIME NULL AFTER buffer_due_at");
+        }
+        if (empty($cols['buffer_external_url'])) {
+            $pdo->exec("ALTER TABLE TikTokQcQueue
+                        ADD COLUMN buffer_external_url TEXT NULL AFTER buffer_sent_at");
+        }
+    } catch (Throwable $e) {
+        // Existing installs can continue; Buffer metadata is best-effort.
+    }
+
+    try {
+        $stmt = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+                             WHERE TABLE_SCHEMA = DATABASE()
+                               AND TABLE_NAME = 'TikTokQcQueue'
+                               AND COLUMN_NAME = 'mode'
+                             LIMIT 1");
+        $type = (string)$stmt->fetchColumn();
+        if ($type !== '' && strpos($type, "'buffer'") === false) {
+            $pdo->exec("ALTER TABLE TikTokQcQueue
+                        MODIFY mode ENUM('draft','direct','buffer') NOT NULL DEFAULT 'draft'");
+        }
+    } catch (Throwable $e) {
+        // Older installs can still use draft/direct; Buffer marking will surface DB errors if needed.
+    }
 }
 
 function tiktokHttpJson(string $url, array $payload, array $headers = [], int $timeout = 35): array
@@ -286,12 +327,6 @@ function tiktokJobTotalM2(array $job): float
 function tiktokMaterialText(array $job): string
 {
     $material = trim((string)($job['material_type'] ?? ''));
-    $raw = json_decode((string)($job['ukuran_items'] ?? ''), true) ?: [];
-    $first = $raw['items'][0] ?? [];
-    $tebal = is_array($first) ? (float)($first['tebal'] ?? 0) : 0;
-    if ($tebal > 0 && !str_contains(strtolower($material), 'mm')) {
-        $material = trim($material . ' ' . rtrim(rtrim(number_format($tebal, 2, '.', ''), '0'), '.') . 'mm');
-    }
     return $material ?: 'material plat';
 }
 
@@ -380,64 +415,8 @@ function tiktokCreatorInfo(PDO $pdo, ?array $acct = null): array
 
 function tiktokGenerateCaption(PDO $pdo, array $job, string $photoUrl = ''): array
 {
-    $fallback = tiktokFallbackCaption($job);
-    $cfg = file_exists(SETTINGS_FILE) ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: []) : [];
-    $key = trim((string)(getenv('OPENROUTER_API_KEY') ?: ($cfg['openrouter_key'] ?? '')));
-    $model = trim((string)(getenv('OPENROUTER_MODEL') ?: ($cfg['openrouter_model'] ?? 'openai/gpt-4o-mini')));
-    if ($key === '') {
-        return ['caption' => $fallback, 'status' => 'failed', 'error' => 'OpenRouter key belum diset'];
-    }
-
-    $m2 = number_format(tiktokJobTotalM2($job), 2, ',', '.');
-    $material = tiktokMaterialText($job);
-    $prompt = "Buat 1 caption TikTok bahasa Indonesia untuk dokumentasi hasil laser cutting Barokah CNC Madura.\n"
-        . "Gunakan format persis seperti ini, cukup sesuaikan luas dan material:\n"
-        . "Hasil laser cutting luas {$m2} m2, material {$material}.\n"
-        . "Butuh cutting custom yang rapi dan presisi? Hubungi Barokah CNC Madura.\n\n"
-        . "#lasercutting #pamekasan #barokahcncmadura #platcutting #ornament\n\n"
-        . "Jangan menyebut nama pelanggan, nomor order, telepon, alamat, atau data pribadi.\n"
-        . "Jangan menambah hashtag lain. Balas caption saja.";
-
-    $payload = [
-        'model' => $model ?: 'openai/gpt-4o-mini',
-        'messages' => [[
-            'role' => 'user',
-            'content' => $prompt,
-        ]],
-        'max_tokens' => 220,
-        'temperature' => 0.7,
-    ];
-
-    $ch = curl_init('https://openrouter.ai/api/v1/chat/completions');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $key,
-            'HTTP-Referer: ' . tiktokPublicBaseUrl(),
-            'X-Title: Barokah CNC TikTok QC',
-        ],
-        CURLOPT_TIMEOUT => 35,
-        CURLOPT_CONNECTTIMEOUT => 8,
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
-
-    $data = json_decode((string)$resp, true);
-    if ($err || $code < 200 || $code >= 300 || !empty($data['error'])) {
-        $msg = $data['error']['message'] ?? $err ?: ('AI_HTTP_' . $code);
-        return ['caption' => $fallback, 'status' => 'failed', 'error' => $msg];
-    }
-
-    $caption = trim((string)($data['choices'][0]['message']['content'] ?? ''));
-    $caption = preg_replace('/^```[a-zA-Z]*|```$/m', '', $caption);
-    $caption = trim((string)$caption);
-    if ($caption === '') return ['caption' => $fallback, 'status' => 'failed', 'error' => 'AI tidak mengembalikan caption'];
-    return ['caption' => mb_substr($caption, 0, 2200), 'status' => 'generated', 'error' => null];
+    // Jangan pakai AI bebas untuk bahan; caption harus persis mengikuti material di nota job.
+    return ['caption' => tiktokFallbackCaption($job), 'status' => 'generated', 'error' => null];
 }
 
 function tiktokQueueQcPhoto(PDO $pdo, int $jobId, string $photoRelPath, string $actor = ''): array
@@ -463,6 +442,7 @@ function tiktokQueueQcPhoto(PDO $pdo, int $jobId, string $photoRelPath, string $
         ON DUPLICATE KEY UPDATE
           photo_path=VALUES(photo_path), photo_url=VALUES(photo_url), caption=VALUES(caption),
           caption_status=VALUES(caption_status), status='queued', mode='draft', publish_id=NULL,
+          buffer_status=NULL, buffer_due_at=NULL, buffer_sent_at=NULL, buffer_external_url=NULL,
           last_error=VALUES(last_error), attempts=0, created_by=VALUES(created_by),
           queuedAt=NOW(), uploadedAt=NULL, skippedAt=NULL, updatedAt=NOW()")
         ->execute([
@@ -579,6 +559,12 @@ function tiktokEnsureUploadablePhoto(PDO $pdo, array $item): array
 
     $base = pathinfo($local, PATHINFO_FILENAME);
     $outFile = $outDir . '/' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $base) . '-1080.jpg';
+    if (is_file($outFile) && !is_writable($outFile)) {
+        @unlink($outFile);
+    }
+    if (is_file($outFile) && !is_writable($outFile)) {
+        $outFile = $outDir . '/' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $base) . '-' . time() . '-1080.jpg';
+    }
     if (!imagejpeg($dst, $outFile, 86)) {
         imagedestroy($src);
         imagedestroy($dst);
@@ -682,10 +668,271 @@ function tiktokImportExistingQcPhotos(PDO $pdo, string $actor = '', int $limit =
 function tiktokQueueCounts(PDO $pdo): array
 {
     tiktokEnsureTables($pdo);
-    $rows = $pdo->query("SELECT status, COUNT(*) cnt FROM TikTokQcQueue GROUP BY status")->fetchAll(PDO::FETCH_ASSOC);
+    tiktokFinalizeDueBufferPosts($pdo);
+    $rows = $pdo->query("SELECT status,
+                                COUNT(DISTINCT CASE
+                                  WHEN mode='buffer' AND publish_id IS NOT NULL AND TRIM(publish_id) <> ''
+                                    THEN CONCAT('buffer:', publish_id)
+                                  ELSE CONCAT('row:', id)
+                                END) cnt
+                         FROM TikTokQcQueue
+                         GROUP BY status")->fetchAll(PDO::FETCH_ASSOC);
     $out = ['queued' => 0, 'uploaded' => 0, 'failed' => 0, 'skipped' => 0];
     foreach ($rows as $r) $out[$r['status']] = (int)$r['cnt'];
     return $out;
+}
+
+function tiktokFinalizeDueBufferPosts(PDO $pdo, int $graceMinutes = 10): array
+{
+    tiktokEnsureTables($pdo);
+    $graceMinutes = max(1, min(180, $graceMinutes));
+    $cutoff = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))
+        ->modify('-' . $graceMinutes . ' minutes')
+        ->format('Y-m-d H:i:s');
+    $stmt = $pdo->prepare("UPDATE TikTokQcQueue
+                           SET status='uploaded',
+                               buffer_status='sent',
+                               uploadedAt=COALESCE(buffer_sent_at, buffer_due_at, NOW()),
+                               buffer_sent_at=COALESCE(buffer_sent_at, buffer_due_at, NOW()),
+                               last_error=NULL,
+                               skippedAt=NULL,
+                               updatedAt=NOW()
+                           WHERE mode='buffer'
+                             AND status='queued'
+                             AND buffer_due_at IS NOT NULL
+                             AND buffer_due_at <= ?");
+    $stmt->execute([$cutoff]);
+    $changed = $stmt->rowCount();
+    if ($changed > 0 && function_exists('notifySSE')) {
+        notifySSE('tiktok_queue_changed', ['source' => 'buffer_local_due', 'changed' => $changed]);
+    }
+    return ['changed' => $changed, 'cutoff' => $cutoff, 'grace_minutes' => $graceMinutes];
+}
+
+function tiktokBufferSyncConfig(PDO $pdo): array
+{
+    $cfg = [
+        'api_key' => '',
+        'public_base_url' => TIKTOK_DEFAULT_PUBLIC_BASE_URL,
+    ];
+    try {
+        $stmt = $pdo->prepare("SELECT value FROM Settings WHERE `key` = 'buffer_publish_config' LIMIT 1");
+        $stmt->execute();
+        $saved = json_decode((string)$stmt->fetchColumn(), true);
+        if (is_array($saved)) $cfg = array_merge($cfg, $saved);
+    } catch (Throwable $e) {
+        // A missing Buffer config just disables sync.
+    }
+
+    $fn = $GLOBALS['jobCfg'] ?? null;
+    $envKey = getenv('BUFFER_API_KEY');
+    if ($envKey !== false && trim((string)$envKey) !== '') {
+        $cfg['api_key'] = trim((string)$envKey);
+    } elseif (is_callable($fn)) {
+        $cfgKey = trim((string)$fn('BUFFER_API_KEY', ''));
+        if ($cfgKey !== '') $cfg['api_key'] = $cfgKey;
+    }
+
+    return $cfg;
+}
+
+function tiktokBufferGraphql(PDO $pdo, string $query, array $variables = []): array
+{
+    $cfg = tiktokBufferSyncConfig($pdo);
+    $apiKey = trim((string)($cfg['api_key'] ?? ''));
+    if ($apiKey === '') throw new RuntimeException('API key Buffer belum disimpan');
+
+    $payload = ['query' => $query];
+    if ($variables) $payload['variables'] = $variables;
+
+    $ch = curl_init('https://api.buffer.com');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey,
+        ],
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    $resp = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    $json = json_decode((string)$resp, true);
+    if ($err) throw new RuntimeException('Gagal koneksi Buffer: ' . $err);
+    if ($code < 200 || $code >= 300) {
+        $msg = $json['errors'][0]['message'] ?? $json['error_description'] ?? $json['error'] ?? ('HTTP ' . $code);
+        throw new RuntimeException('Buffer API gagal: ' . $msg);
+    }
+    if (!is_array($json)) throw new RuntimeException('Response Buffer tidak valid');
+    if (!empty($json['errors']) && is_array($json['errors'])) {
+        $messages = array_map(static fn($e) => (string)($e['message'] ?? 'GraphQL error'), $json['errors']);
+        throw new RuntimeException('Buffer API: ' . implode('; ', $messages));
+    }
+    return (array)($json['data'] ?? []);
+}
+
+function tiktokBufferPublishIds(string $publishId): array
+{
+    $ids = preg_split('/[\s,;]+/', trim($publishId)) ?: [];
+    $out = [];
+    foreach ($ids as $id) {
+        $id = trim((string)$id);
+        if ($id !== '') $out[] = $id;
+    }
+    return array_values(array_unique($out));
+}
+
+function tiktokBufferFetchPost(PDO $pdo, string $postId): ?array
+{
+    $data = tiktokBufferGraphql($pdo, 'query BufferPost($id: PostId!) {
+      post(input: { id: $id }) {
+        id
+        status
+        dueAt
+        sentAt
+        channelId
+        channelService
+        shareMode
+        externalLink
+        error {
+          message
+        }
+      }
+    }', ['id' => $postId]);
+    return is_array($data['post'] ?? null) ? (array)$data['post'] : null;
+}
+
+function tiktokBufferTrackedPost(array $posts): ?array
+{
+    foreach ($posts as $post) {
+        if (strtolower((string)($post['channelService'] ?? '')) === 'tiktok') return (array)$post;
+    }
+    return $posts ? (array)$posts[0] : null;
+}
+
+function tiktokBufferIsoToSql($raw): ?string
+{
+    $raw = trim((string)$raw);
+    if ($raw === '') return null;
+    try {
+        return (new DateTimeImmutable($raw))
+            ->setTimezone(new DateTimeZone('Asia/Jakarta'))
+            ->format('Y-m-d H:i:s');
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function tiktokSyncBufferStatuses(PDO $pdo, int $limit = 200, array $onlyPublishIds = []): array
+{
+    tiktokEnsureTables($pdo);
+    $cfg = tiktokBufferSyncConfig($pdo);
+    if (trim((string)($cfg['api_key'] ?? '')) === '') {
+        return ['checked' => 0, 'changed' => 0, 'skipped' => 'buffer_api_key_missing'];
+    }
+
+    $publishIds = [];
+    if ($onlyPublishIds) {
+        foreach ($onlyPublishIds as $publishId) {
+            $publishId = trim((string)$publishId);
+            if ($publishId !== '') $publishIds[] = $publishId;
+        }
+        $publishIds = array_values(array_unique($publishIds));
+    } else {
+        $limit = max(1, min(500, $limit));
+        $rows = $pdo->query("SELECT publish_id
+                             FROM TikTokQcQueue
+                             WHERE mode='buffer'
+                               AND publish_id IS NOT NULL
+                               AND TRIM(publish_id) <> ''
+                               AND status IN ('queued','uploaded','failed')
+                             GROUP BY publish_id
+                             ORDER BY MAX(updatedAt) DESC
+                             LIMIT {$limit}")->fetchAll(PDO::FETCH_COLUMN);
+        $publishIds = array_values(array_filter(array_map('strval', $rows)));
+    }
+
+    $checked = 0;
+    $changed = 0;
+    $sent = 0;
+    $queued = 0;
+    $failed = 0;
+    $errors = [];
+
+    foreach ($publishIds as $publishId) {
+        $postIds = tiktokBufferPublishIds($publishId);
+        if (!$postIds) continue;
+        try {
+            $posts = [];
+            foreach ($postIds as $postId) {
+                $post = tiktokBufferFetchPost($pdo, $postId);
+                if ($post) $posts[] = $post;
+            }
+            $tracked = tiktokBufferTrackedPost($posts);
+            if (!$tracked) continue;
+            $checked++;
+            $bufferStatus = strtolower(trim((string)($tracked['status'] ?? '')));
+            $dueAt = tiktokBufferIsoToSql($tracked['dueAt'] ?? null);
+            $sentAt = tiktokBufferIsoToSql($tracked['sentAt'] ?? null);
+            $externalUrl = trim((string)($tracked['externalLink'] ?? ''));
+            if ($bufferStatus === 'sent') {
+                $sentAt = $sentAt ?: date('Y-m-d H:i:s');
+                $stmt = $pdo->prepare("UPDATE TikTokQcQueue
+                                       SET status='uploaded', mode='buffer',
+                                           buffer_status='sent', buffer_due_at=?, buffer_sent_at=?,
+                                           buffer_external_url=?, last_error=NULL,
+                                           uploadedAt=?, skippedAt=NULL, updatedAt=NOW()
+                                       WHERE publish_id=? AND mode='buffer'
+                                         AND (status <> 'uploaded' OR uploadedAt IS NULL)");
+                $stmt->execute([$dueAt, $sentAt, $externalUrl !== '' ? $externalUrl : null, $sentAt, $publishId]);
+                $changed += $stmt->rowCount();
+                $sent++;
+            } elseif ($bufferStatus === 'error') {
+                $err = $tracked['error'] ?? null;
+                $msg = is_array($err) ? trim((string)($err['message'] ?? '')) : '';
+                if ($msg === '') $msg = 'Buffer post error';
+                $stmt = $pdo->prepare("UPDATE TikTokQcQueue
+                                       SET status='failed', mode='buffer',
+                                           buffer_status='error', buffer_due_at=?, buffer_sent_at=?,
+                                           buffer_external_url=?, last_error=?, uploadedAt=NULL, updatedAt=NOW()
+                                       WHERE publish_id=? AND mode='buffer' AND status <> 'failed'");
+                $stmt->execute([$dueAt, $sentAt, $externalUrl !== '' ? $externalUrl : null, mb_substr('Buffer: ' . $msg, 0, 2000), $publishId]);
+                $changed += $stmt->rowCount();
+                $failed++;
+            } else {
+                if ($bufferStatus === '') $bufferStatus = 'scheduled';
+                $stmt = $pdo->prepare("UPDATE TikTokQcQueue
+                                       SET status='queued', mode='buffer',
+                                           buffer_status=?, buffer_due_at=?, buffer_sent_at=?,
+                                           buffer_external_url=?, last_error=NULL,
+                                           uploadedAt=NULL, skippedAt=NULL, updatedAt=NOW()
+                                       WHERE publish_id=? AND mode='buffer' AND status <> 'queued'");
+                $stmt->execute([$bufferStatus, $dueAt, $sentAt, $externalUrl !== '' ? $externalUrl : null, $publishId]);
+                $changed += $stmt->rowCount();
+                $queued++;
+            }
+        } catch (Throwable $e) {
+            $errors[] = mb_substr($publishId . ': ' . $e->getMessage(), 0, 300);
+        }
+    }
+
+    if ($changed > 0 && function_exists('notifySSE')) {
+        notifySSE('tiktok_queue_changed', ['source' => 'buffer_sync', 'changed' => $changed]);
+    }
+
+    return [
+        'checked' => $checked,
+        'changed' => $changed,
+        'sent' => $sent,
+        'queued' => $queued,
+        'failed' => $failed,
+        'errors' => $errors,
+    ];
 }
 
 function tiktokQueueItem(PDO $pdo, int $id): ?array
@@ -716,7 +963,7 @@ function tiktokUploadDraft(PDO $pdo, int $queueId): array
 
     $caption = trim((string)($item['caption'] ?? ''));
     if ($caption === '') {
-        throw new RuntimeException('Caption tidak boleh kosong. Isi caption atau klik Generate AI dulu.');
+        throw new RuntimeException('Caption tidak boleh kosong. Isi caption atau klik Reset Caption dulu.');
     }
     $uploadPhoto = tiktokEnsureUploadablePhoto($pdo, $item);
 
@@ -769,13 +1016,13 @@ function tiktokDirectPostPhoto(PDO $pdo, int $queueId): array
 
     $caption = trim((string)($item['caption'] ?? ''));
     if ($caption === '') {
-        throw new RuntimeException('Caption tidak boleh kosong. Isi caption atau klik Generate AI dulu.');
+        throw new RuntimeException('Caption tidak boleh kosong. Isi caption atau klik Reset Caption dulu.');
     }
     $uploadPhoto = tiktokEnsureUploadablePhoto($pdo, $item);
 
     $cfg = tiktokReadConfig();
     if (empty($cfg['direct_review_approved'])) {
-        throw new RuntimeException('Direct post publik belum aktif karena app TikTok belum lolos review. Gunakan Kirim Draft untuk publish manual, atau submit app review dulu.');
+        throw new RuntimeException('Direct post publik belum aktif karena app TikTok belum lolos review. Gunakan Upload lewat Buffer, atau submit app review dulu.');
     }
     $creatorInfo = tiktokCreatorInfo($pdo, $acct);
     $payload = [

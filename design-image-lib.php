@@ -22,8 +22,20 @@ function designImageEnsureColumns(PDO $pdo): void {
         if (!designImageDbHasColumn($pdo, 'DesignSubmissions', 'jpg_render_meta')) {
             $pdo->exec("ALTER TABLE `DesignSubmissions` ADD COLUMN `jpg_render_meta` TEXT NULL AFTER `jpg_clean_path`");
         }
+        if (!designImageDbHasColumn($pdo, 'JobDetails', 'approved_submission_id')) {
+            $after = designImageDbHasColumn($pdo, 'JobDetails', 'foto_approved') ? ' AFTER `foto_approved`' : '';
+            $pdo->exec("ALTER TABLE `JobDetails` ADD COLUMN `approved_submission_id` INT NULL" . $after);
+        }
     } catch (Throwable $e) {
         // Let the caller continue with legacy columns if schema migration is not available.
+    }
+}
+
+function designImageHasApprovedSubmissionColumn(PDO $pdo): bool {
+    try {
+        return designImageDbHasColumn($pdo, 'JobDetails', 'approved_submission_id');
+    } catch (Throwable $e) {
+        return false;
     }
 }
 
@@ -45,6 +57,65 @@ function designImageSafePath(?string $path): ?string {
 function designImageSourcePath(array $submission): ?string {
     return designImageSafePath($submission['jpg_clean_path'] ?? null)
         ?: designImageSafePath($submission['jpg_path'] ?? null);
+}
+
+function designImageNormalizePublicPath(?string $path): ?string {
+    $path = str_replace('\\/', '/', trim((string)$path));
+    if ($path === '') return null;
+    $urlPath = parse_url($path, PHP_URL_PATH) ?: $path;
+    $urlPath = str_replace('\\', '/', $urlPath);
+    return $urlPath !== '' ? $urlPath : null;
+}
+
+function designImageMarkApprovedSubmission(PDO $pdo, int $jobId, int $submissionId, ?string $approvedPath): void {
+    if ($jobId <= 0 || $submissionId <= 0) return;
+    designImageEnsureColumns($pdo);
+    $approvedPath = designImageNormalizePublicPath($approvedPath);
+    $hasApprovedSubmission = designImageHasApprovedSubmissionColumn($pdo);
+
+    if ($approvedPath && $hasApprovedSubmission) {
+        $pdo->prepare("UPDATE JobDetails SET foto_approved = ?, approved_submission_id = ? WHERE id = ?")
+            ->execute([$approvedPath, $submissionId, $jobId]);
+    } elseif ($approvedPath) {
+        $pdo->prepare("UPDATE JobDetails SET foto_approved = ? WHERE id = ?")
+            ->execute([$approvedPath, $jobId]);
+    } elseif ($hasApprovedSubmission) {
+        $pdo->prepare("UPDATE JobDetails SET approved_submission_id = ? WHERE id = ?")
+            ->execute([$submissionId, $jobId]);
+    }
+}
+
+function designImageBackfillApprovedFromLatest(PDO $pdo, int $jobId, ?array $jobRow = null): ?array {
+    if ($jobId <= 0) return null;
+    designImageEnsureColumns($pdo);
+    $hasApprovedSubmission = designImageHasApprovedSubmissionColumn($pdo);
+
+    if (!$jobRow) {
+        $fields = $hasApprovedSubmission ? 'foto_approved, approved_submission_id' : 'foto_approved';
+        $stmt = $pdo->prepare("SELECT {$fields} FROM JobDetails WHERE id = ? LIMIT 1");
+        $stmt->execute([$jobId]);
+        $jobRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    $existingPath = trim((string)($jobRow['foto_approved'] ?? ''));
+    $existingSubmissionId = $hasApprovedSubmission ? (int)($jobRow['approved_submission_id'] ?? 0) : 0;
+    if ($existingPath !== '' || $existingSubmissionId > 0) return null;
+
+    $subStmt = $pdo->prepare(
+        "SELECT id, COALESCE(NULLIF(jpg_clean_path, ''), NULLIF(jpg_path, '')) AS approved_path
+         FROM DesignSubmissions
+         WHERE job_order_id = ?
+           AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '')
+           AND (notes IS NULL OR notes NOT LIKE 'REVISI:%')
+         ORDER BY revision_num DESC, id DESC
+         LIMIT 1"
+    );
+    $subStmt->execute([$jobId]);
+    $row = $subStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    if (!$row || empty($row['approved_path'])) return null;
+
+    designImageMarkApprovedSubmission($pdo, $jobId, (int)$row['id'], (string)$row['approved_path']);
+    return $row;
 }
 
 function designImageHasClean(array $submission): bool {

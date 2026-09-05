@@ -1,4 +1,4 @@
-const SHOP_CACHE = 'bcm-shop-v6-20260623-product-bottom';
+const SHOP_CACHE = 'bcm-shop-v17-20260804-css-perf';
 const SHOP_SHELL = [
   '/shop/',
   '/shop/index.html',

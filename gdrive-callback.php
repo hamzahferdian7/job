@@ -12,6 +12,7 @@
  *   7. Redirect ke dashboard dengan status sukses/gagal
  */
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/Backup/GoogleDriveOAuth.php';
 
 $RCLONE_CONF = __DIR__ . '/rclone.conf';
 $GDRIVE_CONF = __DIR__ . '/gdrive-config.json';
@@ -28,7 +29,7 @@ if (empty($oauth['client_id']) || empty($oauth['client_secret'])) {
 
 $clientId     = $oauth['client_id'];
 $clientSecret = $oauth['client_secret'];
-$redirectUri  = 'https://job.barokahcncmadura.my.id/gdrive-callback.php';
+$redirectUri  = BcmGoogleDriveOAuth::REDIRECT_URI;
 
 // ── Handle error dari Google ─────────────────────────────────────────────────
 if (isset($_GET['error'])) {
@@ -86,13 +87,14 @@ $confContent = file_exists($RCLONE_CONF) ? file_get_contents($RCLONE_CONF) : '';
 if (str_contains($confContent, '[gdrive]')) {
     $confContent = preg_replace(
         '/\[gdrive\].*?(?=\[|$)/s',
-        "[gdrive]\ntype = drive\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n\n",
+        "[gdrive]\ntype = drive\nscope = " . BcmGoogleDriveOAuth::RCLONE_SCOPE . "\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n\n",
         $confContent
     );
 } else {
-    $confContent .= "\n[gdrive]\ntype = drive\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n";
+    $confContent .= "\n[gdrive]\ntype = drive\nscope = " . BcmGoogleDriveOAuth::RCLONE_SCOPE . "\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n";
 }
 file_put_contents($RCLONE_CONF, $confContent);
+@chmod($RCLONE_CONF, 0660);
 
 // Also save token for Cashflow BCM app
 $cashflowTokenFile = '/home/barokah/cashflow/gdrive-token.json';
@@ -103,7 +105,7 @@ $cashflowTokenFile = '/home/barokah/cashflow/gdrive-token.json';
     'refresh_token' => $tokenData['refresh_token'] ?? '',
     'expiry' => date('c', time() + ($tokenData['expires_in'] ?? 3600)),
 ], JSON_PRETTY_PRINT));
-@chmod($cashflowTokenFile, 0666);
+@chmod($cashflowTokenFile, 0660);
 
 // Test koneksi
 $output = shell_exec("rclone about gdrive: --config " . escapeshellarg($RCLONE_CONF) . " --json 2>&1") ?: '';
@@ -115,6 +117,7 @@ if ($about && isset($about['total'])) {
     $gconf['enabled'] = true;
     $gconf['method'] = 'oauth';
     file_put_contents($GDRIVE_CONF, json_encode($gconf, JSON_PRETTY_PRINT));
+    @chmod($GDRIVE_CONF, 0660);
 
     $free = formatSize($about['free'] ?? 0);
     redirectWithSuccess("Google Drive terhubung! Sisa ruang: $free");

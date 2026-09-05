@@ -1,5 +1,11 @@
 {
   "name": "dashboard-bcm",
-  "version": "1.6.0",
-  "private": true
+  "version": "2.26.8-beta",
+  "private": true,
+  "scripts": {
+    "test": "node tests/vector-design.test.js && node tests/vector-access-policy.test.js && node tests/dxf-viewer-parser.test.js && node tests/stair-ui-contract.test.js && node tests/ready-pickup-contract.test.js && node tests/delivery-contract.test.js && node tests/custom-price.test.js && node tests/draft-download-route.test.js && node tests/customer-request-contract.test.js && php tests/draft-design-formatter.test.php && php tests/draft-size-access.test.php && php tests/production-instruction-formatter.test.php && php tests/ready-pickup-schedule.test.php && php tests/delivery-schedule.test.php && php tests/delivery-load-estimator.test.php && php tests/customer-request.test.php && php tools/check-backup-contract.php && php tests/backup-verifier.test.php",
+    "test:vector": "node tests/vector-design.test.js && node tests/vector-access-policy.test.js && node tests/dxf-viewer-parser.test.js && node tests/stair-ui-contract.test.js",
+    "test:price": "node tests/custom-price.test.js",
+    "test:backup": "php tools/check-backup-contract.php && php tests/backup-verifier.test.php"
+  }
 }

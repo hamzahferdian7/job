@@ -2,11 +2,22 @@
 
 Repository ini berisi source code dashboard Job Barokah CNC. GitHub dipakai untuk menyimpan kode aplikasi, bukan data upload, database, atau secret server.
 
+## Versi Snapshot
+
+- Versi: `2.26.8-beta`
+- Status: **BETA** — snapshot source terbaru untuk pengujian sebelum rilis stabil.
+- Tag Git: `v2.26.8-beta`
+
+File [`VERSION`](VERSION) menjadi penanda ringkas versi snapshot yang dicadangkan ke GitHub.
+
+Panduan resmi operasi pencadangan, penyambungan Google Drive, pemeriksaan health, dan disaster recovery ada di [docs/BACKUP-RECOVERY.md](docs/BACKUP-RECOVERY.md). Aturan keras untuk manusia/AI berada di [AGENTS.md](AGENTS.md).
+
 ## Isi GitHub
 
 Yang masuk repo:
 
 - Source PHP, HTML, JS, service worker, dan aset icon/logo.
+- Modul frontend terpisah di `assets/` serta pengujian mandiri di `tests/`.
 - `config.example.php` sebagai contoh config.
 - Struktur endpoint `japi/`, `api/`, `shop/`, `desainer/`, `asisten/`, `pelanggan/`.
 
@@ -29,7 +40,7 @@ Yang tidak masuk repo karena besar/sensitif:
 
 Untuk bisa recovery penuh setelah server install ulang, simpan ini di luar server utama, misalnya Google Drive/USB/server lain:
 
-1. Database `Dashboard_BCM`.
+1. Database `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, dan `whatsapp`.
 2. Folder media:
    - `designs/`
    - `payment/`
@@ -46,6 +57,7 @@ Untuk bisa recovery penuh setelah server install ulang, simpan ini di luar serve
    - nginx site config, biasanya `/etc/nginx/sites-available/job.conf`
    - PM2 dump, biasanya `/home/barokah/.pm2/dump.pm2`
    - systemd timer backup jika ada
+5. Paket `integrations_*.tar.gz` berisi source/config/lampiran Cashflow, Mitra, dan WhatsApp. Cache media/profil browser WhatsApp dipulihkan dengan login QR ulang, bukan disalin sebagai session live.
 
 ## Membuat Backup Manual
 
@@ -66,6 +78,53 @@ tar -czf backups/manual/config.tar.gz \
 ```
 
 Simpan isi `backups/manual/` ke tempat aman.
+
+## Pengujian Generator Vektor
+
+Generator SVG/DXF untuk ukuran Nota dan Penawaran berada di `assets/js/vector-design.js`.
+Aturan role dan batas status unduhan dipusatkan di `assets/js/vector-access-policy.js`.
+SVG tetap membuat satu bentuk untuk setiap pcs. DXF membuat satu bentuk per baris ukuran dan
+menaruh label seperti `3X` pada layer `JUMLAH`. Jarak horizontal dan vertikal antar-bentuk adalah
+1/6 tinggi rata-rata. DXF membuka kolom baru di kanan jika penambahan bentuk berikutnya membuat
+tinggi visual kolom melewati 150% panjang terpanjang; batas kanan label qty ikut diperhitungkan.
+Jarak qty dari sisi kanan serta tinggi font Arial Black-nya tetap 1/8 tinggi ukuran terkait.
+Catatan pada setiap baris ukuran ditempatkan di dalam bentuk terkait pada layer anotasi merah.
+Tinggi awal catatan adalah 1/8 tinggi ukuran, sama seperti qty. Teks dibungkus dan hanya diperkecil
+jika diperlukan supaya tidak keluar dari kotak; pada tangga digunakan bidang aman bagian bawah.
+TEXT catatan DXF memakai koordinat kiri/baseline eksplisit agar tetap berada di dalam kotak pada
+pembaca DXF lama yang mengabaikan pengaturan alignment tengah.
+Setiap ukuran juga memiliki dimensi panjang horizontal dan tinggi vertikal dengan label sentimeter.
+Pada DXF, garis dimensi memakai ACI 5 pada layer `DIMENSI_CM` (umumnya dibaca biru oleh Corel dan
+biru terang/cyan oleh Aspire), sedangkan angka dan satuan hitam memakai Arial Black pada
+`DIMENSI_TEXT_CM`. Perbedaan rona biru berasal dari pemetaan palet ACI tiap aplikasi, bukan font. Keduanya
+terpisah dari layer `KOTAK`/`TANGGA` yang menjadi geometri potong;
+geometri dan unit dasar file tetap mm.
+Item tangga baru memakai profil titik A-B-C-D-T dengan kotak `AB`, `BC`, `CD`, `AT`, dan `DT`.
+Maksimal empat nilai menjadi input manual; satu nilai lainnya dihitung dari persamaan profil. Kasus
+standar cukup mengisi `AB`, `AT`, dan `BC`; sejak `AB` diisi, `CD` langsung mengikutinya, lalu `DT`
+dihitung otomatis saat tinggi dan sisi miring tersedia. Jika `CD` diubah manual, profil boleh tidak
+lagi menjadi jajar genjang dan `DT` menyesuaikan. Angka manual
+ditandai merah dan hasil hitung abu-abu. Preview memakai satu skala seragam agar perbandingan panjang,
+tinggi, serta kemiringannya sesuai bentuk nyata. Kotak putus-putus merah menandai bounding box `P × T`
+yang dipakai untuk harga dan masuk ke Nota; garis ukur tegak `AT` berwarna abu-abu. Data tangga lama
+tanpa kode profil tetap kompatibel.
+Angka dimensi berada di tengah garis dengan padding kosong kecil. Ujung memakai kepala panah jika
+ruangnya cukup dan otomatis kembali menjadi tanda miring untuk ukuran yang terlalu sempit.
+Zona kosong garis memakai cadangan lebar font tambahan supaya garis tidak menyentuh satuan `cm`.
+Teks dimensi menyimpan titik center alignment dan titik kiri fallback. Group-code entitas `TEXT`
+ditulis dengan urutan standar DXF R12 supaya Corel dan Aspire membaca pusat serta spasi kiri-kanan
+secara lebih konsisten.
+Frontend Admin, Produksi, dan Desainer hanya menampilkan tombol DXF ukuran; generator SVG tetap
+tersedia sebagai modul internal untuk kompatibilitas data lama, tetapi tidak ditawarkan untuk unduhan.
+Nama file mengikuti pola `ukuran-{nama pelanggan}-{no jo}.dxf` agar mudah dicari tim produksi.
+Admin juga dapat membuka nama/ikon DXF terhubung pada riwayat Nota. File dibaca melalui
+`japi/dxf-viewer-file.php`, lalu `assets/js/dxf-viewer-parser.js` mengubah DXF lokal ke format
+kanvas yang sama dengan viewer File Nyasar tanpa membuka akses ke folder server lain.
+Jalankan pengujian geometri serta matriks akses dengan:
+
+```bash
+npm test
+```
 
 ## Install Ulang Server Dari Nol
 
@@ -122,6 +181,11 @@ return [
     'CASHFLOW_JOB_SYNC_KEY' => '',
     'WA_API_KEY' => '',
     'MITRA_IMAGE_API_KEY' => '',
+    'BUFFER_API_KEY' => '',
+    'BUFFER_ORGANIZATION_ID' => '',
+    'BUFFER_CHANNEL_IDS' => '',
+    'BUFFER_DEFAULT_MODE' => 'shareNow',
+    'BUFFER_PUBLIC_BASE_URL' => 'https://job.barokahcncmadura.my.id',
 ];
 ```
 
@@ -310,4 +374,3 @@ Buka dashboard di browser dan tes:
 - Buka buat nota.
 - Kirim/lihat pesan WA jika bot sudah aktif.
 - Cek data job lama muncul setelah restore database.
-

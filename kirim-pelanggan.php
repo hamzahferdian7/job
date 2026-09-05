@@ -244,9 +244,17 @@ if ($r['code'] !== 200) {
 
 // Advance status → REVIEW_DESAIN via direct DB update (non-fatal)
 try {
-    $pdo->prepare("UPDATE JobDetails SET status='REVIEW_DESAIN', updatedAt=NOW() WHERE id=? AND status='PROSES_DESAIN'")
-        ->execute([$sub['job_id']]);
-    notifySSE('job_changed', ['action' => 'status', 'id' => (int)$sub['job_id'], 'status' => 'REVIEW_DESAIN']);
+    $upd = $pdo->prepare("UPDATE JobDetails SET status='REVIEW_DESAIN', updatedAt=NOW() WHERE id=? AND status='PROSES_DESAIN'");
+    $upd->execute([$sub['job_id']]);
+    if ($upd->rowCount() > 0) {
+        notifySSE('job_changed', ['action' => 'status', 'id' => (int)$sub['job_id'], 'status' => 'REVIEW_DESAIN']);
+        shopNotifyWaGroupForJob($pdo, (int)$sub['job_id'], 'status', [
+            'from_status' => 'PROSES_DESAIN',
+            'to_status' => 'REVIEW_DESAIN',
+            'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+            'note' => 'Preview dikirim ke pelanggan',
+        ]);
+    }
 } catch (Exception $e) { /* non-fatal */ }
 
 jsonOk(['message' => 'Preview berhasil dikirim ke pelanggan.', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'customerPhone' => $phone]);

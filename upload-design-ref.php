@@ -55,5 +55,7 @@ $dest     = UPLOAD_DIR . $basename;
 
 if (!is_dir(UPLOAD_DIR)) mkdir(UPLOAD_DIR, 0775, true);
 if (!move_uploaded_file($f['tmp_name'], $dest)) jsonErr('Gagal menyimpan file', 500);
+@chmod($dest, 0644);
+jobStampImageTimestamp($dest, 'Referensi Job');
 
 jsonOk(['url' => UPLOAD_URL . $basename, 'filename' => $basename]);

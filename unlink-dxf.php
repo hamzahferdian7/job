@@ -81,6 +81,12 @@ if ($dxfCount === 0) {
                 ->execute([$jobId, 'ANTRI_CUTTING', 'SVG_TO_DXF', $actor, 'Semua DXF dilepas — kembali ke Convert SVG → DXF']);
         } catch (PDOException $e) { /* ignore */ }
         notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SVG_TO_DXF']);
+        shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
+            'from_status' => 'ANTRI_CUTTING',
+            'to_status' => 'SVG_TO_DXF',
+            'actor' => $actor,
+            'note' => 'Semua DXF dilepas, kembali ke Convert SVG ke DXF',
+        ]);
     }
 }
 

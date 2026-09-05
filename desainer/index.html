@@ -8,6 +8,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.27.10">
+<script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -84,7 +86,12 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 .modal-close{background:none;border:none;color:var(--text2);font-size:1.4rem;cursor:pointer;line-height:1;padding:0 4px}
 .modal-close:hover{color:var(--text)}
 .modal-body{padding:20px}
-.modal-footer{padding:14px 20px;border-top:1px solid var(--bg3);display:flex;justify-content:flex-end;gap:10px}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--bg3);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+/* Caption: tombol akses cepat ditempatkan tepat pada judul Detail Ukuran. */
+.designer-size-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.designer-size-heading h3{font-size:.82rem;color:var(--text2);margin:0}
+.designer-vector-inline{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.designer-vector-inline .btn{color:#67e8f9;border-color:rgba(103,232,249,.42);white-space:nowrap}
 
 /* ── Info grid ── */
 .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
@@ -245,6 +252,27 @@ body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10p
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent),#06b6d4);border-radius:8px}
 ::selection{background:rgba(79,126,248,.35);color:#fff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+
+/* ── Performance guard: pertahankan polish, kurangi repaint berat ── */
+body::before{animation:none!important;background-size:42px 42px,42px 42px,42px 42px;opacity:.24;will-change:auto}
+body::after{display:none!important}
+.topbar,.modal-overlay{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.topbar::after{animation:none!important;opacity:.55}
+.btn,.btn-theme,.dxf-part .btn-choose,.btn-add-part{isolation:isolate;transform:none!important;box-shadow:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease}
+.btn::after,.btn-theme::after,.dxf-part .btn-choose::after,.btn-add-part::after{display:none!important}
+.btn-primary{color:#fff!important}
+.btn-ghost,.btn-theme,.dxf-part .btn-choose,.btn-add-part{color:var(--text2)}
+.job-card,.gallery-card{contain:layout paint}
+.job-card>*,.gallery-card>*{position:relative;z-index:1}
+.job-card::before,.gallery-card::before{opacity:.12;z-index:0}
+.job-card:hover,.gallery-card:hover,.drop-area:hover{transform:none;box-shadow:var(--shadow)}
+.modal{animation:portalModalIn .16s ease-out}
+.history-thumb,.gallery-thumb,.preview-img,.approved-svg .svg-preview{transition:transform .14s ease}
+.gallery-thumb:hover,.preview-img:hover,.approved-svg .svg-preview:hover,.history-thumb:hover{filter:none;box-shadow:none}
+@media (hover:none),(max-width:768px){
+  .btn:hover,.btn-theme:hover,.dxf-part .btn-choose:hover,.btn-add-part:hover,.job-card:hover,.gallery-card:hover,.drop-area:hover{transform:none!important;box-shadow:none!important}
+  .job-card:hover::before,.gallery-card:hover::before{transform:translateX(-130%)!important}
+}
 </style>
 </head>
 <body>
@@ -292,6 +320,8 @@ body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10p
   </div>
 </div>
 
+<script src="/assets/js/vector-design.js?v=2.27.10"></script>
+<script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
 <script>
 const API = '';
 // Cek token: dsn_token (desainer) atau admin token (job_token)
@@ -329,6 +359,9 @@ function decodeJwt(t) {
 }
 const _jwtPayload = token ? decodeJwt(token) : null;
 const canImportDxf = !!(_jwtPayload?.can_import_dxf) || isAdminMode;
+// Caption: parameter d hanya membawa capability acak dan tidak mengungkap ID job.
+const _requestedSizeDxfCode = window.DraftSizeDownload?.codeFromSearch(window.location.search) || '';
+let _requestedSizeDxfHandled = false;
 
 // ── Theme ─────────────────────────────────────────────────────────────────
 function initTheme() {
@@ -353,7 +386,7 @@ function init() {
     showApp();
   } else {
     // Login dilakukan di halaman utama (/)
-    window.location.href = '/';
+    window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/';
   }
 }
 
@@ -363,11 +396,11 @@ function doLogout() {
     localStorage.removeItem('admin_desainer_mode');
     window.close();
     // Fallback jika window.close() diblokir browser
-    setTimeout(() => { window.location.href = '/'; }, 300);
+    setTimeout(() => { window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/'; }, 300);
   } else {
     token = ''; currentUser = null;
     localStorage.removeItem('dsn_token'); localStorage.removeItem('dsn_user');
-    window.location.href = '/';
+    window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/';
   }
 }
 
@@ -393,6 +426,7 @@ function showApp() {
   document.getElementById('userName').textContent = isAdminMode ? '👑 ' + name : name;
   // Admin mode: akses penuh seperti desainer (bisa submit, import DXF, dll)
   loadJobs();
+  if (_requestedSizeDxfCode) setTimeout(downloadRequestedDesignerSizeDxf, 100);
   // Smart polling: cek hash tiap 3 detik, fetch data hanya jika ada perubahan
   setInterval(checkForChanges, 3_000);
 }
@@ -463,6 +497,10 @@ function renderJobs(jobs) {
 
 function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
 function attrEsc(s){ return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;') }
+function pickApprovedSubmission(submissions) {
+  const subs = Array.isArray(submissions) ? submissions : [];
+  return subs.find(s => Number(s.is_approved) === 1) || subs[0] || null;
+}
 function normalizeDxfFile(f) {
   if (typeof f === 'string') return { filename: f, path: '' };
   return { filename: f?.filename || '', path: f?.path || '' };
@@ -475,6 +513,89 @@ function dlFile(url) {
   document.body.appendChild(ifr);
   setTimeout(() => ifr.remove(), 10000);
 }
+
+/** Caption: baca format ukuran lama maupun format {items: []} dengan satu jalur yang aman. */
+function designerVectorItems(job) {
+  try {
+    const parsed = JSON.parse(job?.size || job?.ukuran_items || '[]');
+    return Array.isArray(parsed) ? parsed : (parsed?.items || []);
+  } catch(e) { return []; }
+}
+
+function canDownloadDesignerVector(job) {
+  if (!window.VectorDesign || !window.VectorAccessPolicy || !job) return false;
+  const isAllowedRole = VectorAccessPolicy.canRoleDownload({
+    accountRole: _jwtPayload?.role,
+    permissions: _jwtPayload?.permissions,
+    adminMode: isAdminMode,
+  });
+  return isAllowedRole && VectorAccessPolicy.isStatusDownloadable(job.status);
+}
+
+/** Caption: pembuat markup khusus tombol pada judul Detail Ukuran. */
+function designerVectorButtonMarkup(job) {
+  if (!canDownloadDesignerVector(job)) return '';
+  const normalizedItems = VectorDesign.normalizeItems(designerVectorItems(job));
+  const count = normalizedItems.reduce((sum, item) => sum + item.qty, 0);
+  if (!count) return '';
+  return `
+    <button class="btn btn-ghost btn-sm" onclick="downloadDesignerSizeVector()" title="Unduh ${normalizedItems.length} ukuran DXF, total ${count} pcs">⬇ DXF</button>`;
+}
+
+/** Caption: hapus tombol inline jika status berubah saat modal masih terbuka. */
+function clearDesignerVectorInlineButtons() {
+  document.querySelectorAll('.designer-vector-inline').forEach(box => { box.innerHTML = ''; });
+}
+
+/** Caption: periksa ulang data server supaya status lama di modal tidak dapat dipakai untuk mengunduh. */
+async function downloadDesignerSizeVector() {
+  if (!canDownloadDesignerVector(currentJob)) {
+    clearDesignerVectorInlineButtons();
+    toast('DXF ukuran tidak tersedia mulai status Proses Cutting sampai Selesai.', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch('/designer-jobs.php', { headers: { 'Authorization': 'Bearer ' + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Gagal memeriksa status order');
+    const freshJob = (data.jobs || []).find(job => Number(job.id) === Number(currentJob.id));
+    if (!freshJob || !canDownloadDesignerVector(freshJob)) {
+      clearDesignerVectorInlineButtons();
+      toast('Order sudah masuk Proses Cutting atau tahap setelahnya.', 'error');
+      return;
+    }
+
+    currentJob = freshJob;
+    const layout = VectorDesign.download(
+      designerVectorItems(freshJob),
+      'dxf',
+      freshJob.order_number || `nota-${freshJob.id}`,
+      { documentNumber: freshJob.order_number || '', customerName: freshJob.customer_name || '' }
+    );
+    toast(`DXF berhasil dibuat: ${layout.shapeCount} ukuran, total ${layout.pieceCount} pcs, satuan mm.`);
+  } catch(e) {
+    toast('Gagal membuat file vektor: ' + e.message, 'error');
+  }
+}
+
+/** Caption: capability diselesaikan endpoint khusus; daftar job lain tidak pernah dicoba satu per satu. */
+async function downloadRequestedDesignerSizeDxf() {
+  if (!_requestedSizeDxfCode || _requestedSizeDxfHandled) return;
+  _requestedSizeDxfHandled = true;
+  history.replaceState({}, '', '/desainer/');
+  try {
+    const result = await DraftSizeDownload.download({ code: _requestedSizeDxfCode, token });
+    toast(`DXF ${result.job.order_number} berhasil dibuat: ${result.layout.shapeCount} ukuran, total ${result.layout.pieceCount} pcs.`);
+  } catch(e) {
+    if (e.status === 401) {
+      doLogout();
+      return;
+    }
+    toast(e.message || 'Link ukuran tidak dapat dibuka.', 'error');
+  }
+}
+
 let galleryDesignerPassword = '';
 let gallerySearchTimer = null;
 let gallerySize = localStorage.getItem('gallerySize') === 'std' ? 'std' : 'xl';
@@ -510,6 +631,7 @@ async function openGalleryModal() {
   `;
   const submitBtn = document.getElementById('submitBtn');
   if (submitBtn) submitBtn.style.display = 'none';
+  clearDesignerVectorInlineButtons();
   document.getElementById('modalOverlay').classList.add('open');
   updateGalleryMusicButton();
   startGalleryMusic();
@@ -778,6 +900,7 @@ function jobCardHtml(j) {
 let jobsCache = [];
 async function openModal(jobId) {
   jpgDataUrl = null; svgText = null; svgFileName = '';
+  clearDesignerVectorInlineButtons();
   stopGalleryMusic();
   document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
   const musicBtn = document.getElementById('galleryMusicBtn');
@@ -855,6 +978,10 @@ async function openModal(jobId) {
       ${job.notes ? `<div class="info-item full"><label>Catatan Order</label><div class="val">${esc(job.notes)}</div></div>` : ''}
       ${job.catatan_desainer ? `<div class="info-item full"><label>Catatan Desainer</label><div class="val">${esc(job.catatan_desainer)}</div></div>` : ''}
     </div>
+    <div class="designer-size-heading">
+      <h3>Detail Ukuran</h3>
+      <div class="designer-vector-inline">${designerVectorButtonMarkup(job)}</div>
+    </div>
     <table class="tbl">
       <thead><tr><th>No</th><th>Panjang</th><th>Lebar/T</th><th>Tebal</th><th>Qty</th><th>Catatan</th></tr></thead>
       <tbody>${itemRows || '<tr><td colspan="6" style="color:var(--text3);text-align:center">—</td></tr>'}</tbody>
@@ -867,15 +994,19 @@ async function openModal(jobId) {
     const revisiHtml = job.revisi_msg
       ? `<div class="revisi-box" style="margin-bottom:16px"><strong>📝 Catatan Revisi dari Admin:</strong>${esc(job.revisi_msg)}</div>` : '';
 
-    // Cari submission terakhir yang sudah dikirim WA (approved)
-    const approvedSub = submissions.find(s => s.wa_sent) || submissions[0];
+    const approvedSub = pickApprovedSubmission(submissions);
     let approvedHtml = '';
     if (approvedSub) {
+      const approvedSvgLink = approvedSub.svg_url
+        ? (Number(approvedSub.svg_may_be_overwritten) === 1
+          ? `<span style="color:var(--red);font-size:.8rem">⚠ SVG revisi ini tertimpa. Minta admin/desainer upload ulang SVG yang benar sebelum convert DXF.</span>`
+          : `<a class="svg-link" href="#" onclick="event.preventDefault();dlFile('${approvedSub.svg_url}')">⬇ Download SVG</a>`)
+        : '';
       approvedHtml = `<div class="approved-svg">
         <h3>✅ Desain yang Disetujui</h3>
         ${approvedSub.jpg_url ? `<img class="svg-preview" src="${approvedSub.jpg_url}" onerror="this.style.display='none'">` : ''}
         <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-          ${approvedSub.svg_url ? `<a class="svg-link" href="#" onclick="event.preventDefault();dlFile('${approvedSub.svg_url}')">⬇ Download SVG</a>` : ''}
+          ${approvedSvgLink}
           ${approvedSub.jpg_url ? `<a class="svg-link" href="${approvedSub.jpg_url}" target="_blank" style="background:var(--bg4);color:var(--text)">🖼 Lihat JPG</a>` : ''}
         </div>
       </div>`;
@@ -1028,6 +1159,7 @@ function closeModal() {
   const musicBtn = document.getElementById('galleryMusicBtn');
   if (musicBtn) musicBtn.style.display = 'none';
   currentJob = null; jpgDataUrl = null; svgText = null; svgFileName = '';
+  clearDesignerVectorInlineButtons();
   dxfFiles = []; _dxfPartCount = 1; _currentExistingDxf = [];
   // Reset submit button for next modal open
   const sb = document.getElementById('submitBtn');
@@ -1416,7 +1548,7 @@ function showUpdateBanner() {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 init();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=20260804-css-perf').then(reg => reg.update()).catch(() => {});
 </script>
 </body>
 </html>

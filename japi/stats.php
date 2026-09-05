@@ -64,7 +64,7 @@ while ($row = $stmt->fetch()) {
 // SIAP_JEMPUT terlambat = siap_jemput_at > deadline (bukan deadline < hari ini)
 $overdueStmt = $pdo->prepare(
     "SELECT COUNT(*) FROM JobDetails jd
-     WHERE jd.status NOT IN ('SELESAI','DELETE','SIAP_JEMPUT')
+     WHERE jd.status NOT IN ('SELESAI','DELETE','SIAP_JEMPUT','DALAM_PENGANTARAN')
        AND jd.deadline IS NOT NULL AND jd.deadline < CURDATE()
        AND jd.createdAt >= ?"
 );

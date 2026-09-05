@@ -51,6 +51,21 @@ try {
 enforceInternetAccess($pdo, $payload);
 designImageEnsureColumns($pdo);
 
+$approvedSubmissionId = 0;
+$approvedPath = null;
+try {
+    $hasApprovedSubmission = designImageHasApprovedSubmissionColumn($pdo);
+    $jobFields = $hasApprovedSubmission ? 'foto_approved, approved_submission_id' : 'foto_approved';
+    $jobStmt = $pdo->prepare("SELECT {$jobFields} FROM JobDetails WHERE id = ? LIMIT 1");
+    $jobStmt->execute([$jobOrderId]);
+    $jobRow = $jobStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $approvedSubmissionId = $hasApprovedSubmission ? (int)($jobRow['approved_submission_id'] ?? 0) : 0;
+    $approvedPath = designImageNormalizePublicPath($jobRow['foto_approved'] ?? null);
+} catch (Throwable $e) {
+    $approvedSubmissionId = 0;
+    $approvedPath = null;
+}
+
 $stmt = $pdo->prepare(
     "SELECT ds.*, du.name AS designer_name
      FROM DesignSubmissions ds
@@ -60,6 +75,24 @@ $stmt = $pdo->prepare(
 );
 $stmt->execute([$jobOrderId]);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$svgPathStats = [];
+foreach ($rows as $row) {
+    $svgPath = designImageNormalizePublicPath($row['svg_path'] ?? null);
+    if (!$svgPath) continue;
+    if (!isset($svgPathStats[$svgPath])) {
+        $svgPathStats[$svgPath] = ['count' => 0, 'latest_id' => 0, 'latest_at' => ''];
+    }
+    $svgPathStats[$svgPath]['count']++;
+    $submittedAt = (string)($row['submitted_at'] ?? '');
+    if (
+        $submittedAt > $svgPathStats[$svgPath]['latest_at']
+        || ($submittedAt === $svgPathStats[$svgPath]['latest_at'] && (int)$row['id'] > $svgPathStats[$svgPath]['latest_id'])
+    ) {
+        $svgPathStats[$svgPath]['latest_id'] = (int)$row['id'];
+        $svgPathStats[$svgPath]['latest_at'] = $submittedAt;
+    }
+}
 
 foreach ($rows as &$row) {
     if ((int)($row['designer_id'] ?? 0) === 0 && trim((string)($row['designer_name'] ?? '')) === '') {
@@ -71,8 +104,29 @@ foreach ($rows as &$row) {
     $row['jpg_local'] = designImageUrl($row, 'http://127.0.0.1:3003');
     $row['svg_local'] = $row['svg_path'] ? 'http://127.0.0.1:3003' . $row['svg_path'] : null;
     $row['has_no_wm'] = designImageHasClean($row);
+    $rowSourcePaths = array_filter([
+        designImageNormalizePublicPath($row['jpg_clean_path'] ?? null),
+        designImageNormalizePublicPath($row['jpg_path'] ?? null),
+    ]);
+    $row['is_approved'] = (
+        ($approvedSubmissionId > 0 && (int)$row['id'] === $approvedSubmissionId)
+        || ($approvedPath && in_array($approvedPath, $rowSourcePaths, true))
+    ) ? 1 : 0;
+    $svgPath = designImageNormalizePublicPath($row['svg_path'] ?? null);
+    $svgStat = $svgPath ? ($svgPathStats[$svgPath] ?? null) : null;
+    $row['svg_is_shared'] = ($svgStat && $svgStat['count'] > 1) ? 1 : 0;
+    $row['svg_may_be_overwritten'] = (
+        $svgStat
+        && $svgStat['count'] > 1
+        && (int)$row['id'] !== (int)$svgStat['latest_id']
+    ) ? 1 : 0;
 }
 unset($row);
 
 ob_clean();
-echo json_encode(['success' => true, 'submissions' => $rows]);
+echo json_encode([
+    'success' => true,
+    'approved_submission_id' => $approvedSubmissionId ?: null,
+    'approved_path' => $approvedPath,
+    'submissions' => $rows,
+]);

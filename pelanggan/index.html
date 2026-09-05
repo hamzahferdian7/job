@@ -84,6 +84,22 @@ tbody tr:hover{transform:translateX(2px)}
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent),#06b6d4);border-radius:8px}
 ::selection{background:rgba(59,130,246,.35);color:#fff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+
+/* ── Performance guard: pertahankan polish, kurangi repaint berat ── */
+body::before{animation:none!important;background-size:42px 42px,42px 42px,42px 42px;opacity:.22;will-change:auto}
+body::after{display:none!important}
+.modal-overlay{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.header::after{animation:none!important;opacity:.55}
+.btn{isolation:isolate;transform:none!important;box-shadow:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease}
+.btn::after{display:none!important}
+.btn-primary{color:#fff!important}
+.btn-ghost{color:var(--text2)}
+.card,.stat-box,.job-row{contain:layout paint}
+.card:hover,.stat-box:hover,tbody tr:hover{transform:none;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.modal{animation:rankModalIn .16s ease-out}
+@media (hover:none),(max-width:768px){
+  .btn:hover,.card:hover,.stat-box:hover,tbody tr:hover{transform:none!important;box-shadow:none!important}
+}
 </style>
 </head>
 <body>
@@ -149,7 +165,7 @@ function fmtDate(d) { if (!d) return '-'; return new Date(d).toLocaleDateString(
 const STATUS_COLORS = {
   DP_MASUK:'#ef4444',PROSES_DESAIN:'#f97316',REVIEW_DESAIN:'#f59e0b',SVG_TO_DXF:'#84cc16',
   ANTRI_CUTTING:'#22c55e',PROSES_CUTTING:'#14b8a6',FINISHING:'#06b6d4',QC:'#3b82f6',
-  SIAP_JEMPUT:'#6366f1',SELESAI:'#8b5cf6'
+  SIAP_JEMPUT:'#6366f1',DALAM_PENGANTARAN:'#0ea5e9',SELESAI:'#8b5cf6'
 };
 
 let _data = [];

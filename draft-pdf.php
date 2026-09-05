@@ -84,7 +84,8 @@ $infoFillColor = $isBahanPelanggan ? [255, 232, 232] : [240, 244, 255];
 $infoDrawColor = $isBahanPelanggan ? [230, 120, 120] : [180, 200, 240];
 $hasItemNotes = false;
 foreach ($items as $item) {
-    if (trim((string)($item['catatan'] ?? $item['notes'] ?? '')) !== '') {
+    $jenis = strtolower((string)($item['jenis'] ?? $item['type'] ?? ''));
+    if (trim((string)($item['catatan'] ?? $item['notes'] ?? '')) !== '' || in_array($jenis, ['tangga', 'stair', 'stairs'], true)) {
         $hasItemNotes = true;
         break;
     }
@@ -196,7 +197,21 @@ $pdf->SetTextColor(30, 30, 30);
 $fill = false;
 foreach ($items as $i => $item) {
     $pdf->SetFillColor($fill ? 245 : 255, $fill ? 247 : 255, $fill ? 255 : 255);
-    $catatan = ic($item['catatan'] ?? $item['notes'] ?? '');
+    // Caption: kolom catatan tangga membawa keenam kode profil untuk pemeriksaan ukuran produksi.
+    $jenis = strtolower((string)($item['jenis'] ?? $item['type'] ?? ''));
+    $isTangga = in_array($jenis, ['tangga', 'stair', 'stairs'], true);
+    $catatanRaw = trim((string)($item['catatan'] ?? $item['notes'] ?? ''));
+    if ($isTangga) {
+        $arah = strtolower((string)($item['arah_tangga'] ?? $item['arah'] ?? 'kanan')) === 'kiri' ? 'kiri' : 'kanan';
+        $profile = [];
+        foreach (['AB' => 'stair_ab', 'AT' => 'stair_at', 'BC' => 'stair_bc', 'CD' => 'stair_cd', 'DT' => 'stair_dt', 'DA' => 'stair_da'] as $code => $field) {
+            $value = $item[$field] ?? 0;
+            if ((float)$value > 0) $profile[] = $code . ' ' . rtrim(rtrim(number_format((float)$value, 2, ',', ''), '0'), ',') . 'cm';
+        }
+        $captionTangga = 'Tangga, naik ' . $arah . (count($profile) >= 5 ? ', ' . implode(', ', $profile) : '');
+        $catatanRaw = trim($captionTangga . ($catatanRaw !== '' ? ' - ' . $catatanRaw : ''));
+    }
+    $catatan = ic($catatanRaw);
     $pdf->Cell($cols['No'], 6, $i + 1, 1, 0, 'C', $fill);
     $pdf->Cell($cols['Panjang (cm)'], 6, number_format((float)($item['panjang'] ?? 0), 1), 1, 0, 'C', $fill);
     $pdf->Cell($cols['Lebar/Tinggi (cm)'], 6, number_format((float)($item['lebar']   ?? 0), 1), 1, 0, 'C', $fill);

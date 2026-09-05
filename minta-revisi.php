@@ -105,7 +105,18 @@ if ($WA_GROUP_DESAIN && $WA_BOT_URL) {
 
 // Update status langsung di DB ke SVG_TO_DXF
 // (Tidak pakai advance karena PROSES_DESAIN → advance = REVIEW_DESAIN bukan SVG_TO_DXF)
-$pdo->prepare("UPDATE JobDetails SET status='SVG_TO_DXF' WHERE id=?")->execute([$jobOrderId]);
+$actor = $payload['name'] ?? $payload['username'] ?? 'system';
+$pdo->prepare("UPDATE JobDetails SET status='SVG_TO_DXF', updatedAt=NOW() WHERE id=?")->execute([$jobOrderId]);
+try {
+    $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
+        ->execute([$jobOrderId, $job['status'] ?? null, 'SVG_TO_DXF', $actor, 'Minta revisi: ' . $pesanRevisi]);
+} catch (PDOException $e) { /* non-fatal */ }
 notifySSE('job_changed', ['action' => 'status', 'id' => $jobOrderId, 'status' => 'SVG_TO_DXF']);
+shopNotifyWaGroupForJob($pdo, $jobOrderId, 'status', [
+    'from_status' => $job['status'] ?? '',
+    'to_status' => 'SVG_TO_DXF',
+    'actor' => $actor,
+    'note' => 'Minta revisi: ' . $pesanRevisi,
+]);
 
 jsonOk(['message' => 'Permintaan revisi terkirim ke grup desainer. Status → Convert SVG → DXF.']);

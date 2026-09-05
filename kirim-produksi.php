@@ -2,6 +2,7 @@
 ob_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/design-image-lib.php';
+require_once __DIR__ . '/app/WhatsApp/ProductionInstructionFormatter.php';
 /**
  * Kirim desain final ke grup produksi (SVG + instruksi)
  * POST /kirim-produksi.php
@@ -135,6 +136,26 @@ $stmt->execute([$submissionId]);
 $sub = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$sub) jsonErr('Submission tidak ditemukan', 404);
 
+if (!empty($sub['svg_path'])) {
+    try {
+        $svgDupStmt = $pdo->prepare(
+            "SELECT id, revision_num
+             FROM DesignSubmissions
+             WHERE job_order_id = ?
+               AND svg_path = ?
+               AND (notes IS NULL OR notes NOT LIKE 'REVISI:%')
+             ORDER BY submitted_at DESC, id DESC
+             LIMIT 1"
+        );
+        $svgDupStmt->execute([$sub['job_id'], $sub['svg_path']]);
+        $latestSvgSub = $svgDupStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($latestSvgSub && (int)$latestSvgSub['id'] !== (int)$sub['id']) {
+            $label = (int)$sub['revision_num'] === 1 ? 'Desain Awal' : 'Revisi ke-' . ((int)$sub['revision_num'] - 1);
+            jsonErr("SVG {$label} sudah tertimpa oleh revisi yang lebih baru. Upload ulang SVG revisi yang disetujui sebelum kirim ke produksi.", 409);
+        }
+    } catch (Throwable $e) { /* validasi legacy non-fatal jika DB bermasalah */ }
+}
+
 // ─── LOOKUP SALES WA SESSION ─────────────────────────────────────────────
 $salesName = trim((string)($sub['sales_name'] ?? ''));
 $preferredSession = findWaSessionForSales($pdo, $salesName);
@@ -187,7 +208,12 @@ if (!empty($sub['svg_path'])) {
             if (!is_array($svgArr)) $svgArr = $existing ? [['path'=>$existing,'rev'=>0,'at'=>date('Y-m-d H:i:s')]] : [];
             $paths = array_map(fn($x) => is_array($x) ? (string)($x['path'] ?? '') : (string)$x, $svgArr);
             if (!in_array($sub['svg_path'], $paths, true)) {
-                $svgArr[] = ['path' => $sub['svg_path'], 'rev' => count($svgArr), 'at' => date('Y-m-d H:i:s')];
+                $svgArr[] = [
+                    'path' => $sub['svg_path'],
+                    'rev' => (int)($sub['revision_num'] ?? 0),
+                    'submission_id' => (int)($sub['id'] ?? 0),
+                    'at' => date('Y-m-d H:i:s'),
+                ];
                 $pdo->prepare("UPDATE JobDetails SET file_svg=?, updatedAt=NOW() WHERE id=?")
                     ->execute([json_encode($svgArr), $sub['job_id']]);
             }
@@ -216,7 +242,7 @@ foreach ($items as $idx => $item) {
 $tH = ['No','P','T','Tbl','Qty'];
 $tR = [];
 foreach ($items as $i => $item) {
-    $tR[] = [(string)($i+1), fmtNum($item['panjang']??0), fmtNum($item['lebar']??0), fmtNum($item['tebal']??0), (string)($item['qty']??1)];
+    $tR[] = [(string)($i+1), fmtNum($item['panjang']??0), fmtNum($item['lebar']??0), fmtNum($item['tebal']??0), (string)($item['qty']??1) . 'x'];
 }
 $nc = count($tH); $cw = [];
 for ($c=0;$c<$nc;$c++) {
@@ -230,15 +256,6 @@ $totalW = array_sum($cw) + $nc + 1;
 $tabelLines = ['```', $mkRow($tH), str_repeat('-',$totalW)];
 foreach ($tR as $row) { $tabelLines[] = $mkRow($row); }
 $tabelLines[] = '```';
-$itemNoteLines = [];
-foreach ($items as $i => $item) {
-    $note = trim((string)($item['catatan'] ?? $item['notes'] ?? ''));
-    if ($note !== '') $itemNoteLines[] = ($i + 1) . '. ' . $note;
-}
-if ($itemNoteLines) {
-    $tabelLines[] = "*Catatan per item:*";
-    foreach ($itemNoteLines as $line) $tabelLines[] = $line;
-}
 
 // ── Build variabel peringatan dan catatan ─────────────────────────────────
 $peringatanLines = [];
@@ -249,10 +266,7 @@ if ($warnings) {
 }
 $peringatanStr = implode("\n", $peringatanLines);
 
-$catatanParts = [];
-if (!empty($sub['order_notes']))       $catatanParts[] = $sub['order_notes'];
-if (!empty($sub['catatan_produksi']))  $catatanParts[] = '📌 _Catatan untuk Produksi:_ ' . $sub['catatan_produksi'];
-$catatanStr = $catatanParts ? implode("\n", $catatanParts) : '-';
+$catatanStr = productionInstructionBuildNotes($sub);
 
 // ── Build pesan WA produksi (dari template) ────────────────────────────────
 // Label bahan_dari
@@ -262,25 +276,11 @@ $bahanLabel = $bahanMap[$sub['bahan_dari'] ?? ''] ?? 'Dari Perusahaan';
 $salesLabel = $salesName !== '' ? $salesName : '-';
 $svgInfoPath = $destSvg ?: $svgLocal;
 $svgDisplayPath = formatFiberDataPath($svgInfoPath);
-$svgLocationInfo = $svgFile
-    ? "_Lokasi: {$svgDisplayPath}_"
-    : '';
-$svgNoWaBase = $destSvg
-    ? '📎 _File SVG tidak dikirim via WhatsApp. Gunakan file di folder fiber._'
-    : '📎 _File SVG tidak dikirim via WhatsApp. File belum tersalin ke folder fiber; gunakan SVG dari detail job._';
-if ($svgFile && $SEND_SVG_TO_PRODUCTION) {
-    $svgInfo = '📎 _File SVG terlampir. Konversi ke DXF lalu import ke sistem dashboard._';
-} elseif ($svgFile) {
-    $svgInfo = $svgNoWaBase . ($svgLocationInfo ? "\n\n{$svgLocationInfo}" : '');
-} else {
-    $svgInfo = '📎 _File SVG belum tersedia._';
-}
+$svgLocationInfo = $svgFile ? productionInstructionLocationLine($svgDisplayPath) : '';
 
-$templateRaw = getRawMsgTemplate('instruksi_produksi');
-$templateHasSales = strpos($templateRaw, '{nama_sales}') !== false;
-$templateHasSvgInfo = strpos($templateRaw, '{svg_info}') !== false;
+$templateRaw = productionInstructionSanitizeTemplate(getRawMsgTemplate('instruksi_produksi'));
 
-$textMsg = getMsgTemplate('instruksi_produksi', [
+$textMsg = productionInstructionRender($templateRaw, [
     'nomor_order'    => $sub['order_number'],
     'nama_pelanggan' => $sub['customer_name'],
     'alamat'         => $sub['customer_address'] ?: '-',
@@ -291,50 +291,35 @@ $textMsg = getMsgTemplate('instruksi_produksi', [
     'peringatan'     => $peringatanStr,
     'catatan'        => $catatanStr,
     'nama_sales'     => $salesLabel,
-    'svg_info'       => $svgInfo,
+    'svg_info'       => $svgLocationInfo,
 ]);
 
-if (!$SEND_SVG_TO_PRODUCTION && !$templateHasSvgInfo) {
-    $textMsg = str_replace(
-        [
-            '📎 _File SVG terlampir. Konversi ke DXF lalu import ke sistem dashboard._',
-            '_File SVG terlampir. Konversi ke DXF lalu import ke sistem dashboard._',
-        ],
-        $svgNoWaBase,
-        $textMsg
-    );
-}
 $textMsg = stripProductionSalesFooter($textMsg);
+$textMsg = productionInstructionEnsureLocation($textMsg, $svgLocationInfo);
 
-$footerLines = [];
-if (!$SEND_SVG_TO_PRODUCTION && !$templateHasSvgInfo) $footerLines[] = $svgLocationInfo ?: $svgInfo;
-if ($footerLines) {
-    $textMsg .= "\n\n" . implode("\n", $footerLines);
-}
-
-	// ── Send text message to produksi group (kunci ke WA sales/admin pemilik) ──
-	// Jangan fallback ke sales lain; jika WA pemilik tidak siap, simpan ke antrian.
-	$r1 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-message', [
-	    'number'      => $WA_GROUP_PRODUKSI,
-	    'message'     => $textMsg,
-	    '_strict_session' => true,
-	], 'Kirim ke produksi ' . ($sub['order_number'] ?? ''), $preferredSession);
-// Jika gagal tapi sudah di-buffer → lanjut (jangan block status advance)
-if (!$r1['ok'] && !($r1['buffered'] ?? false)) jsonErr('Gagal kirim pesan WA produksi: semua session offline', 502);
-$sendSession = ($r1['session'] ?? '') ?: $preferredSession;
-
-// ── Send JPG preview ke WA produksi ───────────────────────────────────────
+// ── Gabungkan gambar approved dan instruksi menjadi satu pesan WA ──────────
+// Caption: jika gambar tersedia, seluruh instruksi dikirim sebagai caption;
+// fallback teks hanya dipakai untuk data lama yang memang tidak memiliki gambar.
 $jpgSent = false;
 $jpgUrl = designImageUrl($sub, 'http://127.0.0.1:3003');
 if ($jpgUrl) {
-	    $rJpg = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
-	        'number'      => $WA_GROUP_PRODUKSI,
-	        'mediaUrl'    => $jpgUrl,
-	        'caption'     => '🖼️ Preview desain — ' . $sub['order_number'],
-	        '_strict_session' => true,
-	    ], 'JPG preview ' . ($sub['order_number'] ?? ''), $sendSession);
-    $jpgSent = ($rJpg['ok'] ?? false) || ($rJpg['buffered'] ?? false);
+    $r1 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+        'number'      => $WA_GROUP_PRODUKSI,
+        'mediaUrl'    => $jpgUrl,
+        'caption'     => $textMsg,
+        '_strict_session' => true,
+    ], 'Instruksi produksi bergambar ' . ($sub['order_number'] ?? ''), $preferredSession);
+    $jpgSent = ($r1['ok'] ?? false) || ($r1['buffered'] ?? false);
+} else {
+    $r1 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-message', [
+        'number'      => $WA_GROUP_PRODUKSI,
+        'message'     => $textMsg,
+        '_strict_session' => true,
+    ], 'Instruksi produksi tanpa gambar ' . ($sub['order_number'] ?? ''), $preferredSession);
 }
+// Jika gagal tapi sudah di-buffer → lanjut (jangan block status advance)
+if (!$r1['ok'] && !($r1['buffered'] ?? false)) jsonErr('Gagal kirim pesan WA produksi: semua session offline', 502);
+$sendSession = ($r1['session'] ?? '') ?: $preferredSession;
 
 // ── Send SVG as document ke WA ─────────────────────────────────────────────
 $svgSent = false;
@@ -358,10 +343,7 @@ try {
 	$upd = $pdo->prepare("UPDATE JobDetails SET status='SVG_TO_DXF', updatedAt=NOW() WHERE id=? AND status='REVIEW_DESAIN'");
 	$upd->execute([$sub['job_id']]);
 	$approvedSourcePath = designImageSourcePath($sub);
-	if ($approvedSourcePath) {
-	    $pdo->prepare("UPDATE JobDetails SET foto_approved = ? WHERE id = ?")
-	        ->execute([$approvedSourcePath, $sub['job_id']]);
-	}
+    designImageMarkApprovedSubmission($pdo, (int)$sub['job_id'], (int)$sub['id'], $approvedSourcePath);
     if ($upd->rowCount() > 0) {
         $statusChanged = true;
         // Catat history perubahan status
@@ -369,6 +351,12 @@ try {
             ->execute([$sub['job_id'], 'REVIEW_DESAIN', 'SVG_TO_DXF', $payload['name'] ?? $payload['username'] ?? 'system', 'Dikirim ke grup produksi']);
         notifySSE('job_changed', ['action' => 'status', 'id' => (int)$sub['job_id'], 'status' => 'SVG_TO_DXF']);
         syncToMitra($pdo, (int)$sub['job_id']);
+        shopNotifyWaGroupForJob($pdo, (int)$sub['job_id'], 'status', [
+            'from_status' => 'REVIEW_DESAIN',
+            'to_status' => 'SVG_TO_DXF',
+            'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
+            'note' => 'Dikirim ke grup produksi',
+        ]);
     } else {
         $statusNote = ' ⚠️ Status tidak berubah (bukan REVIEW_DESAIN).';
     }

@@ -1,0 +1,31 @@
+name: Safety Contract
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backup-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Reject runtime data and secrets
+        shell: bash
+        run: |
+          if git ls-files | grep -E '(^|/)(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json|rclone\.conf|\.env($|\.)|backups/|designs/|payment/)'; then
+            echo "Secret atau data runtime tidak boleh masuk GitHub." >&2
+            exit 1
+          fi
+
+      - name: Validate PHP syntax
+        shell: bash
+        run: |
+          while IFS= read -r file; do php -l "$file" >/dev/null; done < <(git ls-files '*.php')
+
+      - name: Enforce backup contract
+        run: php tools/check-backup-contract.php
+
+      - name: Run application tests
+        run: npm test

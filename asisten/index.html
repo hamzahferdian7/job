@@ -182,6 +182,27 @@ body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10p
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent),#06b6d4);border-radius:8px}
 ::selection{background:rgba(139,92,246,.35);color:#fff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}}
+
+/* ── Performance guard: pertahankan polish, kurangi repaint berat ── */
+body::before{animation:none!important;background-size:42px 42px,42px 42px,42px 42px;opacity:.24;will-change:auto}
+body::after{display:none!important}
+.topbar,.modal-overlay{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.topbar::after{animation:none!important;opacity:.55}
+.btn,.btn-theme,.fbtn{isolation:isolate;transform:none!important;box-shadow:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease}
+.btn::after,.btn-theme::after,.fbtn::after{display:none!important}
+.btn-primary,.btn-success,.fbtn.active{color:#fff!important}
+.btn-ghost,.btn-theme,.fbtn{color:var(--text2)}
+.sq-card{contain:layout paint}
+.sq-card>*{position:relative;z-index:1}
+.sq-card::before{opacity:.12;z-index:0}
+.sq-card:hover,.ref-upload:hover{transform:none;box-shadow:var(--shadow)}
+.modal{animation:assistantModalIn .16s ease-out}
+.ref-thumbs img{transition:transform .14s ease}
+.ref-thumbs img:hover{filter:none;box-shadow:none}
+@media (hover:none),(max-width:768px){
+  .btn:hover,.btn-theme:hover,.fbtn:hover,.sq-card:hover,.ref-upload:hover{transform:none!important;box-shadow:none!important}
+  .sq-card:hover::before{transform:translateX(-130%)!important}
+}
 </style>
 </head>
 <body>
@@ -199,7 +220,7 @@ body.light .modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(10p
       <div class="user-badge">Halo, <span id="userName">—</span></div>
       <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema">☀️</button>
       <button class="btn btn-ghost btn-sm" onclick="showProfile()">Profil</button>
-      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Keluar</button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()" style="color:var(--red);border-color:rgba(239,68,68,.35)">Keluar</button>
     </div>
   </div>
 
@@ -307,7 +328,6 @@ function formatRpShort(v) {
 }
 
 // ── AI Scan Ukuran ────────────────────────────────────────────────────────
-const OR_KEY = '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';
 
 function resizeForOCR(file) {
   return new Promise(resolve => {
@@ -342,74 +362,37 @@ function extractUkuran(text) {
   return sizes;
 }
 
+/**
+ * Caption: OCR diproses oleh endpoint server agar API key tidak pernah dikirim
+ * ke browser dan troubleshooting tetap terpusat pada satu integrasi.
+ */
 async function ocrWithOpenRouter(dataUrl) {
-  const base64 = dataUrl.split(',')[1];
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const imageResponse = await fetch(dataUrl);
+  const imageBlob = await imageResponse.blob();
+  const body = new FormData();
+  body.append('mode', 'size');
+  body.append('image', imageBlob, 'ocr.jpg');
+
+  const response = await fetch('/japi/ocr.php', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + OR_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'openai/gpt-4o-mini',
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + base64 } },
-          { type: 'text', text: `Anda adalah "Agent Barokah CNC", asisten cerdas untuk jasa laser cutting plat besi/galvanis/stainless/aluminium.
-
-TUGAS: Ekstrak SEMUA komponen ukuran dari gambar ini (bisa tulisan tangan, catatan, tabel, desain teknis).
-
-ATURAN EKSTRAKSI:
-- **Panjang** = dimensi sumbu X (horizontal), dalam CM.
-- **Tinggi** = dimensi sumbu Y (vertikal), dalam CM.
-- **Tebal** = ketebalan plat/material, dalam MM. Biasanya angka kecil (0.5-20). Ciri: ditulis "3mm", "t=3", "tebal 3".
-- **Qty** = kuantitas/jumlah. Ciri: "11X", "x2", "2pcs", "2 buah", "qty:2".
-
-SINGKATAN DIMENSI:
-- P/panjang = Panjang → field "panjang"
-- T/tinggi = Tinggi → field "tinggi"
-- L/lebar: jika berpasangan P → L=Tinggi; jika berpasangan T → L=Panjang
-
-CARA MEMBACA:
-- "120x80" → panjang=120, tinggi=80
-- "120x80x3" → panjang=120, tinggi=80, tebal=3
-- "120 x 80 3mm 2x" → panjang=120, tinggi=80, tebal=3, qty=2
-- Angka dengan "mm" dan nilai <25 = TEBAL
-- Jika dimensi dalam mm (1200mm), konversi ke CM (120)
-- HANYA ekstrak yang tertulis di gambar
-
-HANYA balas JSON array tanpa markdown/codeblock.
-Format: [{"panjang":120,"tinggi":80,"tebal":3,"qty":2}]
-Jika tidak ada ukuran: []` }
-        ]
-      }]
-    })
+    headers: { 'Authorization': 'Bearer ' + token },
+    body,
   });
-  if (res.status === 402 || res.status === 429) throw new Error('SALDO_HABIS');
-  if (!res.ok) throw new Error('AI_HTTP_' + res.status);
-  const data = await res.json();
-  if (data.error?.code === 402 || data.error?.message?.includes('insufficient')) throw new Error('SALDO_HABIS');
-  if (data.error) throw new Error('AI_ERROR: ' + (data.error.message || JSON.stringify(data.error)));
-  const content = data.choices?.[0]?.message?.content || '[]';
-  const clean = content.replace(/```[a-z]*\n?/g, '').replace(/```/g, '').trim();
+  const responseText = await response.text();
+  let data = {};
   try {
-    const parsed = JSON.parse(clean);
-    if (Array.isArray(parsed)) return parsed.map(s => ({
-      panjang: s.panjang || s.length || s.width || s.p || 0,
-      tinggi:  s.tinggi  || s.lebar || s.height || s.t || s.l || 0,
-      tebal:   s.tebal   || s.thickness || s.tb || undefined,
-      qty:     s.qty     || s.jumlah || s.quantity || undefined,
-    }));
-    return parsed;
-  } catch (e) {
-    const nums = clean.match(/\d+[.,]?\d*/g);
-    if (nums && nums.length >= 2) {
-      const pairs = [];
-      for (let i = 0; i < nums.length - 1; i += 2) {
-        pairs.push({ panjang: parseFloat(nums[i]), tinggi: parseFloat(nums[i+1]) });
-      }
-      return pairs;
-    }
-    return [];
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch (error) {
+    throw new Error(responseText ? responseText.slice(0, 160) : 'OCR server tidak mengembalikan JSON');
   }
+  if (!response.ok) {
+    const message = data.error || data.message || ('OCR_HTTP_' + response.status);
+    if (response.status === 402 || /saldo|quota|insufficient/i.test(message)) {
+      throw new Error('SALDO_HABIS');
+    }
+    throw new Error(message);
+  }
+  return Array.isArray(data.sizes) ? data.sizes : [];
 }
 
 async function scanUkuranQt(input) {
@@ -1438,7 +1421,7 @@ setInterval(() => { loadSQList(); }, 30000); // Refresh setiap 30 detik
 
 // ── Start ──────────────────────────────────────────────────────────────────
 init();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=20260804-css-perf').then(reg => reg.update()).catch(() => {});
 </script>
 </body>
 </html>

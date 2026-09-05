@@ -4,6 +4,8 @@
  * GET    → list all holidays (optional ?year=2026)
  * POST   → add holiday {date, name, recurring}
  * DELETE → ?id=N delete holiday
+ * GET/POST ?schedule=1 → baca/simpan jam penjemputan dan jadwal lembur
+ * GET/POST ?delivery_schedule=1 → baca/simpan hari dan jam armada pengantaran
  */
 require_once dirname(__DIR__) . '/db.php';
 
@@ -36,6 +38,15 @@ enforceInternetAccess($pdo, $user);
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
+    if (isset($_GET['delivery_schedule'])) {
+        echo json_encode(['schedule' => deliveryScheduleFromDatabase($pdo)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (isset($_GET['schedule'])) {
+        echo json_encode(['schedule' => readyPickupScheduleFromDatabase($pdo)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     $year = $_GET['year'] ?? null;
     if ($year) {
         // Return holidays for specific year (including recurring from any year)
@@ -54,6 +65,39 @@ if (!$isAdmin) jsonErr('Hanya admin yang bisa mengelola hari libur', 403);
 
 if ($method === 'POST') {
     $body = json_decode(file_get_contents('php://input'), true);
+
+    if (isset($_GET['delivery_schedule'])) {
+        // Caption: hari armada disimpan terpusat agar form dan pesan pelanggan selalu sama.
+        $schedule = deliveryNormalizeSchedule(is_array($body['schedule'] ?? null) ? $body['schedule'] : []);
+        $pdo->prepare(
+            "INSERT INTO Settings (`key`, value, createdAt, updatedAt)
+             VALUES (?, ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = NOW()"
+        )->execute([
+            DELIVERY_SCHEDULE_SETTING_KEY,
+            json_encode($schedule, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        notifySSE('delivery_schedule_changed', []);
+        echo json_encode(['ok' => true, 'schedule' => $schedule], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if (isset($_GET['schedule'])) {
+        // Caption: simpan satu dokumen jadwal tervalidasi agar UI dan pengirim WA selalu sejalan.
+        $schedule = readyPickupNormalizeSchedule(is_array($body['schedule'] ?? null) ? $body['schedule'] : []);
+        $pdo->prepare(
+            "INSERT INTO Settings (`key`, value, createdAt, updatedAt)
+             VALUES (?, ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = NOW()"
+        )->execute([
+            READY_PICKUP_SCHEDULE_SETTING_KEY,
+            json_encode($schedule, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        notifySSE('pickup_schedule_changed', []);
+        echo json_encode(['ok' => true, 'schedule' => $schedule], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     $date = trim($body['date'] ?? '');
     $name = trim($body['name'] ?? '');
     $recurring = !empty($body['recurring']) ? 1 : 0;

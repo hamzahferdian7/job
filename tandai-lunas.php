@@ -1,6 +1,7 @@
 <?php
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/payment-proof-lib.php';
 /**
  * POST /tandai-lunas.php  (multipart/form-data)
  * Auth: Bearer JWT (job_admin, job_finance, job_finishing)
@@ -15,8 +16,6 @@ require_once __DIR__ . '/db.php';
  *
  * Efek: is_paid = 1 (dp_amount TIDAK diubah — tetap nilai DP aktual yang tersimpan)
  */
-
-define('BUKTI_DIR', __DIR__ . '/designs/bukti-pelunasan');
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -58,19 +57,28 @@ try {
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
 
-$stmt = $pdo->prepare("SELECT id, order_number, status, total_price, diskon, dp_amount, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
+$stmt = $pdo->prepare("SELECT id, order_number, sales_name, status, total_price, diskon, dp_amount, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
 $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job order tidak ditemukan', 404);
 if ($job['status'] !== 'SIAP_JEMPUT') jsonErr('Job harus dalam status Siap Dijemput');
 if ($job['is_paid']) jsonErr('Pembayaran sudah dikonfirmasi sebelumnya');
 
+$isAdmin = in_array('job_admin', $perms, true);
+$isFinishing = in_array('job_finishing', $perms, true);
+$isSales = in_array('job_finance', $perms, true);
+$actorName = trim((string)($payload['name'] ?? $payload['username'] ?? ''));
+$isOwner = $actorName !== '' && strcasecmp(trim((string)($job['sales_name'] ?? '')), $actorName) === 0;
+if (!$isAdmin && !$isFinishing && !($isSales && $isOwner)) {
+    jsonErr('Akses ditolak: sales hanya dapat mengonfirmasi pembayaran job miliknya sendiri', 403);
+}
+
 $sisa = max(0.0, (float)$job['total_price'] - (float)($job['diskon'] ?? 0) - (float)($job['dp_amount'] ?? 0));
 
 // ── Validasi berdasarkan tipe ──────────────────────────────────────────────
 if ($tipe !== 'langsung') {
     // Perlu foto + nominal
-    $hasFile = !empty($_FILES['bukti']) && $_FILES['bukti']['error'] === UPLOAD_ERR_OK;
+    $hasFile = !empty($_FILES['bukti']) && (int)($_FILES['bukti']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
     if ($sisa > 50000 && !$hasFile) jsonErr('Foto bukti pembayaran harus diupload');
     if ($sisa > 50000 && $nominal <= 0) jsonErr('Nominal pembayaran harus diisi');
     if ($sisa > 50000 && $nominal < $sisa) {
@@ -94,20 +102,16 @@ if ($tipe !== 'langsung') {
 
 // ── Simpan foto bukti (jika ada) ──────────────────────────────────────────
 $buktiPath = null;
-if (!empty($_FILES['bukti']) && $_FILES['bukti']['error'] === UPLOAD_ERR_OK) {
-    if (!is_dir(BUKTI_DIR)) @mkdir(BUKTI_DIR, 0777, true);
-    $origName  = basename($_FILES['bukti']['name'] ?? 'bukti.jpg');
-    $ext       = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-    if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-        $orderSlug = preg_replace('/[^A-Za-z0-9\-]/', '-', $job['order_number']);
-        $fname     = $orderSlug . '-bukti-' . date('Ymd-His') . '.' . $ext;
-        $fpath     = BUKTI_DIR . '/' . $fname;
-        if (move_uploaded_file($_FILES['bukti']['tmp_name'], $fpath)) {
-            @chmod($fpath, 0644);
-            $buktiPath = '/designs/bukti-pelunasan/' . $fname;
-        }
+if (!empty($_FILES['bukti']) && (int)($_FILES['bukti']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+    try {
+        $buktiPath = storeJobPaymentProof($_FILES['bukti'], $jobId, (string)$job['order_number'], 'finishing');
+    } catch (PaymentProofUploadException $e) {
+        jsonErr($e->getMessage(), $e->httpStatus);
     }
 }
+
+// Caption: pembayaran tidak boleh dicatat bila foto wajib gagal disimpan permanen.
+if ($sisa > 50000 && !$buktiPath) jsonErr('Bukti pembayaran wajib tersimpan sebelum pelunasan dicatat', 500);
 
 // ── Insert Payments record untuk pelunasan ─────────────────────────────────
 $payAmount = $nominal ?: round($sisa);
@@ -127,14 +131,12 @@ try {
         true
     );
 } catch (Throwable $e) {
-    try {
-        $pdo->prepare("INSERT INTO Payments (job_id, amount, method, proof_url, recorded_by, notes) VALUES (?,?,?,?,?,?)")
-            ->execute([$jobId, $payAmount, $payMethod, $buktiPath, $actor, 'Pelunasan']);
-        recalcJobPayment($pdo, $jobId, true);
-    } catch (Throwable $e2) {
-        $pdo->prepare("UPDATE JobDetails SET is_paid = 1, updatedAt = NOW() WHERE id = ?")->execute([$jobId]);
-    }
+    error_log('Gagal mencatat pelunasan job #' . $jobId . ': ' . $e->getMessage());
+    jsonErr('Bukti tersimpan, tetapi riwayat pembayaran gagal dicatat. Hubungi admin dan jangan upload ulang.', 500);
 }
+
+// Caption: simpan indeks cadangan hanya setelah relasi Payments berhasil dibuat.
+rememberJobPaymentProof($jobId, $buktiPath);
 
 // ── Hitung komisi jika SQ asal ada CommissionConfig ─────────────────────
 try { calculateCommission($pdo, $jobId); } catch (Exception $e) { /* silent */ }
@@ -144,6 +146,21 @@ foreach ($affectedIds as $affectedJobId) {
     notifySSE('job_changed', ['action' => 'paid', 'id' => (int)$affectedJobId]);
     syncToMitra($pdo, (int)$affectedJobId);
     syncClientOmset($pdo, (int)$affectedJobId);
+    $affectedAmount = (int)$affectedJobId === $jobId ? (float)($allocation['source_amount'] ?? $payAmount) : 0.0;
+    foreach (($allocation['allocations'] ?? []) as $allocationRow) {
+        if ((int)($allocationRow['job_id'] ?? 0) === (int)$affectedJobId) {
+            $affectedAmount = (float)($allocationRow['amount'] ?? 0);
+            break;
+        }
+    }
+    shopNotifyWaGroupForJob($pdo, (int)$affectedJobId, 'payment', [
+        'event_key' => 'payment:lunas:' . ((int)($allocation['source_payment_id'] ?? 0) ?: $jobId) . ':' . (int)$affectedJobId,
+        'payment_id' => (int)($allocation['source_payment_id'] ?? 0),
+        'amount' => $affectedAmount > 0 ? $affectedAmount : $payAmount,
+        'method' => $payMethod,
+        'actor' => $actor,
+        'note' => 'Pelunasan',
+    ]);
 }
 syncCashflowJobPaymentsForJobs($pdo, $affectedIds);
 

@@ -9,4 +9,9 @@ return [
     'CASHFLOW_JOB_SYNC_KEY' => '',
     'WA_API_KEY' => '',
     'MITRA_IMAGE_API_KEY' => '',
+    'BUFFER_API_KEY' => '',
+    'BUFFER_ORGANIZATION_ID' => '',
+    'BUFFER_CHANNEL_IDS' => '',
+    'BUFFER_DEFAULT_MODE' => 'shareNow',
+    'BUFFER_PUBLIC_BASE_URL' => 'https://job.barokahcncmadura.my.id',
 ];
