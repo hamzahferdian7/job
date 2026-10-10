@@ -8,13 +8,13 @@
  *   3. User login + izinkan akses Drive
  *   4. Google redirect ke URL ini dengan ?code=XXX
  *   5. PHP exchange code → access_token + refresh_token
- *   6. Simpan token ke rclone.conf
+ *   6. Simpan token privat dan uji Google Drive API langsung
  *   7. Redirect ke dashboard dengan status sukses/gagal
  */
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/app/Backup/GoogleDriveOAuth.php';
+require_once __DIR__ . '/app/Backup/GoogleDriveClient.php';
 
-$RCLONE_CONF = __DIR__ . '/rclone.conf';
 $GDRIVE_CONF = __DIR__ . '/gdrive-config.json';
 $OAUTH_CONF  = __DIR__ . '/gdrive-oauth.json';
 
@@ -27,10 +27,6 @@ if (empty($oauth['client_id']) || empty($oauth['client_secret'])) {
     redirectWithError('Client ID atau Secret belum diisi.');
 }
 
-$clientId     = $oauth['client_id'];
-$clientSecret = $oauth['client_secret'];
-$redirectUri  = BcmGoogleDriveOAuth::REDIRECT_URI;
-
 // ── Handle error dari Google ─────────────────────────────────────────────────
 if (isset($_GET['error'])) {
     redirectWithError('Google menolak: ' . ($_GET['error_description'] ?? $_GET['error']));
@@ -42,87 +38,41 @@ if (!$code) {
     redirectWithError('Tidak ada authorization code dari Google.');
 }
 
-// Exchange code for tokens
-$tokenUrl = 'https://oauth2.googleapis.com/token';
-$postData = http_build_query([
-    'code'          => $code,
-    'client_id'     => $clientId,
-    'client_secret' => $clientSecret,
-    'redirect_uri'  => $redirectUri,
-    'grant_type'    => 'authorization_code',
-]);
+try {
+    // Caption: token Dashboard disimpan di gdrive-oauth.json dan tidak pernah masuk source/GitHub.
+    $tokenData = BcmGoogleDriveOAuth::exchangeAuthorizationCode($OAUTH_CONF, $code);
+    BcmGoogleDriveOAuth::storeAuthorizationResponse($OAUTH_CONF, $tokenData);
 
-$ch = curl_init($tokenUrl);
-curl_setopt_array($ch, [
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => $postData,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT        => 15,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
-]);
-$response = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
+    // Caption: Cashflow tetap menerima salinan token privat karena merupakan paket integrasi terpisah.
+    $storedOAuth = json_decode((string)file_get_contents($OAUTH_CONF), true) ?: [];
+    $cashflowTokenFile = '/home/barokah/cashflow/gdrive-token.json';
+    $cashflowPayload = [
+        'client_id' => $storedOAuth['client_id'] ?? '',
+        'client_secret' => $storedOAuth['client_secret'] ?? '',
+        'access_token' => $storedOAuth['access_token'] ?? '',
+        'refresh_token' => $storedOAuth['refresh_token'] ?? '',
+        'expiry' => date('c', (int)($storedOAuth['expires_at'] ?? time() + 3600)),
+    ];
+    if (is_file($cashflowTokenFile) && file_put_contents(
+        $cashflowTokenFile,
+        json_encode($cashflowPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL
+    ) !== false) {
+        @chmod($cashflowTokenFile, 0660);
+    }
 
-if (!$response || $httpCode !== 200) {
-    $err = json_decode($response, true);
-    redirectWithError('Gagal tukar code: ' . ($err['error_description'] ?? $response ?? 'HTTP ' . $httpCode));
-}
-
-$tokenData = json_decode($response, true);
-if (empty($tokenData['access_token'])) {
-    redirectWithError('Response token tidak valid: ' . substr($response, 0, 200));
-}
-
-// Format token untuk rclone: JSON string dalam 1 baris
-$rcloneToken = json_encode([
-    'access_token'  => $tokenData['access_token'],
-    'token_type'    => $tokenData['token_type'] ?? 'Bearer',
-    'refresh_token' => $tokenData['refresh_token'] ?? '',
-    'expiry'        => date('c', time() + ($tokenData['expires_in'] ?? 3600)),
-]);
-
-// Simpan ke rclone.conf
-$confContent = file_exists($RCLONE_CONF) ? file_get_contents($RCLONE_CONF) : '';
-if (str_contains($confContent, '[gdrive]')) {
-    $confContent = preg_replace(
-        '/\[gdrive\].*?(?=\[|$)/s',
-        "[gdrive]\ntype = drive\nscope = " . BcmGoogleDriveOAuth::RCLONE_SCOPE . "\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n\n",
-        $confContent
-    );
-} else {
-    $confContent .= "\n[gdrive]\ntype = drive\nscope = " . BcmGoogleDriveOAuth::RCLONE_SCOPE . "\nclient_id = $clientId\nclient_secret = $clientSecret\ntoken = $rcloneToken\n";
-}
-file_put_contents($RCLONE_CONF, $confContent);
-@chmod($RCLONE_CONF, 0660);
-
-// Also save token for Cashflow BCM app
-$cashflowTokenFile = '/home/barokah/cashflow/gdrive-token.json';
-@file_put_contents($cashflowTokenFile, json_encode([
-    'client_id' => $clientId,
-    'client_secret' => $clientSecret,
-    'access_token' => $tokenData['access_token'],
-    'refresh_token' => $tokenData['refresh_token'] ?? '',
-    'expiry' => date('c', time() + ($tokenData['expires_in'] ?? 3600)),
-], JSON_PRETTY_PRINT));
-@chmod($cashflowTokenFile, 0660);
-
-// Test koneksi
-$output = shell_exec("rclone about gdrive: --config " . escapeshellarg($RCLONE_CONF) . " --json 2>&1") ?: '';
-$about  = json_decode($output, true);
-
-if ($about && isset($about['total'])) {
-    // Sukses! Enable auto upload
+    // Caption: koneksi dinyatakan sukses hanya setelah endpoint kapasitas Drive merespons valid.
+    $client = new BcmGoogleDriveClient($OAUTH_CONF, $GDRIVE_CONF);
+    $about = $client->about();
     $gconf = file_exists($GDRIVE_CONF) ? (json_decode(file_get_contents($GDRIVE_CONF), true) ?: []) : [];
     $gconf['enabled'] = true;
-    $gconf['method'] = 'oauth';
+    $gconf['method'] = 'google-drive-api';
     file_put_contents($GDRIVE_CONF, json_encode($gconf, JSON_PRETTY_PRINT));
     @chmod($GDRIVE_CONF, 0660);
 
     $free = formatSize($about['free'] ?? 0);
     redirectWithSuccess("Google Drive terhubung! Sisa ruang: $free");
-} else {
-    redirectWithError('Token tersimpan tapi koneksi gagal: ' . substr($output, 0, 200));
+} catch (Throwable $exception) {
+    redirectWithError($exception->getMessage());
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

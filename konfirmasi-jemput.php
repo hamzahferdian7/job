@@ -65,6 +65,7 @@ try {
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
 ensureDeliverySchema($pdo);
+ensureReviewVoucherSchema($pdo);
 
 $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
 $stmt->execute([$jobId]);
@@ -120,7 +121,7 @@ try {
     // Caption: capability download ukuran dikosongkan segera setelah serah-terima selesai.
     draftSizeAccessInvalidate($pdo, $jobId, 'SELESAI');
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SELESAI']);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
         'from_status' => 'SIAP_JEMPUT',
         'to_status' => 'SELESAI',
@@ -198,9 +199,47 @@ if ($WA_API_KEY && $WA_BOT_URL) {
     }
 }
 
+// Caption keamanan: promo pelanggan hanya berjalan setelah mode produksi diaktifkan; mode tes tidak pernah memakai nomor nota.
+$custPhone = ReviewVoucherService::normalizePhone($job['customer_phone'] ?? '');
+$reviewVoucherService = new ReviewVoucherService($pdo);
+$reviewLive = ReviewVoucherService::liveSendingEnabled($pdo);
+$alreadyHasVoucher = $reviewVoucherService->customerAlreadyHasVoucher($custPhone);
+$reviewAllowed = customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_REVIEW);
+$reviewWa = [
+    'ok' => false,
+    'buffered' => false,
+    'skipped' => true,
+    'mode' => $reviewLive ? 'live' : 'test',
+    'reason' => !$reviewAllowed ? 'customer_excluded' : ($alreadyHasVoucher ? 'voucher_exists' : ($reviewLive ? 'wa_unavailable' : 'test_mode')),
+    'messages' => [],
+];
+if ($reviewAllowed && $reviewLive && !$alreadyHasVoucher && $custPhone && $WA_API_KEY && $WA_BOT_URL) {
+    $reviewMessages = ReviewVoucherService::completionMessages(
+        $job,
+        getRawMsgTemplate('ulasan_selesai_pelanggan'),
+        getRawMsgTemplate('voucher_ulasan_pelanggan')
+    );
+    $results = [];
+    foreach ($reviewMessages as $index => $reviewMessage) {
+        $results[] = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-message', [
+            'number' => $custPhone,
+            'message' => $reviewMessage,
+            '_preferred_session' => $preferredSession,
+            '_strict_session' => true,
+            '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_REVIEW,
+        ], 'Pesan ulasan ' . ($index + 1) . ' ' . $job['order_number'], $preferredSession);
+    }
+    $reviewWa = [
+        'ok' => count($results) === 2 && !array_filter($results, static fn(array $item): bool => empty($item['ok'])),
+        'buffered' => (bool)array_filter($results, static fn(array $item): bool => !empty($item['buffered'])),
+        'skipped' => false,
+        'mode' => 'live',
+        'reason' => null,
+        'messages' => $results,
+    ];
+}
+
 // Jika fallback → notif ke sales bahwa WA-nya offline
-$custPhone = preg_replace('/[^0-9]/', '', $job['customer_phone'] ?? '');
-if (str_starts_with($custPhone, '0')) $custPhone = '62' . substr($custPhone, 1);
 if ($isFallback && $salesPhone) {
     $notifMsg = "⚠️ *Notifikasi Sistem*\n\nWA kamu sedang tidak terhubung.\n"
         . "Notifikasi pesanan selesai sudah dikirim via WA aktif.\n\n"
@@ -216,6 +255,7 @@ jsonOk([
     'platNomor'          => $platNomor,
     'kendaraanPhotoPath' => $kendaraanPhotoPath,
     'wa_sent'            => $waOk,
+    'reviewWa'           => $reviewWa,
     'usedSession'        => $usedSession,
     'extraNotif'         => $extraNotif,
 ]);

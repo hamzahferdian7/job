@@ -4,13 +4,23 @@ Repository ini berisi source code dashboard Job Barokah CNC. GitHub dipakai untu
 
 ## Versi Snapshot
 
-- Versi: `2.26.8-beta`
-- Status: **BETA** — snapshot source terbaru untuk pengujian sebelum rilis stabil.
-- Tag Git: `v2.26.8-beta`
+- Versi: `2.31.4`
+- Status: pengembangan aktif; paket BCM Print Agent memerlukan instalasi satu kali pada komputer printer kantor.
+- Tag Git terakhir di GitHub tetap menjadi referensi histori source yang sudah dipublikasikan.
 
 File [`VERSION`](VERSION) menjadi penanda ringkas versi snapshot yang dicadangkan ke GitHub.
 
 Panduan resmi operasi pencadangan, penyambungan Google Drive, pemeriksaan health, dan disaster recovery ada di [docs/BACKUP-RECOVERY.md](docs/BACKUP-RECOVERY.md). Aturan keras untuk manusia/AI berada di [AGENTS.md](AGENTS.md).
+
+Panduan penerbitan, penukaran, aturan satu akun Google, dan troubleshooting voucher ulasan Rp50.000 ada di [docs/VOUCHER-ULASAN-GOOGLE.md](docs/VOUCHER-ULASAN-GOOGLE.md).
+
+Panduan instalasi, penggunaan, status proses, keamanan, dan troubleshooting printer USB kantor ada di [docs/BCM-PRINT-AGENT.md](docs/BCM-PRINT-AGENT.md).
+
+Kontrak urutan sesi sales, WA Utama, handoff manual, caption ringkas, dan troubleshooting pengiriman WhatsApp ada di [docs/WHATSAPP-FALLBACK.md](docs/WHATSAPP-FALLBACK.md). Aturan ini wajib dibaca sebelum mengubah alur WA berbasis identitas sales/admin.
+
+Panduan alarm istirahat/lembur, hari kerja, kalender libur, pembatasan akun Produksi/TV, dan troubleshooting audio ada di [docs/TV-ANNOUNCEMENTS.md](docs/TV-ANNOUNCEMENTS.md) serta [docs/TV-AUDIO.md](docs/TV-AUDIO.md).
+
+Voice TTS diproses oleh worker `dashboard-voice-tts.service`; rekaman dikirim sebagai multipart biner. Konfigurasi kapasitas dan slowlog PHP-FPM yang dapat dipulihkan berada di `config/php-fpm-dashboard.conf`.
 
 ## Isi GitHub
 
@@ -28,7 +38,6 @@ Yang tidak masuk repo karena besar/sensitif:
 - `gdrive-config.json`
 - `gdrive-oauth.json`
 - `tiktok-oauth.json`
-- `rclone.conf`
 - `designs/`
 - `payment/`
 - `audio/`
@@ -52,7 +61,6 @@ Untuk bisa recovery penuh setelah server install ulang, simpan ini di luar serve
    - `gdrive-config.json`
    - `gdrive-oauth.json`
    - `tiktok-oauth.json`
-   - `rclone.conf`
 4. Config server:
    - nginx site config, biasanya `/etc/nginx/sites-available/job.conf`
    - PM2 dump, biasanya `/home/barokah/.pm2/dump.pm2`
@@ -74,7 +82,7 @@ tar -czf backups/manual/media.tar.gz \
 
 tar -czf backups/manual/config.tar.gz \
   config.local.php wa-config.json gdrive-config.json gdrive-oauth.json \
-  tiktok-oauth.json rclone.conf
+  tiktok-oauth.json
 ```
 
 Simpan isi `backups/manual/` ke tempat aman.
@@ -97,17 +105,51 @@ Setiap ukuran juga memiliki dimensi panjang horizontal dan tinggi vertikal denga
 Pada DXF, garis dimensi memakai ACI 5 pada layer `DIMENSI_CM` (umumnya dibaca biru oleh Corel dan
 biru terang/cyan oleh Aspire), sedangkan angka dan satuan hitam memakai Arial Black pada
 `DIMENSI_TEXT_CM`. Perbedaan rona biru berasal dari pemetaan palet ACI tiap aplikasi, bukan font. Keduanya
-terpisah dari layer `KOTAK`/`TANGGA` yang menjadi geometri potong;
+terpisah dari layer `KOTAK`/`TANGGA`/`POLYGON` yang menjadi geometri potong;
 geometri dan unit dasar file tetap mm.
-Item tangga baru memakai profil titik A-B-C-D-T dengan kotak `AB`, `BC`, `CD`, `AT`, dan `DT`.
-Maksimal empat nilai menjadi input manual; satu nilai lainnya dihitung dari persamaan profil. Kasus
-standar cukup mengisi `AB`, `AT`, dan `BC`; sejak `AB` diisi, `CD` langsung mengikutinya, lalu `DT`
-dihitung otomatis saat tinggi dan sisi miring tersedia. Jika `CD` diubah manual, profil boleh tidak
-lagi menjadi jajar genjang dan `DT` menyesuaikan. Angka manual
-ditandai merah dan hasil hitung abu-abu. Preview memakai satu skala seragam agar perbandingan panjang,
-tinggi, serta kemiringannya sesuai bentuk nyata. Kotak putus-putus merah menandai bounding box `P × T`
-yang dipakai untuk harga dan masuk ke Nota; garis ukur tegak `AT` berwarna abu-abu. Data tangga lama
-tanpa kode profil tetap kompatibel.
+Item tangga menyediakan dua metode pengukuran. **Siku / DT** memakai profil titik A-B-C-D-T dengan
+input utama `AB`, `AT`, `BC`, dan `DT`; maksimal empat nilai menjadi input manual, sementara ukuran
+lain dihitung dari persamaan profil. Kasus standar cukup mengisi `AB`, `AT`, dan `BC`; sejak `AB`
+diisi, `CD` langsung mengikutinya, lalu `DT` dihitung otomatis saat tinggi dan sisi miring tersedia.
+Jika `CD` diubah manual, profil boleh tidak lagi menjadi jajar genjang dan `DT` menyesuaikan.
+
+**Diagonal Silang** ditujukan untuk pengukuran lapangan tanpa siku panjang. Operator mengisi empat
+sisi `AB`, `BC`, `CD`, `DA` serta dua diagonal `AC` dan `BD`. Sistem merekonstruksi koordinat C dan D
+dari segitiga ABC/ABD, menghitung `AT` dan `DT`, lalu memakai `CD` sebagai kontrol penutupan. Ukuran
+yang tidak memenuhi syarat segitiga, tidak membentuk bidang cembung, atau melampaui toleransi
+penutupan 3 mm/0,1% ukuran terbesar tidak dapat disimpan atau dibuat menjadi SVG/DXF. Garis diagonal
+emas pada preview hanya panduan meteran dan bukan garis potong.
+
+Angka Tangga diketik langsung pada kotak satu-baris di dekat garis terkait; kotak serta tulisannya
+berputar sejajar dengan ruas yang diukur, sedangkan input diagonal `AC` dan `BD` ditempatkan pada
+bagian garis yang berbeda agar tidak bertumpuk. Grid input terpisah di bawah diagram tidak lagi
+dipakai. Angka manual ditandai merah dan hasil hitung abu-abu. Preview memakai satu skala seragam agar
+perbandingan panjang, tinggi, serta kemiringannya sesuai bentuk nyata. Kotak putus-putus merah
+menandai bounding box `P × T` yang dipakai untuk harga dan masuk ke Nota. Data tangga lama tanpa
+penanda metode tetap kompatibel dan otomatis memakai metode Siku / DT. Setelah minimal dua angka
+manual diisi, diagram langsung berubah menjadi **Preview skala sementara**; garis putus-putusnya
+menunjukkan bagian belum lengkap dan tidak dapat diteruskan menjadi SVG/DXF sebelum seluruh ukuran
+valid. Tombol Tambah Tangga memakai ulang baris ukuran kosong pertama, sehingga baris bawaan nomor 1
+tidak ditinggalkan kosong saat Tangga menjadi ukuran pertama.
+
+Item **Polygon** membuat bentuk bebas dari tombol `+ Polygon`. Bentuk awal adalah segitiga sebagai
+batas minimum tiga titik. Operator dapat menambah titik hingga 24 titik, memilih lalu menghapus titik
+selama masih tersisa minimal tiga, serta menggeser titik merah memakai mouse atau sentuhan. Panjang
+setiap sisi diisi dengan mengklik garisnya; hanya satu kotak angka ringkas yang muncul pada sisi
+terpilih supaya tidak menutupi bentuk. Kotak dan tulisan ukuran mengikuti sudut garis terkait serta
+otomatis dibalik ke arah yang tetap mudah dibaca. Editor desktop memakai hampir seluruh bidang layar dan
+memperbesar tinggi area gambar sambil mempertahankan skala geometri. Sisi yang sudah diketik menjadi
+constraint dan tetap dipertahankan ketika sisi lain diisi maupun ketika titik digeser. Tombol
+`Kunci 2 Titik` memungkinkan operator memilih dua titik mana pun, memasukkan jarak lapangan, lalu
+mengunci diagonal/penguat bentuk agar preview tetap mengikuti sketsa di kertas. Kunci sisi dan jarak
+hanya dapat dilepas melalui tombol `Lepas`, tidak lagi hilang akibat drag. Garis yang
+menyilang dirinya sendiri, titik berhimpit, dan titik yang seluruhnya segaris ditolak sebelum Nota/SQ
+disimpan. Harga menggunakan bounding box kebutuhan plat, sedangkan koordinat Polygon yang sebenarnya
+disimpan di `ukuran_items` dan diekspor utuh sebagai polyline tertutup pada layer DXF `POLYGON`.
+Pada RAB dan Nota, seluruh panjang/tinggi/tebal dibulatkan maksimal satu angka desimal dengan koma
+Indonesia. Baris Tangga memakai latar cyan muda, aksen kiri biru, dan badge `Tangga` agar tetap sama
+dengan penanda board. Cetak maupun Kirim Nota diblokir bila satu baris ukuran aktif belum memiliki
+harga efektif; validasi yang sama dijalankan ulang oleh endpoint pengiriman dan Nota otomatis.
 Angka dimensi berada di tengah garis dengan padding kosong kecil. Ujung memakai kepala panah jika
 ruangnya cukup dan otomatis kembali menjadi tanda miring untuk ukuran yang terlalu sempit.
 Zona kosong garis memakai cadangan lebar font tambahan supaya garis tidak menyentuh satuan `cm`.

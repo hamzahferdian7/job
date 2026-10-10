@@ -1,0 +1,124 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const desktop = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const mobile = fs.readFileSync(path.join(root, 'nota-mobile.php'), 'utf8');
+const vector = fs.readFileSync(path.join(root, 'assets/js/vector-design.js'), 'utf8');
+const styles = fs.readFileSync(path.join(root, 'assets/css/vector-design.css'), 'utf8');
+
+// Caption: tombol Polygon wajib tersedia pada Nota, Penawaran, dan halaman Nota mobile.
+assert.match(desktop, /onclick="addPolygonItem\('nota'\)"[^>]*>\+ Polygon/);
+assert.match(desktop, /onclick="addPolygonItem\('sq'\);[^\"]*"[^>]*>\+ Polygon/);
+assert.match(mobile, /onclick="addPolygonItem\(\)"[^>]*>＋ Polygon/);
+assert.match(desktop, /function\s+addPolygonItem\(formType\)/);
+assert.match(mobile, /function\s+addPolygonItem\(\)/);
+
+// Caption: model Polygon menyimpan koordinat pada ukuran_items dan memakai minimum tiga titik.
+assert.match(desktop, /item\.polygon_points\s*=\s*window\.VectorDesign/);
+assert.match(mobile, /jenis:'polygon', polygon_points:/);
+assert.match(vector, /const\s+POLYGON_MIN_POINTS\s*=\s*3/);
+assert.match(vector, /function\s+polygonMetrics\b/);
+assert.match(vector, /function\s+polygonSegmentsIntersect\b/);
+assert.match(vector, /function\s+polygonDistanceConstraints\b/);
+assert.match(vector, /function\s+polygonAxisConstraints\b/);
+assert.match(vector, /function\s+solvePolygonGeometryConstraints\b/);
+assert.match(vector, /function\s+applyPolygonDistanceConstraint\b/);
+assert.match(vector, /function\s+alignPolygonPair\b/);
+assert.match(vector, /function\s+removePolygonAxisConstraint\b/);
+assert.match(vector, /function\s+polygonOrientationSuggestions\b/);
+assert.match(vector, /function\s+polygonConvexHull\b/);
+assert.match(vector, /function\s+applyPolygonRotation\b/);
+assert.match(vector, /const\s+POLYGON_VIEWPORT_MIN_ZOOM\s*=\s*1/);
+assert.match(vector, /const\s+POLYGON_VIEWPORT_MAX_ZOOM\s*=\s*10/);
+assert.match(vector, /function\s+polygonViewportFrame\b/);
+assert.match(vector, /function\s+polygonViewportZoomState\b/);
+assert.match(vector, /function\s+polygonViewportPanState\b/);
+assert.match(vector, /function\s+attachPolygonViewport\b/);
+assert.match(vector, /addEventListener\('wheel', wheel, \{ passive: false \}\)/);
+assert.match(vector, /addEventListener\('pointerdown', beginPointer, true\)/);
+assert.match(vector, /event\.pointerType === 'touch' && pointers\.size >= 2/);
+assert.match(vector, /polygon_distance_constraints/);
+assert.match(vector, /piece\.type === 'polygon'/);
+assert.match(vector, /'0', 'LAYER', '2', 'POLYGON'/);
+
+// Caption: editor menyediakan drag titik, tambah/hapus titik, dan input sisi langsung pada garis.
+assert.match(desktop, /function\s+openPolygonDetailEditor\b/);
+assert.match(desktop, /function\s+beginPolygonPointDrag\b/);
+assert.match(desktop, /function\s+editPolygonSideLength\b/);
+assert.match(desktop, /function\s+selectPolygonSide\b/);
+assert.match(desktop, /function\s+togglePolygonDistanceMode\b/);
+assert.match(desktop, /function\s+editPolygonDistanceLength\b/);
+assert.match(desktop, /function\s+releasePolygonSelectedDistance\b/);
+assert.match(desktop, /function\s+alignSelectedPolygon\b/);
+assert.match(desktop, /function\s+releaseSelectedPolygonAxis\b/);
+assert.match(desktop, /function\s+startPolygonAutoRotate\b/);
+assert.match(desktop, /function\s+stepPolygonOrientation\b/);
+assert.match(desktop, /function\s+installPolygonViewportInteractions\b/);
+assert.match(desktop, /cancelActiveEdit:\s*\(\)\s*=>\s*_polygonDetailDraft\?\.cancelPointDrag\?\.\(\)/);
+assert.match(desktop, /↔ Kunci Horizontal/);
+assert.match(desktop, /↕ Kunci Vertikal/);
+assert.match(desktop, /🔓 Lepas Horizontal/);
+assert.match(desktop, /🔓 Lepas Vertikal/);
+assert.match(desktop, /⟳ Auto Rotate/);
+assert.match(desktop, /'Selesai Pilih Titik' : 'Ukur 2 Titik'/);
+assert.match(desktop, />\+ Titik<\/button>/);
+assert.match(desktop, />− Titik Terpilih<\/button>/);
+assert.match(mobile, /function\s+openMobilePolygonDetail\b/);
+assert.match(mobile, /function\s+beginMobilePolygonPointDrag\b/);
+assert.match(mobile, /function\s+editMobilePolygonSideLength\b/);
+assert.match(mobile, /function\s+selectMobilePolygonSide\b/);
+assert.match(mobile, /function\s+toggleMobilePolygonDistanceMode\b/);
+assert.match(mobile, /function\s+editMobilePolygonDistanceLength\b/);
+assert.match(mobile, /function\s+releaseMobilePolygonSelectedDistance\b/);
+assert.match(mobile, /function\s+alignMobileSelectedPolygon\b/);
+assert.match(mobile, /function\s+releaseMobileSelectedPolygonAxis\b/);
+assert.match(mobile, /function\s+startMobilePolygonAutoRotate\b/);
+assert.match(mobile, /function\s+stepMobilePolygonOrientation\b/);
+assert.match(mobile, /function\s+installMobilePolygonViewportInteractions\b/);
+assert.match(vector, /<foreignObject class="polygon-side-control/);
+assert.match(vector, /<foreignObject class="polygon-distance-control/);
+assert.match(vector, /data-polygon-distance-input=/);
+assert.match(desktop, /distanceInputHandler: 'editPolygonDistanceLength'/);
+assert.match(mobile, /distanceInputHandler:'editMobilePolygonDistanceLength'/);
+assert.doesNotMatch(desktop, /id="polygonDistanceInput"/);
+assert.doesNotMatch(mobile, /id="mobilePolygonDistanceInput"/);
+assert.match(vector, /data-polygon-side-original=/);
+assert.match(vector, /class="polygon-side-hit/);
+assert.match(vector, /data-polygon-point-index=/);
+assert.match(styles, /\.polygon-point-handle/);
+assert.match(styles, /width:\s*calc\(100vw - 24px\)/);
+assert.match(styles, /max-width:\s*none\s*!important/);
+assert.match(styles, /\.polygon-side-hit/);
+assert.match(styles, /\.polygon-distance-guide/);
+assert.match(styles, /\.polygon-locked-side-guide/);
+assert.match(styles, /\.polygon-axis-lock-guide/);
+assert.match(styles, /\.polygon-axis-toggle\.is-locked/);
+assert.match(styles, /\.polygon-point-handle\.is-pair-selected/);
+assert.match(styles, /\.polygon-orientation-panel/);
+assert.match(styles, /\.polygon-orientation-nav/);
+assert.match(styles, /\.polygon-design-svg\.is-zoomed/);
+assert.match(styles, /vector-effect:\s*non-scaling-stroke/);
+assert.match(mobile, /\.mobile-polygon-orientation/);
+assert.match(mobile, /\.mobile-polygon-orientation-nav/);
+assert.match(mobile, /\.mobile-polygon-preview/);
+assert.match(desktop, /const inputChanged = currentInput/);
+assert.match(mobile, /const inputChanged=currentInput/);
+assert.doesNotMatch(desktop, /polygon-viewport-controls|data-polygon-viewport-action/);
+assert.doesNotMatch(mobile, /polygon-viewport-controls|data-polygon-viewport-action/);
+assert.doesNotMatch(styles, /polygon-viewport-controls|polygon-viewport-help/);
+
+// Caption: ukuran tabel berasal dari bounding box dan bentuk tidak valid diblokir saat simpan.
+assert.match(desktop, /function\s+syncPolygonTotals\b/);
+assert.match(desktop, /function\s+polygonValidationError\b/);
+assert.match(desktop, /const polygonError = polygonValidationError\(formItems\)/);
+assert.match(desktop, /const polygonError = polygonValidationError\(qtItems\)/);
+assert.match(mobile, /function\s+syncMobilePolygonTotals\b/);
+assert.match(mobile, /const invalidPolygonIndex = mItems\.findIndex/);
+assert.match(desktop, /VectorDesign\.polygonPreviewSvg\(item\)/);
+assert.match(desktop, /polygonDetailViewButton\(i\)/);
+
+console.log('polygon-ui-contract: semua pengujian lulus');

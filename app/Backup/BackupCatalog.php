@@ -32,6 +32,16 @@ final class BcmBackupCatalog
         ];
     }
 
+    /** Caption recovery agent: path kritis di dalam backup Fiber disebut eksplisit agar token perangkat tidak terlewat saat restore. */
+    public static function externalMediaCriticalPaths(): array
+    {
+        return [
+            'SYSTEM JOB DASHBOARD/Property/BCM Print Agent/.bcm-print-agent-token',
+            'SYSTEM JOB DASHBOARD/Property/BCM Print Agent/bcm-print-agent.json',
+            'SYSTEM JOB DASHBOARD/Property/XC3000S Monitor/.xc3000s-webhook-token',
+        ];
+    }
+
     /**
      * Caption: source, config, dan lampiran aplikasi yang menjadi ketergantungan langsung Job.
      * Cache WhatsApp dan profil browser aktif dikecualikan karena bukan data kanonik dan tidak konsisten saat live.
@@ -79,6 +89,7 @@ final class BcmBackupCatalog
             'node_modules', 'vendor', 'backups', 'designs', 'payment', 'audio',
             'voice-messages', '.git', '.claude', '.vscode', '.idea',
             'config.local.php', 'wa-config.json', 'gdrive-config.json',
+            // Caption: nama config legacy tetap dilarang masuk source walau integrasinya sudah dihapus.
             'gdrive-oauth.json', 'tiktok-oauth.json', 'rclone.conf', '.env', '.env.*',
             '*.sql', '*.sqlite', '*.db', '*.log', '*.tar', '*.tar.gz', '*.zip',
         ];
@@ -96,7 +107,6 @@ final class BcmBackupCatalog
             JOB_DIR . '/gdrive-config.json',
             JOB_DIR . '/gdrive-oauth.json',
             JOB_DIR . '/tiktok-oauth.json',
-            JOB_DIR . '/rclone.conf',
             JOB_DIR . '/msg-templates.json',
             JOB_DIR . '/mitra-image-config.php',
             JOB_DIR . '/config.example.php',

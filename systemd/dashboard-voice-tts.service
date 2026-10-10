@@ -1,0 +1,19 @@
+[Unit]
+Description=Dashboard BCM voice TTS queue worker
+Documentation=file:///home/barokah/job/docs/TV-AUDIO.md
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/barokah/job
+ExecStartPre=/usr/bin/php /home/barokah/job/tools/process-voice-tts.php --ensure
+ExecStart=/usr/bin/php /home/barokah/job/tools/process-voice-tts.php --max=10 --sleep=2
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+Nice=5
+UMask=0027
+SyslogIdentifier=dashboard-voice-tts
+
+[Install]
+WantedBy=default.target

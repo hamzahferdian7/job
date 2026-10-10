@@ -130,7 +130,7 @@ try {
         ->execute([$destPath, $jobId]);
     notifySSE('fiber_changed', ['action' => 'imported', 'jobId' => $jobId, 'path' => $destPath]);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
         'from_status' => $job['status'],
         'to_status' => 'ANTRI_CUTTING',

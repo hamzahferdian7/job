@@ -1,0 +1,13 @@
+{
+  "api_url": "https://job.barokahcncmadura.my.id/japi/print-agent.php",
+  "agent_key": "printer-kantor",
+  "display_name": "Printer Kantor",
+  "token_file": ".bcm-print-agent-token",
+  "printer_name": "",
+  "edge_path": "",
+  "sumatra_path": "",
+  "poll_interval_seconds": 3,
+  "request_timeout_seconds": 25,
+  "spool_timeout_seconds": 600,
+  "keep_completed_files": false
+}

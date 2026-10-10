@@ -434,7 +434,7 @@ if ($method === 'PUT') {
         }
 
         $pdo->commit();
-        syncCashflowJobPaymentsForJob($pdo, $jobId);
+        enqueueJobIntegrationSync($pdo, $jobId, false, true);
     } catch (Exception $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         jsonErr('Gagal ACC pengajuan: ' . $e->getMessage(), 500);
@@ -443,7 +443,7 @@ if ($method === 'PUT') {
     notifySSE('assistant_job_request_changed', ['action' => 'approved', 'id' => $id, 'job_id' => $jobId]);
     notifySSE('sq_changed', ['action' => 'updated', 'id' => (int)$row['sq_id']]);
     notifySSE('job_changed', ['action' => 'created', 'id' => $jobId]);
-    try { syncToMitra($pdo, $jobId); } catch (Exception $e) { /* non-fatal */ }
+    try { enqueueJobIntegrationSync($pdo, $jobId, true, false); } catch (Exception $e) { /* non-fatal */ }
     try { syncClientOmset($pdo, $jobId); } catch (Exception $e) { /* non-fatal */ }
 
     echo json_encode(['success' => true, 'job_id' => $jobId, 'order_number' => $orderNum]);

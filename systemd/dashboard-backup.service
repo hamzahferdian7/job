@@ -5,6 +5,7 @@ Documentation=file:///home/barokah/job/docs/BACKUP-RECOVERY.md
 [Service]
 Type=oneshot
 WorkingDirectory=/home/barokah/job
+Environment=BACKUP_REMOTE_MODE=office-gateway
 ExecStartPre=/usr/bin/php /home/barokah/job/tools/check-backup-contract.php
 ExecStart=/usr/bin/php /home/barokah/job/japi/backup.php --cron-backup
 TimeoutStartSec=6h

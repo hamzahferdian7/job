@@ -155,16 +155,15 @@ if ($serverIp && $cfIp === $serverIp) return true;
 - **JIKA ADA FITUR BARU yang menyentuh `checkInternetAccess()`, routing Cloudflare/nginx, atau deteksi jaringan → KONFIRMASI KE USER dulu dampaknya**
 - **ALASAN**: Bug fatal — cloudflared ke port 3003 membuat SERVER_PORT=3003 → semua user lolos blokir internet
 
-### 9. GOOGLE DRIVE BACKUP: 2 METODE KONEKSI, JANGAN HAPUS SALAH SATU
+### 9. GOOGLE DRIVE BACKUP: API LANGSUNG, TANPA RCLONE
 <!-- (renumbered from 8) -->
 **File**: `index.html` (tab Backup), `gdrive-callback.php`, `japi/backup.php`
 
-- Admin punya **2 metode** koneksi Google Drive: PowerShell (rclone) DAN Login Google (OAuth)
-- Kedua metode **WAJIB tetap ada** — user secara eksplisit minta keduanya
-- **JANGAN** hapus salah satu metode dan ganti dengan yg lain
-- UI: 2 tab (`switchGdTab()`) di state belum terhubung
-- Token dari kedua metode disimpan ke format rclone.conf yg sama → interchangeable
-- **ALASAN**: User pernah komplain saat OAuth menggantikan rclone — minta keduanya ada
+- Admin menghubungkan Google Drive hanya melalui Login Google (OAuth).
+- Upload, verifikasi, dan copy fiber memakai Google Drive API langsung.
+- Token privat disimpan di `gdrive-oauth.json`; file ini tidak boleh masuk GitHub.
+- File besar wajib memakai upload resumable dan diverifikasi size serta checksum cloud.
+- **ALASAN**: pemilik pada 2026-09-05 meminta dependency dan config rclone dihapus dari Dashboard.
 
 #### Kontrak backup fail-closed (WAJIB)
 
@@ -174,7 +173,7 @@ if ($serverIp && $cfIp === $serverIp) return true;
 - Integrasi wajib: paket source/config/lampiran Cashflow, Mitra, dan WhatsApp; cache WA/profil browser live tidak dianggap data kanonik
 - Setiap artefak wajib punya checksum SHA-256 dan upload harus diverifikasi
 - Kegagalan Google Drive wajib menghasilkan exit non-zero; dilarang menelan error
-- Dilarang memakai `rclone sync` untuk backup karena penghapusan lokal dapat merambat ke cloud
+- Dilarang memakai operasi cloud yang meneruskan penghapusan lokal ke histori backup
 - Perubahan wajib lulus `php tools/check-backup-contract.php`
 - **ALASAN**: status sukses semu pernah menyembunyikan token `invalid_grant` berbulan-bulan
 
@@ -214,6 +213,52 @@ if ($serverIp && $cfIp === $serverIp) return true;
 - **SELALU** cek `isAdmin` atau permission yang sesuai sebelum menampilkan tombol/menu baru
 - Jika ragu apakah fitur baru harus admin-only → **TANYA USER dulu**
 - **ALASAN**: Sales/produksi/finishing tidak boleh lihat data internal seperti changelog, konfigurasi WA, dll
+
+### 13. AUDIO TV DAN PENGUMUMAN TERJADWAL — WAJIB TETAP HIDUP
+**File**: `index.html`, `assets/js/tv-audio.js`, `assets/js/tv-announcements.js`, `japi/announcements.php`
+
+- Bel, broadcast, jingle, voice note, dan alarm wajib memakai koordinator audio bersama serta mempertahankan mekanisme re-arm setelah pembaruan halaman.
+- Status suara hanya boleh dianggap siap bila Web Audio dan pemutar media sama-sama aktif; kegagalan wajib terlihat pada tombol aktivasi.
+- Pengumuman terjadwal hanya boleh berbunyi pada akun `job_produksi` asli. Admin, Sales/Finance, Finishing, dan View-As wajib senyap.
+- Jadwal wajib menghormati hari pilihan serta kalender Libur, maksimal sekali per `tanggal + ID + revisi`, dan tidak boleh memotong voice note.
+- Server wajib menyiapkan MP3 sebelum menyimpan jadwal (fail-closed). MP3 berada di `voice-messages/`, ikut backup, dan tidak boleh dihapus otomatis.
+- Setiap perubahan audio, role, kalender, polling/SSE, service worker, atau alur update wajib menjalankan `tests/tv-audio-contract.test.js`, `tests/tv-announcement-contract.test.js`, dan `tests/announcement-schedule.test.php`.
+- Uji speaker/TV nyata hanya dilakukan dengan izin eksplisit pemilik.
+- **ALASAN**: pembaruan aplikasi pernah membuat seluruh audio TV berhenti tanpa status kegagalan yang jelas.
+
+### 14. KONTRAK PERFORMA REQUEST DAN VOICE — DILARANG MUNDUR
+**File**: `index.html`, `japi/voice.php`, `app/Audio/VoiceTtsQueue.php`, `tools/process-voice-tts.php`
+
+- GET identik wajib berbagi satu Promise melalui single-flight agar polling/SSE tidak membuat query paralel yang sama.
+- Event SSE jobs/stats dan inbox terkait wajib melalui debounce refresh gabungan.
+- Publish TTS voice hanya boleh enqueue; akses layanan TTS eksternal wajib dilakukan worker `dashboard-voice-tts.service`, bukan PHP-FPM.
+- Rekaman mikrofon wajib dikirim multipart biner. Dilarang mengembalikan base64 karena menambah ukuran dan beban memori.
+- Worker wajib auto-restart, punya health check, retry terbatas, dan hanya menerbitkan `voice_changed` setelah MP3 siap.
+- PHP-FPM Dashboard memakai konfigurasi sumber `config/php-fpm-dashboard.conf`: maksimum 8 worker, recycle 400 request, upload 10 MB, dan slowlog 2 detik.
+- Perubahan kontrak wajib menjalankan `tests/dashboard-request-coordinator.test.js`, `tests/voice-queue-contract.test.js`, `tests/voice-tts-queue.test.php`, serta `php tools/process-voice-tts.php --health`.
+- **ALASAN**: TTS sinkron pernah menahan worker PHP saat beberapa role menggunakan aplikasi dan memicu 504.
+
+### 15. KARTU DETAIL NOTA — WAJIB RESPONS CEPAT
+**File**: `index.html`, `get-fiber-dxf.php`
+
+- Klik kartu wajib langsung menampilkan kerangka loading sebelum menunggu jaringan.
+- Nota sebelum tahap `SVG_TO_DXF` dilarang menunggu scan folder fiber.
+- Scan fiber wajib single-flight dan snapshot kosong tetap dicache; ketiadaan DXF bukan alasan untuk scan ulang ribuan file.
+- Setelah data utama Nota diterima, kartu wajib dirender tanpa menunggu voucher, bukti status, pembayaran, media tambahan, atau kebutuhan DXF; data opsional mengisi bagiannya secara asinkron sesudah render.
+- Perubahan wajib menjalankan `tests/job-detail-performance-contract.test.js`.
+- **ALASAN**: detail Nota tanpa DXF pernah memindai sekitar 7.694 file pada setiap klik sehingga modal terasa lama.
+
+### 16. STARTUP DASHBOARD — RINGKASAN DULU, DETAIL SESUAI KLIK
+**File**: `index.html`, `japi/jobs.php`, `japi/stats.php`, `db.php`
+
+- Splash hanya boleh menunggu `stats_range_global` dan ringkasan dashboard.
+- Dilarang mengambil ratusan Nota lengkap pada startup, safety polling, atau event SSE.
+- Daftar Nota dimuat per status, tanggal, atau scope; detail lengkap hanya dimuat melalui endpoint per ID.
+- Rentang Hari/Minggu/Bulan/Tahun membatasi histori `SELESAI`, tetapi tidak boleh menyembunyikan job aktif lama.
+- Kalender startup memakai agregat tanggal/status, bukan isi Nota.
+- Cache daftar wajib berumur pendek dan dihapus saat SSE memberitakan perubahan job/rentang.
+- Perubahan wajib menjalankan `tests/dashboard-lazy-loading-contract.test.js`.
+- **ALASAN**: startup pernah mengirim lebih dari 1 MB untuk 414 Nota walau layar awal hanya membutuhkan hitungan.
 
 ## LARANGAN GLOBAL
 

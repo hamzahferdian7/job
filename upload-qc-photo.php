@@ -197,7 +197,7 @@ try {
          VALUES (?, 'QC', 'SIAP_JEMPUT', ?, 'Upload foto QC', NOW())"
     )->execute([$jobId, $actor ?: 'system']);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SIAP_JEMPUT']);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
         'from_status' => 'QC',
         'to_status' => 'SIAP_JEMPUT',
@@ -300,7 +300,8 @@ if ($job['customer_phone'] ?? '') {
 
 // Worker server memastikan nota tetap terbit walau browser operator ditutup/belum refresh.
 $notaAutoScheduled = false;
-if ($job['customer_phone'] ?? '') {
+$notaAutoSkipped = !customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA);
+if (($job['customer_phone'] ?? '') && !$notaAutoSkipped) {
     $notaWorker = __DIR__ . '/tools/send-ready-pickup-nota.php';
     $notaLog = PHOTO_DIR . '/../nota-images/nota-worker.log';
     // Worker harus memakai PHP CLI agar dapat berjalan mandiri setelah request selesai.
@@ -381,6 +382,7 @@ jsonOk([
     'manualForward'   => $manualNotifSent,
     'manualBuffered'  => $manualNotifBuffered,
     'notaAutoScheduled' => $notaAutoScheduled,
+    'notaAutoSkipped'   => $notaAutoSkipped,
     'extraNotif'      => $extraNotif,
     'tiktokQueued'    => $tiktokQueued,
     'tiktokQueueError'=> $tiktokQueueError,

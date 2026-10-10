@@ -2228,7 +2228,7 @@ function shopCreateClientDxfJob(PDO $dashboard, array $account, array $body, arr
     }
 
     notifySSE('job_changed', ['action' => 'created', 'id' => $jobId, 'source' => 'web_shop_client_dxf']);
-    try { syncToMitra($dashboard, $jobId); } catch (Throwable $e) {}
+    try { enqueueJobIntegrationSync($dashboard, $jobId, true, false); } catch (Throwable $e) {}
     try { syncClientOmset($dashboard, $jobId); } catch (Throwable $e) {}
 
     $stmt = $dashboard->prepare("SELECT * FROM JobDetails WHERE id=? LIMIT 1");

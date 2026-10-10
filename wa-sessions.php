@@ -142,6 +142,13 @@ if ($method === 'GET' && $action === 'list') {
             'phone'     => $s['phone'] ?? '',
             'isReady'   => $s['isReady'] ?? false,
             'hasQr'     => $s['hasQr']   ?? false,
+            // Caption: status recovery diteruskan utuh agar UI tidak meminta scan sebelum waktunya.
+            'needsScan'   => $s['needsScan'] ?? false,
+            'isRecovering' => $s['isRecovering'] ?? false,
+            'status'       => $s['status'] ?? (($s['isReady'] ?? false) ? 'connected' : 'initializing'),
+            'statusLabel'  => $s['statusLabel'] ?? '',
+            'reason'       => $s['reason'] ?? '',
+            'lastReadyAt'  => $s['lastReadyAt'] ?? null,
             'userName'          => $dbMap[$sid]['user_name'] ?? '',
             'autoNotifPelanggan' => (int)($dbMap[$sid]['auto_notif_pelanggan'] ?? 1),
         ];

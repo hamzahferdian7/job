@@ -42,10 +42,12 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
-  /** Menentukan apakah sebuah baris adalah desain tangga atau kotak biasa. */
+  /** Menentukan apakah sebuah baris adalah kotak, tangga, atau polygon bebas. */
   function itemType(item) {
     const raw = String(item?.jenis || item?.type || item?.tipe_bentuk || '').toLowerCase();
-    return raw === 'tangga' || raw === 'stair' || raw === 'stairs' ? 'tangga' : 'kotak';
+    if (raw === 'tangga' || raw === 'stair' || raw === 'stairs') return 'tangga';
+    if (raw === 'polygon' || raw === 'poligon' || raw === 'freeform') return 'polygon';
+    return 'kotak';
   }
 
   /** Caption: satukan nama field catatan lama/baru dan cegah karakter kontrol merusak DXF. */
@@ -60,14 +62,931 @@
       .slice(0, 4000);
   }
 
-  // Caption: field JSON dh tetap dibaca untuk kompatibilitas, tetapi editor hanya menawarkan CD/DA/T2.
+  /** Caption: baris default tanpa ukuran, tebal, harga, catatan, atau pilihan khusus aman dipakai ulang oleh Tangga. */
+  function isBlankSizeItem(item) {
+    if (!item || typeof item !== 'object') return true;
+    const nested = item.dimensi_tangga || item.stair_dimensions || {};
+    const hasStairMeasurement = ['ab', 'bc', 'cd', 'at', 'dt', 'da', 'dh', 'ch', 'ac', 'bd']
+      .some(field => numberValue(item[`stair_${field}`] ?? item[field] ?? nested[field]) > 0);
+    const hasPolygonGeometry = ['polygon', 'poligon'].includes(String(item.jenis || item.type || '').toLowerCase())
+      && Array.isArray(item.polygon_points ?? item.polygonPoints ?? item.points_polygon)
+      && (item.polygon_points ?? item.polygonPoints ?? item.points_polygon).length >= 3;
+    const qty = numberValue(item.qty ?? item.jumlah ?? 1);
+    const option = String(item.opsi || '').trim().toLowerCase();
+    return !hasStairMeasurement
+      && !hasPolygonGeometry
+      && numberValue(item.panjang ?? item.length) <= 0
+      && numberValue(item.lebar ?? item.tinggi ?? item.width ?? item.height) <= 0
+      && numberValue(item.tebal ?? item.thickness) <= 0
+      && numberValue(item.harga_m2 ?? item.price_m2) <= 0
+      && numberValue(item.harga_pcs ?? item.price_each) <= 0
+      && numberValue(item.total) <= 0
+      && qty <= 1
+      && (!option || option === 'bahan')
+      && itemNote(item) === '';
+  }
+
+  /** Caption: indeks kosong pertama menjaga nomor baris tetap stabil saat jenis ukuran diganti menjadi Tangga. */
+  function firstBlankSizeItemIndex(items) {
+    return Array.isArray(items) ? items.findIndex(isBlankSizeItem) : -1;
+  }
+
+  /** Caption: penggantian terpusat memberi perilaku nomor baris yang sama pada Nota, SQ, dan mobile. */
+  function placeSizeItemAtFirstBlank(items, replacement) {
+    if (!Array.isArray(items)) return -1;
+    const blankIndex = firstBlankSizeItemIndex(items);
+    if (blankIndex >= 0) {
+      items[blankIndex] = replacement;
+      return blankIndex;
+    }
+    items.push(replacement);
+    return items.length - 1;
+  }
+
+  // Caption: polygon dimulai dari segitiga dan dapat dikembangkan tanpa batas UI yang membebani browser.
+  const POLYGON_MIN_POINTS = 3;
+  const POLYGON_MAX_POINTS = 24;
+  const POLYGON_TOLERANCE_CM = 0.05;
+  const DEFAULT_POLYGON_POINTS_CM = Object.freeze([
+    Object.freeze([0, 0]),
+    Object.freeze([120, 0]),
+    Object.freeze([60, 90]),
+  ]);
+
+  /** Caption: format array dan objek sama-sama diterima agar data Polygon mudah dimigrasikan. */
+  function polygonRawPoints(item) {
+    const source = item?.polygon_points ?? item?.polygonPoints ?? item?.points_polygon ?? [];
+    if (!Array.isArray(source)) return [];
+    return source.slice(0, POLYGON_MAX_POINTS).map(point => {
+      if (Array.isArray(point)) return [numberValue(point[0]), numberValue(point[1])];
+      return [numberValue(point?.x), numberValue(point?.y)];
+    });
+  }
+
+  /** Caption: salinan titik awal mencegah satu item Polygon ikut berubah saat item lain diedit. */
+  function defaultPolygonPoints() {
+    return DEFAULT_POLYGON_POINTS_CM.map(point => [...point]);
+  }
+
+  /** Caption: sisi yang pernah diketik menjadi constraint; nol berarti mengikuti hasil drag bebas. */
+  function polygonSideConstraints(item, pointCount = polygonRawPoints(item).length) {
+    const source = item?.polygon_side_lengths ?? item?.polygonSideLengths ?? [];
+    return Array.from({ length: Math.max(0, pointCount) }, (_, index) => {
+      const value = numberValue(Array.isArray(source) ? source[index] : 0);
+      return value > POLYGON_TOLERANCE_CM ? value : 0;
+    });
+  }
+
+  /** Caption: constraint disimpan sejajar indeks sisi agar mudah diperiksa dari payload ukuran_items. */
+  function persistPolygonSideConstraints(item, constraints, pointCount = polygonRawPoints(item).length) {
+    if (!item || typeof item !== 'object') return [];
+    item.polygon_side_lengths = Array.from({ length: Math.max(0, pointCount) }, (_, index) => {
+      const value = numberValue(Array.isArray(constraints) ? constraints[index] : 0);
+      return value > POLYGON_TOLERANCE_CM ? Number(value.toFixed(4)) : null;
+    });
+    return polygonSideConstraints(item, pointCount);
+  }
+
+  /** Caption: jarak dua titik non-sisi disimpan terpisah agar diagonal dan penguat bentuk ikut terkunci. */
+  function polygonDistanceConstraints(item, pointCount = polygonRawPoints(item).length) {
+    const source = item?.polygon_distance_constraints ?? item?.polygonDistanceConstraints ?? [];
+    if (!Array.isArray(source)) return [];
+    const unique = new Map();
+    source.forEach(raw => {
+      const rawFirst = Array.isArray(raw) ? raw[0] : (raw?.from ?? raw?.a ?? raw?.start);
+      const rawSecond = Array.isArray(raw) ? raw[1] : (raw?.to ?? raw?.b ?? raw?.end);
+      if (rawFirst === undefined || rawFirst === null || rawFirst === '' || rawSecond === undefined || rawSecond === null || rawSecond === '') return;
+      const first = Math.floor(numberValue(rawFirst));
+      const second = Math.floor(numberValue(rawSecond));
+      const length = numberValue(Array.isArray(raw) ? raw[2] : (raw?.length ?? raw?.distance ?? raw?.value));
+      if (first < 0 || second < 0 || first >= pointCount || second >= pointCount || first === second || !(length > POLYGON_TOLERANCE_CM)) return;
+      const from = Math.min(first, second);
+      const to = Math.max(first, second);
+      // Sisi berurutan tetap memakai polygon_side_lengths supaya payload lama tetap kompatibel.
+      if (((from + 1) % pointCount) === to || (from === 0 && to === pointCount - 1)) return;
+      unique.set(`${from}:${to}`, { from, to, length: Number(length.toFixed(4)) });
+    });
+    return [...unique.values()];
+  }
+
+  /** Caption: normalisasi constraint antartitik menjaga indeks valid setelah titik ditambah atau dihapus. */
+  function persistPolygonDistanceConstraints(item, constraints, pointCount = polygonRawPoints(item).length) {
+    if (!item || typeof item !== 'object') return [];
+    item.polygon_distance_constraints = (Array.isArray(constraints) ? constraints : []).map(raw => ({
+      from: Array.isArray(raw) ? raw[0] : (raw?.from ?? raw?.a),
+      to: Array.isArray(raw) ? raw[1] : (raw?.to ?? raw?.b),
+      length: Array.isArray(raw) ? raw[2] : (raw?.length ?? raw?.distance),
+    }));
+    item.polygon_distance_constraints = polygonDistanceConstraints(item, pointCount);
+    return item.polygon_distance_constraints.map(constraint => ({ ...constraint }));
+  }
+
+  /** Caption: kunci sumbu menyimpan pasangan titik dan arah agar siku dapat dibentuk tanpa mengukur diagonal. */
+  function polygonAxisConstraints(item, pointCount = polygonRawPoints(item).length) {
+    const source = item?.polygon_axis_constraints ?? item?.polygonAxisConstraints ?? [];
+    if (!Array.isArray(source)) return [];
+    const unique = new Map();
+    source.forEach(raw => {
+      const rawFirst = Array.isArray(raw) ? raw[0] : (raw?.from ?? raw?.a ?? raw?.start);
+      const rawSecond = Array.isArray(raw) ? raw[1] : (raw?.to ?? raw?.b ?? raw?.end);
+      if (rawFirst === undefined || rawFirst === null || rawFirst === '' || rawSecond === undefined || rawSecond === null || rawSecond === '') return;
+      const first = Math.floor(numberValue(rawFirst));
+      const second = Math.floor(numberValue(rawSecond));
+      const rawOrientation = String(Array.isArray(raw) ? raw[2] : (raw?.orientation ?? raw?.axis ?? raw?.direction ?? '')).toLowerCase();
+      const orientation = ['vertical', 'vertikal', 'v'].includes(rawOrientation)
+        ? 'vertical'
+        : (['horizontal', 'horisontal', 'h'].includes(rawOrientation) ? 'horizontal' : '');
+      if (!orientation || first < 0 || second < 0 || first >= pointCount || second >= pointCount || first === second) return;
+      const from = Math.min(first, second);
+      const to = Math.max(first, second);
+      unique.set(`${from}:${to}`, { from, to, orientation });
+    });
+    return [...unique.values()];
+  }
+
+  /** Caption: normalisasi kunci sumbu menjaga payload ringkas dan mencegah satu garis memiliki dua arah sekaligus. */
+  function persistPolygonAxisConstraints(item, constraints, pointCount = polygonRawPoints(item).length) {
+    if (!item || typeof item !== 'object') return [];
+    item.polygon_axis_constraints = (Array.isArray(constraints) ? constraints : []).map(raw => ({
+      from: Array.isArray(raw) ? raw[0] : (raw?.from ?? raw?.a),
+      to: Array.isArray(raw) ? raw[1] : (raw?.to ?? raw?.b),
+      orientation: Array.isArray(raw) ? raw[2] : (raw?.orientation ?? raw?.axis ?? raw?.direction),
+    }));
+    item.polygon_axis_constraints = polygonAxisConstraints(item, pointCount);
+    return item.polygon_axis_constraints.map(constraint => ({ ...constraint }));
+  }
+
+  /** Caption: UI mencari kunci arah pasangan aktif melalui satu fungsi agar sisi dan diagonal diperlakukan sama. */
+  function polygonAxisConstraintBetween(item, firstIndex, secondIndex) {
+    const pointCount = polygonRawPoints(item).length;
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    return polygonAxisConstraints(item, pointCount).find(constraint => (
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    )) || null;
+  }
+
+  /** Caption: seluruh kunci sisi dan diagonal disatukan sebelum solver bergerak agar tidak saling menimpa. */
+  function polygonLockedConstraints(item, pointCount = polygonRawPoints(item).length) {
+    const constraints = [];
+    polygonSideConstraints(item, pointCount).forEach((length, index) => {
+      if (length > POLYGON_TOLERANCE_CM) {
+        constraints.push({ from: index, to: (index + 1) % pointCount, length, kind: 'side', sideIndex: index });
+      }
+    });
+    polygonDistanceConstraints(item, pointCount).forEach(constraint => {
+      constraints.push({ ...constraint, kind: 'distance' });
+    });
+    return constraints;
+  }
+
+  /** Caption: pencarian satu pasangan dipakai UI untuk menampilkan status terkunci tanpa menebak sumber datanya. */
+  function polygonConstraintBetween(item, firstIndex, secondIndex) {
+    const pointCount = polygonRawPoints(item).length;
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    return polygonLockedConstraints(item, pointCount).find(constraint => (
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    )) || null;
+  }
+
+  /** Caption: solver jarak memindahkan titik sesedikit mungkin dan menghormati titik yang sedang dijadikan patokan. */
+  function solvePolygonDistanceConstraints(points, constraints, pinnedIndices = [], iterations = 420) {
+    const solved = (Array.isArray(points) ? points : []).map(point => [numberValue(point?.[0]), numberValue(point?.[1])]);
+    const pinned = new Set((Array.isArray(pinnedIndices) ? pinnedIndices : [pinnedIndices]).map(value => Math.floor(numberValue(value))));
+    const targets = (Array.isArray(constraints) ? constraints : []).filter(constraint => (
+      constraint
+      && constraint.from >= 0
+      && constraint.to >= 0
+      && constraint.from < solved.length
+      && constraint.to < solved.length
+      && constraint.from !== constraint.to
+      && numberValue(constraint.length) > POLYGON_TOLERANCE_CM
+    ));
+    for (let iteration = 0; iteration < Math.max(1, Math.floor(numberValue(iterations))); iteration += 1) {
+      let largestError = 0;
+      targets.forEach(constraint => {
+        const start = solved[constraint.from];
+        const end = solved[constraint.to];
+        const deltaX = end[0] - start[0];
+        const deltaY = end[1] - start[1];
+        const distance = Math.hypot(deltaX, deltaY) || 1;
+        const target = numberValue(constraint.length);
+        const error = distance - target;
+        if (pinned.has(constraint.from) && pinned.has(constraint.to)) return;
+        largestError = Math.max(largestError, Math.abs(error));
+        const correctionX = deltaX * (error / distance);
+        const correctionY = deltaY * (error / distance);
+        if (pinned.has(constraint.from)) {
+          end[0] -= correctionX;
+          end[1] -= correctionY;
+        } else if (pinned.has(constraint.to)) {
+          start[0] += correctionX;
+          start[1] += correctionY;
+        } else {
+          start[0] += correctionX / 2;
+          start[1] += correctionY / 2;
+          end[0] -= correctionX / 2;
+          end[1] -= correctionY / 2;
+        }
+      });
+      if (largestError <= 0.0001) break;
+    }
+    return solved;
+  }
+
+  /** Caption: solver gabungan mengulang proyeksi panjang dan sumbu agar kunci lama tetap lurus saat kunci siku baru dipasang. */
+  function solvePolygonGeometryConstraints(points, distanceConstraints, axisConstraints, pinnedIndices = [], iterations = 720) {
+    const solved = (Array.isArray(points) ? points : []).map(point => [numberValue(point?.[0]), numberValue(point?.[1])]);
+    const pinned = new Set((Array.isArray(pinnedIndices) ? pinnedIndices : [pinnedIndices]).map(value => Math.floor(numberValue(value))));
+    const distanceTargets = (Array.isArray(distanceConstraints) ? distanceConstraints : []).filter(constraint => (
+      constraint && constraint.from >= 0 && constraint.to >= 0
+      && constraint.from < solved.length && constraint.to < solved.length
+      && constraint.from !== constraint.to && numberValue(constraint.length) > POLYGON_TOLERANCE_CM
+    ));
+    const axisTargets = (Array.isArray(axisConstraints) ? axisConstraints : []).filter(constraint => (
+      constraint && constraint.from >= 0 && constraint.to >= 0
+      && constraint.from < solved.length && constraint.to < solved.length
+      && constraint.from !== constraint.to && ['horizontal', 'vertical'].includes(constraint.orientation)
+    ));
+    for (let iteration = 0; iteration < Math.max(1, Math.floor(numberValue(iterations))); iteration += 1) {
+      axisTargets.forEach(constraint => {
+        const coordinate = constraint.orientation === 'horizontal' ? 1 : 0;
+        const start = solved[constraint.from];
+        const end = solved[constraint.to];
+        if (pinned.has(constraint.from) && pinned.has(constraint.to)) return;
+        if (pinned.has(constraint.from)) end[coordinate] = start[coordinate];
+        else if (pinned.has(constraint.to)) start[coordinate] = end[coordinate];
+        else {
+          const midpoint = (start[coordinate] + end[coordinate]) / 2;
+          start[coordinate] = midpoint;
+          end[coordinate] = midpoint;
+        }
+      });
+      distanceTargets.forEach(constraint => {
+        const start = solved[constraint.from];
+        const end = solved[constraint.to];
+        const deltaX = end[0] - start[0];
+        const deltaY = end[1] - start[1];
+        const distance = Math.hypot(deltaX, deltaY) || 1;
+        const error = distance - numberValue(constraint.length);
+        if (pinned.has(constraint.from) && pinned.has(constraint.to)) return;
+        const correctionX = deltaX * (error / distance);
+        const correctionY = deltaY * (error / distance);
+        if (pinned.has(constraint.from)) {
+          end[0] -= correctionX;
+          end[1] -= correctionY;
+        } else if (pinned.has(constraint.to)) {
+          start[0] += correctionX;
+          start[1] += correctionY;
+        } else {
+          start[0] += correctionX / 2;
+          start[1] += correctionY / 2;
+          end[0] -= correctionX / 2;
+          end[1] -= correctionY / 2;
+        }
+      });
+      const largestAxisError = axisTargets.reduce((largest, constraint) => {
+        const coordinate = constraint.orientation === 'horizontal' ? 1 : 0;
+        return Math.max(largest, Math.abs(solved[constraint.to][coordinate] - solved[constraint.from][coordinate]));
+      }, 0);
+      const largestDistanceError = distanceTargets.reduce((largest, constraint) => {
+        const start = solved[constraint.from];
+        const end = solved[constraint.to];
+        return Math.max(largest, Math.abs(Math.hypot(end[0] - start[0], end[1] - start[1]) - numberValue(constraint.length)));
+      }, 0);
+      if (Math.max(largestAxisError, largestDistanceError) <= 0.00001) break;
+    }
+    return solved;
+  }
+
+  /** Caption: pemeriksaan residu memastikan solver tidak pernah mengorbankan ukuran lama demi input baru. */
+  function polygonConstraintsSatisfied(points, constraints) {
+    return (Array.isArray(constraints) ? constraints : []).every(constraint => {
+      const first = points?.[constraint.from];
+      const second = points?.[constraint.to];
+      if (!first || !second) return false;
+      const actual = Math.hypot(second[0] - first[0], second[1] - first[1]);
+      return Math.abs(actual - numberValue(constraint.length)) <= Math.max(0.02, numberValue(constraint.length) * 0.0002);
+    });
+  }
+
+  /** Caption: toleransi arah cukup rapat untuk produksi tetapi tetap aman terhadap pembulatan empat desimal. */
+  function polygonAxisConstraintsSatisfied(points, constraints) {
+    return (Array.isArray(constraints) ? constraints : []).every(constraint => {
+      const first = points?.[constraint.from];
+      const second = points?.[constraint.to];
+      if (!first || !second) return false;
+      const coordinate = constraint.orientation === 'horizontal' ? 1 : 0;
+      return Math.abs(second[coordinate] - first[coordinate]) <= 0.001;
+    });
+  }
+
+  /** Caption: rollback constraint mengembalikan koordinat dan seluruh kunci sebelum percobaan yang gagal. */
+  function restorePolygonConstraints(item, points, sideConstraints, distanceConstraints, axisConstraints = polygonAxisConstraints(item, points.length)) {
+    persistPolygonPoints(item, points);
+    persistPolygonSideConstraints(item, sideConstraints, points.length);
+    persistPolygonDistanceConstraints(item, distanceConstraints, points.length);
+    persistPolygonAxisConstraints(item, axisConstraints, points.length);
+    return polygonMetrics(item);
+  }
+
+  /** Caption: relaksasi panjang mempertahankan semua sisi terkunci sambil membiarkan sudut mengikuti hasil drag terakhir. */
+  function solvePolygonSideConstraints(points, constraints, pinnedIndex = 0) {
+    const pointCount = Array.isArray(points) ? points.length : 0;
+    const targets = Array.from({ length: pointCount }, (_, index) => ({
+      from: index,
+      to: (index + 1) % pointCount,
+      length: numberValue(constraints?.[index]),
+    }));
+    return solvePolygonDistanceConstraints(points, targets, [pinnedIndex]);
+  }
+
+  /** Caption: luas bertanda dipakai untuk luas bahan aktual sekaligus membaca orientasi titik. */
+  function polygonSignedArea(points) {
+    return (Array.isArray(points) ? points : []).reduce((sum, point, index, list) => {
+      const next = list[(index + 1) % list.length] || point;
+      return sum + ((point[0] * next[1]) - (next[0] * point[1]));
+    }, 0) / 2;
+  }
+
+  /** Caption: perpotongan non-tetangga ditolak karena jalur potong tidak boleh menyilang dirinya sendiri. */
+  function polygonSegmentsIntersect(firstA, firstB, secondA, secondB) {
+    const cross = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1])) - ((b[1] - a[1]) * (c[0] - a[0]));
+    const onSegment = (a, b, point) => (
+      Math.abs(cross(a, b, point)) <= POLYGON_TOLERANCE_CM
+      && point[0] >= Math.min(a[0], b[0]) - POLYGON_TOLERANCE_CM
+      && point[0] <= Math.max(a[0], b[0]) + POLYGON_TOLERANCE_CM
+      && point[1] >= Math.min(a[1], b[1]) - POLYGON_TOLERANCE_CM
+      && point[1] <= Math.max(a[1], b[1]) + POLYGON_TOLERANCE_CM
+    );
+    const firstCross = cross(firstA, firstB, secondA);
+    const secondCross = cross(firstA, firstB, secondB);
+    const thirdCross = cross(secondA, secondB, firstA);
+    const fourthCross = cross(secondA, secondB, firstB);
+    if (((firstCross > POLYGON_TOLERANCE_CM && secondCross < -POLYGON_TOLERANCE_CM)
+      || (firstCross < -POLYGON_TOLERANCE_CM && secondCross > POLYGON_TOLERANCE_CM))
+      && ((thirdCross > POLYGON_TOLERANCE_CM && fourthCross < -POLYGON_TOLERANCE_CM)
+      || (thirdCross < -POLYGON_TOLERANCE_CM && fourthCross > POLYGON_TOLERANCE_CM))) return true;
+    return (Math.abs(firstCross) <= POLYGON_TOLERANCE_CM && onSegment(firstA, firstB, secondA))
+      || (Math.abs(secondCross) <= POLYGON_TOLERANCE_CM && onSegment(firstA, firstB, secondB))
+      || (Math.abs(thirdCross) <= POLYGON_TOLERANCE_CM && onSegment(secondA, secondB, firstA))
+      || (Math.abs(fourthCross) <= POLYGON_TOLERANCE_CM && onSegment(secondA, secondB, firstB));
+  }
+
+  /** Caption: label titik berlanjut A-Z, AA-AX supaya bentuk dengan banyak sudut tetap mudah dibaca. */
+  function polygonPointLabel(index) {
+    let value = Math.max(0, Math.floor(numberValue(index))) + 1;
+    let label = '';
+    while (value > 0) {
+      value -= 1;
+      label = String.fromCharCode(65 + (value % 26)) + label;
+      value = Math.floor(value / 26);
+    }
+    return label;
+  }
+
+  /** Caption: satu resolver menjadi sumber ukuran, luas, keliling, validasi editor, SVG, dan DXF. */
+  function polygonMetrics(item) {
+    const rawPointsCm = polygonRawPoints(item);
+    const sideConstraintsCm = polygonSideConstraints(item, rawPointsCm.length);
+    const distanceConstraintsCm = polygonDistanceConstraints(item, rawPointsCm.length);
+    const axisConstraints = polygonAxisConstraints(item, rawPointsCm.length);
+    const errors = [];
+    if (rawPointsCm.length < POLYGON_MIN_POINTS) errors.push(`Polygon minimal ${POLYGON_MIN_POINTS} titik.`);
+    if (rawPointsCm.length > POLYGON_MAX_POINTS) errors.push(`Polygon maksimal ${POLYGON_MAX_POINTS} titik.`);
+
+    const sideLengthsCm = rawPointsCm.map((point, index) => {
+      const next = rawPointsCm[(index + 1) % rawPointsCm.length] || point;
+      return Math.hypot(next[0] - point[0], next[1] - point[1]);
+    });
+    const shortSide = sideLengthsCm.findIndex(length => length <= POLYGON_TOLERANCE_CM);
+    if (shortSide >= 0) errors.push(`Titik ${polygonPointLabel(shortSide)} dan ${polygonPointLabel((shortSide + 1) % rawPointsCm.length)} terlalu berdekatan.`);
+    sideConstraintsCm.forEach((target, index) => {
+      const tolerance = Math.max(0.15, target * 0.001);
+      if (target > 0 && Math.abs(sideLengthsCm[index] - target) > tolerance) {
+        errors.push(`Sisi ${polygonPointLabel(index)}${polygonPointLabel((index + 1) % rawPointsCm.length)} belum dapat mencapai ${stairDisplayValue(target)} cm.`);
+      }
+    });
+    distanceConstraintsCm.forEach(constraint => {
+      const first = rawPointsCm[constraint.from];
+      const second = rawPointsCm[constraint.to];
+      const actual = Math.hypot(second[0] - first[0], second[1] - first[1]);
+      const tolerance = Math.max(0.15, constraint.length * 0.001);
+      if (Math.abs(actual - constraint.length) > tolerance) {
+        errors.push(`Jarak ${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)} belum dapat mencapai ${stairDisplayValue(constraint.length)} cm.`);
+      }
+    });
+    axisConstraints.forEach(constraint => {
+      const first = rawPointsCm[constraint.from];
+      const second = rawPointsCm[constraint.to];
+      const coordinate = constraint.orientation === 'horizontal' ? 1 : 0;
+      if (first && second && Math.abs(second[coordinate] - first[coordinate]) > 0.001) {
+        const label = `${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)}`;
+        errors.push(`Garis ${label} belum ${constraint.orientation === 'horizontal' ? 'horizontal' : 'vertikal'}.`);
+      }
+    });
+
+    for (let first = 0; first < rawPointsCm.length; first += 1) {
+      const firstNext = (first + 1) % rawPointsCm.length;
+      for (let second = first + 1; second < rawPointsCm.length; second += 1) {
+        const secondNext = (second + 1) % rawPointsCm.length;
+        if (first === second || firstNext === second || secondNext === first) continue;
+        if (first === 0 && secondNext === 0) continue;
+        if (polygonSegmentsIntersect(rawPointsCm[first], rawPointsCm[firstNext], rawPointsCm[second], rawPointsCm[secondNext])) {
+          errors.push(`Sisi ${polygonPointLabel(first)}${polygonPointLabel(firstNext)} menyilang sisi ${polygonPointLabel(second)}${polygonPointLabel(secondNext)}.`);
+        }
+      }
+    }
+
+    const xValues = rawPointsCm.map(point => point[0]);
+    const yValues = rawPointsCm.map(point => point[1]);
+    const minX = xValues.length ? Math.min(...xValues) : 0;
+    const minY = yValues.length ? Math.min(...yValues) : 0;
+    const maxX = xValues.length ? Math.max(...xValues) : 0;
+    const maxY = yValues.length ? Math.max(...yValues) : 0;
+    const widthCm = maxX - minX;
+    const heightCm = maxY - minY;
+    const signedAreaCm2 = polygonSignedArea(rawPointsCm);
+    const areaCm2 = Math.abs(signedAreaCm2);
+    if (rawPointsCm.length >= POLYGON_MIN_POINTS && areaCm2 <= POLYGON_TOLERANCE_CM) errors.push('Titik Polygon masih segaris; geser salah satu titik agar membentuk bidang.');
+    const pointsCm = rawPointsCm.map(([x, y]) => [x - minX, y - minY]);
+    return {
+      valid: rawPointsCm.length >= POLYGON_MIN_POINTS && rawPointsCm.length <= POLYGON_MAX_POINTS && errors.length === 0,
+      hasAny: rawPointsCm.length > 0,
+      rawPointsCm,
+      pointsCm,
+      sideLengthsCm,
+      sideConstraintsCm,
+      distanceConstraintsCm,
+      axisConstraints,
+      lockedConstraints: polygonLockedConstraints(item, rawPointsCm.length),
+      signedAreaCm2,
+      areaCm2,
+      perimeterCm: sideLengthsCm.reduce((sum, length) => sum + length, 0),
+      minX,
+      minY,
+      maxX,
+      maxY,
+      widthCm,
+      heightCm,
+      errors: [...new Set(errors)],
+    };
+  }
+
+  /** Caption: koordinat disimpan empat desimal agar drag halus tetapi payload Nota tetap ringkas. */
+  function persistPolygonPoints(item, points) {
+    if (!item || typeof item !== 'object') return polygonMetrics({});
+    item.jenis = 'polygon';
+    item.polygon_points = (Array.isArray(points) ? points : []).slice(0, POLYGON_MAX_POINTS).map(point => [
+      Number(numberValue(point?.[0]).toFixed(4)),
+      Number(numberValue(point?.[1]).toFixed(4)),
+    ]);
+    if (Array.isArray(item.polygon_side_lengths)) {
+      persistPolygonSideConstraints(item, item.polygon_side_lengths, item.polygon_points.length);
+    }
+    if (Array.isArray(item.polygon_distance_constraints)) {
+      persistPolygonDistanceConstraints(item, item.polygon_distance_constraints, item.polygon_points.length);
+    }
+    if (Array.isArray(item.polygon_axis_constraints)) {
+      persistPolygonAxisConstraints(item, item.polygon_axis_constraints, item.polygon_points.length);
+    }
+    return polygonMetrics(item);
+  }
+
+  /** Caption: drag memproyeksikan titik ke seluruh jarak terkunci; kunci tidak pernah dilepas diam-diam. */
+  function applyPolygonPoint(item, pointIndex, xCm, yCm) {
+    const points = polygonRawPoints(item);
+    const index = Math.floor(numberValue(pointIndex));
+    if (!points[index]) return polygonMetrics(item);
+    const previousPoint = [...points[index]];
+    points[index] = [numberValue(xCm), numberValue(yCm)];
+    const locked = polygonLockedConstraints(item, points.length);
+    const axisConstraints = polygonAxisConstraints(item, points.length);
+    // Semua titik selain yang ditarik menjadi patokan agar bentuk tidak berjalan menjauh dari sketsa operator.
+    const pinned = points.map((_, point) => point).filter(point => point !== index);
+    const solved = solvePolygonGeometryConstraints(points, locked, axisConstraints, pinned);
+    const incidentLocks = locked.filter(constraint => constraint.from === index || constraint.to === index);
+    const incidentAxes = axisConstraints.filter(constraint => constraint.from === index || constraint.to === index);
+    const locksSatisfied = polygonConstraintsSatisfied(solved, incidentLocks)
+      && polygonAxisConstraintsSatisfied(solved, incidentAxes);
+    // Bentuk yang sudah kaku lebih baik menolak drag daripada merusak angka lapangan yang telah dikunci.
+    if (!locksSatisfied) solved[index] = previousPoint;
+    return persistPolygonPoints(item, solved);
+  }
+
+  /** Caption: input di sisi mempertahankan arah garis lalu menggeser titik ujung ke panjang baru. */
+  function applyPolygonSideLength(item, sideIndex, lengthCm) {
+    const points = polygonRawPoints(item);
+    const index = Math.floor(numberValue(sideIndex));
+    const target = roundStairInput(lengthCm);
+    if (!points[index] || !(target > POLYGON_TOLERANCE_CM)) return polygonMetrics(item);
+    const previousPoints = points.map(point => [...point]);
+    const previousSides = polygonSideConstraints(item, points.length);
+    const previousDistances = polygonDistanceConstraints(item, points.length);
+    const previousAxes = polygonAxisConstraints(item, points.length);
+    const nextIndex = (index + 1) % points.length;
+    const start = points[index];
+    const end = points[nextIndex];
+    const currentLength = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const directionX = currentLength > POLYGON_TOLERANCE_CM ? (end[0] - start[0]) / currentLength : 1;
+    const directionY = currentLength > POLYGON_TOLERANCE_CM ? (end[1] - start[1]) / currentLength : 0;
+    if (nextIndex === 0) points[index] = [end[0] - (directionX * target), end[1] - (directionY * target)];
+    else points[nextIndex] = [start[0] + (directionX * target), start[1] + (directionY * target)];
+    const constraints = polygonSideConstraints(item, points.length);
+    constraints[index] = target;
+    persistPolygonSideConstraints(item, constraints, points.length);
+    const locked = polygonLockedConstraints(item, points.length);
+    const axisConstraints = polygonAxisConstraints(item, points.length);
+    const result = persistPolygonPoints(item, solvePolygonGeometryConstraints(points, locked, axisConstraints, [index]));
+    if (!polygonConstraintsSatisfied(result.rawPointsCm, result.lockedConstraints)
+      || !polygonAxisConstraintsSatisfied(result.rawPointsCm, result.axisConstraints)) {
+      return {
+        ...restorePolygonConstraints(item, previousPoints, previousSides, previousDistances, previousAxes),
+        constraintError: `Sisi ${polygonPointLabel(index)}${polygonPointLabel(nextIndex)} tidak dapat dikunci ke ${stairDisplayValue(target)} cm tanpa mengubah ukuran terkunci lain.`,
+      };
+    }
+    return result;
+  }
+
+  /** Caption: dua titik mana pun dapat diberi jarak; pasangan sisi otomatis memakai penyimpanan sisi lama. */
+  function applyPolygonDistanceConstraint(item, firstIndex, secondIndex, lengthCm) {
+    const points = polygonRawPoints(item);
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    const target = roundStairInput(lengthCm);
+    if (!points[first] || !points[second] || first === second || !(target > POLYGON_TOLERANCE_CM)) return polygonMetrics(item);
+    if ((first + 1) % points.length === second) return applyPolygonSideLength(item, first, target);
+    if ((second + 1) % points.length === first) return applyPolygonSideLength(item, second, target);
+    const previousPoints = points.map(point => [...point]);
+    const previousSides = polygonSideConstraints(item, points.length);
+    const previousDistances = polygonDistanceConstraints(item, points.length);
+    const previousAxes = polygonAxisConstraints(item, points.length);
+
+    const constraints = polygonDistanceConstraints(item, points.length).filter(constraint => !(
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    ));
+    constraints.push({ from: first, to: second, length: target });
+    persistPolygonDistanceConstraints(item, constraints, points.length);
+
+    const start = points[first];
+    const end = points[second];
+    const currentLength = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const directionX = currentLength > POLYGON_TOLERANCE_CM ? (end[0] - start[0]) / currentLength : 1;
+    const directionY = currentLength > POLYGON_TOLERANCE_CM ? (end[1] - start[1]) / currentLength : 0;
+    points[second] = [start[0] + (directionX * target), start[1] + (directionY * target)];
+    const locked = polygonLockedConstraints(item, points.length);
+    const axisConstraints = polygonAxisConstraints(item, points.length);
+    const result = persistPolygonPoints(item, solvePolygonGeometryConstraints(points, locked, axisConstraints, [first]));
+    if (!polygonConstraintsSatisfied(result.rawPointsCm, result.lockedConstraints)
+      || !polygonAxisConstraintsSatisfied(result.rawPointsCm, result.axisConstraints)) {
+      return {
+        ...restorePolygonConstraints(item, previousPoints, previousSides, previousDistances, previousAxes),
+        constraintError: `Jarak ${polygonPointLabel(first)}${polygonPointLabel(second)} tidak dapat dikunci ke ${stairDisplayValue(target)} cm tanpa mengubah ukuran terkunci lain.`,
+      };
+    }
+    return result;
+  }
+
+  /** Caption: pelepasan kunci selalu eksplisit agar operator tahu kapan sisi boleh berubah lagi. */
+  function removePolygonDistanceConstraint(item, firstIndex, secondIndex) {
+    const points = polygonRawPoints(item);
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    if (!points[first] || !points[second] || first === second) return polygonMetrics(item);
+    if ((first + 1) % points.length === second || (second + 1) % points.length === first) {
+      const sideIndex = (first + 1) % points.length === second ? first : second;
+      const sideConstraints = polygonSideConstraints(item, points.length);
+      sideConstraints[sideIndex] = 0;
+      persistPolygonSideConstraints(item, sideConstraints, points.length);
+      return polygonMetrics(item);
+    }
+    const constraints = polygonDistanceConstraints(item, points.length).filter(constraint => !(
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    ));
+    persistPolygonDistanceConstraints(item, constraints, points.length);
+    return polygonMetrics(item);
+  }
+
+  /** Caption: kunci horizontal/vertikal hanya dilepas melalui aksi operator pada pasangan yang sedang dipilih. */
+  function removePolygonAxisConstraint(item, firstIndex, secondIndex) {
+    const points = polygonRawPoints(item);
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    if (!points[first] || !points[second] || first === second) return polygonMetrics(item);
+    const constraints = polygonAxisConstraints(item, points.length).filter(constraint => !(
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    ));
+    persistPolygonAxisConstraints(item, constraints, points.length);
+    return polygonMetrics(item);
+  }
+
+  /** Caption: titik baru membelah sisi terpanjang sehingga bentuk tidak meloncat jauh saat ditambah. */
+  function addPolygonPoint(item) {
+    const points = polygonRawPoints(item);
+    if (points.length >= POLYGON_MAX_POINTS) return polygonMetrics(item);
+    if (points.length < POLYGON_MIN_POINTS) return persistPolygonPoints(item, defaultPolygonPoints());
+    const constraints = polygonSideConstraints(item, points.length);
+    const oldPointCount = points.length;
+    const axisConstraints = polygonAxisConstraints(item, oldPointCount);
+    const lengths = points.map((point, index) => {
+      const next = points[(index + 1) % points.length];
+      return Math.hypot(next[0] - point[0], next[1] - point[1]);
+    });
+    const unlockedSides = lengths.map((_, index) => index).filter(index => !(constraints[index] > POLYGON_TOLERANCE_CM));
+    if (!unlockedSides.length) {
+      return { ...polygonMetrics(item), blockedReason: 'Semua sisi terkunci. Lepas salah satu sisi sebelum menambah titik.' };
+    }
+    const edgeIndex = unlockedSides.reduce((longest, index) => lengths[index] > lengths[longest] ? index : longest, unlockedSides[0]);
+    const nextIndex = (edgeIndex + 1) % points.length;
+    const midpoint = [
+      (points[edgeIndex][0] + points[nextIndex][0]) / 2,
+      (points[edgeIndex][1] + points[nextIndex][1]) / 2,
+    ];
+    const distances = polygonDistanceConstraints(item, points.length).map(constraint => ({
+      ...constraint,
+      from: constraint.from >= nextIndex ? constraint.from + 1 : constraint.from,
+      to: constraint.to >= nextIndex ? constraint.to + 1 : constraint.to,
+    }));
+    const shiftedAxisConstraints = axisConstraints.flatMap(constraint => {
+      const mappedFrom = constraint.from >= nextIndex ? constraint.from + 1 : constraint.from;
+      const mappedTo = constraint.to >= nextIndex ? constraint.to + 1 : constraint.to;
+      const isSplitEdge = (
+        (constraint.from === edgeIndex && constraint.to === nextIndex)
+        || (constraint.from === nextIndex && constraint.to === edgeIndex)
+      );
+      if (!isSplitEdge) return [{ ...constraint, from: mappedFrom, to: mappedTo }];
+      return [
+        { from: mappedFrom, to: nextIndex, orientation: constraint.orientation },
+        { from: nextIndex, to: mappedTo, orientation: constraint.orientation },
+      ];
+    });
+    constraints[edgeIndex] = 0;
+    constraints.splice(nextIndex, 0, 0);
+    points.splice(nextIndex, 0, midpoint);
+    persistPolygonSideConstraints(item, constraints, points.length);
+    persistPolygonDistanceConstraints(item, distances, points.length);
+    persistPolygonAxisConstraints(item, shiftedAxisConstraints, points.length);
+    return { ...persistPolygonPoints(item, points), insertedIndex: nextIndex };
+  }
+
+  /** Caption: penghapusan berhenti di tiga titik agar Polygon selalu memiliki bidang tertutup. */
+  function removePolygonPoint(item, pointIndex) {
+    const points = polygonRawPoints(item);
+    if (points.length <= POLYGON_MIN_POINTS) return polygonMetrics(item);
+    const index = Math.max(0, Math.min(points.length - 1, Math.floor(numberValue(pointIndex))));
+    const constraints = polygonSideConstraints(item, points.length);
+    const axisConstraints = polygonAxisConstraints(item, points.length)
+      .filter(constraint => constraint.from !== index && constraint.to !== index)
+      .map(constraint => ({
+        ...constraint,
+        from: constraint.from > index ? constraint.from - 1 : constraint.from,
+        to: constraint.to > index ? constraint.to - 1 : constraint.to,
+      }));
+    const distances = polygonDistanceConstraints(item, points.length)
+      .filter(constraint => constraint.from !== index && constraint.to !== index)
+      .map(constraint => ({
+        ...constraint,
+        from: constraint.from > index ? constraint.from - 1 : constraint.from,
+        to: constraint.to > index ? constraint.to - 1 : constraint.to,
+      }));
+    points.splice(index, 1);
+    constraints.splice(index, 1);
+    constraints[(index - 1 + points.length) % points.length] = 0;
+    const remainingDistances = distances.filter(constraint => {
+      if ((constraint.from + 1) % points.length === constraint.to) {
+        constraints[constraint.from] = constraint.length;
+        return false;
+      }
+      if ((constraint.to + 1) % points.length === constraint.from) {
+        constraints[constraint.to] = constraint.length;
+        return false;
+      }
+      return true;
+    });
+    persistPolygonSideConstraints(item, constraints, points.length);
+    persistPolygonDistanceConstraints(item, remainingDistances, points.length);
+    persistPolygonAxisConstraints(item, axisConstraints, points.length);
+    return { ...persistPolygonPoints(item, points), removedIndex: index };
+  }
+
+  /** Caption: sudut rotasi dinormalisasi ke setengah putaran terdekat agar bentuk tidak berputar 180° tanpa kebutuhan. */
+  function normalizePolygonRotationDegrees(angleDegrees) {
+    const raw = numberValue(angleDegrees);
+    const normalized = ((((raw + 90) % 180) + 180) % 180) - 90;
+    return Math.abs(normalized) <= 0.000001 ? 0 : normalized;
+  }
+
+  /** Caption: rotasi kaku memakai satu poros sehingga seluruh sisi, diagonal, luas bentuk, dan urutan titik tetap utuh. */
+  function rotatePolygonPoints(sourcePoints, angleDegrees, pivotPoint = null) {
+    const points = (Array.isArray(sourcePoints) ? sourcePoints : []).map(point => [
+      numberValue(point?.[0]),
+      numberValue(point?.[1]),
+    ]);
+    if (!points.length) return [];
+    const pivot = Array.isArray(pivotPoint) && pivotPoint.length >= 2
+      ? [numberValue(pivotPoint[0]), numberValue(pivotPoint[1])]
+      : points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0])
+        .map(value => value / points.length);
+    const radians = numberValue(angleDegrees) * (Math.PI / 180);
+    const cosine = Math.cos(radians);
+    const sine = Math.sin(radians);
+    return points.map(([x, y]) => {
+      const relativeX = x - pivot[0];
+      const relativeY = y - pivot[1];
+      return [
+        pivot[0] + (relativeX * cosine) - (relativeY * sine),
+        pivot[1] + (relativeX * sine) + (relativeY * cosine),
+      ];
+    });
+  }
+
+  /** Caption: penerapan rotasi hanya mengganti koordinat; seluruh kontrak ukuran terkunci tetap disimpan tanpa solver ulang. */
+  function applyPolygonRotation(item, angleDegrees, sourcePoints = null, pivotPoint = null) {
+    const points = Array.isArray(sourcePoints) ? sourcePoints : polygonRawPoints(item);
+    if (points.length < POLYGON_MIN_POINTS) return polygonMetrics(item);
+    return persistPolygonPoints(item, rotatePolygonPoints(points, angleDegrees, pivotPoint));
+  }
+
+  /** Caption: titik yang sudah terhubung ke kunci arah lama lebih layak menjadi engsel agar sketsa mapan tidak bergeser. */
+  function polygonAxisAnchorPriority(pointIndex, axisConstraints) {
+    const index = Math.floor(numberValue(pointIndex));
+    return (Array.isArray(axisConstraints) ? axisConstraints : []).reduce((score, constraint) => (
+      score + (constraint.from === index || constraint.to === index ? 1 : 0)
+    ), 0);
+  }
+
+  /** Caption: total perpindahan menjadi pembanding objektif saat kedua ujung sama-sama dapat dijadikan engsel. */
+  function polygonGeometryDisplacement(points, sourcePoints) {
+    return (Array.isArray(points) ? points : []).reduce((total, point, index) => {
+      const source = sourcePoints?.[index] || point;
+      return total + Math.hypot(numberValue(point?.[0]) - numberValue(source?.[0]), numberValue(point?.[1]) - numberValue(source?.[1]));
+    }, 0);
+  }
+
+  /** Caption: kunci pertama merotasi kaku; kunci berikutnya membentuk siku sambil mempertahankan seluruh kunci arah lama. */
+  function alignPolygonPair(item, firstIndex, secondIndex, orientation = 'horizontal') {
+    const points = polygonRawPoints(item);
+    const first = Math.floor(numberValue(firstIndex));
+    const second = Math.floor(numberValue(secondIndex));
+    if (!points[first] || !points[second] || first === second) return polygonMetrics(item);
+    const normalizedOrientation = orientation === 'vertical' ? 'vertical' : 'horizontal';
+    const previousPoints = points.map(point => [...point]);
+    const previousSides = polygonSideConstraints(item, points.length);
+    const previousDistances = polygonDistanceConstraints(item, points.length);
+    const previousAxes = polygonAxisConstraints(item, points.length);
+    const remainingAxes = previousAxes.filter(constraint => !(
+      (constraint.from === first && constraint.to === second)
+      || (constraint.from === second && constraint.to === first)
+    ));
+    const nextAxes = [...remainingAxes, { from: first, to: second, orientation: normalizedOrientation }];
+    const lineAngle = Math.atan2(points[second][1] - points[first][1], points[second][0] - points[first][0]) * (180 / Math.PI);
+    const targetAngle = normalizedOrientation === 'vertical' ? 90 : 0;
+    const rotationDeg = normalizePolygonRotationDegrees(targetAngle - lineAngle);
+    if (!remainingAxes.length) {
+      persistPolygonPoints(item, rotatePolygonPoints(points, rotationDeg, points[first]));
+      persistPolygonAxisConstraints(item, nextAxes, points.length);
+      return { ...polygonMetrics(item), rotationDeg, orientation: normalizedOrientation };
+    }
+    const locked = polygonLockedConstraints(item, points.length);
+    /** Caption: kedua ujung diuji sebagai engsel; kandidat valid yang menjaga kunci lama dan paling sedikit menggeser sketsa dipilih. */
+    const candidates = [first, second].map(anchorIndex => {
+      const solvedPoints = solvePolygonGeometryConstraints(points, locked, nextAxes, [anchorIndex]);
+      const metrics = polygonMetrics({
+        ...item,
+        polygon_points: solvedPoints,
+        polygon_axis_constraints: nextAxes,
+      });
+      const valid = polygonConstraintsSatisfied(metrics.rawPointsCm, metrics.lockedConstraints)
+        && polygonAxisConstraintsSatisfied(metrics.rawPointsCm, metrics.axisConstraints)
+        && metrics.valid;
+      return {
+        anchorIndex,
+        anchorPriority: polygonAxisAnchorPriority(anchorIndex, remainingAxes),
+        displacement: polygonGeometryDisplacement(solvedPoints, points),
+        solvedPoints,
+        valid,
+      };
+    }).filter(candidate => candidate.valid).sort((left, right) => (
+      right.anchorPriority - left.anchorPriority
+      || left.displacement - right.displacement
+    ));
+    const selectedCandidate = candidates[0];
+    if (!selectedCandidate) {
+      return {
+        ...restorePolygonConstraints(item, previousPoints, previousSides, previousDistances, previousAxes),
+        constraintError: `Garis ${polygonPointLabel(first)}${polygonPointLabel(second)} tidak dapat dikunci ${normalizedOrientation === 'horizontal' ? 'horizontal' : 'vertikal'} tanpa merusak kunci lain.`,
+      };
+    }
+    persistPolygonAxisConstraints(item, nextAxes, points.length);
+    const result = persistPolygonPoints(item, selectedCandidate.solvedPoints);
+    return {
+      ...result,
+      rotationDeg: 0,
+      orientation: normalizedOrientation,
+      anchorIndex: selectedCandidate.anchorIndex,
+    };
+  }
+
+  /** Caption: ukuran kotak pembungkus menjadi dasar biaya bahan saat membandingkan kandidat orientasi. */
+  function polygonBoundingSize(points) {
+    const list = Array.isArray(points) ? points : [];
+    if (!list.length) return { widthCm: 0, heightCm: 0, areaCm2: 0 };
+    const xValues = list.map(point => numberValue(point?.[0]));
+    const yValues = list.map(point => numberValue(point?.[1]));
+    const widthCm = Math.max(...xValues) - Math.min(...xValues);
+    const heightCm = Math.max(...yValues) - Math.min(...yValues);
+    return { widthCm, heightCm, areaCm2: widthCm * heightCm };
+  }
+
+  /** Caption: convex hull mengambil selubung terluar agar lekukan Polygon tidak menghasilkan kandidat orientasi minimum yang keliru. */
+  function polygonConvexHull(sourcePoints) {
+    const unique = new Map();
+    (Array.isArray(sourcePoints) ? sourcePoints : []).forEach(point => {
+      const normalized = [numberValue(point?.[0]), numberValue(point?.[1])];
+      unique.set(`${normalized[0]}:${normalized[1]}`, normalized);
+    });
+    const points = [...unique.values()].sort((first, second) => first[0] - second[0] || first[1] - second[1]);
+    if (points.length <= 2) return points.map(point => [...point]);
+    const cross = (origin, first, second) => (
+      ((first[0] - origin[0]) * (second[1] - origin[1]))
+      - ((first[1] - origin[1]) * (second[0] - origin[0]))
+    );
+    const lower = [];
+    points.forEach(point => {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
+      lower.push(point);
+    });
+    const upper = [];
+    [...points].reverse().forEach(point => {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
+      upper.push(point);
+    });
+    return lower.slice(0, -1).concat(upper.slice(0, -1)).map(point => [...point]);
+  }
+
+  /** Caption: sisi-sisi bentuk menjadi kandidat rotating-calipers; hanya hasil unik yang dekat ukuran minimum ditawarkan. */
+  function polygonOrientationSuggestions(item, limit = 6) {
+    const points = polygonRawPoints(item);
+    if (points.length < POLYGON_MIN_POINTS) return [];
+    const hull = polygonConvexHull(points);
+    const rotations = [0];
+    hull.forEach((point, index) => {
+      const next = hull[(index + 1) % hull.length];
+      const edgeAngle = Math.atan2(next[1] - point[1], next[0] - point[0]) * (180 / Math.PI);
+      rotations.push(normalizePolygonRotationDegrees(-edgeAngle));
+      rotations.push(normalizePolygonRotationDegrees(90 - edgeAngle));
+    });
+    const uniqueRotations = rotations.filter((rotation, index, list) => (
+      list.findIndex(candidate => Math.abs(candidate - rotation) <= 0.001) === index
+    ));
+    const candidates = uniqueRotations.map(rotationDeg => {
+      const size = polygonBoundingSize(rotatePolygonPoints(points, rotationDeg));
+      return {
+        rotationDeg: Number(rotationDeg.toFixed(4)),
+        widthCm: Number(size.widthCm.toFixed(4)),
+        heightCm: Number(size.heightCm.toFixed(4)),
+        areaCm2: Number(size.areaCm2.toFixed(4)),
+      };
+    }).sort((first, second) => (
+      first.areaCm2 - second.areaCm2
+      || Math.max(first.widthCm, first.heightCm) - Math.max(second.widthCm, second.heightCm)
+      || Math.abs(first.rotationDeg) - Math.abs(second.rotationDeg)
+    ));
+    const bestArea = candidates[0]?.areaCm2 || 0;
+    const nearby = candidates.filter(candidate => candidate.areaCm2 <= (bestArea * 1.12) + 0.01);
+    const maximum = Math.max(1, Math.min(12, Math.floor(numberValue(limit)) || 6));
+    return nearby.slice(0, maximum).map((candidate, index) => ({
+      ...candidate,
+      rank: index + 1,
+      best: index === 0,
+    }));
+  }
+
+  // Caption: metode DT mempertahankan editor lama, sedangkan metode diagonal memakai empat sisi dan dua silang.
   const STAIR_PRIMARY_FIELDS = Object.freeze(['ab', 'at', 'bc', 'dt']);
+  const STAIR_DIAGONAL_FIELDS = Object.freeze(['ac', 'bd']);
+  const STAIR_DIAGONAL_INPUT_FIELDS = Object.freeze(['ab', 'bc', 'cd', 'da', 'ac', 'bd']);
   const STAIR_CUSTOM_FIELDS = Object.freeze(['cd', 'da', 'dh', 'ch']);
   // Caption: diagonal dh tetap dibaca untuk kompatibilitas data lama, tetapi tidak lagi ditawarkan pada editor.
   const STAIR_CUSTOM_EDIT_FIELDS = Object.freeze(['cd', 'da', 'ch']);
   const STAIR_CORE_FIELDS = Object.freeze(['ab', 'bc', 'cd', 'at', 'dt', 'da']);
   const STAIR_PROFILE_FIELDS = Object.freeze([...STAIR_PRIMARY_FIELDS, ...STAIR_CUSTOM_FIELDS]);
+  const STAIR_STORED_FIELDS = Object.freeze([...STAIR_PROFILE_FIELDS, ...STAIR_DIAGONAL_FIELDS]);
   const STAIR_PROFILE_TOLERANCE_CM = 0.05;
+  const STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM = 0.3;
+
+  /** Caption: semua data lama dianggap memakai siku/DT kecuali metode diagonal tersimpan eksplisit. */
+  function stairMeasurementMethod(item) {
+    return String(item?.stair_measurement_method || item?.measurement_method || '').toLowerCase() === 'diagonal'
+      ? 'diagonal'
+      : 'dt';
+  }
 
   /** Caption: kode tampilan mengikuti penanda T/T2, sedangkan nama field JSON lama tetap kompatibel. */
   function stairFieldLabel(field) {
@@ -110,6 +1029,8 @@
       da: numberValue(item?.stair_da ?? item?.da ?? nested.da),
       dh: numberValue(item?.stair_dh ?? item?.dh ?? nested.dh),
       ch: numberValue(item?.stair_ch ?? item?.ch ?? nested.ch),
+      ac: numberValue(item?.stair_ac ?? item?.ac ?? nested.ac),
+      bd: numberValue(item?.stair_bd ?? item?.bd ?? nested.bd),
     };
   }
 
@@ -131,9 +1052,13 @@
   /** Caption: daftar merah berasal dari input operator; field lain boleh dihitung dan tampil abu-abu. */
   function stairManualFields(item, raw) {
     if (Array.isArray(item?.stair_manual_fields)) {
+      const limit = stairMeasurementMethod(item) === 'diagonal' ? STAIR_DIAGONAL_INPUT_FIELDS.length : 5;
       return item.stair_manual_fields.filter((field, index, fields) => (
-        STAIR_PROFILE_FIELDS.includes(field) && raw[field] > 0 && fields.indexOf(field) === index
-      )).slice(-5);
+        STAIR_STORED_FIELDS.includes(field) && raw[field] > 0 && fields.indexOf(field) === index
+      )).slice(-limit);
+    }
+    if (stairMeasurementMethod(item) === 'diagonal') {
+      return STAIR_DIAGONAL_INPUT_FIELDS.filter(field => raw[field] > 0);
     }
     // Caption: DA pada data lama selalu merupakan hasil hitung, sehingga tidak boleh mendadak menjadi input merah.
     return STAIR_CORE_FIELDS.filter(field => field !== 'da' && raw[field] > 0).slice(0, 4);
@@ -308,11 +1233,110 @@
     };
   }
 
+  /** Caption: syarat segitiga mencegah akar imajiner sebelum koordinat hasil ukur direkonstruksi. */
+  function stairTriangleCloses(first, second, third) {
+    return first + second > third
+      && first + third > second
+      && second + third > first;
+  }
+
+  /** Caption: tanda silang hanya sah untuk bidang cembung agar AC dan BD benar-benar berpotongan di dalam tangga. */
+  function stairPointsAreConvex(points) {
+    const signs = points.map((point, index) => {
+      const next = points[(index + 1) % points.length];
+      const after = points[(index + 2) % points.length];
+      return ((next[0] - point[0]) * (after[1] - next[1]))
+        - ((next[1] - point[1]) * (after[0] - next[0]));
+    });
+    return signs.every(value => value > STAIR_PROFILE_TOLERANCE_CM)
+      || signs.every(value => value < -STAIR_PROFILE_TOLERANCE_CM);
+  }
+
+  /**
+   * Caption: metode diagonal membangun C dari segitiga ABC dan D dari segitiga ABD.
+   * Sisi CD menjadi kontrol penutupan lapangan sehingga salah ukur tidak diteruskan ke SVG/DXF.
+   */
+  function resolveDiagonalStairProfileDimensions(raw) {
+    const values = { ...raw, at: 0, dt: 0, dh: 0, ch: 0 };
+    const manualFields = STAIR_DIAGONAL_INPUT_FIELDS.filter(field => raw[field] > 0);
+    const errors = [];
+    const missing = STAIR_DIAGONAL_INPUT_FIELDS.filter(field => !(raw[field] > 0));
+    let cX = NaN;
+    let expectedCd = NaN;
+    let closureToleranceCm = STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM;
+
+    if (missing.length) {
+      errors.push(`Lengkapi empat sisi dan dua diagonal: ${missing.map(stairFieldLabel).join(', ')}.`);
+    } else if (!stairTriangleCloses(raw.ab, raw.bc, raw.ac)) {
+      errors.push('AB, BC, dan AC tidak dapat membentuk segitiga. Periksa kembali ukuran AC.');
+    } else if (!stairTriangleCloses(raw.ab, raw.da, raw.bd)) {
+      errors.push('AB, DA, dan BD tidak dapat membentuk segitiga. Periksa kembali ukuran BD.');
+    } else {
+      // Caption: AB dijadikan sumbu datar; kedua titik bawah dipilih pada sisi yang sama dari AB.
+      const cFromA = ((raw.ab ** 2) + (raw.ac ** 2) - (raw.bc ** 2)) / (2 * raw.ab);
+      const dFromA = ((raw.ab ** 2) + (raw.da ** 2) - (raw.bd ** 2)) / (2 * raw.ab);
+      const cHeightSquared = (raw.ac ** 2) - (cFromA ** 2);
+      const dHeightSquared = (raw.da ** 2) - (dFromA ** 2);
+
+      if (!(cHeightSquared > 0) || !(dHeightSquared > 0)) {
+        errors.push('Diagonal terlalu lurus terhadap AB sehingga tinggi tangga tidak dapat dihitung.');
+      } else {
+        const cHeight = Math.sqrt(cHeightSquared);
+        const dHeight = Math.sqrt(dHeightSquared);
+        cX = cFromA - dFromA;
+        expectedCd = Math.hypot(cFromA - dFromA, cHeight - dHeight);
+        closureToleranceCm = Math.max(
+          STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM,
+          Math.max(...STAIR_DIAGONAL_INPUT_FIELDS.map(field => raw[field])) * 0.001,
+        );
+        const points = [[0, 0], [raw.ab, 0], [cFromA, cHeight], [dFromA, dHeight]];
+
+        values.dt = -dFromA;
+        values.at = dHeight;
+        values.ch = cHeight;
+        values.dh = Math.hypot(cX, dHeight);
+
+        if (!(values.dt > 0)) {
+          errors.push('Hasil diagonal menempatkan titik D tidak di kiri A. Periksa ukuran DA dan BD.');
+        }
+        if (!(cX > 0)) {
+          errors.push('Hasil diagonal menempatkan C tidak di kanan D. Periksa seluruh ukuran.');
+        }
+        if (!stairPointsAreConvex(points)) {
+          errors.push('Enam ukuran tidak membentuk bidang tangga cembung dengan diagonal yang bersilang.');
+        }
+        if (Math.abs(expectedCd - raw.cd) > closureToleranceCm) {
+          errors.push(`Bidang tidak menutup: dari diagonal, CD seharusnya sekitar ${stairDisplayValue(expectedCd)} cm (terukur ${stairDisplayValue(raw.cd)} cm).`);
+        }
+      }
+    }
+
+    const complete = missing.length === 0
+      && [values.ab, values.bc, values.cd, values.da, values.ac, values.bd, values.at, values.dt, values.ch, values.dh].every(value => value > 0)
+      && Number.isFinite(cX);
+    const customFields = ['cd', 'da'];
+    if (values.at > 0 && values.ch > 0 && Math.abs(values.at - values.ch) > closureToleranceCm) customFields.push('ch');
+    return {
+      values,
+      manualFields,
+      autoFields: STAIR_PROFILE_FIELDS.filter(field => !manualFields.includes(field) && values[field] > 0),
+      hasAny: STAIR_DIAGONAL_INPUT_FIELDS.some(field => raw[field] > 0),
+      customFields,
+      links: { abCd: false, bcDa: false },
+      geometry: { cX },
+      closure: { expectedCd, toleranceCm: closureToleranceCm },
+      complete,
+      valid: complete && errors.length === 0,
+      errors,
+      measurementMethod: 'diagonal',
+    };
+  }
+
   /**
    * Caption: selesaikan ukuran standar; field internal dh/ch dipertahankan tanpa menambah kolom editor.
    * Semua pemanggil preview, harga, SVG, dan DXF memakai hasil yang sama dari fungsi ini.
    */
-  function resolveStairProfileDimensions(item) {
+  function resolveDtStairProfileDimensions(item) {
     const raw = rawStairProfileDimensions(item);
     let manualFields = stairManualFields(item, raw);
     const links = stairProfileLinks(item, raw, manualFields);
@@ -442,8 +1466,29 @@
     };
   }
 
+  /** Caption: diagonal otomatis metode DT disimpan agar perpindahan metode tidak mengubah bentuk yang sudah valid. */
+  function attachResolvedStairDiagonals(resolved) {
+    const values = { ...resolved.values, ac: 0, bd: 0 };
+    const cX = resolved.geometry?.cX;
+    if ([values.ab, values.at, values.dt, values.ch].every(value => value > 0) && Number.isFinite(cX)) {
+      values.ac = Math.hypot(cX - values.dt, values.ch);
+      values.bd = Math.hypot(values.dt + values.ab, values.at);
+    }
+    return { ...resolved, values, measurementMethod: 'dt' };
+  }
+
+  /** Caption: satu router solver memastikan preview, harga, SVG, dan DXF mengikuti metode yang dipilih operator. */
+  function resolveStairProfileDimensions(item) {
+    const raw = rawStairProfileDimensions(item);
+    if (stairMeasurementMethod(item) === 'diagonal') {
+      return resolveDiagonalStairProfileDimensions(raw);
+    }
+    return attachResolvedStairDiagonals(resolveDtStairProfileDimensions(item));
+  }
+
   /** Caption: simpan hasil hitung ke item agar seluruh UI membaca angka dan sumber warna yang sama. */
   function persistResolvedStairProfile(item, resolved) {
+    item.stair_measurement_method = resolved.measurementMethod === 'diagonal' ? 'diagonal' : 'dt';
     item.stair_manual_fields = [...(resolved.manualFields || [])];
     item.stair_custom_fields = [...(resolved.customFields || [])];
     item.stair_link_ab_cd = Boolean(resolved.links?.abCd);
@@ -454,13 +1499,75 @@
     return resolved;
   }
 
+  /** Caption: perpindahan metode mengisi ulang pengendali yang setara tanpa membuang geometri valid sebelumnya. */
+  function applyStairMeasurementMethod(item, method) {
+    const targetMethod = String(method || '').toLowerCase() === 'diagonal' ? 'diagonal' : 'dt';
+    const current = resolveStairProfileDimensions(item);
+    if (current.measurementMethod === targetMethod) return { ...current, releasedLinks: [] };
+    persistResolvedStairProfile(item, current);
+    item.stair_measurement_method = targetMethod;
+
+    if (targetMethod === 'diagonal') {
+      if (current.valid) {
+        item.stair_manual_fields = STAIR_DIAGONAL_INPUT_FIELDS.filter(field => current.values[field] > 0);
+      } else {
+        // Caption: hasil otomatis parsial tidak boleh menyamar sebagai angka yang sudah diukur saat pindah metode.
+        const priorManual = new Set(current.manualFields || []);
+        STAIR_DIAGONAL_INPUT_FIELDS.forEach(field => {
+          if (!priorManual.has(field)) item[`stair_${field}`] = '';
+        });
+        item.stair_manual_fields = STAIR_DIAGONAL_INPUT_FIELDS.filter(field => priorManual.has(field) && numberValue(item[`stair_${field}`]) > 0);
+      }
+      item.stair_custom_fields = ['cd', 'da'];
+      item.stair_link_ab_cd = false;
+      item.stair_link_bc_da = false;
+    } else if (current.valid) {
+      const sameHeight = Math.abs(current.values.at - current.values.ch) <= STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM;
+      const standardPairs = sameHeight
+        && Math.abs(current.values.ab - current.values.cd) <= STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM
+        && Math.abs(current.values.bc - current.values.da) <= STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM;
+      item.stair_custom_fields = standardPairs ? [] : ['cd', ...(sameHeight ? [] : ['ch'])];
+      item.stair_link_ab_cd = standardPairs;
+      item.stair_link_bc_da = standardPairs;
+      item.stair_manual_fields = standardPairs
+        ? ['ab', 'at', 'dt']
+        : ['ab', 'at', 'dt', 'cd', ...(sameHeight ? [] : ['ch'])];
+    } else {
+      // Caption: input sisi yang sempat diukur tetap dibawa, sedangkan diagonal tersembunyi dibersihkan.
+      const priorManual = new Set(current.manualFields || []);
+      item.stair_ac = '';
+      item.stair_bd = '';
+      item.stair_manual_fields = STAIR_CORE_FIELDS.filter(field => priorManual.has(field) && numberValue(item[`stair_${field}`]) > 0).slice(0, 4);
+      item.stair_custom_fields = item.stair_manual_fields.filter(field => ['cd', 'da'].includes(field));
+      item.stair_link_ab_cd = item.stair_custom_fields.length === 0;
+      item.stair_link_bc_da = item.stair_custom_fields.length === 0;
+    }
+
+    const resolved = resolveStairProfileDimensions(item);
+    persistResolvedStairProfile(item, resolved);
+    return { ...resolved, releasedLinks: [] };
+  }
+
   /** Caption: satu pintu perubahan dimensi menjaga perilaku desktop dan mobile tetap identik. */
   function applyStairProfileEdit(item, field, value) {
     const code = String(field || '').replace(/^stair_/, '').toLowerCase();
-    if (!STAIR_PROFILE_FIELDS.includes(code)) return { ...resolveStairProfileDimensions(item), releasedLinks: [] };
+    const measurementMethod = stairMeasurementMethod(item);
+    if (!STAIR_STORED_FIELDS.includes(code)) return { ...resolveStairProfileDimensions(item), releasedLinks: [] };
     const current = resolveStairProfileDimensions(item);
     persistResolvedStairProfile(item, current);
     const parsed = roundStairInput(value);
+    if (measurementMethod === 'diagonal') {
+      if (!STAIR_DIAGONAL_INPUT_FIELDS.includes(code)) return { ...current, releasedLinks: [] };
+      item[`stair_${code}`] = parsed > 0 ? parsed : '';
+      item.stair_manual_fields = STAIR_DIAGONAL_INPUT_FIELDS.filter(field => numberValue(item[`stair_${field}`]) > 0);
+      item.stair_custom_fields = ['cd', 'da'];
+      item.stair_link_ab_cd = false;
+      item.stair_link_bc_da = false;
+      const resolved = resolveStairProfileDimensions(item);
+      persistResolvedStairProfile(item, resolved);
+      return { ...resolved, releasedLinks: [] };
+    }
+    if (!STAIR_PROFILE_FIELDS.includes(code)) return { ...current, releasedLinks: [] };
     let manual = [...(current.manualFields || [])].filter(name => name !== code);
     const links = { ...current.links };
     const releasedLinks = [];
@@ -572,13 +1679,14 @@
   function stairDetailRecord(item, rowIndex = 0) {
     if (itemType(item) !== 'tangga') return null;
     const resolved = resolveStairProfileDimensions(item);
-    const dimensions = Object.fromEntries(STAIR_PROFILE_FIELDS.map(field => [
+    const dimensions = Object.fromEntries(STAIR_STORED_FIELDS.map(field => [
       field,
       resolved.values[field] > 0 ? Number(resolved.values[field].toFixed(4)) : null,
     ]));
     return {
       row_index: Number(rowIndex) || 0,
       direction: String(item?.arah_tangga || item?.direction || 'kanan').toLowerCase() === 'kiri' ? 'kiri' : 'kanan',
+      measurement_method: resolved.measurementMethod,
       dimensions,
       manual_fields: [...(resolved.manualFields || [])],
       custom_fields: [...(resolved.customFields || [])],
@@ -594,7 +1702,7 @@
     const rows = (Array.isArray(items) ? items : [])
       .map((item, index) => stairDetailRecord(item, index))
       .filter(Boolean);
-    return { version: 1, rows };
+    return { version: 2, rows };
   }
 
   function stairDetailsJson(items) {
@@ -615,13 +1723,14 @@
       const item = target[index];
       item.jenis = 'tangga';
       item.arah_tangga = record.direction === 'kiri' ? 'kiri' : 'kanan';
+      item.stair_measurement_method = record.measurement_method === 'diagonal' ? 'diagonal' : 'dt';
       const dimensions = record.dimensions && typeof record.dimensions === 'object' ? record.dimensions : {};
-      STAIR_PROFILE_FIELDS.forEach(field => {
+      STAIR_STORED_FIELDS.forEach(field => {
         const value = numberValue(dimensions[field]);
         item[`stair_${field}`] = value > 0 ? value : '';
       });
       item.stair_manual_fields = Array.isArray(record.manual_fields)
-        ? record.manual_fields.filter(field => STAIR_PROFILE_FIELDS.includes(field))
+        ? record.manual_fields.filter(field => STAIR_STORED_FIELDS.includes(field))
         : [];
       item.stair_custom_fields = Array.isArray(record.custom_fields)
         ? record.custom_fields.filter(field => STAIR_CUSTOM_FIELDS.includes(field))
@@ -671,6 +1780,9 @@
       daCm: resolved.values.da,
       dhCm: resolved.values.dh,
       chCm: resolved.values.ch,
+      acCm: resolved.values.ac,
+      bdCm: resolved.values.bd,
+      measurementMethod: resolved.measurementMethod,
       manualFields: resolved.manualFields,
       autoFields: resolved.autoFields,
       customFields: resolved.customFields,
@@ -763,9 +1875,14 @@
     const directionRaw = String(item?.arah_tangga ?? item?.arah ?? item?.direction ?? 'kanan').toLowerCase();
     const direction = directionRaw === 'kiri' || directionRaw === 'left' ? 'kiri' : 'kanan';
     const stairProfile = type === 'tangga' ? stairProfileMetrics(item) : null;
-    // Caption: profil baru memakai bounding box hasil titik; tangga lama tetap memakai P x T lama.
-    const widthCm = stairProfile?.valid ? stairProfile.widthCm : legacyWidthCm;
-    const heightCm = stairProfile?.valid ? stairProfile.heightCm : legacyHeightCm;
+    const polygonProfile = type === 'polygon' ? polygonMetrics(item) : null;
+    // Caption: Tangga dan Polygon memakai bounding box titik; data lama tetap memakai P x T.
+    const widthCm = stairProfile?.valid
+      ? stairProfile.widthCm
+      : (polygonProfile?.valid ? polygonProfile.widthCm : legacyWidthCm);
+    const heightCm = stairProfile?.valid
+      ? stairProfile.heightCm
+      : (polygonProfile?.valid ? polygonProfile.heightCm : legacyHeightCm);
 
     return {
       sourceIndex: index,
@@ -778,8 +1895,9 @@
       steps,
       direction,
       stairProfile,
-      geometryMode: stairProfile?.valid ? 'profil' : 'step',
-      profileInvalid: Boolean(stairProfile?.hasAny && !stairProfile?.valid),
+      polygonProfile,
+      geometryMode: polygonProfile?.valid ? 'polygon' : (stairProfile?.valid ? 'profil' : 'step'),
+      profileInvalid: Boolean((stairProfile?.hasAny && !stairProfile?.valid) || (type === 'polygon' && !polygonProfile?.valid)),
       note: itemNote(item),
     };
   }
@@ -969,11 +2087,14 @@
 
   /** Mengubah satu placement menjadi titik global yang dipakai SVG dan DXF. */
   function placementPoints(placement) {
-    const local = placement.type === 'tangga'
-      ? (placement.geometryMode === 'profil'
+    let local = [[0, 0], [placement.widthMm, 0], [placement.widthMm, placement.heightMm], [0, placement.heightMm]];
+    if (placement.type === 'tangga') {
+      local = placement.geometryMode === 'profil'
         ? stairProfilePoints(placement.stairProfile, placement.direction)
-        : staircasePoints(placement.widthMm, placement.heightMm, placement.steps, placement.direction))
-      : [[0, 0], [placement.widthMm, 0], [placement.widthMm, placement.heightMm], [0, placement.heightMm]];
+        : staircasePoints(placement.widthMm, placement.heightMm, placement.steps, placement.direction);
+    } else if (placement.type === 'polygon' && placement.polygonProfile?.valid) {
+      local = placement.polygonProfile.pointsCm.map(([x, y]) => [x * 10, y * 10]);
+    }
     return local.map(([x, y]) => [x + placement.x, y + placement.y]);
   }
 
@@ -988,6 +2109,14 @@
 
   function decimal(value) {
     return Number(value.toFixed(4)).toString();
+  }
+
+  /** Caption: sudut tulisan dinormalisasi ke -90..90 derajat agar sejajar garis tanpa pernah terbalik. */
+  function readableTextAngle(from, to) {
+    let angle = Math.atan2(to[1] - from[1], to[0] - from[0]) * (180 / Math.PI);
+    if (angle > 90) angle -= 180;
+    if (angle < -90) angle += 180;
+    return angle;
   }
 
   /** Caption: bungkus kalimat berdasarkan batas karakter konservatif untuk font TrueType. */
@@ -1355,7 +2484,8 @@
         .filter(piece => piece.copyIndex === 0)
         .map(piece => itemDimensionLayout(piece, layout.gapMm, options));
     const shapes = layout.placements.map((piece, index) => {
-      const label = `${piece.type === 'tangga' ? 'Tangga' : 'Kotak'} item ${piece.sourceIndex + 1}, pcs ${piece.copyIndex + 1}`;
+      const typeLabel = piece.type === 'tangga' ? 'Tangga' : (piece.type === 'polygon' ? 'Polygon' : 'Kotak');
+      const label = `${typeLabel} item ${piece.sourceIndex + 1}, pcs ${piece.copyIndex + 1}`;
       if (piece.type === 'kotak') {
         return `  <rect id="shape-${index + 1}" x="${decimal(piece.x)}" y="${decimal(piece.y)}" width="${decimal(piece.widthMm)}" height="${decimal(piece.heightMm)}"><title>${xmlEscape(label)}</title></rect>`;
       }
@@ -1410,9 +2540,10 @@ ${shapes}
       '9', '$MEASUREMENT', '70', '1',
       '0', 'ENDSEC',
       '0', 'SECTION', '2', 'TABLES',
-      '0', 'TABLE', '2', 'LAYER', '70', '6',
+      '0', 'TABLE', '2', 'LAYER', '70', '7',
       '0', 'LAYER', '2', 'KOTAK', '70', '0', '62', '7', '6', 'CONTINUOUS',
       '0', 'LAYER', '2', 'TANGGA', '70', '0', '62', '3', '6', 'CONTINUOUS',
+      '0', 'LAYER', '2', 'POLYGON', '70', '0', '62', '4', '6', 'CONTINUOUS',
       '0', 'LAYER', '2', 'JUMLAH', '70', '0', '62', '1', '6', 'CONTINUOUS',
       '0', 'LAYER', '2', 'CATATAN', '70', '0', '62', '1', '6', 'CONTINUOUS',
       // Caption: ACI 5 mengembalikan warna biru/cyan seperti file dimensi yang dipilih pengguna.
@@ -1432,7 +2563,7 @@ ${shapes}
     ];
 
     layout.placements.forEach((piece, pieceIndex) => {
-      const layer = piece.type === 'tangga' ? 'TANGGA' : 'KOTAK';
+      const layer = piece.type === 'tangga' ? 'TANGGA' : (piece.type === 'polygon' ? 'POLYGON' : 'KOTAK');
       lines.push('0', 'POLYLINE', '8', layer, '66', '1', '70', '1');
       placementPoints(piece).forEach(([x, yDown]) => {
         const y = layout.heightMm - yDown;
@@ -1504,38 +2635,207 @@ ${shapes}
     return lines.join('\r\n') + '\r\n';
   }
 
+  /** Caption: titik parsial dipetakan dengan satu skala seragam tanpa mengubah rasio ukuran yang sudah diketahui. */
+  function mapPartialStairPoints(points, direction) {
+    const corners = ['A', 'B', 'C', 'D'].map(name => points[name]);
+    const minX = Math.min(...corners.map(point => point[0]));
+    const maxX = Math.max(...corners.map(point => point[0]));
+    const minY = Math.min(...corners.map(point => point[1]));
+    const maxY = Math.max(...corners.map(point => point[1]));
+    const width = Math.max(maxX - minX, STAIR_PROFILE_TOLERANCE_CM);
+    const height = Math.max(maxY - minY, STAIR_PROFILE_TOLERANCE_CM);
+    const scale = Math.min(314 / width, 106 / height);
+    const renderedWidth = width * scale;
+    const renderedHeight = height * scale;
+    const originX = 53 + ((314 - renderedWidth) / 2);
+    const originY = 52 + ((106 - renderedHeight) / 2);
+    const mirror = String(direction || '').toLowerCase() === 'kiri';
+    return Object.fromEntries(Object.entries(points).map(([name, [x, y]]) => {
+      const screenX = originX + ((x - minX) * scale);
+      return [name, [mirror ? 420 - screenX : screenX, originY + ((y - minY) * scale)]];
+    }));
+  }
+
+  /**
+   * Caption: relaksasi jarak membuat dua atau lebih ukuran diagonal langsung terlihat berskala.
+   * Titik yang belum cukup datanya mempertahankan proporsi panduan dan tidak menjadi geometri produksi.
+   */
+  function partialDiagonalStairPoints(raw) {
+    const unitPoints = { A: [0.22, 0], B: [1, 0], C: [0.82, 0.55], D: [0, 0.55] };
+    const fieldPairs = {
+      ab: ['A', 'B'], bc: ['B', 'C'], cd: ['C', 'D'], da: ['D', 'A'],
+      ac: ['A', 'C'], bd: ['B', 'D'],
+    };
+    const constraints = STAIR_DIAGONAL_INPUT_FIELDS
+      .filter(field => raw[field] > 0)
+      .map(field => ({ field, pair: fieldPairs[field], target: raw[field] }));
+    if (constraints.length < 2) return null;
+
+    const ratios = constraints.map(({ pair: [first, second], target }) => {
+      const source = Math.hypot(
+        unitPoints[second][0] - unitPoints[first][0],
+        unitPoints[second][1] - unitPoints[first][1],
+      );
+      return target / source;
+    }).sort((first, second) => first - second);
+    const unitAb = Math.hypot(unitPoints.B[0] - unitPoints.A[0], unitPoints.B[1] - unitPoints.A[1]);
+    const initialScale = raw.ab > 0
+      ? raw.ab / unitAb
+      : (ratios[Math.floor(ratios.length / 2)] || 100);
+    const points = Object.fromEntries(Object.entries(unitPoints).map(([name, [x, y]]) => (
+      [name, [
+        (x - unitPoints.A[0]) * initialScale,
+        (y - unitPoints.A[1]) * initialScale,
+      ]]
+    )));
+    const pinned = new Set(['A']);
+    if (raw.ab > 0) {
+      points.A = [0, 0];
+      points.B = [raw.ab, 0];
+      pinned.add('B');
+    }
+
+    // Caption: proyeksi berulang mendekatkan setiap ruas ke angka meteran tanpa memaksakan data yang belum ada.
+    for (let iteration = 0; iteration < 160; iteration += 1) {
+      constraints.forEach(({ pair: [firstName, secondName], target }) => {
+        if (pinned.has(firstName) && pinned.has(secondName)) return;
+        const first = points[firstName];
+        const second = points[secondName];
+        const deltaX = second[0] - first[0];
+        const deltaY = second[1] - first[1];
+        const distance = Math.hypot(deltaX, deltaY) || 1;
+        const correctionX = deltaX * ((distance - target) / distance);
+        const correctionY = deltaY * ((distance - target) / distance);
+        if (pinned.has(firstName)) {
+          second[0] -= correctionX;
+          second[1] -= correctionY;
+        } else if (pinned.has(secondName)) {
+          first[0] += correctionX;
+          first[1] += correctionY;
+        } else {
+          first[0] += correctionX / 2;
+          first[1] += correctionY / 2;
+          second[0] -= correctionX / 2;
+          second[1] -= correctionY / 2;
+        }
+      });
+    }
+
+    // Caption: AB dinormalkan mendatar dan kedua titik bawah dijaga pada sisi layar yang sama.
+    const anchor = points.A;
+    const abAngle = Math.atan2(points.B[1] - anchor[1], points.B[0] - anchor[0]);
+    const cos = Math.cos(-abAngle);
+    const sin = Math.sin(-abAngle);
+    const aligned = Object.fromEntries(Object.entries(points).map(([name, [x, y]]) => {
+      const translatedX = x - anchor[0];
+      const translatedY = y - anchor[1];
+      return [name, [
+        (translatedX * cos) - (translatedY * sin),
+        (translatedX * sin) + (translatedY * cos),
+      ]];
+    }));
+    if (aligned.C[1] + aligned.D[1] < 0) {
+      aligned.C[1] *= -1;
+      aligned.D[1] *= -1;
+    }
+    aligned.H = [aligned.C[0], 0];
+    aligned.T = [aligned.A[0], aligned.D[1]];
+    return aligned;
+  }
+
+  /** Caption: metode DT memakai nilai yang ada dan sudut panduan 3-4-5 hanya untuk ruas yang belum diukur. */
+  function partialDtStairPoints(profile) {
+    if ((profile.manualFields || []).length < 2) return null;
+    const values = profile.values || {};
+    const known = (profile.manualFields || []).map(field => values[field]).filter(value => value > 0);
+    const characteristic = known.reduce((sum, value) => sum + value, 0) / Math.max(known.length, 1);
+    const ab = values.ab > 0 ? values.ab : (values.cd > 0 ? values.cd : characteristic * 2.4);
+    let at = values.at > 0 ? values.at : 0;
+    if (!(at > 0)) {
+      const slopedSide = values.bc > 0 ? values.bc : values.da;
+      at = slopedSide > 0 ? slopedSide * 0.8 : (values.dt > 0 ? values.dt * 1.5 : characteristic * 0.75);
+    }
+    let dt = values.dt > 0 ? values.dt : 0;
+    if (!(dt > 0)) {
+      const slopedSide = values.da > 0 ? values.da : values.bc;
+      dt = slopedSide >= at
+        ? Math.sqrt(Math.max(0, (slopedSide ** 2) - (at ** 2)))
+        : at * 0.65;
+    }
+    const ch = values.ch > 0 ? values.ch : at;
+    const verticalDelta = ch - at;
+    let cX = Number.isFinite(profile.geometry?.cX) && profile.geometry.cX > 0
+      ? profile.geometry.cX
+      : 0;
+    if (!(cX > 0) && values.cd > Math.abs(verticalDelta)) {
+      cX = Math.sqrt(Math.max(0, (values.cd ** 2) - (verticalDelta ** 2)));
+    }
+    if (!(cX > 0) && values.bc >= ch) {
+      cX = dt + ab - Math.sqrt(Math.max(0, (values.bc ** 2) - (ch ** 2)));
+    }
+    if (!(cX > 0)) cX = ab;
+    return {
+      A: [dt, 0], B: [dt + ab, 0], H: [cX, 0],
+      C: [cX, ch], D: [0, at], T: [dt, at],
+    };
+  }
+
+  /** Caption: preview parsial aktif setelah dua angka manual, tetapi hasilnya tidak pernah menandai profil valid. */
+  function stairPartialPreviewPoints(item, profile = resolveStairProfileDimensions(item)) {
+    const worldPoints = profile.measurementMethod === 'diagonal'
+      ? partialDiagonalStairPoints(rawStairProfileDimensions(item))
+      : partialDtStairPoints(profile);
+    if (!worldPoints) return null;
+    return mapPartialStairPoints(worldPoints, item?.arah_tangga || item?.direction || 'kanan');
+  }
+
   /** Preview profil tangga A-B-H-C-D-T; garis cyan utama adalah bentuk yang masuk file vektor. */
   function stairPreviewSvg(item, options = {}) {
     const normalized = normalizeItem(item || {}, 0);
     const inputProfile = stairProfileMetrics(item || {});
+    const diagonalMode = inputProfile.measurementMethod === 'diagonal';
+    const editable = Boolean(options.editable);
+    const inputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.inputHandler || '')) ? String(options.inputHandler) : '';
     const directionLabel = normalized.direction === 'kiri' ? 'naik ke kiri' : 'naik ke kanan';
     if (!inputProfile.valid) {
-      // Caption: diagram referensi tetap menunjukkan nama titik, tetapi tidak mengaku sebagai bentuk berskala dari input invalid.
+      // Caption: setelah dua input, preview memakai skala sementara; satu/zero input tetap memakai panduan tetap.
       const mirror = normalized.direction === 'kiri';
       const mirrorX = x => normalized.direction === 'kiri' ? 420 - x : x;
       const customFields = new Set(inputProfile.customFields || stairCustomFields(item || {}));
       const manualFields = inputProfile.manualFields || [];
-      const reference = {
+      const editableFields = diagonalMode
+        ? STAIR_DIAGONAL_INPUT_FIELDS
+        : [...STAIR_PRIMARY_FIELDS, ...STAIR_CUSTOM_EDIT_FIELDS.filter(field => customFields.has(field))];
+      const partialReference = stairPartialPreviewPoints(item || {}, inputProfile);
+      const partialScale = Boolean(partialReference);
+      const reference = partialReference || {
         A: [mirrorX(122), 52], B: [mirrorX(366), 52], H: [mirrorX(324), 52],
         C: [mirrorX(324), 158], D: [mirrorX(52), 158], T: [mirrorX(122), 158],
       };
       const referencePath = ['A', 'B', 'C', 'D'].map((name, index) => `${index ? 'L' : 'M'} ${reference[name][0]} ${reference[name][1]}`).join(' ') + ' Z';
       const labels = {
-        A: [reference.A[0] + (normalized.direction === 'kiri' ? 10 : -10), 44],
-        B: [reference.B[0] + (normalized.direction === 'kiri' ? -10 : 10), 44],
-        C: [reference.C[0] + (normalized.direction === 'kiri' ? -10 : 10), 174],
-        D: [reference.D[0] + (normalized.direction === 'kiri' ? 8 : -8), 174],
+        A: [reference.A[0] + (normalized.direction === 'kiri' ? 10 : -10), reference.A[1] - 8],
+        B: [reference.B[0] + (normalized.direction === 'kiri' ? -10 : 10), reference.B[1] - 8],
+        C: [reference.C[0] + (normalized.direction === 'kiri' ? -10 : 10), reference.C[1] + 16],
+        D: [reference.D[0] + (normalized.direction === 'kiri' ? 8 : -8), reference.D[1] + 16],
       };
       // Caption: penanda T selalu tetap; tinggi kanan custom hanya menambahkan T2.
-      const guideLabels = customFields.has('ch')
+      const guideLabels = diagonalMode
+        ? {}
+        : customFields.has('ch')
         ? {
-            T: [reference.T[0], 174],
+            T: [reference.T[0], reference.T[1] + 16],
             T2: [reference.H[0] + (mirror ? 18 : -18), reference.H[1] + ((reference.C[1] - reference.H[1]) * 0.68)],
           }
-        : { T: [reference.T[0], 174] };
+        : { T: [reference.T[0], reference.T[1] + 16] };
       const referenceValue = field => numberValue(inputProfile.values?.[field] ?? inputProfile[`${field}Cm`]);
       const referenceMeasure = (field, x, y, transform = '') => {
         const value = referenceValue(field);
+        if (editable && inputHandler && editableFields.includes(field)) {
+          const fieldLabel = stairFieldLabel(field);
+          const sourceClass = manualFields.includes(field) || !(value > 0) ? 'is-manual' : 'is-auto';
+          return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(value))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
+        }
         if (!(value > 0)) return '';
         const valueClass = manualFields.includes(field) ? 'stair-value-manual' : 'stair-value-auto';
         return `<text class="stair-measure-label stair-measure-${field}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle"${transform ? ` transform="${transform}"` : ''}><tspan class="${valueClass}">${xmlEscape(`${stairDisplayValue(value)} cm`)}</tspan></text>`;
@@ -1547,19 +2847,22 @@ ${shapes}
         return angle;
       };
       const bcMid = [(reference.B[0] + reference.C[0]) / 2, (reference.B[1] + reference.C[1]) / 2];
+      const cdMid = [(reference.D[0] + reference.C[0]) / 2, (reference.D[1] + reference.C[1]) / 2];
       const daMid = [(reference.D[0] + reference.A[0]) / 2, (reference.D[1] + reference.A[1]) / 2];
+      // Caption: input diagonal dipindah ke 30% dari A/B agar AC dan BD tidak bertumpuk di titik silang.
+      const acInputPoint = [reference.A[0] + ((reference.C[0] - reference.A[0]) * 0.3), reference.A[1] + ((reference.C[1] - reference.A[1]) * 0.3)];
+      const bdInputPoint = [reference.B[0] + ((reference.D[0] - reference.B[0]) * 0.3), reference.B[1] + ((reference.D[1] - reference.B[1]) * 0.3)];
       return `<svg class="stair-design-svg stair-design-reference" viewBox="0 0 420 190" role="img" aria-label="Panduan titik tangga ${directionLabel}">
-        <text x="210" y="20" text-anchor="middle" class="stair-reference-title">Panduan titik • ${directionLabel}</text>
-        <path d="${referencePath}" fill="rgba(56,189,248,.07)" stroke="currentColor" stroke-width="1.7" opacity="0.78"/>
-        <line x1="${reference.A[0]}" y1="${reference.A[1]}" x2="${reference.T[0]}" y2="${reference.T[1]}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5"/>
-        <line x1="${reference.H[0]}" y1="${reference.H[1]}" x2="${reference.C[0]}" y2="${reference.C[1]}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5"/>
-        ${referenceMeasure('ab', (reference.A[0] + reference.B[0]) / 2, 37)}
-        ${referenceMeasure('at', reference.T[0] + (mirror ? -10 : 10), (reference.A[1] + reference.T[1]) / 2, `rotate(-90 ${decimal(reference.T[0] + (mirror ? -10 : 10))} ${decimal((reference.A[1] + reference.T[1]) / 2)})`)}
+        <text x="210" y="20" text-anchor="middle" class="stair-reference-title">${partialScale ? 'Preview skala sementara' : (diagonalMode ? 'Panduan diagonal silang' : 'Panduan titik')} • ${directionLabel}</text>
+        <path class="${partialScale ? 'stair-profile-partial' : 'stair-reference-outline'}" data-preview-scale="${partialScale ? 'partial' : 'guide'}" d="${referencePath}" fill="rgba(56,189,248,.07)" stroke="currentColor" stroke-width="1.7" opacity="0.78"/>
+        ${diagonalMode ? `<line class="stair-diagonal-guide stair-diagonal-ac" x1="${reference.A[0]}" y1="${reference.A[1]}" x2="${reference.C[0]}" y2="${reference.C[1]}"/><line class="stair-diagonal-guide stair-diagonal-bd" x1="${reference.B[0]}" y1="${reference.B[1]}" x2="${reference.D[0]}" y2="${reference.D[1]}"/>` : `<line x1="${reference.A[0]}" y1="${reference.A[1]}" x2="${reference.T[0]}" y2="${reference.T[1]}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5"/><line x1="${reference.H[0]}" y1="${reference.H[1]}" x2="${reference.C[0]}" y2="${reference.C[1]}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5"/>`}
+        ${referenceMeasure('ab', (reference.A[0] + reference.B[0]) / 2, Math.min(reference.A[1], reference.B[1]) - 15)}
+        ${diagonalMode ? '' : referenceMeasure('at', reference.T[0] + (mirror ? -10 : 10), (reference.A[1] + reference.T[1]) / 2, `rotate(-90 ${decimal(reference.T[0] + (mirror ? -10 : 10))} ${decimal((reference.A[1] + reference.T[1]) / 2)})`)}
         ${referenceMeasure('bc', bcMid[0] + (mirror ? -14 : 14), bcMid[1], `rotate(${decimal(referenceAngle(reference.B, reference.C))} ${decimal(bcMid[0] + (mirror ? -14 : 14))} ${decimal(bcMid[1])})`)}
-        ${referenceMeasure('dt', (reference.D[0] + reference.T[0]) / 2, reference.D[1] - 8)}
-        ${customFields.has('cd') ? referenceMeasure('cd', (reference.D[0] + reference.C[0]) / 2, 181) : ''}
+        ${diagonalMode ? '' : referenceMeasure('dt', (reference.D[0] + reference.T[0]) / 2, reference.D[1] - 8)}
+        ${customFields.has('cd') ? referenceMeasure('cd', cdMid[0], cdMid[1] + 16, `rotate(${decimal(referenceAngle(reference.D, reference.C))} ${decimal(cdMid[0])} ${decimal(cdMid[1] + 16)})`) : ''}
         ${customFields.has('da') ? referenceMeasure('da', daMid[0] + (mirror ? 14 : -14), daMid[1], `rotate(${decimal(referenceAngle(reference.D, reference.A))} ${decimal(daMid[0] + (mirror ? 14 : -14))} ${decimal(daMid[1])})`) : ''}
-        ${customFields.has('ch') ? referenceMeasure('ch', reference.H[0] + (mirror ? 10 : -10), (reference.H[1] + reference.C[1]) / 2, `rotate(-90 ${decimal(reference.H[0] + (mirror ? 10 : -10))} ${decimal((reference.H[1] + reference.C[1]) / 2)})`) : ''}
+        ${diagonalMode ? `${referenceMeasure('ac', acInputPoint[0], acInputPoint[1], `rotate(${decimal(referenceAngle(reference.A, reference.C))} ${decimal(acInputPoint[0])} ${decimal(acInputPoint[1])})`)}${referenceMeasure('bd', bdInputPoint[0], bdInputPoint[1], `rotate(${decimal(referenceAngle(reference.B, reference.D))} ${decimal(bdInputPoint[0])} ${decimal(bdInputPoint[1])})`)}` : (customFields.has('ch') ? referenceMeasure('ch', reference.H[0] + (mirror ? 10 : -10), (reference.H[1] + reference.C[1]) / 2, `rotate(-90 ${decimal(reference.H[0] + (mirror ? 10 : -10))} ${decimal((reference.H[1] + reference.C[1]) / 2)})`) : '')}
         ${Object.entries(labels).map(([name, [x, y]]) => `<text class="stair-point-label stair-point-${name.toLowerCase()}" x="${x}" y="${y}" text-anchor="middle" fill="#ef4444">${name}</text>`).join('')}
         ${Object.entries(guideLabels).map(([name, [x, y]]) => `<text class="stair-point-label stair-point-${name.toLowerCase()}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle" fill="#ef4444">${name}</text>`).join('')}
       </svg>`;
@@ -1601,6 +2904,9 @@ ${shapes}
       : { left: billingLeft, top: billingTop, right: billingRight, bottom: billingBottom };
     const manualFields = inputProfile.manualFields || [];
     const customFields = new Set(inputProfile.customFields || stairCustomFields(item || {}));
+    const editableFields = diagonalMode
+      ? STAIR_DIAGONAL_INPUT_FIELDS
+      : [...STAIR_PRIMARY_FIELDS, ...STAIR_CUSTOM_EDIT_FIELDS.filter(field => customFields.has(field))];
     // Caption: preview hanya menampilkan angka; kode ukuran tetap berada di form input.
     const valueMarkup = (value, field) => {
       const valueClass = manualFields.includes(field) ? 'stair-value-manual' : 'stair-value-auto';
@@ -1614,20 +2920,20 @@ ${shapes}
     const dtLabel = valueMarkup(inputProfile.dtCm, 'dt');
     const daLabel = valueMarkup(inputProfile.daCm, 'da');
     const chLabel = valueMarkup(inputProfile.chCm, 'ch');
+    const acLabel = valueMarkup(inputProfile.acCm, 'ac');
+    const bdLabel = valueMarkup(inputProfile.bdCm, 'bd');
     const bcMid = [(named.B[0] + named.C[0]) / 2, (named.B[1] + named.C[1]) / 2];
     const cdMid = [(named.D[0] + named.C[0]) / 2, (named.D[1] + named.C[1]) / 2];
     const daMid = [(named.D[0] + named.A[0]) / 2, (named.D[1] + named.A[1]) / 2];
     const chMid = [(named.H[0] + named.C[0]) / 2, (named.H[1] + named.C[1]) / 2];
-    // Caption: sudut teks sisi dinormalisasi agar tetap terbaca dan searah garis miringnya.
-    const readableTextAngle = (from, to) => {
-      let angle = Math.atan2(to[1] - from[1], to[0] - from[0]) * (180 / Math.PI);
-      if (angle > 90) angle -= 180;
-      if (angle < -90) angle += 180;
-      return angle;
-    };
+    // Caption: input diagonal memakai bagian dekat A/B sehingga dua kotak tidak menutupi titik silang.
+    const acInputPoint = [named.A[0] + ((named.C[0] - named.A[0]) * 0.3), named.A[1] + ((named.C[1] - named.A[1]) * 0.3)];
+    const bdInputPoint = [named.B[0] + ((named.D[0] - named.B[0]) * 0.3), named.B[1] + ((named.D[1] - named.B[1]) * 0.3)];
     const bcTextAngle = readableTextAngle(named.B, named.C);
     const cdTextAngle = readableTextAngle(named.D, named.C);
     const daTextAngle = readableTextAngle(named.D, named.A);
+    const acTextAngle = readableTextAngle(named.A, named.C);
+    const bdTextAngle = readableTextAngle(named.B, named.D);
     const topDimensionY = Math.max(28, Math.min(named.A[1], named.B[1]) - 16);
     const bottomDimensionY = Math.max(named.C[1], named.D[1]) + 16;
     // Caption: angka DT dirapatkan tepat di bawah ruas D-T agar tidak menyisakan ruang kosong besar.
@@ -1641,29 +2947,464 @@ ${shapes}
       C: [named.C[0] + (mirror ? -13 : 13), named.C[1] + 13],
       D: [named.D[0] + (mirror ? 8 : -8), named.D[1] + 13],
     };
-    const guideLabels = customFields.has('ch')
+    const guideLabels = diagonalMode
+      ? {}
+      : customFields.has('ch')
       ? {
           T: [pointT[0], bottomDimensionY + 4],
           T2: [named.H[0] + (mirror ? 18 : -18), named.H[1] + ((named.C[1] - named.H[1]) * 0.68)],
         }
       : { T: [pointT[0], bottomDimensionY + 4] };
+    // Caption: saat modal edit aktif, kotak angka menggantikan teks ukuran tepat di posisi garisnya.
+    const measureMarkup = (field, label, x, y, transform = '') => {
+      if (editable && inputHandler && editableFields.includes(field)) {
+        const fieldLabel = stairFieldLabel(field);
+        const sourceClass = manualFields.includes(field) ? 'is-manual' : 'is-auto';
+        return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(inputProfile[`${field}Cm`]))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
+      }
+      return `<text class="stair-measure-label stair-measure-${field}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle"${transform ? ` transform="${transform}"` : ''}>${label}</text>`;
+    };
 
     return `<svg class="stair-design-svg" viewBox="0 0 420 225" role="img" aria-label="Preview profil tangga ${directionLabel}">
-      <text x="210" y="18" text-anchor="middle">Profil tangga • ${directionLabel}</text>
+      <text x="210" y="18" text-anchor="middle">${diagonalMode ? 'Profil diagonal silang' : 'Profil tangga'} • ${directionLabel}</text>
       <rect class="stair-billing-box" data-billing-mode="${billing.mode}" x="${decimal(billingRect.left)}" y="${decimal(billingRect.top)}" width="${decimal(billingRect.right - billingRect.left)}" height="${decimal(billingRect.bottom - billingRect.top)}" fill="none" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"><title>${billing.label} ${stairDisplayValue(billing.widthCm)} cm × ${stairDisplayValue(billing.heightCm)} cm</title></rect>
       <path class="stair-profile-cut" d="${cutPath}" fill="rgba(56,189,248,.10)" stroke="currentColor" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
-      <line class="stair-at-guide" x1="${decimal(named.A[0])}" y1="${decimal(named.A[1])}" x2="${decimal(pointT[0])}" y2="${decimal(pointT[1])}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5" vector-effect="non-scaling-stroke"/>
-      <line class="stair-ch-guide" x1="${decimal(named.H[0])}" y1="${decimal(named.H[1])}" x2="${decimal(named.C[0])}" y2="${decimal(named.C[1])}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5" vector-effect="non-scaling-stroke"/>
-      <text class="stair-measure-label stair-measure-ab" x="${decimal((named.A[0] + named.B[0]) / 2)}" y="${decimal(topDimensionY)}" text-anchor="middle">${abLabel}</text>
-      ${customFields.has('cd') ? `<text class="stair-measure-label stair-measure-cd" x="${decimal(cdMid[0])}" y="${decimal(cdMid[1] + 16)}" text-anchor="middle" transform="rotate(${decimal(cdTextAngle)} ${decimal(cdMid[0])} ${decimal(cdMid[1] + 16)})">${cdLabel}</text>` : ''}
-      <text class="stair-measure-label stair-measure-dt" x="${decimal((named.D[0] + pointT[0]) / 2)}" y="${decimal(dtDimensionY)}" text-anchor="middle">${dtLabel}</text>
-      <text class="stair-measure-label stair-measure-at" x="${decimal(atDimensionX)}" y="${decimal((named.A[1] + pointT[1]) / 2)}" text-anchor="middle" transform="rotate(-90 ${decimal(atDimensionX)} ${decimal((named.A[1] + pointT[1]) / 2)})">${atLabel}</text>
-      <text class="stair-measure-label stair-measure-bc" x="${decimal(bcMid[0] + (mirror ? -16 : 16))}" y="${decimal(bcMid[1])}" text-anchor="middle" transform="rotate(${decimal(bcTextAngle)} ${decimal(bcMid[0] + (mirror ? -16 : 16))} ${decimal(bcMid[1])})">${bcLabel}</text>
-      ${customFields.has('da') ? `<text class="stair-measure-label stair-measure-da" x="${decimal(daMid[0] + (mirror ? 16 : -16))}" y="${decimal(daMid[1])}" text-anchor="middle" transform="rotate(${decimal(daTextAngle)} ${decimal(daMid[0] + (mirror ? 16 : -16))} ${decimal(daMid[1])})">${daLabel}</text>` : ''}
-      ${customFields.has('ch') ? `<text class="stair-measure-label stair-measure-ch" x="${decimal(chMid[0] + (mirror ? -10 : 10))}" y="${decimal(chMid[1])}" text-anchor="middle" transform="rotate(-90 ${decimal(chMid[0] + (mirror ? -10 : 10))} ${decimal(chMid[1])})">${chLabel}</text>` : ''}
+      ${diagonalMode ? `<line class="stair-diagonal-guide stair-diagonal-ac" x1="${decimal(named.A[0])}" y1="${decimal(named.A[1])}" x2="${decimal(named.C[0])}" y2="${decimal(named.C[1])}"/><line class="stair-diagonal-guide stair-diagonal-bd" x1="${decimal(named.B[0])}" y1="${decimal(named.B[1])}" x2="${decimal(named.D[0])}" y2="${decimal(named.D[1])}"/>` : `<line class="stair-at-guide" x1="${decimal(named.A[0])}" y1="${decimal(named.A[1])}" x2="${decimal(pointT[0])}" y2="${decimal(pointT[1])}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5" vector-effect="non-scaling-stroke"/><line class="stair-ch-guide" x1="${decimal(named.H[0])}" y1="${decimal(named.H[1])}" x2="${decimal(named.C[0])}" y2="${decimal(named.C[1])}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.5" vector-effect="non-scaling-stroke"/>`}
+      ${measureMarkup('ab', abLabel, (named.A[0] + named.B[0]) / 2, topDimensionY)}
+      ${customFields.has('cd') ? measureMarkup('cd', cdLabel, cdMid[0], cdMid[1] + 16, `rotate(${decimal(cdTextAngle)} ${decimal(cdMid[0])} ${decimal(cdMid[1] + 16)})`) : ''}
+      ${diagonalMode ? '' : `${measureMarkup('dt', dtLabel, (named.D[0] + pointT[0]) / 2, dtDimensionY)}${measureMarkup('at', atLabel, atDimensionX, (named.A[1] + pointT[1]) / 2, `rotate(-90 ${decimal(atDimensionX)} ${decimal((named.A[1] + pointT[1]) / 2)})`)}`}
+      ${measureMarkup('bc', bcLabel, bcMid[0] + (mirror ? -16 : 16), bcMid[1], `rotate(${decimal(bcTextAngle)} ${decimal(bcMid[0] + (mirror ? -16 : 16))} ${decimal(bcMid[1])})`)}
+      ${customFields.has('da') ? measureMarkup('da', daLabel, daMid[0] + (mirror ? 16 : -16), daMid[1], `rotate(${decimal(daTextAngle)} ${decimal(daMid[0] + (mirror ? 16 : -16))} ${decimal(daMid[1])})`) : ''}
+      ${diagonalMode ? `${measureMarkup('ac', acLabel, acInputPoint[0], acInputPoint[1], `rotate(${decimal(acTextAngle)} ${decimal(acInputPoint[0])} ${decimal(acInputPoint[1])})`)}${measureMarkup('bd', bdLabel, bdInputPoint[0], bdInputPoint[1], `rotate(${decimal(bdTextAngle)} ${decimal(bdInputPoint[0])} ${decimal(bdInputPoint[1])})`)}` : (customFields.has('ch') ? measureMarkup('ch', chLabel, chMid[0] + (mirror ? -10 : 10), chMid[1], `rotate(-90 ${decimal(chMid[0] + (mirror ? -10 : 10))} ${decimal(chMid[1])})`) : '')}
       ${Object.entries(pointLabels).map(([name, [x, y]]) => `<text class="stair-point-label stair-point-${name.toLowerCase()}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle" font-weight="700" fill="#ef4444">${name}</text>`).join('')}
       ${Object.entries(guideLabels).map(([name, [x, y]]) => `<text class="stair-point-label stair-point-${name.toLowerCase()}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle" font-weight="700" fill="#ef4444">${name}</text>`).join('')}
     </svg>`;
+  }
+
+  /** Caption: kanvas lebar memakai ruang desktop, sedangkan mode ringkas menjaga kontrol tetap mudah disentuh di mobile/cetak. */
+  function polygonPreviewLayout(item, options = {}) {
+    const metrics = polygonMetrics(item);
+    const rawPoints = metrics.rawPointsCm.length ? metrics.rawPointsCm : defaultPolygonPoints();
+    const xValues = rawPoints.map(point => point[0]);
+    const yValues = rawPoints.map(point => point[1]);
+    const minX = Math.min(...xValues);
+    const minY = Math.min(...yValues);
+    const maxX = Math.max(...xValues);
+    const maxY = Math.max(...yValues);
+    const widthCm = Math.max(maxX - minX, 1);
+    const heightCm = Math.max(maxY - minY, 1);
+    const wide = options.layout === 'wide';
+    const editable = Boolean(options.editable);
+    const viewWidth = wide ? 1040 : 520;
+    const viewHeight = wide ? 560 : 310;
+    const drawLeft = wide ? 72 : 70;
+    const drawTop = wide ? (editable ? 36 : 58) : (editable ? 38 : 62);
+    const drawWidth = wide ? 896 : 380;
+    const drawHeight = wide ? (editable ? 488 : 430) : (editable ? 230 : 196);
+    const scale = Math.min(drawWidth / widthCm, drawHeight / heightCm);
+    const renderedWidth = widthCm * scale;
+    const renderedHeight = heightCm * scale;
+    const originX = drawLeft + ((drawWidth - renderedWidth) / 2);
+    const originY = drawTop + ((drawHeight - renderedHeight) / 2);
+    const screenPoints = rawPoints.map(([x, y]) => [originX + ((x - minX) * scale), originY + ((y - minY) * scale)]);
+    return {
+      ...metrics,
+      rawPointsCm: rawPoints,
+      screenPoints,
+      minX,
+      minY,
+      maxX,
+      maxY,
+      widthCm,
+      heightCm,
+      scale,
+      originX,
+      originY,
+      viewWidth,
+      viewHeight,
+      wide,
+    };
+  }
+
+  /** Caption: angka sisi hanya dibuka pada garis terpilih agar bidang Polygon tidak tertutup banyak kotak input. */
+  function polygonPreviewSvg(item, options = {}) {
+    const layout = polygonPreviewLayout(item || {}, options);
+    const editable = Boolean(options.editable);
+    const selectedPoint = Math.max(0, Math.min(layout.screenPoints.length - 1, Math.floor(numberValue(options.selectedPoint))));
+    const selectedPoints = (Array.isArray(options.selectedPoints) ? options.selectedPoints : [])
+      .map(value => Math.floor(numberValue(value)))
+      .filter((value, index, values) => value >= 0 && value < layout.screenPoints.length && values.indexOf(value) === index)
+      .slice(0, 2);
+    const selectedPointSet = new Set(selectedPoints);
+    const hasSelectedSide = options.selectedSide !== undefined
+      && options.selectedSide !== null
+      && String(options.selectedSide).trim() !== '';
+    const selectedSideCandidate = hasSelectedSide ? Math.floor(numberValue(options.selectedSide)) : -1;
+    const selectedSide = selectedSideCandidate >= 0 && selectedSideCandidate < layout.screenPoints.length
+      ? selectedSideCandidate
+      : -1;
+    const inputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.inputHandler || '')) ? String(options.inputHandler) : '';
+    const distanceInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.distanceInputHandler || '')) ? String(options.distanceInputHandler) : '';
+    const pointHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.pointHandler || '')) ? String(options.pointHandler) : '';
+    const sideHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.sideHandler || '')) ? String(options.sideHandler) : '';
+    const path = layout.screenPoints.map(([x, y], index) => `${index ? 'L' : 'M'} ${decimal(x)} ${decimal(y)}`).join(' ') + ' Z';
+    const center = layout.screenPoints.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0])
+      .map(value => value / Math.max(layout.screenPoints.length, 1));
+    const selectedPairKey = selectedPoints.length === 2 ? [...selectedPoints].sort((a, b) => a - b).join(':') : '';
+    const distanceGuideMap = new Map(layout.distanceConstraintsCm.map(constraint => [
+      [constraint.from, constraint.to].sort((a, b) => a - b).join(':'),
+      { ...constraint, locked: true },
+    ]));
+    if (selectedPoints.length === 2 && !distanceGuideMap.has(selectedPairKey)) {
+      const [from, to] = selectedPoints;
+      const first = layout.rawPointsCm[from];
+      const second = layout.rawPointsCm[to];
+      distanceGuideMap.set(selectedPairKey, {
+        from,
+        to,
+        length: Math.hypot(second[0] - first[0], second[1] - first[1]),
+        locked: Boolean(polygonConstraintBetween(item, from, to)),
+      });
+    }
+    /** Caption: diagonal terpilih menerima angka langsung di garis; diagonal terkunci tetap terlihat sebagai patokan sudut. */
+    const distanceGuides = [...distanceGuideMap.entries()].map(([key, constraint]) => {
+      const first = layout.screenPoints[constraint.from];
+      const second = layout.screenPoints[constraint.to];
+      if (!first || !second) return '';
+      const midpoint = [(first[0] + second[0]) / 2, (first[1] + second[1]) / 2];
+      const angle = readableTextAngle(first, second);
+      const selected = key === selectedPairKey;
+      const pairLabel = `${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)}`;
+      const label = `${constraint.locked ? 'KUNCI ' : ''}${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)} ${stairDisplayValue(constraint.length)} cm`;
+      const showInlineInput = editable && selected && distanceInputHandler;
+      const showLabel = !editable || (selected && !showInlineInput);
+      const controlWidth = layout.wide ? 82 : 94;
+      const controlHeight = layout.wide ? 26 : 30;
+      const inlineInput = showInlineInput
+        ? `<foreignObject class="polygon-distance-control is-active ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance-control="${constraint.from}:${constraint.to}" x="${decimal(midpoint[0] - (controlWidth / 2))}" y="${decimal(midpoint[1] - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1])})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-distance-editor"><span>${pairLabel}</span><input data-polygon-distance-input="${constraint.from}:${constraint.to}" data-polygon-distance-original="${xmlEscape(stairDisplayValue(constraint.length))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(constraint.length))}" aria-label="Jarak titik ${pairLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${distanceInputHandler}(${constraint.from},${constraint.to},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`
+        : '';
+      return `<g class="polygon-distance-constraint ${selected ? 'is-selected' : ''} ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance="${constraint.from}:${constraint.to}"><line class="polygon-distance-guide" x1="${decimal(first[0])}" y1="${decimal(first[1])}" x2="${decimal(second[0])}" y2="${decimal(second[1])}"/>${showLabel ? `<text class="polygon-distance-label" x="${decimal(midpoint[0])}" y="${decimal(midpoint[1] - 7)}" text-anchor="middle" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1] - 7)})">${xmlEscape(label)}</text>` : ''}${inlineInput}</g>`;
+    }).join('');
+    const lockedSideGuides = layout.screenPoints.map((point, index) => {
+      if (!(layout.sideConstraintsCm[index] > POLYGON_TOLERANCE_CM)) return '';
+      const next = layout.screenPoints[(index + 1) % layout.screenPoints.length];
+      return `<line class="polygon-locked-side-guide" data-polygon-locked-side="${index}" x1="${decimal(point[0])}" y1="${decimal(point[1])}" x2="${decimal(next[0])}" y2="${decimal(next[1])}"/>`;
+    }).join('');
+    /** Caption: garis cyan putus-putus dan ikon sumbu menunjukkan arah yang tetap aktif setelah garis lain dipilih. */
+    const axisGuides = layout.axisConstraints.map(constraint => {
+      const first = layout.screenPoints[constraint.from];
+      const second = layout.screenPoints[constraint.to];
+      if (!first || !second) return '';
+      const midpoint = [(first[0] + second[0]) / 2, (first[1] + second[1]) / 2];
+      const icon = constraint.orientation === 'horizontal' ? '↔' : '↕';
+      const label = constraint.orientation === 'horizontal' ? 'horizontal' : 'vertikal';
+      return `<g class="polygon-axis-constraint is-${constraint.orientation}" data-polygon-axis="${constraint.from}:${constraint.to}" aria-label="Garis ${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)} terkunci ${label}"><line class="polygon-axis-lock-guide" x1="${decimal(first[0])}" y1="${decimal(first[1])}" x2="${decimal(second[0])}" y2="${decimal(second[1])}"/><text class="polygon-axis-lock-label" x="${decimal(midpoint[0])}" y="${decimal(midpoint[1] - 8)}" text-anchor="middle">${icon}</text></g>`;
+    }).join('');
+    const sideControls = layout.screenPoints.map((point, index) => {
+      const nextIndex = (index + 1) % layout.screenPoints.length;
+      const next = layout.screenPoints[nextIndex];
+      const midpoint = [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2];
+      const deltaX = next[0] - point[0];
+      const deltaY = next[1] - point[1];
+      const length = Math.hypot(deltaX, deltaY) || 1;
+      let normal = [-deltaY / length, deltaX / length];
+      const toCenter = [center[0] - midpoint[0], center[1] - midpoint[1]];
+      if ((normal[0] * toCenter[0]) + (normal[1] * toCenter[1]) > 0) normal = [-normal[0], -normal[1]];
+      const controlWidth = layout.wide ? 72 : 88;
+      const controlHeight = layout.wide ? 26 : 30;
+      const controlOffset = layout.wide ? 20 : 24;
+      const textAngle = readableTextAngle(point, next);
+      const angleRadians = textAngle * (Math.PI / 180);
+      // Caption: batas memakai ukuran kotak setelah rotasi supaya input tegak/miring tidak terpotong tepi SVG.
+      const rotatedHalfWidth = (Math.abs(Math.cos(angleRadians)) * controlWidth / 2)
+        + (Math.abs(Math.sin(angleRadians)) * controlHeight / 2);
+      const rotatedHalfHeight = (Math.abs(Math.sin(angleRadians)) * controlWidth / 2)
+        + (Math.abs(Math.cos(angleRadians)) * controlHeight / 2);
+      const boundaryX = editable ? rotatedHalfWidth + 2 : 45;
+      const boundaryY = editable ? rotatedHalfHeight + 2 : 26;
+      const labelX = Math.max(boundaryX, Math.min(layout.viewWidth - boundaryX, midpoint[0] + (normal[0] * controlOffset)));
+      const labelY = Math.max(boundaryY, Math.min(layout.viewHeight - boundaryY, midpoint[1] + (normal[1] * controlOffset)));
+      const sideLabel = `${polygonPointLabel(index)}${polygonPointLabel(nextIndex)}`;
+      const locked = layout.sideConstraintsCm[index] > POLYGON_TOLERANCE_CM;
+      const lengthCm = layout.sideLengthsCm[index] || Math.hypot(
+        layout.rawPointsCm[nextIndex][0] - layout.rawPointsCm[index][0],
+        layout.rawPointsCm[nextIndex][1] - layout.rawPointsCm[index][1],
+      );
+      if (!editable || !inputHandler) {
+        return `<text class="polygon-side-label${locked ? ' is-locked' : ''}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})">${locked ? 'KUNCI ' : ''}${sideLabel} ${xmlEscape(stairDisplayValue(lengthCm))} cm</text>`;
+      }
+      if (index !== selectedSide) return '';
+      return `<foreignObject class="polygon-side-control is-active ${locked ? 'is-locked' : ''}" data-polygon-side="${index}" data-polygon-side-locked="${locked ? '1' : '0'}" x="${decimal(labelX - (controlWidth / 2))}" y="${decimal(labelY - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-side-editor"><span>${sideLabel}</span><input data-polygon-side-input="${index}" data-polygon-side-original="${xmlEscape(stairDisplayValue(lengthCm))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(lengthCm))}" aria-label="Panjang sisi ${sideLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}(${index},this.value)"/><em>cm</em></div></foreignObject>`;
+    }).join('');
+    const sideHitTargets = editable && sideHandler
+      ? layout.screenPoints.map((point, index) => {
+          const next = layout.screenPoints[(index + 1) % layout.screenPoints.length];
+          const sideLabel = `${polygonPointLabel(index)}${polygonPointLabel((index + 1) % layout.screenPoints.length)}`;
+          return `<line class="polygon-side-hit ${index === selectedSide ? 'is-selected' : ''} ${layout.sideConstraintsCm[index] > POLYGON_TOLERANCE_CM ? 'is-locked' : ''}" data-polygon-side-hit="${index}" x1="${decimal(point[0])}" y1="${decimal(point[1])}" x2="${decimal(next[0])}" y2="${decimal(next[1])}" role="button" tabindex="0" aria-label="Ubah panjang sisi ${sideLabel}" onpointerdown="${sideHandler}(event,${index})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${sideHandler}(event,${index})}"/>`;
+        }).join('')
+      : '';
+    const pointControls = layout.screenPoints.map(([x, y], index) => {
+      const fromCenterX = x - center[0];
+      const fromCenterY = y - center[1];
+      const distance = Math.hypot(fromCenterX, fromCenterY) || 1;
+      const labelX = x + ((fromCenterX / distance) * 15);
+      const labelY = y + ((fromCenterY / distance) * 15) + 4;
+      const dragAttributes = editable && pointHandler
+        ? ` role="button" tabindex="0" onpointerdown="${pointHandler}(event,${index})"`
+        : '';
+      return `<circle class="polygon-point-handle ${editable ? 'is-draggable' : ''} ${editable && index === selectedPoint ? 'is-selected' : ''} ${selectedPointSet.has(index) ? 'is-pair-selected' : ''}" data-polygon-point-index="${index}" cx="${decimal(x)}" cy="${decimal(y)}" r="${editable ? 7 : 4}"${dragAttributes}/><text class="polygon-point-label" data-polygon-point-label="${index}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle">${polygonPointLabel(index)}</text>`;
+    }).join('');
+    const billingWidth = (layout.maxX - layout.minX) * layout.scale;
+    const billingHeight = (layout.maxY - layout.minY) * layout.scale;
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="polygon-design-svg" viewBox="0 0 ${layout.viewWidth} ${layout.viewHeight}" role="img" aria-label="Polygon ${layout.screenPoints.length} titik" data-polygon-view-width="${layout.viewWidth}" data-polygon-view-height="${layout.viewHeight}" data-polygon-min-x="${decimal(layout.minX)}" data-polygon-min-y="${decimal(layout.minY)}" data-polygon-origin-x="${decimal(layout.originX)}" data-polygon-origin-y="${decimal(layout.originY)}" data-polygon-scale="${decimal(layout.scale)}">
+      ${editable ? '' : `<text class="polygon-reference-title" x="${decimal(layout.viewWidth / 2)}" y="20" text-anchor="middle">Polygon bebas • ${layout.screenPoints.length} titik</text>`}
+      <rect class="polygon-billing-box" x="${decimal(layout.originX)}" y="${decimal(layout.originY)}" width="${decimal(billingWidth)}" height="${decimal(billingHeight)}"/>
+      <path class="polygon-cut-path" data-polygon-cut-path d="${path}"/>
+      ${lockedSideGuides}
+      ${axisGuides}
+      ${distanceGuides}
+      ${sideHitTargets}
+      ${sideControls}
+      ${pointControls}
+    </svg>`;
+  }
+
+  const POLYGON_VIEWPORT_MIN_ZOOM = 1;
+  const POLYGON_VIEWPORT_MAX_ZOOM = 10;
+
+  /** Caption: frame viewport membatasi zoom-out pada tampilan pas dan mencegah pan keluar dari kanvas dasar. */
+  function polygonViewportFrame(source = {}, baseWidth = source?.baseWidth, baseHeight = source?.baseHeight, maxZoom = source?.maxZoom) {
+    const safeBaseWidth = Math.max(1, numberValue(baseWidth) || 1);
+    const safeBaseHeight = Math.max(1, numberValue(baseHeight) || 1);
+    const safeMaxZoom = Math.max(POLYGON_VIEWPORT_MIN_ZOOM, numberValue(maxZoom) || POLYGON_VIEWPORT_MAX_ZOOM);
+    const zoom = Math.min(safeMaxZoom, Math.max(POLYGON_VIEWPORT_MIN_ZOOM, numberValue(source?.zoom) || POLYGON_VIEWPORT_MIN_ZOOM));
+    const width = safeBaseWidth / zoom;
+    const height = safeBaseHeight / zoom;
+    const rawCenterX = Number(source?.centerX);
+    const rawCenterY = Number(source?.centerY);
+    const requestedCenterX = Number.isFinite(rawCenterX) ? rawCenterX : safeBaseWidth / 2;
+    const requestedCenterY = Number.isFinite(rawCenterY) ? rawCenterY : safeBaseHeight / 2;
+    const centerX = Math.max(width / 2, Math.min(safeBaseWidth - (width / 2), requestedCenterX));
+    const centerY = Math.max(height / 2, Math.min(safeBaseHeight - (height / 2), requestedCenterY));
+    const left = centerX - (width / 2);
+    const top = centerY - (height / 2);
+    return {
+      baseWidth: safeBaseWidth,
+      baseHeight: safeBaseHeight,
+      maxZoom: safeMaxZoom,
+      zoom,
+      centerX,
+      centerY,
+      left,
+      top,
+      width,
+      height,
+      viewBox: `${decimal(left)} ${decimal(top)} ${decimal(width)} ${decimal(height)}`,
+    };
+  }
+
+  /** Caption: zoom berporos pada posisi kursor atau titik tengah cubitan supaya objek tidak meloncat dari jari. */
+  function polygonViewportZoomState(source, nextZoom, focusX = null, focusY = null, focusRatioX = 0.5, focusRatioY = 0.5) {
+    const current = polygonViewportFrame(source);
+    const zoom = Math.min(current.maxZoom, Math.max(POLYGON_VIEWPORT_MIN_ZOOM, numberValue(nextZoom) || POLYGON_VIEWPORT_MIN_ZOOM));
+    const width = current.baseWidth / zoom;
+    const height = current.baseHeight / zoom;
+    const rawFocusX = Number(focusX);
+    const rawFocusY = Number(focusY);
+    const safeFocusX = Number.isFinite(rawFocusX) ? rawFocusX : current.centerX;
+    const safeFocusY = Number.isFinite(rawFocusY) ? rawFocusY : current.centerY;
+    const ratioX = Math.max(0, Math.min(1, numberValue(focusRatioX)));
+    const ratioY = Math.max(0, Math.min(1, numberValue(focusRatioY)));
+    return polygonViewportFrame({
+      ...current,
+      zoom,
+      centerX: safeFocusX + ((0.5 - ratioX) * width),
+      centerY: safeFocusY + ((0.5 - ratioY) * height),
+    });
+  }
+
+  /** Caption: pan menggeser kamera berlawanan arah gerak koordinat dunia sehingga kanvas terasa mengikuti tangan. */
+  function polygonViewportPanState(source, deltaWorldX, deltaWorldY) {
+    const current = polygonViewportFrame(source);
+    return polygonViewportFrame({
+      ...current,
+      centerX: current.centerX - numberValue(deltaWorldX),
+      centerY: current.centerY - numberValue(deltaWorldY),
+    });
+  }
+
+  /**
+   * Caption: controller viewport bersama menangani wheel, drag area kosong, dan pinch tanpa mengubah koordinat produksi.
+   * Garis SVG tetap memakai vector-effect non-scaling-stroke sehingga ketebalannya konstan pada semua zoom.
+   */
+  function attachPolygonViewport(svg, sharedState = {}, options = {}) {
+    if (!svg || typeof svg.addEventListener !== 'function') return null;
+    if (svg.__polygonViewportController) {
+      svg.__polygonViewportController.render();
+      return svg.__polygonViewportController;
+    }
+    const state = sharedState && typeof sharedState === 'object' ? sharedState : {};
+    const baseWidth = numberValue(svg.dataset?.polygonViewWidth) || numberValue(svg.viewBox?.baseVal?.width) || 1;
+    const baseHeight = numberValue(svg.dataset?.polygonViewHeight) || numberValue(svg.viewBox?.baseVal?.height) || 1;
+    state.baseWidth = baseWidth;
+    state.baseHeight = baseHeight;
+    state.maxZoom = Math.max(POLYGON_VIEWPORT_MIN_ZOOM, numberValue(options.maxZoom) || POLYGON_VIEWPORT_MAX_ZOOM);
+    const pointers = new Map();
+    let panPointerId = null;
+    let lastPanPoint = null;
+    let pinch = null;
+
+    const syncState = frame => {
+      Object.assign(state, {
+        baseWidth: frame.baseWidth,
+        baseHeight: frame.baseHeight,
+        maxZoom: frame.maxZoom,
+        zoom: frame.zoom,
+        centerX: frame.centerX,
+        centerY: frame.centerY,
+      });
+      svg.setAttribute('viewBox', frame.viewBox);
+      svg.classList.toggle('is-zoomed', frame.zoom > POLYGON_VIEWPORT_MIN_ZOOM + 0.0001);
+      if (typeof options.onChange === 'function') options.onChange({ ...frame });
+      return frame;
+    };
+    const render = () => syncState(polygonViewportFrame(state, baseWidth, baseHeight, state.maxZoom));
+    const clientToSvg = (clientX, clientY) => {
+      const matrix = svg.getScreenCTM?.();
+      if (!matrix || typeof svg.createSVGPoint !== 'function') return null;
+      const point = svg.createSVGPoint();
+      point.x = clientX;
+      point.y = clientY;
+      return point.matrixTransform(matrix.inverse());
+    };
+    const zoomTo = (nextZoom, clientX = null, clientY = null) => {
+      const current = polygonViewportFrame(state, baseWidth, baseHeight, state.maxZoom);
+      const hasClientFocus = Number.isFinite(Number(clientX)) && Number.isFinite(Number(clientY));
+      const focus = hasClientFocus ? clientToSvg(Number(clientX), Number(clientY)) : null;
+      const focusX = focus?.x ?? current.centerX;
+      const focusY = focus?.y ?? current.centerY;
+      const ratioX = current.width > 0 ? (focusX - current.left) / current.width : 0.5;
+      const ratioY = current.height > 0 ? (focusY - current.top) / current.height : 0.5;
+      return syncState(polygonViewportZoomState(current, nextZoom, focusX, focusY, ratioX, ratioY));
+    };
+    const zoomBy = (factor, clientX = null, clientY = null) => zoomTo((state.zoom || 1) * numberValue(factor), clientX, clientY);
+    const panByClient = (deltaClientX, deltaClientY, clientX, clientY) => {
+      const currentPoint = clientToSvg(clientX, clientY);
+      const previousPoint = clientToSvg(clientX - deltaClientX, clientY - deltaClientY);
+      if (!currentPoint || !previousPoint) return render();
+      return syncState(polygonViewportPanState(state, currentPoint.x - previousPoint.x, currentPoint.y - previousPoint.y));
+    };
+    const reset = () => syncState(polygonViewportFrame({
+      baseWidth,
+      baseHeight,
+      maxZoom: state.maxZoom,
+      zoom: POLYGON_VIEWPORT_MIN_ZOOM,
+      centerX: baseWidth / 2,
+      centerY: baseHeight / 2,
+    }));
+    const interactiveTarget = target => Boolean(target?.closest?.('.polygon-point-handle,.polygon-side-hit,.polygon-side-control,.polygon-distance-control,foreignObject,input,button'));
+    const pointerPair = () => [...pointers.values()].slice(0, 2);
+    const pairMetrics = pair => {
+      const first = pair[0];
+      const second = pair[1];
+      return {
+        distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+        midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+      };
+    };
+    const capturePointer = pointerId => {
+      try { svg.setPointerCapture?.(pointerId); } catch (_) { /* Browser lama tetap memakai event biasa. */ }
+    };
+    const releasePointer = pointerId => {
+      try { if (svg.hasPointerCapture?.(pointerId)) svg.releasePointerCapture(pointerId); } catch (_) { /* Aman diabaikan saat node diganti. */ }
+    };
+    const beginPointer = event => {
+      const interactive = interactiveTarget(event.target);
+      if (event.pointerType === 'touch') {
+        pointers.set(event.pointerId, { id: event.pointerId, x: event.clientX, y: event.clientY, interactive });
+        if (pointers.size >= 2) {
+          if (typeof options.cancelActiveEdit === 'function') options.cancelActiveEdit();
+          pointers.forEach(pointer => capturePointer(pointer.id));
+          pinch = pairMetrics(pointerPair());
+          panPointerId = null;
+          lastPanPoint = null;
+          svg.classList.add('is-panning');
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (!interactive && state.zoom > POLYGON_VIEWPORT_MIN_ZOOM + 0.0001) {
+          panPointerId = event.pointerId;
+          lastPanPoint = { x: event.clientX, y: event.clientY };
+          capturePointer(event.pointerId);
+          svg.classList.add('is-panning');
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.button === 0 && !interactive && state.zoom > POLYGON_VIEWPORT_MIN_ZOOM + 0.0001) {
+        panPointerId = event.pointerId;
+        lastPanPoint = { x: event.clientX, y: event.clientY };
+        capturePointer(event.pointerId);
+        svg.classList.add('is-panning');
+        event.preventDefault();
+      }
+    };
+    const movePointer = event => {
+      if (event.pointerType === 'touch' && pointers.has(event.pointerId)) {
+        const previous = pointers.get(event.pointerId);
+        pointers.set(event.pointerId, { ...previous, x: event.clientX, y: event.clientY });
+      }
+      if (event.pointerType === 'touch' && pointers.size >= 2) {
+        if (typeof options.cancelActiveEdit === 'function') options.cancelActiveEdit();
+        const currentPinch = pairMetrics(pointerPair());
+        if (pinch) {
+          zoomBy(currentPinch.distance / pinch.distance, pinch.midpoint.x, pinch.midpoint.y);
+          panByClient(
+            currentPinch.midpoint.x - pinch.midpoint.x,
+            currentPinch.midpoint.y - pinch.midpoint.y,
+            currentPinch.midpoint.x,
+            currentPinch.midpoint.y,
+          );
+        }
+        pinch = currentPinch;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event.pointerId === panPointerId && lastPanPoint) {
+        panByClient(event.clientX - lastPanPoint.x, event.clientY - lastPanPoint.y, event.clientX, event.clientY);
+        lastPanPoint = { x: event.clientX, y: event.clientY };
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const endPointer = event => {
+      pointers.delete(event.pointerId);
+      releasePointer(event.pointerId);
+      if (event.pointerId === panPointerId) {
+        panPointerId = null;
+        lastPanPoint = null;
+      }
+      if (pointers.size < 2) pinch = null;
+      if (!pointers.size && panPointerId === null) svg.classList.remove('is-panning');
+    };
+    const wheel = event => {
+      if (interactiveTarget(event.target)) return;
+      event.preventDefault();
+      const boundedDelta = Math.max(-160, Math.min(160, numberValue(event.deltaY)));
+      zoomBy(Math.exp(-boundedDelta * 0.0022), event.clientX, event.clientY);
+    };
+
+    svg.addEventListener('wheel', wheel, { passive: false });
+    svg.addEventListener('pointerdown', beginPointer, true);
+    svg.addEventListener('pointermove', movePointer, true);
+    svg.addEventListener('pointerup', endPointer, true);
+    svg.addEventListener('pointercancel', endPointer, true);
+    const controller = { state, render, zoomTo, zoomBy, reset };
+    svg.__polygonViewportController = controller;
+    render();
+    return controller;
   }
 
   function safeFilename(value) {
@@ -1716,19 +3457,64 @@ ${shapes}
     stairInputValue,
     stairDisplayValue,
     stairFieldLabel,
+    stairMeasurementMethod,
     itemType,
     itemNote,
+    isBlankSizeItem,
+    firstBlankSizeItemIndex,
+    placeSizeItemAtFirstBlank,
+    POLYGON_MIN_POINTS,
+    POLYGON_MAX_POINTS,
+    POLYGON_TOLERANCE_CM,
+    DEFAULT_POLYGON_POINTS_CM,
+    defaultPolygonPoints,
+    polygonRawPoints,
+    polygonSideConstraints,
+    persistPolygonSideConstraints,
+    polygonDistanceConstraints,
+    persistPolygonDistanceConstraints,
+    polygonAxisConstraints,
+    persistPolygonAxisConstraints,
+    polygonLockedConstraints,
+    polygonConstraintBetween,
+    polygonAxisConstraintBetween,
+    solvePolygonDistanceConstraints,
+    solvePolygonGeometryConstraints,
+    solvePolygonSideConstraints,
+    polygonSignedArea,
+    polygonPointLabel,
+    polygonMetrics,
+    persistPolygonPoints,
+    applyPolygonPoint,
+    applyPolygonSideLength,
+    applyPolygonDistanceConstraint,
+    removePolygonDistanceConstraint,
+    removePolygonAxisConstraint,
+    addPolygonPoint,
+    removePolygonPoint,
+    normalizePolygonRotationDegrees,
+    rotatePolygonPoints,
+    applyPolygonRotation,
+    alignPolygonPair,
+    polygonBoundingSize,
+    polygonConvexHull,
+    polygonOrientationSuggestions,
     STAIR_PRIMARY_FIELDS,
+    STAIR_DIAGONAL_FIELDS,
+    STAIR_DIAGONAL_INPUT_FIELDS,
     STAIR_CUSTOM_FIELDS,
     STAIR_CUSTOM_EDIT_FIELDS,
     STAIR_CORE_FIELDS,
     STAIR_PROFILE_FIELDS,
+    STAIR_STORED_FIELDS,
     STAIR_PROFILE_TOLERANCE_CM,
+    STAIR_DIAGONAL_CLOSURE_MIN_TOLERANCE_CM,
     rawStairProfileDimensions,
     stairCustomFields,
     stairProfileLinks,
     resolveStairProfileDimensions,
     persistResolvedStairProfile,
+    applyStairMeasurementMethod,
     applyStairProfileEdit,
     applyStairProfileCustomField,
     stairDetailRecord,
@@ -1759,7 +3545,16 @@ ${shapes}
     drawingBounds,
     toSvg,
     toDxf,
+    stairPartialPreviewPoints,
     stairPreviewSvg,
+    polygonPreviewLayout,
+    polygonPreviewSvg,
+    POLYGON_VIEWPORT_MIN_ZOOM,
+    POLYGON_VIEWPORT_MAX_ZOOM,
+    polygonViewportFrame,
+    polygonViewportZoomState,
+    polygonViewportPanState,
+    attachPolygonViewport,
     safeFilename,
     sizeVectorFilename,
     download,

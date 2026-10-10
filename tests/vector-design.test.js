@@ -21,6 +21,26 @@ assert.equal(VectorDesign.stairFieldLabel('ch'), 'T2');
 assert.equal(VectorDesign.stairFieldLabel('at', true), 'AT');
 assert.equal(VectorDesign.stairFieldLabel('dt', true), 'DT');
 assert.deepEqual(VectorDesign.STAIR_CUSTOM_EDIT_FIELDS, ['cd', 'da', 'ch']);
+assert.deepEqual(VectorDesign.STAIR_DIAGONAL_INPUT_FIELDS, ['ab', 'bc', 'cd', 'da', 'ac', 'bd']);
+assert.equal(VectorDesign.stairMeasurementMethod({}), 'dt');
+assert.equal(VectorDesign.stairMeasurementMethod({ stair_measurement_method: 'diagonal' }), 'diagonal');
+
+// Caption: tombol Tangga hanya boleh memakai ulang baris bawaan yang benar-benar belum berisi data bisnis.
+assert.equal(VectorDesign.isBlankSizeItem({ panjang: '', lebar: '', tebal: '', qty: 1, opsi: 'bahan', harga_m2: '', total: 0 }), true);
+assert.equal(VectorDesign.isBlankSizeItem({ jenis: 'tangga', stair_measurement_method: 'dt', qty: 1 }), true);
+assert.equal(VectorDesign.isBlankSizeItem({ jenis: 'polygon', polygon_points: [[0, 0], [10, 0], [5, 5]], qty: 1 }), false);
+assert.equal(VectorDesign.isBlankSizeItem({ panjang: 10, qty: 1 }), false);
+assert.equal(VectorDesign.isBlankSizeItem({ tebal: 2, qty: 1 }), false);
+assert.equal(VectorDesign.isBlankSizeItem({ harga_m2: 1000, qty: 1 }), false);
+assert.equal(VectorDesign.isBlankSizeItem({ catatan: 'jangan diganti', qty: 1 }), false);
+assert.equal(VectorDesign.isBlankSizeItem({ qty: 2 }), false);
+assert.equal(VectorDesign.firstBlankSizeItemIndex([{ panjang: 20 }, { qty: 1 }, { panjang: '' }]), 1);
+const rowsWithBlankFirst = [{ panjang: '', lebar: '', qty: 1 }];
+assert.equal(VectorDesign.placeSizeItemAtFirstBlank(rowsWithBlankFirst, { jenis: 'tangga' }), 0);
+assert.deepEqual(rowsWithBlankFirst, [{ jenis: 'tangga' }]);
+const rowsWithoutBlank = [{ panjang: 20, lebar: 10, qty: 1 }];
+assert.equal(VectorDesign.placeSizeItemAtFirstBlank(rowsWithoutBlank, { jenis: 'tangga' }), 1);
+assert.deepEqual(rowsWithoutBlank, [{ panjang: 20, lebar: 10, qty: 1 }, { jenis: 'tangga' }]);
 
 function dxfEntityBlocks(text, entityType) {
   return String(text).split(/\r\n0\r\n(?=[A-Z])/).filter(block => block.startsWith(`${entityType}\r\n`));
@@ -404,6 +424,101 @@ assert.match(VectorDesign.stairPreviewSvg(standardStairProfile), /stair-value-ma
 assert.match(VectorDesign.stairPreviewSvg(standardStairProfile), /stair-value-auto[^>]*>66\.3 cm/);
 assert.equal(Math.abs(stairProfile.daCm - stairProfile.bcCm) > 0.01, true, 'CD manual boleh membuat DA berbeda dari BC');
 
+// Caption: empat sisi dan dua diagonal merekonstruksi profil tanpa mengukur AT maupun DT di lapangan.
+const diagonalStair = {
+  jenis: 'tangga', arah_tangga: 'kanan', stair_measurement_method: 'diagonal',
+  stair_ab: 300, stair_bc: 120, stair_cd: 300, stair_da: 120,
+  stair_ac: 254.2, stair_bd: 379.7,
+};
+const diagonalMetrics = VectorDesign.stairProfileMetrics(diagonalStair);
+assert.equal(diagonalMetrics.valid, true);
+assert.equal(diagonalMetrics.measurementMethod, 'diagonal');
+assert.deepEqual(diagonalMetrics.manualFields, ['ab', 'bc', 'cd', 'da', 'ac', 'bd']);
+assertClose(diagonalMetrics.dtCm, 66.28681666666667, 'DT hasil diagonal BD');
+assertClose(diagonalMetrics.atCm, 100.0302850950637, 'AT hasil diagonal BD');
+assert.equal(Math.abs(diagonalMetrics.closure.expectedCd - 300) < diagonalMetrics.closure.toleranceCm, true);
+assert.equal(VectorDesign.stairProfilePoints(diagonalStair).length, 4);
+assert.equal(count(VectorDesign.toDxf([diagonalStair]), /\r\nVERTEX\r\n/g), 4);
+const diagonalPreview = VectorDesign.stairPreviewSvg(diagonalStair);
+assert.equal(count(diagonalPreview, /class="stair-diagonal-guide/g), 2);
+assert.match(diagonalPreview, /stair-measure-ac[^>]*>[\s\S]*?254\.2 cm/);
+assert.match(diagonalPreview, /stair-measure-bd[^>]*>[\s\S]*?379\.7 cm/);
+assert.doesNotMatch(diagonalPreview, /stair-measure-(?:at|dt)/);
+
+// Caption: tepat dua angka sudah mengubah panduan menjadi preview sementara dengan rasio ukuran nyata.
+const twoInputDiagonal = {
+  jenis: 'tangga', arah_tangga: 'kiri', stair_measurement_method: 'diagonal',
+  stair_ab: 97, stair_da: 67,
+};
+const twoInputDiagonalPoints = VectorDesign.stairPartialPreviewPoints(twoInputDiagonal);
+assert.ok(twoInputDiagonalPoints);
+const previewDistance = (first, second) => Math.hypot(first[0] - second[0], first[1] - second[1]);
+assertClose(
+  previewDistance(twoInputDiagonalPoints.A, twoInputDiagonalPoints.B) / previewDistance(twoInputDiagonalPoints.D, twoInputDiagonalPoints.A),
+  97 / 67,
+  'rasio AB/DA preview dua input',
+);
+const twoInputDiagonalSvg = VectorDesign.stairPreviewSvg(twoInputDiagonal);
+assert.match(twoInputDiagonalSvg, /Preview skala sementara/);
+assert.match(twoInputDiagonalSvg, /data-preview-scale="partial"/);
+assert.match(twoInputDiagonalSvg, /stair-measure-ab[^>]*>[\s\S]*?97 cm/);
+assert.match(twoInputDiagonalSvg, /stair-measure-da[^>]*>[\s\S]*?67 cm/);
+const referencedPartial = { ...twoInputDiagonal, stair_bd: 140.5 };
+const referencedPartialPoints = VectorDesign.stairPartialPreviewPoints(referencedPartial);
+assertClose(
+  previewDistance(referencedPartialPoints.B, referencedPartialPoints.D) / previewDistance(referencedPartialPoints.D, referencedPartialPoints.A),
+  140.5 / 67,
+  'rasio BD/DA dari contoh gambar',
+);
+
+// Caption: dua input metode siku juga langsung memakai skala seragam AB terhadap AT.
+const twoInputDt = {
+  jenis: 'tangga', stair_ab: 200, stair_at: 50,
+  stair_manual_fields: ['ab', 'at'], stair_custom_fields: [],
+  stair_link_ab_cd: true, stair_link_bc_da: true,
+};
+const twoInputDtPoints = VectorDesign.stairPartialPreviewPoints(twoInputDt);
+assert.ok(twoInputDtPoints);
+assertClose(
+  previewDistance(twoInputDtPoints.A, twoInputDtPoints.B) / previewDistance(twoInputDtPoints.A, twoInputDtPoints.T),
+  4,
+  'rasio AB/AT preview dua input',
+);
+assert.match(VectorDesign.stairPreviewSvg(twoInputDt), /data-preview-scale="partial"/);
+const oneInputPreview = VectorDesign.stairPreviewSvg({ jenis: 'tangga', stair_ab: 200, stair_manual_fields: ['ab'] });
+assert.match(oneInputPreview, /data-preview-scale="guide"/);
+assert.doesNotMatch(oneInputPreview, /Preview skala sementara/);
+
+// Caption: CD mengaudit penutupan, sedangkan segitiga mustahil harus berhenti sebelum membuat DXF.
+const diagonalNotClosed = { ...diagonalStair, stair_cd: 310 };
+assert.equal(VectorDesign.stairProfileMetrics(diagonalNotClosed).valid, false);
+assert.match(VectorDesign.stairProfileMetrics(diagonalNotClosed).errors.join(' '), /Bidang tidak menutup/);
+assert.equal(VectorDesign.normalizeItems([diagonalNotClosed]).length, 0);
+const diagonalBadTriangle = { ...diagonalStair, stair_ac: 500 };
+assert.equal(VectorDesign.stairProfileMetrics(diagonalBadTriangle).valid, false);
+assert.match(VectorDesign.stairProfileMetrics(diagonalBadTriangle).errors.join(' '), /tidak dapat membentuk segitiga/);
+
+// Caption: tombol metode dapat mengonversi profil valid dua arah tanpa mengubah titik potongnya.
+const switchableStair = {
+  jenis: 'tangga', stair_ab: 300, stair_bc: 120, stair_at: 100,
+  stair_manual_fields: ['ab', 'bc', 'at'], stair_custom_fields: [],
+  stair_link_ab_cd: true, stair_link_bc_da: true,
+};
+const beforeSwitchPoints = VectorDesign.stairProfilePoints(switchableStair);
+const switchedToDiagonal = VectorDesign.applyStairMeasurementMethod(switchableStair, 'diagonal');
+assert.equal(switchedToDiagonal.valid, true);
+assert.equal(switchableStair.stair_measurement_method, 'diagonal');
+assert.deepEqual(switchedToDiagonal.manualFields, ['ab', 'bc', 'cd', 'da', 'ac', 'bd']);
+VectorDesign.stairProfilePoints(switchableStair).forEach((point, index) => point.forEach((value, axis) => {
+  assert.equal(Math.abs(value - beforeSwitchPoints[index][axis]) < 0.001, true, 'konversi diagonal tidak boleh menggeser titik produksi secara berarti');
+}));
+const switchedBackToDt = VectorDesign.applyStairMeasurementMethod(switchableStair, 'dt');
+assert.equal(switchedBackToDt.valid, true);
+assert.equal(switchableStair.stair_measurement_method, 'dt');
+VectorDesign.stairProfilePoints(switchableStair).forEach((point, index) => point.forEach((value, axis) => {
+  assert.equal(Math.abs(value - beforeSwitchPoints[index][axis]) < 0.001, true, 'konversi kembali ke DT tidak boleh menggeser titik produksi secara berarti');
+}));
+
 // Caption: empat input manual menghitung field kelima dan mempertahankan sumber warna input/otomatis.
 const resolvedDt = VectorDesign.resolveStairProfileDimensions({
   ...stairProfileItem,
@@ -569,6 +684,13 @@ assert.deepEqual(hydratedItems[1].stair_manual_fields, customUnlocked.stair_manu
 assert.equal(hydratedItems[1].stair_link_ab_cd, false);
 assert.equal(hydratedItems[1].stair_link_bc_da, false);
 assert.equal(hydratedItems[1].stair_bc, customUnlocked.stair_bc);
+const diagonalDetailsJson = VectorDesign.stairDetailsJson([diagonalStair]);
+const hydratedDiagonalItems = [{ jenis: 'tangga' }];
+VectorDesign.hydrateStairDetails(hydratedDiagonalItems, diagonalDetailsJson);
+assert.equal(JSON.parse(diagonalDetailsJson).version, 2);
+assert.equal(hydratedDiagonalItems[0].stair_measurement_method, 'diagonal');
+assert.equal(hydratedDiagonalItems[0].stair_ac, 254.2);
+assert.equal(hydratedDiagonalItems[0].stair_bd, 379.7);
 
 // Caption: kasus desain 240/70/399 menghitung sisi kiri 173,7; DA=80 ditolak dan tidak boleh digambar palsu.
 const parallelDesign = {
@@ -597,6 +719,37 @@ assert.match(VectorDesign.stairPreviewSvg(impossibleParallel), /stair-point-b/);
 const emptyStairPreview = VectorDesign.stairPreviewSvg({ jenis: 'tangga' });
 ['a', 'b', 'c', 'd', 't'].forEach(point => assert.match(emptyStairPreview, new RegExp(`stair-point-${point}`)));
 assert.doesNotMatch(emptyStairPreview, /stair-point-(?:h|t1|t2)/);
+const editableDtPreview = VectorDesign.stairPreviewSvg(
+  { jenis:'tangga', stair_measurement_method:'dt' },
+  { editable:true, inputHandler:'editStairDetailDraft' },
+);
+assert.equal(count(editableDtPreview, /class="stair-inline-control/g), 4);
+assert.match(editableDtPreview, /onchange="editStairDetailDraft\('ab',this\.value\)"/);
+const editableDiagonalPreview = VectorDesign.stairPreviewSvg(
+  { jenis:'tangga', stair_measurement_method:'diagonal' },
+  { editable:true, inputHandler:'editStairDetailDraft' },
+);
+assert.equal(count(editableDiagonalPreview, /class="stair-inline-control/g), 6);
+assert.equal(count(editableDiagonalPreview, /height="20"/g), 6, 'outline enam input diagonal dibuat satu baris ringkas');
+['bc', 'da', 'ac', 'bd'].forEach(field => {
+  assert.match(
+    editableDiagonalPreview,
+    new RegExp(`data-stair-inline-holder="${field}"[^>]+transform="rotate\\((?!0 )`),
+    `input ${field.toUpperCase()} harus sejajar dengan garis miringnya`,
+  );
+});
+const diagonalControlX = field => Number(editableDiagonalPreview.match(new RegExp(`data-stair-inline-holder="${field}" x="([^"]+)"`))?.[1]);
+assert.ok(Math.abs(diagonalControlX('ac') - diagonalControlX('bd')) >= 68, 'input AC dan BD bergeser agar tidak bertumpuk');
+const editableValidDiagonalPreview = VectorDesign.stairPreviewSvg(
+  diagonalStair,
+  { editable:true, inputHandler:'editStairDetailDraft' },
+);
+assert.equal(count(editableValidDiagonalPreview, /height="20"/g), 6, 'profil diagonal valid tetap memakai kontrol ringkas');
+['bc', 'da', 'ac', 'bd'].forEach(field => {
+  assert.match(editableValidDiagonalPreview, new RegExp(`data-stair-inline-holder="${field}"[^>]+transform="rotate\\((?!0 )`));
+});
+const validDiagonalControlX = field => Number(editableValidDiagonalPreview.match(new RegExp(`data-stair-inline-holder="${field}" x="([^"]+)"`))?.[1]);
+assert.ok(Math.abs(validDiagonalControlX('ac') - validDiagonalControlX('bd')) >= 68, 'AC dan BD profil valid juga tidak bertumpuk');
 const partialReferencePreview = VectorDesign.stairPreviewSvg({
   jenis: 'tangga', stair_ab: 240, stair_manual_fields: ['ab'], stair_custom_fields: [],
 });
@@ -616,6 +769,369 @@ const invalidStairProfile = { ...stairProfileItem, stair_bc: 80 };
 assert.equal(VectorDesign.stairProfileMetrics(invalidStairProfile).valid, false);
 assert.equal(VectorDesign.normalizeItems([invalidStairProfile]).length, 0);
 assert.throws(() => VectorDesign.toDxf([invalidStairProfile]), /Belum ada ukuran lengkap/);
+
+// Caption: Polygon dimulai dari tiga titik, dapat ditambah/dihapus, dan tetap memakai koordinat sentimeter nyata.
+const polygonItem = { jenis: 'polygon', polygon_points: VectorDesign.defaultPolygonPoints(), qty: 2 };
+assert.equal(VectorDesign.itemType(polygonItem), 'polygon');
+assert.equal(VectorDesign.POLYGON_MIN_POINTS, 3);
+const polygonProfile = VectorDesign.polygonMetrics(polygonItem);
+assert.equal(polygonProfile.valid, true);
+assert.equal(polygonProfile.rawPointsCm.length, 3);
+assertClose(polygonProfile.widthCm, 120, 'lebar bounding box Polygon');
+assertClose(polygonProfile.heightCm, 90, 'tinggi bounding box Polygon');
+assertClose(polygonProfile.areaCm2, 5400, 'luas segitiga awal Polygon');
+const addedPolygon = VectorDesign.addPolygonPoint(polygonItem);
+assert.equal(addedPolygon.rawPointsCm.length, 4);
+assert.equal(Number.isInteger(addedPolygon.insertedIndex), true);
+const reducedPolygon = VectorDesign.removePolygonPoint(polygonItem, addedPolygon.insertedIndex);
+assert.equal(reducedPolygon.rawPointsCm.length, 3);
+VectorDesign.removePolygonPoint(polygonItem, 0);
+assert.equal(VectorDesign.polygonRawPoints(polygonItem).length, 3, 'titik tidak boleh kurang dari tiga');
+for (let index = 0; index < 30; index += 1) VectorDesign.addPolygonPoint(polygonItem);
+assert.equal(VectorDesign.polygonRawPoints(polygonItem).length, VectorDesign.POLYGON_MAX_POINTS, 'jumlah titik dibatasi agar editor tetap ringan');
+
+// Caption: panjang sisi yang pernah diketik tetap terkunci saat titik ditarik; hanya sisi bebas yang berubah.
+const sideEditedPolygon = { jenis: 'polygon', polygon_points: [[0, 0], [100, 0], [50, 80]], qty: 1 };
+VectorDesign.applyPolygonSideLength(sideEditedPolygon, 0, '150');
+assertClose(VectorDesign.polygonMetrics(sideEditedPolygon).sideLengthsCm[0], 150, 'input sisi AB');
+assert.deepEqual(VectorDesign.polygonRawPoints(sideEditedPolygon)[1], [150, 0]);
+assert.deepEqual(VectorDesign.polygonSideConstraints(sideEditedPolygon), [150, 0, 0]);
+const oldAdjacentLength = VectorDesign.polygonMetrics(sideEditedPolygon).sideLengthsCm[1];
+VectorDesign.applyPolygonPoint(sideEditedPolygon, 1, 140, 20);
+assertClose(VectorDesign.polygonMetrics(sideEditedPolygon).sideLengthsCm[0], 150, 'drag mempertahankan sisi AB terkunci', 0.02);
+assert.notEqual(VectorDesign.polygonMetrics(sideEditedPolygon).sideLengthsCm[1], oldAdjacentLength);
+assert.deepEqual(VectorDesign.polygonSideConstraints(sideEditedPolygon), [150, 0, 0], 'drag tidak boleh melepas kunci sisi');
+
+// Caption: dua titik non-berurutan dapat dikunci sebagai diagonal dan tetap sama saat salah satunya digeser.
+const distanceLockedPolygon = { jenis:'polygon', polygon_points:[[0,0],[100,0],[100,100],[0,100]], polygon_side_lengths:[] };
+VectorDesign.applyPolygonDistanceConstraint(distanceLockedPolygon, 0, 2, 150);
+let distanceLockedMetrics = VectorDesign.polygonMetrics(distanceLockedPolygon);
+assert.deepEqual(distanceLockedMetrics.distanceConstraintsCm, [{ from:0, to:2, length:150 }]);
+assertClose(Math.hypot(
+  distanceLockedMetrics.rawPointsCm[2][0] - distanceLockedMetrics.rawPointsCm[0][0],
+  distanceLockedMetrics.rawPointsCm[2][1] - distanceLockedMetrics.rawPointsCm[0][1],
+), 150, 'input diagonal AC', 0.02);
+VectorDesign.applyPolygonPoint(distanceLockedPolygon, 2, 80, 130);
+distanceLockedMetrics = VectorDesign.polygonMetrics(distanceLockedPolygon);
+assertClose(Math.hypot(
+  distanceLockedMetrics.rawPointsCm[2][0] - distanceLockedMetrics.rawPointsCm[0][0],
+  distanceLockedMetrics.rawPointsCm[2][1] - distanceLockedMetrics.rawPointsCm[0][1],
+), 150, 'drag mempertahankan diagonal AC', 0.02);
+assert.equal(VectorDesign.polygonConstraintBetween(distanceLockedPolygon, 2, 0)?.length, 150);
+VectorDesign.removePolygonDistanceConstraint(distanceLockedPolygon, 0, 2);
+assert.deepEqual(VectorDesign.polygonDistanceConstraints(distanceLockedPolygon), [], 'kunci diagonal hanya hilang lewat aksi lepas');
+
+// Caption: dua diagonal ujung-ke-ujung dapat dikunci bersama agar sudut bentuk enam titik mengikuti ukuran lapangan.
+const doubleDiagonalPoints = [[0,130],[0,0],[100,2],[112,4],[114,134],[104,130]];
+const doubleDiagonalPolygon = {
+  jenis:'polygon',
+  polygon_points:doubleDiagonalPoints,
+  polygon_side_lengths:doubleDiagonalPoints.map((point,index,points)=>{
+    const next=points[(index+1)%points.length];
+    return Math.hypot(next[0]-point[0],next[1]-point[1]);
+  }),
+};
+const firstDiagonalResult=VectorDesign.applyPolygonDistanceConstraint(doubleDiagonalPolygon,0,2,162.4);
+const secondDiagonalResult=VectorDesign.applyPolygonDistanceConstraint(doubleDiagonalPolygon,1,5,166.4);
+assert.equal(firstDiagonalResult.constraintError,undefined);
+assert.equal(secondDiagonalResult.constraintError,undefined);
+assert.equal(VectorDesign.polygonDistanceConstraints(doubleDiagonalPolygon).length,2);
+assert.equal(secondDiagonalResult.lockedConstraints.length,8,'enam sisi dan dua diagonal sama-sama terkunci');
+
+// Caption: kunci arah pertama tetap berupa rotasi kaku sehingga seluruh ukuran lapangan tidak berubah.
+const orientationAngle=27*Math.PI/180;
+const orientationBase=[[0,0],[100,0],[100,50],[0,50]];
+const orientationPoints=orientationBase.map(([x,y])=>[
+  (x*Math.cos(orientationAngle))-(y*Math.sin(orientationAngle)),
+  (x*Math.sin(orientationAngle))+(y*Math.cos(orientationAngle)),
+]);
+const orientationPolygon={
+  jenis:'polygon',
+  polygon_points:orientationPoints,
+  polygon_side_lengths:[100,50,100,50],
+  polygon_distance_constraints:[{from:0,to:2,length:Math.hypot(100,50)}],
+};
+const orientationBefore=VectorDesign.polygonMetrics(orientationPolygon);
+const horizontalResult=VectorDesign.alignPolygonPair(orientationPolygon,0,1,'horizontal');
+assertClose(horizontalResult.rawPointsCm[1][1]-horizontalResult.rawPointsCm[0][1],0,'garis AB horizontal');
+assertClose(horizontalResult.widthCm,100,'lebar setelah horizontal');
+assertClose(horizontalResult.heightCm,50,'tinggi setelah horizontal');
+assert.equal(horizontalResult.valid,true);
+assert.deepEqual(horizontalResult.axisConstraints,[{from:0,to:1,orientation:'horizontal'}]);
+horizontalResult.lockedConstraints.forEach((constraint,index)=>{
+  assertClose(constraint.length,orientationBefore.lockedConstraints[index].length,`kunci orientasi ${index+1}`);
+});
+
+// Caption: kunci BC horizontal lalu CA vertikal membentuk siku di C tanpa melepas atau memiringkan BC.
+const rightAnglePolygon={
+  jenis:'polygon',
+  polygon_points:[[40,-70],[110,10],[0,30]],
+  polygon_side_lengths:[null,Math.hypot(110,20),Math.hypot(40,100)],
+};
+const lockedBcLength=rightAnglePolygon.polygon_side_lengths[1];
+const lockedCaLength=rightAnglePolygon.polygon_side_lengths[2];
+const lockedHorizontal=VectorDesign.alignPolygonPair(rightAnglePolygon,1,2,'horizontal');
+assert.equal(lockedHorizontal.constraintError,undefined);
+const lockedVertical=VectorDesign.alignPolygonPair(rightAnglePolygon,2,0,'vertical');
+assert.equal(lockedVertical.constraintError,undefined);
+assertClose(lockedVertical.rawPointsCm[2][1]-lockedVertical.rawPointsCm[1][1],0,'BC tetap horizontal setelah CA dikunci');
+assertClose(lockedVertical.rawPointsCm[0][0]-lockedVertical.rawPointsCm[2][0],0,'CA vertikal membentuk siku di C');
+assertClose(lockedVertical.sideLengthsCm[1],lockedBcLength,'panjang BC tetap terkunci');
+assertClose(lockedVertical.sideLengthsCm[2],lockedCaLength,'panjang CA tetap terkunci');
+assert.deepEqual(lockedVertical.axisConstraints,[
+  {from:1,to:2,orientation:'horizontal'},
+  {from:0,to:2,orientation:'vertical'},
+]);
+assert.match(VectorDesign.polygonPreviewSvg(rightAnglePolygon,{editable:true}),/class="polygon-axis-lock-guide"/);
+VectorDesign.removePolygonAxisConstraint(rightAnglePolygon,1,2);
+assert.deepEqual(VectorDesign.polygonAxisConstraints(rightAnglePolygon),[{from:0,to:2,orientation:'vertical'}]);
+
+// Caption: bentuk cekung enam titik memakai D sebagai engsel karena D sudah terikat pada DE horizontal.
+const anchoredCornerPoints=[[40,70],[0,40],[45,0],[230,55],[130,55],[60,48]];
+const anchoredCornerLengths=anchoredCornerPoints.map((point,index,points)=>{
+  const next=points[(index+1)%points.length];
+  return Math.hypot(next[0]-point[0],next[1]-point[1]);
+});
+const anchoredCornerPolygon={
+  jenis:'polygon',
+  polygon_points:anchoredCornerPoints.map(point=>[...point]),
+  polygon_side_lengths:[anchoredCornerLengths[0],null,anchoredCornerLengths[2],anchoredCornerLengths[3],null,null],
+  polygon_axis_constraints:[{from:3,to:4,orientation:'horizontal'}],
+};
+const anchoredCornerResult=VectorDesign.alignPolygonPair(anchoredCornerPolygon,2,3,'vertical');
+assert.equal(anchoredCornerResult.constraintError,undefined);
+assert.equal(anchoredCornerResult.valid,true);
+assert.equal(anchoredCornerResult.anchorIndex,3,'D harus menjadi engsel karena terhubung ke kunci DE lama');
+assert.deepEqual(anchoredCornerResult.rawPointsCm[3],anchoredCornerPoints[3],'titik D tidak boleh bergeser');
+assert.deepEqual(anchoredCornerResult.rawPointsCm[4],anchoredCornerPoints[4],'garis DE yang sudah mapan tidak boleh bergeser');
+assertClose(anchoredCornerResult.rawPointsCm[2][0],anchoredCornerResult.rawPointsCm[3][0],'CD menjadi vertikal');
+assertClose(anchoredCornerResult.rawPointsCm[3][1],anchoredCornerResult.rawPointsCm[4][1],'DE tetap horizontal');
+assertClose(anchoredCornerResult.sideLengthsCm[2],anchoredCornerLengths[2],'panjang CD tetap terkunci');
+assertClose(anchoredCornerResult.sideLengthsCm[3],anchoredCornerLengths[3],'panjang DE tetap terkunci');
+assert.deepEqual(anchoredCornerResult.rawPointsCm.slice(0,2),anchoredCornerPoints.slice(0,2),'titik A dan B tidak perlu ikut bergerak');
+assert.deepEqual(anchoredCornerResult.rawPointsCm[5],anchoredCornerPoints[5],'titik F tidak perlu ikut bergerak');
+
+// Caption: viewport tidak boleh mengecil dari tampilan pas, tetap berporos pada kursor, dan pan dibatasi tepi kanvas.
+const fittedViewport=VectorDesign.polygonViewportFrame({zoom:0},1040,560,10);
+assert.equal(fittedViewport.zoom,1);
+assert.deepEqual([fittedViewport.left,fittedViewport.top,fittedViewport.width,fittedViewport.height],[0,0,1040,560]);
+const cursorZoomViewport=VectorDesign.polygonViewportZoomState(fittedViewport,2,260,140,.25,.25);
+assert.equal(cursorZoomViewport.zoom,2);
+assert.deepEqual([cursorZoomViewport.width,cursorZoomViewport.height],[520,280]);
+assertClose((260-cursorZoomViewport.left)/cursorZoomViewport.width,.25,'zoom tetap berporos pada posisi horizontal kursor');
+assertClose((140-cursorZoomViewport.top)/cursorZoomViewport.height,.25,'zoom tetap berporos pada posisi vertikal kursor');
+const boundedViewport=VectorDesign.polygonViewportPanState(cursorZoomViewport,10000,10000);
+assert.deepEqual([boundedViewport.left,boundedViewport.top],[0,0],'pan berhenti di tepi kiri atas kanvas');
+assert.equal(VectorDesign.polygonViewportZoomState(fittedViewport,100).zoom,10,'zoom in dibatasi 1000 persen');
+assert.equal(VectorDesign.polygonViewportZoomState(cursorZoomViewport,.1).zoom,1,'zoom out berhenti pada tampilan pas');
+
+// Caption: controller browser menangani wheel, pan mouse, dan pinch sambil dapat membatalkan drag titik aktif.
+const viewportListeners={};
+const viewportClasses=new Set();
+const fakeViewportSvg={
+  dataset:{polygonViewWidth:'1040',polygonViewHeight:'560'},
+  viewBox:{baseVal:{width:1040,height:560}},
+  parentElement:{querySelector:()=>null,querySelectorAll:()=>[]},
+  classList:{
+    toggle:(name,enabled)=>enabled?viewportClasses.add(name):viewportClasses.delete(name),
+    add:name=>viewportClasses.add(name), remove:name=>viewportClasses.delete(name),
+  },
+  addEventListener:(name,handler)=>{viewportListeners[name]=handler;},
+  setAttribute:(name,value)=>{fakeViewportSvg[name]=value;},
+  getScreenCTM:()=>({inverse:()=>({})}),
+  createSVGPoint:()=>({x:0,y:0,matrixTransform(){return{x:this.x,y:this.y};}}),
+  setPointerCapture:()=>{},hasPointerCapture:()=>false,releasePointerCapture:()=>{},
+};
+let cancelledViewportEdit=0;
+const attachedViewportState={zoom:1};
+const viewportController=VectorDesign.attachPolygonViewport(fakeViewportSvg,attachedViewportState,{cancelActiveEdit:()=>{cancelledViewportEdit+=1;}});
+const blankViewportTarget={closest:()=>null};
+viewportListeners.wheel({target:blankViewportTarget,deltaY:-120,clientX:520,clientY:280,preventDefault:()=>{}});
+assert.equal(attachedViewportState.zoom>1,true,'wheel ke atas memperbesar kanvas');
+const centerBeforePan=attachedViewportState.centerX;
+viewportListeners.pointerdown({target:blankViewportTarget,pointerType:'mouse',pointerId:1,button:0,clientX:500,clientY:280,preventDefault:()=>{}});
+viewportListeners.pointermove({pointerType:'mouse',pointerId:1,clientX:540,clientY:280,preventDefault:()=>{},stopPropagation:()=>{}});
+viewportListeners.pointerup({pointerType:'mouse',pointerId:1});
+assert.equal(attachedViewportState.centerX<centerBeforePan,true,'drag mouse menggeser kamera mengikuti tangan');
+viewportController.reset();
+viewportListeners.pointerdown({target:blankViewportTarget,pointerType:'touch',pointerId:11,button:0,clientX:400,clientY:280,preventDefault:()=>{},stopPropagation:()=>{}});
+viewportListeners.pointerdown({target:blankViewportTarget,pointerType:'touch',pointerId:12,button:0,clientX:600,clientY:280,preventDefault:()=>{},stopPropagation:()=>{}});
+viewportListeners.pointermove({pointerType:'touch',pointerId:12,clientX:700,clientY:280,preventDefault:()=>{},stopPropagation:()=>{}});
+assert.equal(attachedViewportState.zoom>1,true,'jarak dua jari yang membesar menjalankan pinch zoom');
+assert.equal(cancelledViewportEdit>0,true,'pinch membatalkan drag titik agar geometri tidak ikut berubah');
+
+// Caption: Auto Rotate menyarankan kotak bahan minimum dan versi tertukar yang setara untuk dipilih dengan panah.
+const autoRotatePolygon={jenis:'polygon',polygon_points:orientationPoints};
+const orientationSuggestions=VectorDesign.polygonOrientationSuggestions(autoRotatePolygon);
+assert.equal(orientationSuggestions.length,2);
+assert.equal(orientationSuggestions[0].best,true);
+assertClose(orientationSuggestions[0].areaCm2,5000,'luas kotak bahan minimum');
+assert.deepEqual(
+  orientationSuggestions.map(candidate=>[Math.round(candidate.widthCm),Math.round(candidate.heightCm)]),
+  [[100,50],[50,100]],
+);
+const autoRotateBase=VectorDesign.polygonRawPoints(autoRotatePolygon);
+const appliedSuggestion=VectorDesign.applyPolygonRotation(autoRotatePolygon,orientationSuggestions[1].rotationDeg,autoRotateBase);
+assertClose(appliedSuggestion.widthCm,orientationSuggestions[1].widthCm,'lebar kandidat panah');
+assertClose(appliedSuggestion.heightCm,orientationSuggestions[1].heightCm,'tinggi kandidat panah');
+const concaveOrientationPolygon={jenis:'polygon',polygon_points:[[0,0],[100,0],[70,40],[120,100],[0,70]]};
+const concaveHull=VectorDesign.polygonConvexHull(VectorDesign.polygonRawPoints(concaveOrientationPolygon));
+assert.equal(concaveHull.length,4,'titik lekukan tidak menjadi sisi selubung luar');
+const concaveHullAreas=concaveHull.map((point,index,hull)=>{
+  const next=hull[(index+1)%hull.length];
+  const angle=Math.atan2(next[1]-point[1],next[0]-point[0])*(180/Math.PI);
+  return VectorDesign.polygonBoundingSize(VectorDesign.rotatePolygonPoints(VectorDesign.polygonRawPoints(concaveOrientationPolygon),-angle)).areaCm2;
+});
+assertClose(
+  VectorDesign.polygonOrientationSuggestions(concaveOrientationPolygon,12)[0].areaCm2,
+  Math.min(...concaveHullAreas),
+  'minimum bentuk cekung berasal dari seluruh sisi hull',
+);
+
+// Caption: dua sisi terkunci yang bertemu membuat titik tetap pada perpotongan jarak, bukan merusak ukurannya.
+const rigidCornerPolygon = { jenis:'polygon', polygon_points:[[0,0],[100,0],[100,100],[0,100]], polygon_side_lengths:[] };
+VectorDesign.applyPolygonSideLength(rigidCornerPolygon, 0, 100);
+VectorDesign.applyPolygonSideLength(rigidCornerPolygon, 1, 100);
+VectorDesign.applyPolygonPoint(rigidCornerPolygon, 1, 70, 40);
+assertClose(VectorDesign.polygonMetrics(rigidCornerPolygon).sideLengthsCm[0], 100, 'AB pada sudut kaku', 0.02);
+assertClose(VectorDesign.polygonMetrics(rigidCornerPolygon).sideLengthsCm[1], 100, 'BC pada sudut kaku', 0.02);
+const rigidShapePoints = [[0,0],[107.2,0],[74.87,36.15],[67.95,87.28],[108.39,136.37],[4.73,130.91]];
+const rigidShapePolygon = {
+  jenis:'polygon',
+  polygon_points:rigidShapePoints,
+  polygon_side_lengths:rigidShapePoints.map((point,index,points)=>{
+    const next=points[(index+1)%points.length];
+    return Math.hypot(next[0]-point[0],next[1]-point[1]);
+  }),
+};
+VectorDesign.applyPolygonDistanceConstraint(rigidShapePolygon,1,3,Math.hypot(
+  rigidShapePoints[3][0]-rigidShapePoints[1][0],
+  rigidShapePoints[3][1]-rigidShapePoints[1][1],
+));
+const rigidShapeBefore=VectorDesign.polygonMetrics(rigidShapePolygon);
+VectorDesign.applyPolygonPoint(rigidShapePolygon,1,30,50);
+const rigidShapeAfter=VectorDesign.polygonMetrics(rigidShapePolygon);
+assert.equal(rigidShapeAfter.valid,true,'bentuk kaku tetap valid setelah percobaan drag ekstrem');
+rigidShapeAfter.lockedConstraints.forEach((constraint,index)=>{
+  const first=rigidShapeAfter.rawPointsCm[constraint.from];
+  const second=rigidShapeAfter.rawPointsCm[constraint.to];
+  assertClose(Math.hypot(second[0]-first[0],second[1]-first[1]),constraint.length,`kunci bentuk kaku ${index+1}`,0.02);
+});
+assert.deepEqual(rigidShapeAfter.rawPointsCm[1],rigidShapeBefore.rawPointsCm[1],'drag yang melanggar bentuk kaku ditolak');
+
+// Caption: perubahan topologi tidak boleh diam-diam membuang ukuran yang masih dapat dipertahankan.
+const fullyLockedPolygon = {
+  jenis:'polygon', polygon_points:[[0,0],[100,0],[100,100],[0,100]], polygon_side_lengths:[100,100,100,100],
+};
+assert.match(VectorDesign.addPolygonPoint(fullyLockedPolygon).blockedReason, /Semua sisi terkunci/);
+assert.equal(VectorDesign.polygonRawPoints(fullyLockedPolygon).length, 4);
+const remappedDistancePolygon = {
+  jenis:'polygon', polygon_points:[[0,0],[100,0],[100,100],[0,100]], polygon_side_lengths:[],
+  polygon_distance_constraints:[{from:0,to:2,length:Math.hypot(100,100)}],
+};
+VectorDesign.removePolygonPoint(remappedDistancePolygon, 1);
+assertClose(VectorDesign.polygonSideConstraints(remappedDistancePolygon)[0], Math.hypot(100,100), 'diagonal menjadi sisi setelah titik dihapus');
+
+// Caption: beberapa sisi yang diketik berurutan tetap terkunci, bukan saling menimpa hasil sebelumnya.
+const constrainedTriangle = { jenis:'polygon', polygon_points:[[0,0],[100,0],[50,80]], polygon_side_lengths:[] };
+[100, 90, 80].forEach((length, index) => VectorDesign.applyPolygonSideLength(constrainedTriangle, index, length));
+const constrainedMetrics = VectorDesign.polygonMetrics(constrainedTriangle);
+assert.equal(constrainedMetrics.valid, true);
+[100, 90, 80].forEach((length, index) => assertClose(constrainedMetrics.sideLengthsCm[index], length, `constraint sisi ${index + 1}`, 0.02));
+const impossibleTriangle = { jenis:'polygon', polygon_points:[[0,0],[100,0],[50,80]], polygon_side_lengths:[] };
+VectorDesign.applyPolygonSideLength(impossibleTriangle, 0, 100);
+VectorDesign.applyPolygonSideLength(impossibleTriangle, 1, 10);
+const rejectedTriangleSide = VectorDesign.applyPolygonSideLength(impossibleTriangle, 2, 10);
+assert.match(rejectedTriangleSide.constraintError, /tidak dapat dikunci/);
+assert.equal(VectorDesign.polygonMetrics(impossibleTriangle).valid, true, 'input mustahil tidak merusak dua kunci lama');
+assert.deepEqual(VectorDesign.polygonSideConstraints(impossibleTriangle), [100, 10, 0]);
+
+// Caption: jalur menyilang ditolak sebelum ekspor, sedangkan Polygon valid masuk SVG dan layer DXF khusus.
+const crossingPolygon = { jenis: 'polygon', polygon_points: [[0, 0], [100, 100], [0, 100], [100, 0]], qty: 1 };
+assert.equal(VectorDesign.polygonMetrics(crossingPolygon).valid, false);
+assert.match(VectorDesign.polygonMetrics(crossingPolygon).errors.join(' '), /menyilang/);
+assert.equal(VectorDesign.normalizeItems([crossingPolygon]).length, 0);
+const concavePolygon = { jenis: 'polygon', polygon_points: [[0, 0], [100, 0], [55, 45], [100, 100], [0, 100]], qty: 1 };
+assert.equal(VectorDesign.polygonMetrics(concavePolygon).valid, true, 'bentuk cekung tanpa garis silang harus didukung');
+const validPolygon = { jenis: 'polygon', polygon_points: [[0, 0], [100, 0], [120, 60], [40, 100], [-20, 50]], qty: 1 };
+const normalizedPolygon = VectorDesign.normalizeItem(validPolygon, 0);
+assert.equal(normalizedPolygon.geometryMode, 'polygon');
+assert.equal(VectorDesign.placementPoints({ ...normalizedPolygon, x: 10, y: 20 }).length, 5);
+assert.match(VectorDesign.toSvg([validPolygon]), /<path id="shape-1"/);
+assert.match(VectorDesign.toDxf([validPolygon]), /\r\n8\r\nPOLYGON\r\n/);
+const editablePolygonPreview = VectorDesign.polygonPreviewSvg(validPolygon, {
+  editable: true,
+  inputHandler: 'editPolygonSideLength',
+  distanceInputHandler: 'editPolygonDistanceLength',
+  pointHandler: 'beginPolygonPointDrag',
+  sideHandler: 'selectPolygonSide',
+});
+assert.equal(count(editablePolygonPreview, /class="polygon-side-control/g), 0, 'angka sisi tersembunyi sebelum garis dipilih');
+assert.equal(count(editablePolygonPreview, /class="polygon-side-hit/g), 5, 'semua garis tetap dapat dipilih');
+assert.equal(count(editablePolygonPreview, /data-polygon-point-index=/g), 5);
+assert.match(editablePolygonPreview, /onpointerdown="selectPolygonSide\(event,0\)"/);
+assert.match(editablePolygonPreview, /onpointerdown="beginPolygonPointDrag\(event,0\)"/);
+const selectedPolygonSidePreview = VectorDesign.polygonPreviewSvg(validPolygon, {
+  editable: true,
+  inputHandler: 'editPolygonSideLength',
+  pointHandler: 'beginPolygonPointDrag',
+  sideHandler: 'selectPolygonSide',
+  selectedSide: 2,
+  layout: 'wide',
+});
+assert.equal(count(selectedPolygonSidePreview, /class="polygon-side-control/g), 1, 'hanya sisi terpilih yang menampilkan angka');
+assert.match(selectedPolygonSidePreview, /data-polygon-side-input="2"/);
+assert.match(selectedPolygonSidePreview, /onchange="editPolygonSideLength\(2,this\.value\)"/);
+assert.match(selectedPolygonSidePreview, /viewBox="0 0 1040 560"/, 'editor desktop memakai kanvas lebar');
+const unlockedPointPairPreview = VectorDesign.polygonPreviewSvg(validPolygon, {
+  editable:true,
+  distanceInputHandler:'editPolygonDistanceLength',
+  selectedPoints:[0,2],
+  layout:'wide',
+});
+assert.match(unlockedPointPairPreview, /class="polygon-distance-constraint is-selected "/, 'pasangan baru tampil sebagai garis aktif yang belum terkunci');
+assert.match(unlockedPointPairPreview, /class="polygon-distance-control is-active "/);
+assert.doesNotMatch(unlockedPointPairPreview, /is-locked/);
+assert.match(unlockedPointPairPreview, /data-polygon-distance-input="0:2"/);
+const pointPairPreview = VectorDesign.polygonPreviewSvg({
+  ...validPolygon,
+  polygon_distance_constraints: [{ from: 0, to: 2, length: Math.hypot(120, 60) }],
+}, {
+  editable: true,
+  inputHandler: 'editPolygonSideLength',
+  distanceInputHandler: 'editPolygonDistanceLength',
+  pointHandler: 'beginPolygonPointDrag',
+  sideHandler: 'selectPolygonSide',
+  selectedPoints: [0, 2],
+  layout: 'wide',
+});
+assert.equal(count(pointPairPreview, /is-pair-selected/g), 2, 'dua titik pilihan diberi sorotan yang sama');
+assert.match(pointPairPreview, /class="polygon-distance-constraint is-selected is-locked"/);
+assert.match(pointPairPreview, /data-polygon-distance="0:2"/);
+assert.match(pointPairPreview, /class="polygon-distance-control is-active is-locked"/, 'diagonal terpilih membuka input langsung pada garis');
+assert.match(pointPairPreview, /data-polygon-distance-input="0:2"/);
+assert.match(pointPairPreview, /onchange="editPolygonDistanceLength\(0,2,this\.value\)"/);
+assert.match(pointPairPreview, /data-polygon-distance-control="0:2"[^>]+transform="rotate\(/, 'input diagonal mengikuti kemiringan garis');
+const quietDistancePreview = VectorDesign.polygonPreviewSvg({
+  ...validPolygon,
+  polygon_distance_constraints: [{ from:0, to:2, length:Math.hypot(120,60) }],
+}, { editable:true, inputHandler:'editPolygonSideLength' });
+assert.equal(count(quietDistancePreview, /class="polygon-distance-label"/g), 0, 'angka diagonal lain disembunyikan sampai pasangan dipilih');
+const lockedSidePreview = VectorDesign.polygonPreviewSvg(rigidCornerPolygon, { editable:true, inputHandler:'editPolygonSideLength' });
+assert.equal(count(lockedSidePreview, /class="polygon-locked-side-guide"/g), 2, 'garis terkunci ditandai tanpa menambah angka penghalang');
+// Caption: tulisan ukuran mengikuti arah sisi dan sudut dinormalisasi agar tidak pernah terbalik.
+const verticalPolygon = { jenis: 'polygon', polygon_points: [[0, 0], [100, 0], [100, 100], [0, 100]] };
+const verticalSidePreview = VectorDesign.polygonPreviewSvg(verticalPolygon, {
+  editable: true,
+  inputHandler: 'editPolygonSideLength',
+  pointHandler: 'beginPolygonPointDrag',
+  sideHandler: 'selectPolygonSide',
+  selectedSide: 1,
+  layout: 'wide',
+});
+assert.match(verticalSidePreview, /data-polygon-side="1"[^>]+transform="rotate\(90 /, 'input sisi tegak ikut diputar 90 derajat');
+const readablePolygonPreview = VectorDesign.polygonPreviewSvg(verticalPolygon);
+assert.equal(count(readablePolygonPreview, /class="polygon-side-label"[^>]+transform="rotate\(/g), 4, 'semua label baca-saja sejajar garis');
 
 // Caption: vertex DXF memakai titik geometri yang sama persis dengan preview/profil, hanya ditambah posisi layout.
 const exactDxfItem = { ...linkedStair, qty: 1 };

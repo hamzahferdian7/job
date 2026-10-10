@@ -1,6 +1,7 @@
 <?php
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/Order/NotaPriceGuard.php';
 /**
  * POST /send-nota.php  (multipart/form-data)
  * Auth: Bearer JWT
@@ -208,7 +209,20 @@ $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status != 'DELE
 $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job tidak ditemukan', 404);
+// Caption: permintaan pemilik mengecualikan Helmi sebelum gambar disimpan atau WA diantrikan.
+if (!customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA)) {
+    jsonOk([
+        'message' => 'Nota tidak dikirim karena pelanggan Helmi dikecualikan.',
+        'skipped' => true,
+        'reason' => 'customer_excluded',
+    ]);
+}
 if (!$job['customer_phone']) jsonErr('Nomor HP pelanggan belum diisi', 422);
+// Caption: endpoint menolak harga kosong walau permintaan melewati tombol/validasi browser.
+$missingPriceRows = \App\Order\NotaPriceGuard::missingPriceRows($job['ukuran_items'] ?? $job['size'] ?? '');
+if ($missingPriceRows) {
+    jsonErr('Harga baris ' . implode(', ', $missingPriceRows) . ' belum diisi. Lengkapi harga sebelum mengirim Nota.', 422);
+}
 // Caption: pengiriman nota yang sudah dimulai saat QC tidak gugur bila driver bergerak lebih cepat.
 if ($onlyIfUnsent && !in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true)) {
     jsonErr('Penerbitan nota otomatis hanya boleh setelah pesanan siap.', 409);
@@ -312,6 +326,7 @@ if ($isFallback) {
             'mediaUrl' => $imgUrl,
             'caption' => $caption,
             '_strict_session' => true,
+            '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
         ], 'Nota otomatis pelanggan ' . $job['order_number'], $targetSession);
 
         if ($queued['ok'] ?? false) {
@@ -344,6 +359,7 @@ if ($isFallback) {
             'mediaUrl' => $imgUrl,
             'caption' => $caption,
             '_strict_session' => true,
+            '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
         ], 'Nota pelanggan ' . $job['order_number'], $sessionId ?: 'main');
 
         if (($queued['buffered'] ?? false)) {
@@ -409,6 +425,7 @@ $send = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
     'mediaUrl' => $imgUrl,
     'caption' => $caption,
     '_strict_session' => true,
+    '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
 ], 'Nota pelanggan ' . $job['order_number'], $usedSession);
 
 if (($send['ok'] ?? false)) {

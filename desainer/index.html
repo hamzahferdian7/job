@@ -8,8 +8,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.27.10">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.4">
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
+<script src="/assets/js/designer-image-quality.js?v=2.29.1"></script>
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,6 +109,12 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 /* ── Upload area ── */
 .upload-section{margin-bottom:20px}
 .upload-section h3{font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+/* Caption: kontrol HD dibuat menonjol namun tetap ringkas di layar ponsel desainer. */
+.image-upload-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.image-upload-heading h3{margin-bottom:0}
+.hd-toggle{padding:6px 12px;border:1px solid var(--bg4);border-radius:999px;background:var(--bg3);color:var(--text2);font-size:.75rem;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.hd-toggle[aria-pressed="true"]{background:rgba(79,126,248,.2);border-color:var(--accent);color:#9db7ff;box-shadow:0 0 0 2px rgba(79,126,248,.12)}
+.image-quality-hint{color:var(--text3);font-size:.75rem;line-height:1.4;margin:-2px 0 8px}
 .drop-area{border:2px dashed var(--bg4);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s;position:relative}
 .drop-area:hover,.drop-area.drag-over{border-color:var(--accent)}
 .drop-area input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -118,6 +125,28 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 .svg-info .svg-name{font-weight:600;color:var(--text)}
 .notes-input{width:100%;background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:9px 12px;color:var(--text);font-size:.85rem;resize:vertical;min-height:70px;outline:none}
 .notes-input:focus{border-color:var(--accent)}
+
+/* Caption: strip media di detail desainer sengaja hanya memuat referensi dan desain approved. */
+.designer-media-section{margin:16px 0 20px;padding-top:12px;border-top:1px solid var(--bg3);min-width:0}
+.designer-media-section h3{font-size:.82rem;color:var(--text2);margin-bottom:8px}
+.designer-media-strip{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:2px 0 8px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.designer-media-card{appearance:none;display:block;flex:0 0 142px;max-width:142px;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;scroll-snap-align:start}
+.designer-media-thumb{position:relative;width:142px;height:106px;display:block}
+.designer-media-thumb>img{width:142px;height:106px;object-fit:cover;border-radius:8px;border:1px solid var(--bg4);background:var(--bg);display:block}
+.designer-media-label{display:block;margin-top:5px;color:var(--text3);font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.designer-media-stack img{position:absolute;width:128px;height:94px;object-fit:cover;border-radius:8px;border:1px solid rgba(79,126,248,.82);box-shadow:0 5px 14px rgba(0,0,0,.28)}
+.designer-media-count{position:absolute;right:3px;bottom:3px;z-index:5;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.76);color:#fff;font-size:.66rem;font-weight:700}
+.designer-ref-overlay{position:fixed;inset:0;z-index:499;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.9)}
+.designer-ref-panel{width:min(820px,96vw);max-height:88vh;overflow:hidden;border:1px solid var(--bg3);border-radius:12px;background:var(--bg2);box-shadow:var(--shadow)}
+.designer-ref-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--bg3);font-weight:700}
+.designer-ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;padding:12px;max-height:calc(88vh - 54px);overflow:auto}
+.designer-ref-grid img{width:100%;aspect-ratio:4/3;object-fit:contain;border:1px solid var(--bg3);border-radius:8px;background:#090b10;cursor:pointer}
+@media(max-width:600px){
+  .designer-media-card{flex-basis:122px;max-width:122px}
+  .designer-media-thumb,.designer-media-thumb>img{width:122px;height:92px}
+  .designer-media-stack img{width:110px;height:82px}
+  .designer-ref-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+}
 
 /* ── History ── */
 .history-section{margin-top:20px;padding-top:16px;border-top:1px solid var(--bg3)}
@@ -320,7 +349,7 @@ body::after{display:none!important}
   </div>
 </div>
 
-<script src="/assets/js/vector-design.js?v=2.27.10"></script>
+<script src="/assets/js/vector-design.js?v=2.30.4"></script>
 <script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
 <script>
 const API = '';
@@ -349,6 +378,10 @@ if (_adminDesainerFlag && _adminToken) {
 }
 let currentJob = null;
 let jpgDataUrl = null;
+let jpgOriginalFile = null;
+let jpgProcessSequence = 0;
+let designImageMode = 'normal';
+let processedDesignImageMode = 'normal';
 let svgText = null;
 let svgFileName = '';
 
@@ -501,6 +534,73 @@ function pickApprovedSubmission(submissions) {
   const subs = Array.isArray(submissions) ? submissions : [];
   return subs.find(s => Number(s.is_approved) === 1) || subs[0] || null;
 }
+
+/** Caption: normalisasi kolom referensi memastikan hanya daftar gambar valid yang dirender. */
+function designerReferenceImages(job) {
+  const raw = job?.desain_referensi || '[]';
+  try {
+    const parsed = JSON.parse(raw);
+    return (Array.isArray(parsed) ? parsed : []).filter(src => typeof src === 'string' && src.trim());
+  } catch(e) {
+    return [];
+  }
+}
+
+/** Caption: satu kartu media membuka gambar besar tanpa menaruh URL mentah di onclick. */
+function designerMediaCard(src, label) {
+  if (!src) return '';
+  return `<button type="button" class="designer-media-card" data-src="${attrEsc(src)}" onclick="openGalleryImage(this.dataset.src)">
+    <span class="designer-media-thumb"><img src="${attrEsc(src)}" alt="${attrEsc(label)}" onerror="this.closest('.designer-media-card').style.display='none'"></span>
+    <span class="designer-media-label">${esc(label)}</span>
+  </button>`;
+}
+
+/** Caption: banyak referensi diringkas menjadi tumpukan agar detail order tetap ringkas. */
+function designerReferenceCard(refs) {
+  if (!refs.length) return '';
+  if (refs.length === 1) return designerMediaCard(refs[0], 'Referensi');
+  const stack = refs.slice(0, 3).map((src, index) => {
+    const offset = index * 7;
+    return `<img src="${attrEsc(src)}" style="left:${offset}px;top:${offset}px;z-index:${4-index};opacity:${index ? .84 : 1}" alt="Referensi ${index + 1}" onerror="this.style.display='none'">`;
+  }).join('');
+  return `<button type="button" class="designer-media-card" data-images="${attrEsc(JSON.stringify(refs))}" onclick="openDesignerReferenceGallery(this)">
+    <span class="designer-media-thumb designer-media-stack">${stack}<span class="designer-media-count">${refs.length} foto</span></span>
+    <span class="designer-media-label">Referensi (${refs.length})</span>
+  </button>`;
+}
+
+/** Caption: galeri referensi menampilkan semua foto dan dapat ditutup dari latar atau tombol. */
+function openDesignerReferenceGallery(card) {
+  let refs = [];
+  try { refs = JSON.parse(card?.dataset?.images || '[]'); } catch(e) {}
+  refs = (Array.isArray(refs) ? refs : []).filter(Boolean);
+  if (!refs.length) return;
+  if (refs.length === 1) { openGalleryImage(refs[0]); return; }
+
+  const overlay = document.createElement('div');
+  overlay.className = 'designer-ref-overlay';
+  overlay.onclick = event => { if (event.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `<div class="designer-ref-panel">
+    <div class="designer-ref-head"><span>Gambar Referensi (${refs.length})</span><button type="button" class="btn btn-ghost btn-sm" onclick="this.closest('.designer-ref-overlay').remove()">Tutup</button></div>
+    <div class="designer-ref-grid">${refs.map((src, index) => `<img src="${attrEsc(src)}" alt="Referensi ${index + 1}" onclick="openGalleryImage(this.src)" onerror="this.style.display='none'">`).join('')}</div>
+  </div>`;
+  document.body.appendChild(overlay);
+}
+
+/** Caption: bagian media hanya merender Referensi dan submission yang benar-benar approved. */
+function designerMediaSectionHtml(job, submissions) {
+  const references = designerReferenceImages(job);
+  const approved = (Array.isArray(submissions) ? submissions : []).find(item => Number(item.is_approved) === 1);
+  const cards = [];
+  if (references.length) cards.push(designerReferenceCard(references));
+  if (approved?.jpg_url) cards.push(designerMediaCard(approved.jpg_url, 'Desain Disetujui'));
+  if (!cards.length) return '';
+  return `<div class="designer-media-section">
+    <h3>Gambar / Desain Referensi</h3>
+    <div class="designer-media-strip">${cards.join('')}</div>
+  </div>`;
+}
+
 function normalizeDxfFile(f) {
   if (typeof f === 'string') return { filename: f, path: '' };
   return { filename: f?.filename || '', path: f?.path || '' };
@@ -899,7 +999,9 @@ function jobCardHtml(j) {
 // ── Modal ─────────────────────────────────────────────────────────────────
 let jobsCache = [];
 async function openModal(jobId) {
-  jpgDataUrl = null; svgText = null; svgFileName = '';
+  jpgDataUrl = null; jpgOriginalFile = null; jpgProcessSequence++;
+  designImageMode = 'normal'; processedDesignImageMode = 'normal';
+  svgText = null; svgFileName = '';
   clearDesignerVectorInlineButtons();
   stopGalleryMusic();
   document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
@@ -967,6 +1069,7 @@ async function openModal(jobId) {
 
   const isReviewStatus = job.status === 'REVIEW_DESAIN';
   const isSvgToDxf = job.status === 'SVG_TO_DXF';
+  const mediaSectionHtml = designerMediaSectionHtml(job, submissions);
 
   // Shared: info grid + items table
   const infoGridHtml = `
@@ -985,7 +1088,8 @@ async function openModal(jobId) {
     <table class="tbl">
       <thead><tr><th>No</th><th>Panjang</th><th>Lebar/T</th><th>Tebal</th><th>Qty</th><th>Catatan</th></tr></thead>
       <tbody>${itemRows || '<tr><td colspan="6" style="color:var(--text3);text-align:center">—</td></tr>'}</tbody>
-    </table>`;
+    </table>
+    ${mediaSectionHtml}`;
 
   const submitBtn = document.getElementById('submitBtn');
 
@@ -1003,8 +1107,7 @@ async function openModal(jobId) {
           : `<a class="svg-link" href="#" onclick="event.preventDefault();dlFile('${approvedSub.svg_url}')">⬇ Download SVG</a>`)
         : '';
       approvedHtml = `<div class="approved-svg">
-        <h3>✅ Desain yang Disetujui</h3>
-        ${approvedSub.jpg_url ? `<img class="svg-preview" src="${approvedSub.jpg_url}" onerror="this.style.display='none'">` : ''}
+        <h3>✅ File Desain yang Disetujui</h3>
         <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
           ${approvedSvgLink}
           ${approvedSub.jpg_url ? `<a class="svg-link" href="${approvedSub.jpg_url}" target="_blank" style="background:var(--bg4);color:var(--text)">🖼 Lihat JPG</a>` : ''}
@@ -1120,7 +1223,11 @@ async function openModal(jobId) {
       ${infoGridHtml}
 
       <div class="upload-section">
-        <h3>🖼 JPG Preview <span style="color:var(--red);font-size:.75rem">*wajib</span></h3>
+        <div class="image-upload-heading">
+          <h3>🖼 JPG Preview <span style="color:var(--red);font-size:.75rem">*wajib</span></h3>
+          <button type="button" class="hd-toggle" id="designHdToggle" aria-pressed="false" onclick="toggleDesignHdMode()">✨ HD</button>
+        </div>
+        <div class="image-quality-hint" id="imageQualityHint">Normal: maks. 1200 px, sama seperti sebelumnya.</div>
         <div class="drop-area" id="jpgDrop" ondragover="onDragOver(event,'jpgDrop')" ondragleave="onDragLeave('jpgDrop')" ondrop="onDropJpg(event)">
           <input type="file" accept="image/jpeg,image/jpg,image/png" onchange="onJpgFile(this)">
           <div class="drop-hint">Klik atau <strong>drag & drop</strong> file JPG/PNG di sini</div>
@@ -1158,7 +1265,9 @@ function closeModal() {
   document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
   const musicBtn = document.getElementById('galleryMusicBtn');
   if (musicBtn) musicBtn.style.display = 'none';
-  currentJob = null; jpgDataUrl = null; svgText = null; svgFileName = '';
+  currentJob = null; jpgDataUrl = null; jpgOriginalFile = null; jpgProcessSequence++;
+  designImageMode = 'normal'; processedDesignImageMode = 'normal';
+  svgText = null; svgFileName = '';
   clearDesignerVectorInlineButtons();
   dxfFiles = []; _dxfPartCount = 1; _currentExistingDxf = [];
   // Reset submit button for next modal open
@@ -1180,22 +1289,76 @@ function onDropJpg(e) {
   if (file) readJpg(file);
 }
 function onJpgFile(inp) { if (inp.files[0]) readJpg(inp.files[0]); }
+
+/**
+ * Caption: tombol HD bersifat opsional dan default-nya mati; bila file sudah
+ * dipilih, gambar diproses ulang dari file asli agar tidak mengompres hasil lama.
+ */
+function toggleDesignHdMode() {
+  designImageMode = designImageMode === 'hd' ? 'normal' : 'hd';
+  updateDesignImageModeUi();
+  if (jpgOriginalFile) processJpgFile(jpgOriginalFile);
+}
+
+/** Caption: status mode menjelaskan batas resolusi agar desainer tahu dampak tombol. */
+function updateDesignImageModeUi(isProcessing = false) {
+  const isHd = designImageMode === 'hd';
+  const button = document.getElementById('designHdToggle');
+  const hint = document.getElementById('imageQualityHint');
+  if (button) {
+    button.setAttribute('aria-pressed', String(isHd));
+    button.textContent = isHd ? '✨ HD Aktif' : '✨ HD';
+  }
+  if (hint) {
+    hint.textContent = isProcessing
+      ? `Memproses ulang dalam mode ${isHd ? 'HD' : 'Normal'}...`
+      : (isHd
+        ? 'HD: maks. 3400 px (sekitar 8× piksel/detail dibanding Normal).'
+        : 'Normal: maks. 1200 px, sama seperti sebelumnya.');
+  }
+}
+
 function readJpg(file) {
+  jpgOriginalFile = file;
+  processJpgFile(file);
+}
+
+/**
+ * Caption: proses selalu memakai file asli dan nomor urut untuk mencegah hasil
+ * mode lama menimpa preview ketika tombol HD ditekan saat pembacaan masih jalan.
+ */
+function processJpgFile(file) {
+  const processId = ++jpgProcessSequence;
+  const requestedMode = designImageMode;
+  const mode = DesignerImageQuality.getMode(requestedMode);
+  jpgDataUrl = null;
+  updateDesignImageModeUi(true);
   const reader = new FileReader();
   reader.onload = ev => {
     const img = new Image();
     img.onload = () => {
-      const maxW = 1200;
-      let w = img.width, h = img.height;
-      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      if (processId !== jpgProcessSequence) return;
+      const fitted = DesignerImageQuality.fitWithinMode(img.width, img.height, requestedMode);
       const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      jpgDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      canvas.width = fitted.width; canvas.height = fitted.height;
+      canvas.getContext('2d').drawImage(img, 0, 0, fitted.width, fitted.height);
+      jpgDataUrl = canvas.toDataURL('image/jpeg', mode.sourceQuality);
+      processedDesignImageMode = requestedMode;
       const prev = document.getElementById('jpgPreview');
       prev.src = jpgDataUrl; prev.style.display = 'block';
+      updateDesignImageModeUi(false);
+    };
+    img.onerror = () => {
+      if (processId !== jpgProcessSequence) return;
+      updateDesignImageModeUi(false);
+      toast('File gambar tidak dapat dibaca', 'error');
     };
     img.src = ev.target.result;
+  };
+  reader.onerror = () => {
+    if (processId !== jpgProcessSequence) return;
+    updateDesignImageModeUi(false);
+    toast('File gambar gagal dibaca', 'error');
   };
   reader.readAsDataURL(file);
 }
@@ -1224,10 +1387,11 @@ function fmtDateShort(d) {
   return s.length === 3 ? `${s[2]}/${s[1]}/${s[0]}` : (d + '');
 }
 
-function buildCleanDesignImage(imgDataUrl, job) {
+function buildCleanDesignImage(imgDataUrl, job, imageMode = 'normal') {
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => {
+      const qualityMode = DesignerImageQuality.getMode(imageMode);
       const W = img.width;
       const scale  = Math.max(0.7, W / 1200);
       const fs     = Math.round(16 * scale);   // value font size
@@ -1329,12 +1493,16 @@ function buildCleanDesignImage(imgDataUrl, job) {
       }
 
       resolve({
-        dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+        dataUrl: canvas.toDataURL('image/jpeg', DesignerImageQuality.getMode(imageMode).outputQuality),
         renderMeta: {
           designY: warnH,
           designHeight: img.height,
           canvasWidth: W,
           canvasHeight: canvas.height,
+          qualityMode: qualityMode.key,
+          sourceMaxWidth: qualityMode.maxWidth,
+          sourceQuality: qualityMode.sourceQuality,
+          outputQuality: qualityMode.outputQuality,
         },
       });
     };
@@ -1352,7 +1520,7 @@ async function submitDesign() {
   btn.disabled = true; btn.textContent = '⏳ Memproses gambar...';
 
   try {
-    const cleanDesign = await buildCleanDesignImage(jpgDataUrl, currentJob);
+    const cleanDesign = await buildCleanDesignImage(jpgDataUrl, currentJob, processedDesignImageMode);
     btn.textContent = '⏳ Mengirim...';
     const r = await fetch('/submit-design.php', {
       method: 'POST',

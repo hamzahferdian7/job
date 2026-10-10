@@ -16,13 +16,25 @@ require_once dirname(__DIR__) . '/app/WhatsApp/DraftSizeAccess.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Headers: Authorization, Content-Type');
+header('Access-Control-Allow-Headers: Authorization, Content-Type, Idempotency-Key');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 const STATUSES = ['DP_MASUK','PROSES_DESAIN','REVIEW_DESAIN','SVG_TO_DXF',
                   'ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
 
 function jsonErr($msg, $code = 400) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
+
+/**
+ * Caption respons: transaksi utama dikirim ke browser sebelum pekerjaan ringan
+ * pascarespons; Mitra/Cashflow sudah dipindahkan ke worker outbox terpisah.
+ */
+function finishJsonForClient(array $payload): void {
+    echo json_encode($payload);
+    if (function_exists('fastcgi_finish_request')) {
+        ignore_user_abort(true);
+        fastcgi_finish_request();
+    }
+}
 
 function verifyJwt($token, $secret) {
     $parts = explode('.', $token);
@@ -220,7 +232,9 @@ function syncInitialPayment(PDO $pdo, int $jobId, float $amount, string $method,
 // ─── Route ────────────────────────────────────────────────────────────────────
 $method = $_SERVER['REQUEST_METHOD'];
 $jwt    = requireAuth();
-$pdo    = getDB();
+// Caption performa GET: daftar/detail hanya membaca skema yang sudah terpasang;
+// pemeriksaan migrasi tetap wajib untuk seluruh request yang mengubah data.
+$pdo    = getDB($method !== 'GET');
 enforceInternetAccess($pdo, $jwt);
 $id     = (int)($_GET['id'] ?? 0);
 $action = $_GET['action'] ?? '';
@@ -238,26 +252,128 @@ if ($method === 'GET') {
         $job['history'] = $histStmt->fetchAll();
         echo json_encode(redactDeliveryLocation($job, $jwt));
     } else {
-        $limit        = min((int)($_GET['limit'] ?? 500), 1000);
-        $statusFilter = $_GET['status'] ?? null;
+        $limit          = max(1, min((int)($_GET['limit'] ?? 500), 1000));
+        $statusFilter   = trim((string)($_GET['status'] ?? ''));
+        $fromFilter     = trim((string)($_GET['from'] ?? ''));
+        $deadlineFilter = trim((string)($_GET['deadline'] ?? ''));
+        $scopeFilter    = trim((string)($_GET['scope'] ?? ''));
+        $idsFilter      = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))), static fn(int $id): bool => $id > 0)));
+        if (count($idsFilter) > 200) $idsFilter = array_slice($idsFilter, 0, 200);
+        $viewMode       = (string)($_GET['view'] ?? '');
+        $listView       = $viewMode === 'list';
+        $warmView       = $viewMode === 'warm';
+
+        if ($statusFilter !== '' && !in_array($statusFilter, STATUSES, true)) {
+            jsonErr('Status tidak dikenal', 422);
+        }
+        if ($fromFilter !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromFilter)) {
+            jsonErr('Filter tanggal awal tidak valid', 422);
+        }
+        if ($deadlineFilter !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadlineFilter)) {
+            jsonErr('Filter deadline tidak valid', 422);
+        }
+        if ($scopeFilter !== '' && !in_array($scopeFilter, ['active', 'overdue', 'near-deadline', 'unpaid'], true)) {
+            jsonErr('Scope daftar tidak dikenal', 422);
+        }
 
         if ($statusFilter === 'DELETE') {
-            $stmt = $pdo->query(
-                "SELECT * FROM JobDetails WHERE status = 'DELETE'
-                 ORDER BY updatedAt DESC LIMIT $limit"
-            );
+            $where = ["status = 'DELETE'"];
+            $params = [];
+            if ($fromFilter !== '') {
+                $where[] = 'updatedAt >= ?';
+                $params[] = $fromFilter . ' 00:00:00';
+            }
+            $stmt = $pdo->prepare('SELECT * FROM JobDetails WHERE ' . implode(' AND ', $where) . " ORDER BY updatedAt DESC LIMIT {$limit}");
+            $stmt->execute($params);
         } else {
-            $stmt = $pdo->query(
-                "SELECT jd.*,
-                   (SELECT MIN(h.createdAt) FROM JobOrderHistories h WHERE h.job_order_id = jd.id AND h.to_status = 'SIAP_JEMPUT') AS siap_jemput_at
-                 FROM JobDetails jd WHERE jd.status != 'DELETE'
-                 ORDER BY
-                   CASE WHEN jd.deadline IS NOT NULL AND jd.deadline < CURDATE() THEN 0 ELSE 1 END ASC,
-                   jd.deadline ASC, jd.id DESC
-                 LIMIT $limit"
-            );
+            // Caption payload daftar: kartu hanya menerima kolom yang dipakai;
+            // catatan, foto, checklist, lokasi GPS, dan lampiran tetap di endpoint detail per ID.
+            $select = $listView
+                ? 'jd.id, jd.public_key, jd.order_number, jd.client_id, jd.invoice_id, jd.sales_name, jd.assistant_name,
+                   jd.customer_name, jd.customer_phone, jd.customer_email, jd.customer_address,
+                   jd.job_name, jd.material_type, jd.bahan_dari,
+                   jd.ukuran_items, jd.qty_total, jd.priority, jd.status, jd.date_in, jd.deadline,
+                   jd.total_price, jd.extra_charges, jd.diskon, jd.dp_amount, jd.is_paid,
+                   jd.desain_referensi, jd.file_svg, jd.file_dxf, jd.delivery_method,
+                   jd.delivery_address, jd.delivery_scheduled_date, jd.createdAt, jd.updatedAt'
+                : 'jd.*';
+            $where = ["jd.status != 'DELETE'"];
+            $params = [];
+            if ($statusFilter !== '') {
+                $where[] = 'jd.status = ?';
+                $params[] = $statusFilter;
+            }
+            if ($idsFilter) {
+                $where[] = 'jd.id IN (' . implode(',', array_fill(0, count($idsFilter), '?')) . ')';
+                array_push($params, ...$idsFilter);
+            }
+            if ($deadlineFilter !== '') {
+                $where[] = 'jd.deadline = ?';
+                $params[] = $deadlineFilter;
+            }
+            if ($scopeFilter === 'active') {
+                $where[] = "jd.status != 'SELESAI'";
+            } elseif ($scopeFilter === 'overdue') {
+                $where[] = "jd.status NOT IN ('SELESAI','SIAP_JEMPUT','DALAM_PENGANTARAN')";
+                $where[] = 'jd.deadline IS NOT NULL AND jd.deadline < CURDATE()';
+            } elseif ($scopeFilter === 'near-deadline') {
+                $where[] = "jd.status NOT IN ('SELESAI','SIAP_JEMPUT','DALAM_PENGANTARAN')";
+                $where[] = 'jd.deadline BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)';
+            } elseif ($scopeFilter === 'unpaid') {
+                $where[] = "jd.status != 'SELESAI'";
+                $where[] = '(jd.is_paid IS NULL OR jd.is_paid = 0)';
+                $where[] = 'jd.total_price > 0';
+                $where[] = '(jd.total_price - COALESCE(jd.diskon,0) - COALESCE(jd.dp_amount,0)) > 0';
+            }
+            if ($fromFilter !== '') {
+                if ($statusFilter === 'SELESAI') {
+                    $where[] = 'jd.createdAt >= ?';
+                    $params[] = $fromFilter . ' 00:00:00';
+                } elseif ($statusFilter === '' && !$idsFilter) {
+                    // Caption keselamatan produksi: rentang hanya memangkas histori
+                    // Selesai; seluruh pekerjaan aktif tetap ikut walau dibuat lebih lama.
+                    $where[] = "(jd.createdAt >= ? OR jd.status != 'SELESAI')";
+                    $params[] = $fromFilter . ' 00:00:00';
+                }
+            }
+            $sql = "SELECT {$select},
+                       (SELECT MIN(h.createdAt) FROM JobOrderHistories h WHERE h.job_order_id = jd.id AND h.to_status = 'SIAP_JEMPUT') AS siap_jemput_at
+                    FROM JobDetails jd WHERE " . implode(' AND ', $where) . "
+                    ORDER BY
+                      CASE WHEN jd.deadline IS NOT NULL AND jd.deadline < CURDATE() THEN 0 ELSE 1 END ASC,
+                      jd.deadline ASC, jd.id DESC
+                    LIMIT {$limit}";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
         }
-        $rows = array_map(static fn(array $row): array => redactDeliveryLocation($row, $jwt), $stmt->fetchAll());
+        $rows = $stmt->fetchAll();
+        if ($warmView && $statusFilter !== 'DELETE' && $rows) {
+            // Caption cache detail: satu query batch menyiapkan riwayat seluruh Nota
+            // latar belakang agar klik kartu tidak membuat antrean request per Nota.
+            $rowIndexes = [];
+            foreach ($rows as $index => $row) {
+                $rowIndexes[(int)$row['id']] = $index;
+                $rows[$index]['history'] = [];
+            }
+            $jobIds = array_keys($rowIndexes);
+            $historyStmt = $pdo->prepare(
+                'SELECT * FROM JobOrderHistories WHERE job_order_id IN ('
+                . implode(',', array_fill(0, count($jobIds), '?'))
+                . ') ORDER BY job_order_id ASC, id ASC'
+            );
+            $historyStmt->execute($jobIds);
+            foreach ($historyStmt->fetchAll(PDO::FETCH_ASSOC) as $history) {
+                $jobId = (int)($history['job_order_id'] ?? 0);
+                if (isset($rowIndexes[$jobId])) {
+                    $rows[$rowIndexes[$jobId]]['history'][] = $history;
+                }
+            }
+        }
+        // Caption voucher utama: admin/sales menerima ringkasan aman agar tombol pakai tampil tanpa membuka detail.
+        if ($statusFilter !== 'DELETE' && hasPermission($jwt, ['job_admin', 'job_finance'])) {
+            $rows = (new ReviewVoucherService($pdo))->attachAvailableVoucherSummaries($rows);
+        }
+        $rows = array_map(static fn(array $row): array => redactDeliveryLocation($row, $jwt), $rows);
         echo json_encode(['data' => $rows]);
     }
     exit;
@@ -266,7 +382,23 @@ if ($method === 'GET') {
 // ─── POST: buat job baru ──────────────────────────────────────────────────────
 if ($method === 'POST') {
     if (!hasPermission($jwt, ['job_admin', 'job_finance'])) jsonErr('Akses ditolak', 403);
-    $body = json_decode(file_get_contents('php://input'), true) ?: [];
+    $rawBody = file_get_contents('php://input') ?: '';
+    $body = json_decode($rawBody, true) ?: [];
+
+    // Caption idempotensi: retry pembuatan Nota memakai respons pertama dan tidak membuat nomor baru.
+    try {
+        $idempotencyClaim = beginMutationIdempotency($pdo, 'jobs:create', $rawBody);
+    } catch (InvalidArgumentException $error) {
+        jsonErr($error->getMessage(), 422);
+    }
+    if (replayMutationIdempotency($idempotencyClaim)) exit;
+    if (rejectProcessingMutationIdempotency($idempotencyClaim)) exit;
+    register_shutdown_function(static function () use ($pdo, &$idempotencyClaim): void {
+        if (!empty($idempotencyClaim['owner'])) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            releaseMutationIdempotency($pdo, $idempotencyClaim);
+        }
+    });
 
     $required = ['customer_name', 'job_name'];
     foreach ($required as $f) {
@@ -305,13 +437,23 @@ if ($method === 'POST') {
                 if (!$existingJob) throw new RuntimeException('SQ ini sudah tercatat menjadi nota, tapi notanya tidak ditemukan');
 
                 $existingJob['already_converted'] = true;
+                $existingJobResponse = redactDeliveryLocation($existingJob, $jwt);
+                completeMutationIdempotency($pdo, $idempotencyClaim, $existingJobResponse);
                 $pdo->commit();
-                echo json_encode(redactDeliveryLocation($existingJob, $jwt));
+                $idempotencyClaim['owner'] = false;
+                echo json_encode($existingJobResponse);
                 exit;
             }
 
             if (($sourceSq['status'] ?? '') !== 'PENAWARAN') {
                 throw new RuntimeException('SQ ini sudah tidak berstatus Penawaran');
+            }
+            // Caption identitas pelanggan: nilai kosong dari cache/form lama tidak boleh
+            // menghapus nama, nomor HP, atau alamat yang sudah sah tersimpan pada SQ.
+            foreach (['customer_name','customer_phone','customer_address'] as $field) {
+                if (trim((string)($body[$field] ?? '')) === '') {
+                    $body[$field] = $sourceSq[$field] ?? null;
+                }
             }
             foreach (['delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date'] as $field) {
                 if (!array_key_exists($field, $body)) $body[$field] = $sourceSq[$field] ?? null;
@@ -378,7 +520,7 @@ if ($method === 'POST') {
             $body['extra_charges']      ?? null,
             (float)($body['diskon']      ?? 0),
             (float)($body['dp_amount']   ?? 0),
-            (int)($body['is_paid']       ?? 0),
+            0,
             $body['notes']              ?? null,
             $body['catatan_desainer']   ?? null,
             $body['catatan_produksi']   ?? null,
@@ -407,7 +549,8 @@ if ($method === 'POST') {
             $body['customer_phone'] ?? ''
         );
 
-        // Auto-insert Payment record jika DP > 0
+        // Caption: DP dan status Lunas selalu dibentuk dari ledger Payments;
+        // kolom ringkasan JobDetails tidak lagi menjadi sumber data mandiri.
         $dpAmt = (float)($body['dp_amount'] ?? 0);
         if ($dpAmt > 0) {
             syncInitialPayment(
@@ -419,24 +562,41 @@ if ($method === 'POST') {
                 $salesName,
                 'DP saat buat nota'
             );
+        }
+        if ((int)($body['is_paid'] ?? 0) === 1) {
+            settleJobRemainingPayment(
+                $pdo,
+                $newId,
+                $salesName,
+                paymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai'),
+                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
+                false
+            );
+        } elseif ($dpAmt > 0) {
             recalcJobPayment($pdo, $newId);
         }
 
+        // Caption atomik: job, outbox, dan respons idempotensi disahkan dalam transaksi yang sama.
+        enqueueJobIntegrationSync($pdo, $newId, true, true);
+        $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
+        $stmt->execute([$newId]);
+        $jobResponse = redactDeliveryLocation($stmt->fetch(), $jwt);
+        completeMutationIdempotency($pdo, $idempotencyClaim, $jobResponse);
         $pdo->commit();
-    } catch (Exception $e) {
+        $idempotencyClaim['owner'] = false;
+    } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
+        releaseMutationIdempotency($pdo, $idempotencyClaim ?? []);
+        $idempotencyClaim['owner'] = false;
         jsonErr('Gagal membuat job: ' . $e->getMessage(), 500);
     }
 
+    syncClientOmset($pdo, $newId);
+    finishJsonForClient($jobResponse);
+
+    // Caption realtime: integrasi berat sudah menjadi tanggung jawab worker outbox.
     notifySSE('job_changed', ['action' => 'created', 'id' => $newId]);
     if ($sourceSqId > 0) notifySSE('sq_changed', ['action' => 'updated', 'id' => $sourceSqId]);
-    syncToMitra($pdo, $newId);
-    syncClientOmset($pdo, $newId);
-    syncCashflowJobPaymentsForJob($pdo, $newId);
-
-    $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? LIMIT 1");
-    $stmt->execute([$newId]);
-    echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
     exit;
 }
 
@@ -491,7 +651,7 @@ if ($method === 'PUT') {
             ->execute([$restoreStatus, $id]);
         addHistory($pdo, $id, 'DELETE', $restoreStatus, $actor, 'Dipulihkan dari Trash');
         notifySSE('job_changed', ['action' => 'restored', 'id' => $id, 'status' => $restoreStatus]);
-        syncToMitra($pdo, $id);
+        enqueueJobIntegrationSync($pdo, $id, true, false);
         syncClientOmset($pdo, $id);
         shopNotifyWaGroupForJob($pdo, $id, 'status', [
             'from_status' => 'DELETE',
@@ -523,6 +683,10 @@ if ($method === 'PUT') {
 
         try {
             $pdo->beginTransaction();
+
+            // Caption voucher: kembali ke Penawaran juga menghapus job, jadi subsidi harus dilepas sebelum diskon disalin ke SQ.
+            $voucherRelease = (new ReviewVoucherService($pdo))->releaseFromDeletedJob($id, $actor);
+            $job['diskon'] = $voucherRelease['new_discount'];
 
             $sqStmt = $pdo->prepare("
                 SELECT id, quote_number
@@ -610,8 +774,11 @@ if ($method === 'PUT') {
         }
 
         notifySSE('job_changed', ['action' => 'deleted', 'id' => $id]);
+        if (!empty($voucherRelease['released'])) {
+            notifySSE('review_voucher_changed', ['action' => 'released', 'job_id' => $id]);
+        }
         notifySSE('sq_changed', ['action' => $sqAction, 'id' => $sqId]);
-        syncToMitra($pdo, $id);
+        enqueueJobIntegrationSync($pdo, $id, true, false);
         syncClientOmset($pdo, $id);
         shopNotifyWaGroupForJob($pdo, $id, 'cancelled', [
             'event_key' => 'return-to-sq:' . $id . ':' . ($sqId ?: 0),
@@ -626,6 +793,14 @@ if ($method === 'PUT') {
         $canChangeStatus = $isAdmin || $isOwner || hasPermission($jwt, ['job_produksi', 'job_finishing']);
         if (!$canChangeStatus) jsonErr('Akses ditolak: bukan admin, pembuat nota, produksi, atau finishing', 403);
         $actionBody = json_decode(file_get_contents('php://input'), true) ?: [];
+        // Caption: flag bypass hanya dipercaya dari JWT super admin; pengguna lain
+        // tetap wajib memenuhi alur bisnis normal walaupun memalsukan body request.
+        $adminBypass = $isAdmin && !empty($actionBody['admin_bypass']);
+        // Caption: pilihan Tidak pada dialog Joko hanya membuka satu transisi
+        // DP_MASUK → PROSES_DESAIN dan tidak dapat dipakai pada status lain.
+        $skipJoko = $action === 'advance'
+            && (string)($job['status'] ?? '') === 'DP_MASUK'
+            && (string)($actionBody['dp_designer_action'] ?? '') === 'skip_joko';
         $expectedStatus = trim((string)($actionBody['expected_status'] ?? ''));
         if ($expectedStatus !== '' && $expectedStatus !== (string)$job['status']) {
             $job['already_changed'] = true;
@@ -637,6 +812,11 @@ if ($method === 'PUT') {
         if ($fromStatus === 'DALAM_PENGANTARAN' && !$isAdmin) {
             jsonErr('Status perjalanan hanya dapat dibatalkan oleh admin', 403);
         }
+        // Caption: status DP hanya dapat maju melalui kirim ke grup/Joko, pilihan
+        // Tidak yang eksplisit, atau bypass detail milik super admin.
+        if (!$adminBypass && !$skipJoko && $action === 'advance' && $fromStatus === 'DP_MASUK') {
+            jsonErr('Pilih kirim ke Joko atau naikkan tanpa kirim melalui tombol segitiga.', 422);
+        }
         if (!$isAdmin && $isSales && $isOwner && $fromStatus === 'SIAP_JEMPUT') {
             jsonErr('Sales harus menyelesaikan job melalui konfirmasi pembayaran dan jemput', 403);
         }
@@ -647,7 +827,7 @@ if ($method === 'PUT') {
             $newStatus = STATUSES[$idx + 1];
             if ($fromStatus === 'SIAP_JEMPUT' && ($job['delivery_method'] ?? 'PICKUP') === 'PICKUP') {
                 $newStatus = 'SELESAI';
-            } elseif ($fromStatus === 'SIAP_JEMPUT' && ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY') {
+            } elseif (!$adminBypass && $fromStatus === 'SIAP_JEMPUT' && ($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY') {
                 jsonErr('Pengantaran harus dimulai dari aplikasi driver setelah barang dinaikkan', 422);
             }
         } else {
@@ -657,14 +837,18 @@ if ($method === 'PUT') {
                 $newStatus = 'SIAP_JEMPUT';
             }
         }
-        $statusNote = $action === 'advance' ? 'Maju status' : 'Mundur status';
+        $statusNote = $adminBypass
+            ? ($action === 'advance' ? 'Bypass super admin: maju status tanpa WA/syarat' : 'Bypass super admin: mundur status tanpa WA/syarat')
+            : ($skipJoko ? 'Maju ke Proses Desain tanpa kirim WA ke Joko (dikonfirmasi operator)' : ($action === 'advance' ? 'Maju status' : 'Mundur status'));
         if ($action === 'advance' && $fromStatus === 'SVG_TO_DXF' && $newStatus === 'ANTRI_CUTTING') {
             $detailState = clientDxfDetailState($job);
             if (!empty($detailState['is_client_dxf']) && empty($detailState['complete'])) {
-                if (!$isAdmin || empty($actionBody['admin_override_details'])) {
+                if (!$adminBypass && (!$isAdmin || empty($actionBody['admin_override_details']))) {
                     jsonErr($isAdmin ? clientDxfIncompleteMessage($detailState) : 'Minta admin untuk melengkapi data', 422);
                 }
-                $statusNote = 'Admin skip kelengkapan data custom file client: ' . implode(', ', $detailState['missing'] ?? []);
+                if (!$adminBypass) {
+                    $statusNote = 'Admin skip kelengkapan data custom file client: ' . implode(', ', $detailState['missing'] ?? []);
+                }
             }
         }
         if (!$isAdmin && $action === 'advance' && jobStatusRequiresDxf($newStatus) && !jobHasActiveDxf($pdo, $id)) {
@@ -692,20 +876,25 @@ if ($method === 'PUT') {
 
         addHistory($pdo, $id, $fromStatus, $newStatus, $actor, $statusNote);
         notifySSE('job_changed', ['action' => 'status', 'id' => $id, 'status' => $newStatus]);
-        syncToMitra($pdo, $id);
-        shopNotifyWaGroupForJob($pdo, $id, 'status', [
-            'from_status' => $fromStatus,
-            'to_status' => $newStatus,
-            'actor' => $actor,
-            'note' => $statusNote,
-        ]);
+        enqueueJobIntegrationSync($pdo, $id, true, false);
+        // Caption: bypass super admin murni mengubah status; karena tidak ada
+        // percobaan kirim WA, kegiatannya juga tidak boleh membuat antrean WA.
+        if (!$adminBypass) {
+            shopNotifyWaGroupForJob($pdo, $id, 'status', [
+                'from_status' => $fromStatus,
+                'to_status' => $newStatus,
+                'actor' => $actor,
+                'note' => $statusNote,
+            ]);
+        }
         $stmt->execute([$id]);
         echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
         exit;
     }
 
     // Update fields biasa
-    $body = json_decode(file_get_contents('php://input'), true) ?: [];
+    $rawBody = file_get_contents('php://input') ?: '';
+    $body = json_decode($rawBody, true) ?: [];
     normalizeDeliveryInput($body, false);
     $deliveryFieldsTouched = array_intersect(
         array_keys($body),
@@ -713,6 +902,13 @@ if ($method === 'PUT') {
     );
     if ($deliveryFieldsTouched) validateDeliveryInput($pdo, array_merge($job, $body));
     if (isset($body['status']) && !in_array((string)$body['status'], STATUSES, true)) jsonErr('Status tidak dikenal');
+    // Caption: update field biasa juga tidak boleh menjadi pintu belakang untuk
+    // melewati pengiriman draft ke Grup Desain dan pencatatan antrean WA.
+    if (($job['status'] ?? '') === 'DP_MASUK'
+        && array_key_exists('status', $body)
+        && (string)$body['status'] !== 'DP_MASUK') {
+        jsonErr('Kirim job ke Grup Desain melalui tombol Kirim ke Desainer.', 422);
+    }
     if (($job['delivery_method'] ?? 'PICKUP') === 'DELIVERY'
         && isset($body['status'])
         && in_array((string)$body['status'], ['DALAM_PENGANTARAN','SELESAI'], true)
@@ -738,8 +934,29 @@ if ($method === 'PUT') {
     if ($isQcCheckOnly && !$canQc) jsonErr('Akses ditolak: tidak bisa update QC checklist', 403);
     if ($isCutOnly && !$canCut) jsonErr('Akses ditolak: hanya admin & produksi yang bisa update progress cutting', 403);
     if (!$isQcCheckOnly && !$isCutOnly && !$isAdmin && !$isOwner) jsonErr('Akses ditolak: bukan admin atau pembuat nota', 403);
-    if (($job['status'] ?? '') === 'SELESAI' && (array_key_exists('extra_charges', $body) || array_key_exists('total_price', $body))) {
-        jsonErr('Job selesai tidak bisa diubah biaya tambahan', 403);
+
+    // Caption hak akses pembayaran: status hanya boleh diubah oleh peran keuangan,
+    // dan pembatalan transaksi wajib dilakukan lewat riwayat + Pembayaran.
+    $requestedPaid = array_key_exists('is_paid', $body) ? ((int)$body['is_paid'] === 1 ? 1 : 0) : null;
+    $paymentStatusChanged = $requestedPaid !== null && $requestedPaid !== (int)($job['is_paid'] ?? 0);
+    if ($paymentStatusChanged && !$isAdmin && !$isSales) {
+        jsonErr('Akses ditolak: hanya admin atau sales yang bisa mengubah pembayaran', 403);
+    }
+    if ($requestedPaid === 0 && (int)($job['is_paid'] ?? 0) === 1) {
+        jsonErr('Status Lunas berasal dari riwayat pembayaran. Koreksi transaksi melalui menu + Pembayaran agar nominal kas tetap terlacak.', 422);
+    }
+
+    // Caption proteksi nota selesai: nilai yang sama dari form tetap diterima,
+    // tetapi perubahan total, biaya tambahan, atau diskon baru ditolak.
+    $completedExtraChanged = array_key_exists('extra_charges', $body)
+        && (string)($body['extra_charges'] ?? '') !== (string)($job['extra_charges'] ?? '');
+    $completedTotalChanged = array_key_exists('total_price', $body)
+        && abs((float)$body['total_price'] - (float)($job['total_price'] ?? 0)) >= 0.5;
+    $completedDiscountChanged = array_key_exists('diskon', $body)
+        && abs((float)$body['diskon'] - (float)($job['diskon'] ?? 0)) >= 0.5;
+    if (($job['status'] ?? '') === 'SELESAI'
+        && ($completedExtraChanged || $completedTotalChanged || $completedDiscountChanged)) {
+        jsonErr('Job selesai tidak bisa diubah total, biaya tambahan, atau diskon', 403);
     }
 
     // PROTEKSI: jangan overwrite phone dengan masked value (****XXXX)
@@ -761,13 +978,13 @@ if ($method === 'PUT') {
         'customer_name','customer_phone','customer_email','customer_address',
         'delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date',
         'job_name','material_type','bahan_dari','ukuran_items','stair_details','qty_total','priority',
-        'status','date_in','deadline','total_price','extra_charges','diskon','dp_amount','is_paid',
+        'status','date_in','deadline','total_price','extra_charges','diskon','dp_amount',
         'notes','catatan_desainer','catatan_produksi','catatan_konsumen',
         'desain_referensi','assistant_name','client_id','qc_checklist','cutting_checklist',
         // sales_name TIDAK boleh diubah saat edit — tetap milik pembuat asli
     ];
     $sets = []; $vals = [];
-    $intFields = ['is_paid', 'qty_total', 'priority_order'];
+    $intFields = ['qty_total', 'priority_order'];
     foreach ($allowed as $f) {
         if (array_key_exists($f, $body)) {
             $sets[] = "`$f` = ?";
@@ -793,7 +1010,7 @@ if ($method === 'PUT') {
         $vals[] = $body['design_file'] === '' ? null : $body['design_file'];
     }
 
-    if (!$sets) jsonErr('Tidak ada field yang diupdate');
+    if (!$sets && $requestedPaid === null) jsonErr('Tidak ada field yang diupdate');
     $manualStatusNote = 'Update manual';
     if (isset($body['status']) && $body['status'] !== $job['status'] && $job['status'] === 'SVG_TO_DXF' && $body['status'] === 'ANTRI_CUTTING') {
         $candidateJob = $job;
@@ -818,9 +1035,29 @@ if ($method === 'PUT') {
 	        && (string)($body['extra_charges'] ?? '') !== (string)($job['extra_charges'] ?? '');
 	    $totalChanged = array_key_exists('total_price', $body)
 	        && abs((float)$body['total_price'] - (float)($job['total_price'] ?? 0)) >= 0.5;
+	    $diskonChanged = array_key_exists('diskon', $body)
+	        && abs((float)$body['diskon'] - (float)($job['diskon'] ?? 0)) >= 0.5;
 
-	    $pdo->prepare("UPDATE JobDetails SET " . implode(', ', $sets) . " WHERE id = ?")
-	        ->execute($vals);
+        // Caption idempotensi: satu sesi Edit memakai satu kunci walau tombol/retry terkirim ulang.
+        try {
+            $idempotencyClaim = beginMutationIdempotency($pdo, 'jobs:update:' . $id, $rawBody);
+        } catch (InvalidArgumentException $error) {
+            jsonErr($error->getMessage(), 422);
+        }
+        if (replayMutationIdempotency($idempotencyClaim)) exit;
+        if (rejectProcessingMutationIdempotency($idempotencyClaim)) exit;
+        register_shutdown_function(static function () use ($pdo, &$idempotencyClaim): void {
+            if (!empty($idempotencyClaim['owner'])) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                releaseMutationIdempotency($pdo, $idempotencyClaim);
+            }
+        });
+
+        try {
+            // Caption atomik: data Nota, ledger, outbox, dan replay disahkan bersamaan.
+            $pdo->beginTransaction();
+	        $pdo->prepare("UPDATE JobDetails SET " . implode(', ', $sets) . " WHERE id = ?")
+	            ->execute($vals);
 
         $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
         if (isset($body['status']) && $body['status'] !== $job['status'] && in_array((string)$body['status'], $approvedStatuses, true)) {
@@ -834,7 +1071,10 @@ if ($method === 'PUT') {
 	    }
 
 	    $replaceCashflowAttachment = array_key_exists('dp_payment_proof_url', $body);
-	    if (array_key_exists('dp_amount', $body) || array_key_exists('dp_payment_method', $body) || $replaceCashflowAttachment) {
+	    $dpPaymentTouched = array_key_exists('dp_amount', $body)
+	        || array_key_exists('dp_payment_method', $body)
+	        || $replaceCashflowAttachment;
+	    if ($dpPaymentTouched) {
 	        $dpAmt = array_key_exists('dp_amount', $body) ? (float)$body['dp_amount'] : (float)($job['dp_amount'] ?? 0);
 	        if ($dpAmt > 0) {
 		            syncInitialPayment(
@@ -846,23 +1086,52 @@ if ($method === 'PUT') {
 		                $actor,
 		                'DP saat buat nota'
 		            );
-		            recalcJobPayment($pdo, $id);
 		        }
-		    }
+	    }
+
+	    // Caption ledger pembayaran: Lunas membuat transaksi tepat sebesar sisa
+	    // setelah diskon; request berulang hanya menghitung ulang tanpa duplikasi.
+	    if ($requestedPaid === 1) {
+	        try {
+	            settleJobRemainingPayment(
+	                $pdo,
+	                $id,
+	                $actor,
+	                paymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai'),
+	                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
+	                false
+	            );
+	        } catch (Throwable $error) {
+	            error_log('Gagal mencatat pelunasan dari Edit Nota #' . $id . ': ' . $error->getMessage());
+	            throw new RuntimeException('Pelunasan gagal dicatat; perubahan Nota dibatalkan. ' . $error->getMessage(), 0, $error);
+	        }
+	    } elseif ($dpPaymentTouched || $totalChanged || $diskonChanged || $requestedPaid !== null) {
+	        recalcJobPayment($pdo, $id);
+	    }
 
 	    if (isset($body['status']) && $body['status'] !== $job['status']) {
 	        addHistory($pdo, $id, $job['status'], $body['status'], $actor, $manualStatusNote);
 	    }
 
-    // Jika is_paid berubah dari 0 → 1, hitung komisi (sama seperti tandai-lunas.php)
-    if (isset($body['is_paid']) && (int)$body['is_paid'] === 1 && !$job['is_paid']) {
-        try { calculateCommission($pdo, $id); } catch (Exception $e) { /* silent */ }
-    }
-
-    notifySSE('job_changed', ['action' => 'updated', 'id' => $id]);
-    syncToMitra($pdo, $id);
+    // Caption outbox: Mitra dan Cashflow berjalan terpisah dari respons Edit Nota.
+    enqueueJobIntegrationSync($pdo, $id, true, true, $replaceCashflowAttachment ?? false);
     syncClientOmset($pdo, $id);
-    syncCashflowJobPaymentsForJob($pdo, $id, $replaceCashflowAttachment ?? false);
+
+    $stmt->execute([$id]);
+    $jobResponse = redactDeliveryLocation($stmt->fetch(), $jwt);
+    completeMutationIdempotency($pdo, $idempotencyClaim, $jobResponse);
+    $pdo->commit();
+    $idempotencyClaim['owner'] = false;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            releaseMutationIdempotency($pdo, $idempotencyClaim);
+            $idempotencyClaim['owner'] = false;
+            jsonErr('Gagal memperbarui job: ' . $error->getMessage(), 500);
+        }
+    finishJsonForClient($jobResponse);
+
+    // Caption realtime: browser diberi event setelah mutasi utama dan enqueue selesai.
+    notifySSE('job_changed', ['action' => 'updated', 'id' => $id]);
     if (isset($body['status']) && $body['status'] !== $job['status']) {
         shopNotifyWaGroupForJob($pdo, $id, 'status', [
             'from_status' => $job['status'],
@@ -871,8 +1140,6 @@ if ($method === 'PUT') {
             'note' => $manualStatusNote,
         ]);
     }
-    $stmt->execute([$id]);
-    echo json_encode(redactDeliveryLocation($stmt->fetch(), $jwt));
     exit;
 }
 
@@ -887,17 +1154,29 @@ if ($method === 'DELETE') {
     $dIsAdmin = hasPermission($jwt, ['job_admin']);
     $dIsOwner = ($dMyName !== '' && (string)($dJob['sales_name'] ?? '') === $dMyName);
     if (!$dIsAdmin && !$dIsOwner) jsonErr('Akses ditolak: bukan admin atau pembuat nota', 403);
-    $pdo->prepare("UPDATE JobDetails SET status='DELETE', updatedAt=NOW() WHERE id=?")->execute([$id]);
     $actor = $jwt['name'] ?? $jwt['username'] ?? 'system';
-    addHistory($pdo, $id, $dJob['status'] ?? null, 'DELETE', $actor, 'Dihapus');
+    try {
+        $pdo->beginTransaction();
+        // Caption voucher: penghapusan job dan pengaktifan kembali voucher harus berhasil atau gagal bersama.
+        $voucherRelease = (new ReviewVoucherService($pdo))->releaseFromDeletedJob($id, $actor);
+        $pdo->prepare("UPDATE JobDetails SET status='DELETE', updatedAt=NOW() WHERE id=?")->execute([$id]);
+        addHistory($pdo, $id, $dJob['status'] ?? null, 'DELETE', $actor, 'Dihapus');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        jsonErr('Gagal menghapus job: ' . $e->getMessage(), 500);
+    }
     notifySSE('job_changed', ['action' => 'deleted', 'id' => $id]);
-    syncToMitra($pdo, $id);
+    if (!empty($voucherRelease['released'])) {
+        notifySSE('review_voucher_changed', ['action' => 'released', 'job_id' => $id]);
+    }
+    enqueueJobIntegrationSync($pdo, $id, true, false);
     syncClientOmset($pdo, $id);
     shopNotifyWaGroupForJob($pdo, $id, 'cancelled', [
         'event_key' => 'deleted:' . $id,
         'reason' => 'Dihapus oleh ' . $actor,
     ]);
-    echo json_encode(['success' => true]);
+    echo json_encode(['success' => true, 'voucher_release' => $voucherRelease]);
     exit;
 }
 

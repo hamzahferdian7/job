@@ -1,0 +1,12 @@
+{
+  "log_path": "C:\\RaytoolSoftware\\2DCutAhead2.0\\Logs\\AheadLog.txt",
+  "webhook_url": "https://job.barokahcncmadura.my.id/japi/material-remnants.php?webhook=1",
+  "webhook_token_env": "BCM_GALERI_WEBHOOK_TOKEN",
+  "webhook_token_file": ".xc3000s-webhook-token",
+  "machine_name": "FIBER-XC3000S",
+  "poll_interval_ms": 800,
+  "start_at_end": true,
+  "capture_window_title": "XC3000|2DCutAhead|2[./\\\\_-]4[./\\\\_-]24720|Normal\\s+cutting",
+  "capture_on_events": ["FILE_LOADED", "ESTIMATE", "FINISH"],
+  "job_order_pattern": "(?i)(?:JO|JOB)[-_ ]?[A-Z0-9-]+"
+}

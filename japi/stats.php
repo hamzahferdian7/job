@@ -1,7 +1,8 @@
 <?php
 /**
  * GET /japi/joborders/stats?from=YYYY-MM-DD
- * Returns job statistics from Dashboard_BCM
+ * GET /japi/joborders/stats?from=YYYY-MM-DD&breakdown=1
+ * Returns job statistics from Dashboard_BCM; breakdown menambah rincian omzet dan komisi.
  */
 require_once dirname(__DIR__) . '/db.php';
 
@@ -45,13 +46,16 @@ if ($rawFrom) {
 }
 if (empty($from)) $from = date('Y-m-d', strtotime('-90 days'));
 
-$pdo  = getDB();
+// Caption performa ringkasan: endpoint GET tidak mengulang pemeriksaan migrasi
+// sehingga angka awal dashboard dapat tampil tanpa menunggu DDL tiap request.
+$pdo  = getDB(false);
 enforceInternetAccess($pdo, $jwtPayload);
 
-// Status breakdown
+// Status breakdown. Histori Selesai mengikuti rentang pilihan, sedangkan job
+// aktif selalu dihitung agar pekerjaan lama tidak hilang dari layar produksi.
 $stmt = $pdo->prepare(
     "SELECT status, COUNT(*) as cnt FROM JobDetails
-     WHERE status != 'DELETE' AND createdAt >= ?
+     WHERE status != 'DELETE' AND (createdAt >= ? OR status != 'SELESAI')
      GROUP BY status"
 );
 $stmt->execute([$from . ' 00:00:00']);
@@ -65,24 +69,23 @@ while ($row = $stmt->fetch()) {
 $overdueStmt = $pdo->prepare(
     "SELECT COUNT(*) FROM JobDetails jd
      WHERE jd.status NOT IN ('SELESAI','DELETE','SIAP_JEMPUT','DALAM_PENGANTARAN')
-       AND jd.deadline IS NOT NULL AND jd.deadline < CURDATE()
-       AND jd.createdAt >= ?"
+       AND jd.deadline IS NOT NULL AND jd.deadline < CURDATE()"
 );
-$overdueStmt->execute([$from . ' 00:00:00']);
+$overdueStmt->execute();
 $overdue = (int)$overdueStmt->fetchColumn();
 // Tambah SIAP_JEMPUT yang terlambat (siap_jemput_at > deadline)
 $sjOverdue = $pdo->prepare(
     "SELECT COUNT(*) FROM JobDetails jd
-     WHERE jd.status = 'SIAP_JEMPUT' AND jd.deadline IS NOT NULL AND jd.createdAt >= ?
+     WHERE jd.status = 'SIAP_JEMPUT' AND jd.deadline IS NOT NULL
        AND EXISTS (SELECT 1 FROM JobOrderHistories h WHERE h.job_order_id = jd.id AND h.to_status = 'SIAP_JEMPUT' AND h.createdAt > CONCAT(jd.deadline, ' 23:59:59'))"
 );
-$sjOverdue->execute([$from . ' 00:00:00']);
+$sjOverdue->execute();
 $overdue += (int)$sjOverdue->fetchColumn();
 
 // Siap jemput — sales non-admin: hanya miliknya (sinkron stat card dengan total modal)
 if ($isSalesOnly && $myName) {
-    $rpStmt = $pdo->prepare("SELECT COUNT(*) FROM JobDetails WHERE status = 'SIAP_JEMPUT' AND sales_name = ? AND createdAt >= ?");
-    $rpStmt->execute([$myName, $from . ' 00:00:00']);
+    $rpStmt = $pdo->prepare("SELECT COUNT(*) FROM JobDetails WHERE status = 'SIAP_JEMPUT' AND sales_name = ?");
+    $rpStmt->execute([$myName]);
     $readyPickup = (int)$rpStmt->fetchColumn();
 } else {
     $readyPickup = $breakdown['SIAP_JEMPUT'] ?? 0;
@@ -92,6 +95,29 @@ if ($isSalesOnly && $myName) {
 $active = array_sum($breakdown) - ($breakdown['SELESAI'] ?? 0);
 $total  = array_sum($breakdown);
 $done   = $breakdown['SELESAI'] ?? 0;
+
+// Caption ringkasan kalender: browser hanya menerima tanggal/status/jumlah,
+// bukan seluruh isi ratusan Nota pada startup.
+$calendarStmt = $pdo->prepare(
+    "SELECT deadline, status, COUNT(*) AS cnt
+     FROM JobDetails
+     WHERE status != 'DELETE' AND deadline IS NOT NULL
+       AND (createdAt >= ? OR status != 'SELESAI')
+     GROUP BY deadline, status"
+);
+$calendarStmt->execute([$from . ' 00:00:00']);
+$calendarBreakdown = array_map(static fn(array $row): array => [
+    'deadline' => (string)$row['deadline'],
+    'status' => (string)$row['status'],
+    'count' => (int)$row['cnt'],
+], $calendarStmt->fetchAll(PDO::FETCH_ASSOC));
+
+$nearDeadlineStmt = $pdo->query(
+    "SELECT COUNT(*) FROM JobDetails
+     WHERE status NOT IN ('SELESAI','DELETE','SIAP_JEMPUT','DALAM_PENGANTARAN')
+       AND deadline BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)"
+);
+$nearDeadline = (int)$nearDeadlineStmt->fetchColumn();
 
 // Count deleted jobs
 $delStmt = $pdo->query("SELECT COUNT(*) FROM JobDetails WHERE status = 'DELETE'");
@@ -123,6 +149,99 @@ $omzetStmt = $pdo->prepare(
 $omzetStmt->execute([$from . ' 00:00:00']);
 $totalOmzet = (float)$omzetStmt->fetchColumn();
 
+/**
+ * Caption bisnis: breakdown opsional dihitung dari filter tanggal yang sama dengan
+ * kartu omzet; agregasi server mencegah data terpotong oleh batas cache browser.
+ */
+$breakdownDetail = null;
+if (isset($_GET['breakdown'])) {
+    $salesStmt = $pdo->prepare(
+        "SELECT COALESCE(NULLIF(TRIM(sales_name), ''), 'Tanpa Sales') AS sales_name,
+                COUNT(*) AS note_count,
+                COALESCE(SUM(GREATEST(0, COALESCE(total_price, 0) - COALESCE(diskon, 0))), 0) AS omzet
+         FROM JobDetails
+         WHERE status != 'DELETE' AND createdAt >= ?
+         GROUP BY COALESCE(NULLIF(TRIM(sales_name), ''), 'Tanpa Sales')
+         ORDER BY omzet DESC, sales_name ASC"
+    );
+    $salesStmt->execute([$from . ' 00:00:00']);
+
+    $salesByName = [];
+    foreach ($salesStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $name = (string)($row['sales_name'] ?? 'Tanpa Sales');
+        $salesByName[$name] = [
+            'name' => $name,
+            'count' => (int)($row['note_count'] ?? 0),
+            'total' => (float)($row['omzet'] ?? 0),
+            'top_customers' => [],
+        ];
+    }
+
+    // Caption: pelanggan diurutkan per sales lalu hanya tiga omzet terbesar yang dikirim ke modal.
+    $customerStmt = $pdo->prepare(
+        "SELECT COALESCE(NULLIF(TRIM(sales_name), ''), 'Tanpa Sales') AS sales_name,
+                COALESCE(NULLIF(TRIM(customer_name), ''), '—') AS customer_name,
+                COALESCE(SUM(GREATEST(0, COALESCE(total_price, 0) - COALESCE(diskon, 0))), 0) AS omzet
+         FROM JobDetails
+         WHERE status != 'DELETE' AND createdAt >= ?
+         GROUP BY COALESCE(NULLIF(TRIM(sales_name), ''), 'Tanpa Sales'),
+                  COALESCE(NULLIF(TRIM(customer_name), ''), '—')
+         ORDER BY sales_name ASC, omzet DESC, customer_name ASC"
+    );
+    $customerStmt->execute([$from . ' 00:00:00']);
+    foreach ($customerStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $salesName = (string)($row['sales_name'] ?? 'Tanpa Sales');
+        if (!isset($salesByName[$salesName]) || count($salesByName[$salesName]['top_customers']) >= 3) continue;
+        $salesByName[$salesName]['top_customers'][] = [
+            'name' => (string)($row['customer_name'] ?? '—'),
+            'total' => (float)($row['omzet'] ?? 0),
+        ];
+    }
+
+    // Caption: status earned berarti belum dibayar, paid berarti sudah dibayar, dan cancelled tidak ikut laporan.
+    $commissionStmt = $pdo->prepare(
+        "SELECT COALESCE(NULLIF(TRIM(c.user_name), ''), 'Tanpa Nama') AS user_name,
+                COUNT(DISTINCT c.job_id) AS job_count,
+                COALESCE(SUM(COALESCE(c.total_price, 0)), 0) AS sales_total,
+                SUM(CASE WHEN c.status = 'earned' THEN 1 ELSE 0 END) AS unpaid_count,
+                COALESCE(SUM(CASE WHEN c.status = 'earned' THEN c.commission_amount ELSE 0 END), 0) AS unpaid,
+                SUM(CASE WHEN c.status = 'paid' THEN 1 ELSE 0 END) AS paid_count,
+                COALESCE(SUM(CASE WHEN c.status = 'paid' THEN c.commission_amount ELSE 0 END), 0) AS paid
+         FROM Commissions c
+         INNER JOIN JobDetails j ON j.id = c.job_id
+         WHERE j.status != 'DELETE' AND j.createdAt >= ? AND c.status IN ('earned', 'paid')
+         GROUP BY COALESCE(NULLIF(TRIM(c.user_name), ''), 'Tanpa Nama')
+         ORDER BY COALESCE(SUM(c.commission_amount), 0) DESC, user_name ASC"
+    );
+    $commissionStmt->execute([$from . ' 00:00:00']);
+
+    $commissionRows = [];
+    $commissionTotals = ['unpaid_count' => 0, 'unpaid' => 0.0, 'paid_count' => 0, 'paid' => 0.0];
+    foreach ($commissionStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $item = [
+            'name' => (string)($row['user_name'] ?? 'Tanpa Nama'),
+            'job_count' => (int)($row['job_count'] ?? 0),
+            'sales_total' => (float)($row['sales_total'] ?? 0),
+            'unpaid_count' => (int)($row['unpaid_count'] ?? 0),
+            'unpaid' => (float)($row['unpaid'] ?? 0),
+            'paid_count' => (int)($row['paid_count'] ?? 0),
+            'paid' => (float)($row['paid'] ?? 0),
+        ];
+        $commissionRows[] = $item;
+        $commissionTotals['unpaid_count'] += $item['unpaid_count'];
+        $commissionTotals['unpaid'] += $item['unpaid'];
+        $commissionTotals['paid_count'] += $item['paid_count'];
+        $commissionTotals['paid'] += $item['paid'];
+    }
+
+    $breakdownDetail = [
+        'from' => $from,
+        'sales' => array_values($salesByName),
+        'commissions' => $commissionRows,
+        'commission_totals' => $commissionTotals,
+    ];
+}
+
 // Belum lunas: sisa tagihan job aktif (exclude SELESAI + exclude is_paid=1)
 // Sales non-admin: hanya hitung tagihan yang menjadi tanggung jawabnya (sinkron dengan total modal)
 $tagihanSql = "SELECT COALESCE(SUM(
@@ -133,8 +252,8 @@ $tagihanSql = "SELECT COALESCE(SUM(
        AND (is_paid IS NULL OR is_paid = 0)
        AND total_price > 0
        AND (total_price - COALESCE(diskon,0) - COALESCE(dp_amount,0)) > 0
-       AND createdAt >= ?";
-$tagihanParams = [$from . ' 00:00:00'];
+       ";
+   $tagihanParams = [];
 if ($isSalesOnly && $myName) {
     $tagihanSql .= " AND sales_name = ?";
     $tagihanParams[] = $myName;
@@ -143,7 +262,7 @@ $tagihanStmt = $pdo->prepare($tagihanSql);
 $tagihanStmt->execute($tagihanParams);
 $belumLunas = (float)$tagihanStmt->fetchColumn();
 
-echo json_encode([
+$response = [
     'total'             => $total,
     'active'            => $active,
     'overdue'           => $overdue,
@@ -155,4 +274,8 @@ echo json_encode([
     'statusBreakdown'   => $breakdown,
     'totalOmzet'        => $totalOmzet,
     'belumLunas'        => $belumLunas,
-]);
+    'nearDeadline'      => $nearDeadline,
+    'calendarBreakdown' => $calendarBreakdown,
+];
+if ($breakdownDetail !== null) $response['breakdown'] = $breakdownDetail;
+echo json_encode($response);

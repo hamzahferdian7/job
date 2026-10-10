@@ -191,7 +191,7 @@ if ($method === 'GET') {
                 $createdJob = $refreshed['applied']['job'] ?? null;
                 if ($createdJob && empty($createdJob['already_imported']) && !empty($createdJob['job_id'])) {
                     notifySSE('job_changed', ['action' => 'created', 'id' => (int)$createdJob['job_id'], 'source' => 'shop']);
-                    syncToMitra($dashboard, (int)$createdJob['job_id']);
+                    enqueueJobIntegrationSync($dashboard, (int)$createdJob['job_id'], true, false);
                     syncClientOmset($dashboard, (int)$createdJob['job_id']);
                     shopNotifyWaGroupForJob($dashboard, (int)$createdJob['job_id'], 'created', [
                         'event_key' => 'created',
@@ -351,6 +351,7 @@ if ($method === 'POST') {
             $jobStatus = '';
             $cancelFee = 0;
             $reason = 'Dibatalkan pelanggan dari Web Shop.';
+            $voucherRelease = ['released' => false, 'amount' => 0.0, 'vouchers' => []];
 
             if ($jobId > 0) {
                 $jStmt = $dashboard->prepare("SELECT id, status, notes, order_number FROM JobDetails WHERE id=? LIMIT 1 FOR UPDATE");
@@ -363,10 +364,15 @@ if ($method === 'POST') {
                 }
                 $jobStatus = (string)($job['status'] ?? '');
                 if ($jobStatus === 'DELETE') {
+                    // Caption voucher: pembatalan lama yang sudah masuk Trash tetap direkonsiliasi sebelum respons idempoten.
+                    $voucherRelease = (new ReviewVoucherService($dashboard))->releaseFromDeletedJob($jobId, 'Web Shop');
                     $shop->prepare("UPDATE submissions SET status='cancelled', cancelled_at=COALESCE(cancelled_at,NOW()), cancel_reason=COALESCE(cancel_reason,?), updated_at=NOW() WHERE id=?")
                         ->execute([$reason, $submissionId]);
                     $dashboard->commit();
                     $shop->commit();
+                    if (!empty($voucherRelease['released'])) {
+                        notifySSE('review_voucher_changed', ['action' => 'released', 'job_id' => $jobId]);
+                    }
                     shopJsonOk([
                         'submission_id' => $submissionId,
                         'checkout_code' => $checkoutCode,
@@ -374,6 +380,7 @@ if ($method === 'POST') {
                         'job_id' => $jobId,
                         'job_status' => 'DELETE',
                         'cancel_fee' => 0,
+                        'voucher_release' => $voucherRelease,
                         'message' => 'Order sudah dibatalkan.',
                     ]);
                 }
@@ -386,6 +393,9 @@ if ($method === 'POST') {
                     $cancelFee = shopCancellationFee($dashboard);
                     $reason = 'Dibatalkan pelanggan dari Web Shop. Biaya pembatalan ' . shopRupiahText($cancelFee) . ' karena pesanan sudah masuk Antri Cutting.';
                 }
+
+                // Caption voucher: voucher aktif kembali sebelum job pembatalan Web Shop dipindahkan ke Trash.
+                $voucherRelease = (new ReviewVoucherService($dashboard))->releaseFromDeletedJob($jobId, 'Web Shop');
 
                 $dashboard->prepare("UPDATE JobDetails
                     SET status='DELETE',
@@ -405,7 +415,10 @@ if ($method === 'POST') {
             $shop->commit();
 
             if ($jobId > 0) {
-                try { syncToMitra($dashboard, $jobId); } catch (Throwable $e) {}
+                try { enqueueJobIntegrationSync($dashboard, $jobId, true, false); } catch (Throwable $e) {}
+                if (!empty($voucherRelease['released'])) {
+                    notifySSE('review_voucher_changed', ['action' => 'released', 'job_id' => $jobId]);
+                }
                 shopNotifyWaGroupForJob($dashboard, $jobId, 'cancelled', [
                     'event_key' => 'cancelled:' . $submissionId,
                     'reason' => $reason,
@@ -420,6 +433,7 @@ if ($method === 'POST') {
                 'job_id' => $jobId ?: null,
                 'job_status' => $jobId ? 'DELETE' : null,
                 'cancel_fee' => $cancelFee,
+                'voucher_release' => $voucherRelease,
                 'message' => $cancelFee > 0
                     ? 'Order dibatalkan. Biaya pembatalan ' . shopRupiahText($cancelFee) . ' tercatat.'
                     : 'Order berhasil dibatalkan.',
@@ -662,7 +676,7 @@ if ($method === 'POST') {
         $dashboard->commit();
         $shop->commit();
         notifySSE('job_changed', ['action' => 'created', 'id' => $jobId, 'source' => 'shop']);
-        syncToMitra($dashboard, $jobId);
+        enqueueJobIntegrationSync($dashboard, $jobId, true, false);
         syncClientOmset($dashboard, $jobId);
         shopNotifyWaGroupForJob($dashboard, $jobId, 'created', [
             'event_key' => 'created',

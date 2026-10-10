@@ -30,21 +30,34 @@ if (!preg_match('/^Bearer\s+(.+)$/i', $auth, $m)) jErr('Token tidak ada', 401);
 $jwt = verifyJwt($m[1], JWT_SECRET);
 if (!$jwt) jErr('Token tidak valid', 401);
 
-$pdo = getDB();
+$pdo = getDB(false);
 enforceInternetAccess($pdo, $jwt);
-$pdo->exec("CREATE TABLE IF NOT EXISTS BellEvents (
-    id         INT AUTO_INCREMENT PRIMARY KEY,
-    author     VARCHAR(100) NOT NULL,
-    rung_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+/** Caption skema bel: polling TV tidak boleh menjalankan migrasi seluruh dashboard atau DDL berulang. */
+function ensureBellSchema(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS BellEvents (
+        id         INT AUTO_INCREMENT PRIMARY KEY,
+        author     VARCHAR(100) NOT NULL,
+        rung_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+/** Caption fallback instalasi: tabel bel dibuat hanya bila database lama benar-benar belum memilikinya. */
+function fetchLatestBell(PDO $pdo): array|false {
+    try {
+        return $pdo->query("SELECT id, author FROM BellEvents ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $error) {
+        if ((string)$error->getCode() !== '42S02') throw $error;
+        ensureBellSchema($pdo);
+        return $pdo->query("SELECT id, author FROM BellEvents ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    }
+}
 
 $method = $_SERVER['REQUEST_METHOD'];
 
 // ─── GET: cek bel terbaru ────────────────────────────────────────────────────
 if ($method === 'GET') {
-    $row = $pdo->query(
-        "SELECT id, author FROM BellEvents ORDER BY id DESC LIMIT 1"
-    )->fetch(PDO::FETCH_ASSOC);
+    $row = fetchLatestBell($pdo);
     if ($row) {
         jOk(['bellId' => (int)$row['id'], 'author' => $row['author']]);
     } else {
@@ -54,6 +67,7 @@ if ($method === 'GET') {
 
 // ─── POST: bunyikan bel ──────────────────────────────────────────────────────
 if ($method === 'POST') {
+    ensureBellSchema($pdo);
     $perms = (array)($jwt['permissions'] ?? []);
     if (!array_intersect($perms, ['job_admin', 'job_finance'])) jErr('Tidak ada izin', 403);
 

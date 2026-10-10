@@ -350,7 +350,7 @@ try {
         $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt) VALUES (?,?,?,?,?,NOW())")
             ->execute([$sub['job_id'], 'REVIEW_DESAIN', 'SVG_TO_DXF', $payload['name'] ?? $payload['username'] ?? 'system', 'Dikirim ke grup produksi']);
         notifySSE('job_changed', ['action' => 'status', 'id' => (int)$sub['job_id'], 'status' => 'SVG_TO_DXF']);
-        syncToMitra($pdo, (int)$sub['job_id']);
+        enqueueJobIntegrationSync($pdo, (int)$sub['job_id'], true, false);
         shopNotifyWaGroupForJob($pdo, (int)$sub['job_id'], 'status', [
             'from_status' => 'REVIEW_DESAIN',
             'to_status' => 'SVG_TO_DXF',

@@ -68,7 +68,16 @@ function readyNotaChromium(): ?string {
 function readyNotaRenderHeight(array $job): int {
     $raw = json_decode((string)($job['ukuran_items'] ?? ''), true);
     $items = is_array($raw['items'] ?? null) ? $raw['items'] : (is_array($raw) && array_is_list($raw) ? $raw : []);
-    $extraRows = max(0, count($items) - 7);
+    $chargeRaw = json_decode((string)($job['extra_charges'] ?? ''), true);
+    $charges = is_array($chargeRaw) ? array_filter($chargeRaw, static function ($charge): bool {
+        if (!is_array($charge)) return false;
+        $included = array_key_exists('included', $charge) ? (bool)$charge['included'] : true;
+        $name = trim((string)($charge['name'] ?? $charge['label'] ?? ''));
+        $amount = (float)preg_replace('/[^0-9]/', '', (string)($charge['amount'] ?? $charge['nominal'] ?? '0'));
+        return $included && ($name !== '' || $amount > 0);
+    }) : [];
+    // Caption: tinggi gambar menghitung biaya tambahan yang kini menjadi baris tabel agar bagian bawah Nota tidak terpotong.
+    $extraRows = max(0, count($items) + count($charges) - 7);
     $noteHeight = trim((string)($job['notes'] ?? '')) !== '' ? 80 : 0;
     return min(3600, 1123 + ($extraRows * 46) + $noteHeight);
 }
@@ -122,6 +131,15 @@ try {
     readyNotaResult(['ok' => false, 'job_id' => $jobId, 'error' => 'database_unavailable'], 3);
 }
 if (!$job) readyNotaResult(['ok' => false, 'job_id' => $jobId, 'error' => 'job_not_found'], 4);
+// Caption: worker berhenti sebelum render agar Helmi tidak menerima atau mengantrikan Nota otomatis.
+if (!customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA)) {
+    readyNotaResult([
+        'ok' => true,
+        'job_id' => $jobId,
+        'skipped' => true,
+        'reason' => 'customer_excluded',
+    ]);
+}
 if (!in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true)) {
     readyNotaResult(['ok' => true, 'job_id' => $jobId, 'skipped' => true, 'reason' => 'status_not_ready']);
 }
@@ -196,6 +214,7 @@ $send = sendWaToGrup($botUrl, $apiKey, '/send-media', [
     'mediaUrl' => READY_NOTA_RENDER_BASE . '/designs/nota-images/' . $filename,
     'caption' => $caption,
     '_strict_session' => true,
+    '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
 ], 'Nota otomatis siap jemput ' . $orderNumber, $session);
 
 if (!empty($send['ok']) || !empty($send['buffered'])) {

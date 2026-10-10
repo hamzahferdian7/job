@@ -16,7 +16,6 @@
  * POST   /japi/backup/?dxf-schedule=1      → set DXF backup schedule
  * GET    /japi/backup/?gdrive=settings     → get Google Drive settings
  * POST   /japi/backup/?gdrive=settings     → save Google Drive settings
- * POST   /japi/backup/?gdrive=token        → connect Google Drive with rclone token
  * POST   /japi/backup/?gdrive=test         → test Google Drive connection
  * POST   /japi/backup/?gdrive=sync-all     → sync all backups to Google Drive
  * GET    /japi/backup/?usb=detect          → detect USB drives
@@ -32,8 +31,6 @@ define('GDRIVE_CONF', JOB_DIR . '/gdrive-config.json');
 define('OAUTH_CONF',  JOB_DIR . '/gdrive-oauth.json');
 define('FIBER_DIR',   '/home/barokah/fiber');
 define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
-define('RCLONE_CONF', JOB_DIR . '/rclone.conf');
-define('RCLONE_CMD',  'rclone --config ' . RCLONE_CONF);
 require_once JOB_DIR . '/app/Backup/GoogleDriveOAuth.php';
 require_once JOB_DIR . '/app/Backup/BackupService.php';
 
@@ -278,20 +275,18 @@ if (isset($_GET['dxf-schedule'])) {
 // ─── Google Drive operations ─────────────────────────────────────────────────
 if (isset($_GET['gdrive'])) {
     $gdriveAction = $_GET['gdrive'];
-    $_RC = RCLONE_CMD;
     $gconf = file_exists(GDRIVE_CONF) ? (json_decode(file_get_contents(GDRIVE_CONF), true) ?: []) : [];
 
     if ($gdriveAction === 'settings' && $method === 'GET') {
-        $cfgOutput = trim(shell_exec("$_RC config show gdrive 2>/dev/null") ?: '');
-        $hasConfig = str_contains($cfgOutput, 'type = drive') && str_contains($cfgOutput, 'token');
+        $hasConfig = BcmGoogleDriveOAuth::hasToken(OAUTH_CONF);
         $service = new BcmBackupService();
-        $connection = $hasConfig ? $service->testGoogleDrive() : ['ok' => false, 'error' => 'Konfigurasi rclone belum tersedia.'];
+        $connection = $hasConfig ? $service->testGoogleDrive() : ['ok' => false, 'error' => 'Token OAuth Google Drive belum tersedia.'];
         $connected = $hasConfig && $connection['ok'];
         jsonOk([
             'connected' => $connected,
             'enabled'   => $gconf['enabled'] ?? false,
             'folderId'  => $gconf['folderId'] ?? '',
-            'method'    => $gconf['method'] ?? '',
+            'method'    => $gconf['method'] ?? 'google-drive-api',
             'error'     => $connected ? '' : gdriveErrorMessage($connection['error'] ?? ''),
             'health'    => $service->health(),
         ]);
@@ -309,48 +304,17 @@ if (isset($_GET['gdrive'])) {
         jsonOk(['saved' => true]);
     }
 
-    if ($gdriveAction === 'token' && $method === 'POST') {
-        $body = json_decode(file_get_contents('php://input'), true) ?: [];
-        $token = trim($body['token'] ?? '');
-        if (!$token) jsonErr('Token wajib diisi');
-
-        $confFile = RCLONE_CONF;
-        $confContent = file_exists($confFile) ? file_get_contents($confFile) : '';
-        if (str_contains($confContent, '[gdrive]')) {
-            $confContent = preg_replace('/\[gdrive\].*?(?=\[|$)/s', "[gdrive]\ntype = drive\ntoken = $token\n\n", $confContent);
-        } else {
-            $confContent .= "\n[gdrive]\ntype = drive\ntoken = $token\n";
-        }
-        file_put_contents($confFile, $confContent);
-        @chmod($confFile, 0660);
-
-        $output = shell_exec("$_RC about gdrive: --json 2>&1") ?: '';
-        $about = json_decode($output, true);
-        if ($about && isset($about['total'])) {
-            $gconf['enabled'] = true;
-            $gconf['method'] = 'rclone';
-            file_put_contents(GDRIVE_CONF, json_encode($gconf, JSON_PRETTY_PRINT));
-            jsonOk([
-                'connected' => true,
-                'free'  => formatSize($about['free'] ?? 0),
-                'total' => formatSize($about['total'] ?? 0),
-            ]);
-        } else {
-            jsonErr('Gagal menghubungkan Google Drive: ' . gdriveErrorMessage($output));
-        }
-    }
-
     if ($gdriveAction === 'test' && $method === 'POST') {
-        $output = shell_exec("$_RC about gdrive: --json 2>&1") ?: '';
-        $about = json_decode($output, true);
-        if ($about && isset($about['total'])) {
+        $connection = (new BcmBackupService())->testGoogleDrive();
+        if ($connection['ok']) {
+            $about = $connection['about'];
             jsonOk([
                 'total' => formatSize($about['total'] ?? 0),
                 'used'  => formatSize($about['used'] ?? 0),
                 'free'  => formatSize($about['free'] ?? 0),
             ]);
         } else {
-            jsonErr(gdriveErrorMessage($output));
+            jsonErr(gdriveErrorMessage($connection['error'] ?? ''));
         }
     }
 
@@ -368,7 +332,15 @@ if (isset($_GET['gdrive'])) {
         $cid  = trim($body['client_id'] ?? '');
         $csec = trim($body['client_secret'] ?? '');
         if (!$cid || !$csec) jsonErr('Client ID dan Client Secret wajib diisi');
-        $written = file_put_contents(OAUTH_CONF, json_encode(['client_id' => $cid, 'client_secret' => $csec], JSON_PRETTY_PRINT));
+        $existing = file_exists(OAUTH_CONF) ? (json_decode(file_get_contents(OAUTH_CONF), true) ?: []) : [];
+        $credentialsChanged = ($existing['client_id'] ?? '') !== $cid || ($existing['client_secret'] ?? '') !== $csec;
+        $existing['client_id'] = $cid;
+        $existing['client_secret'] = $csec;
+        if ($credentialsChanged) {
+            // Caption: token lama terikat pada OAuth client lama dan tidak boleh dipakai setelah credential berubah.
+            foreach (['access_token', 'refresh_token', 'token_type', 'scope', 'expires_at'] as $key) unset($existing[$key]);
+        }
+        $written = file_put_contents(OAUTH_CONF, json_encode($existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL);
         if ($written === false) jsonErr('Gagal menyimpan credentials. Cek permission file.');
         @chmod(OAUTH_CONF, 0660);
         jsonOk(['saved' => true]);
@@ -393,12 +365,9 @@ if (isset($_GET['gdrive'])) {
         jsonOk(['url' => 'https://accounts.google.com/o/oauth2/v2/auth?' . $params]);
     }
 
-    // ── Disconnect: hapus rclone config + gdrive settings ──────────────────
+    // ── Disconnect: hapus token OAuth aktif dan nonaktifkan upload cloud ────
     if ($gdriveAction === 'disconnect' && $method === 'POST') {
-        // Hapus section [gdrive] dari rclone.conf
-        $rc = file_exists(RCLONE_CONF) ? file_get_contents(RCLONE_CONF) : '';
-        $rc = preg_replace('/\[gdrive\].*?(?=\[|$)/s', '', $rc);
-        file_put_contents(RCLONE_CONF, trim($rc) . "\n");
+        BcmGoogleDriveOAuth::clearTokens(OAUTH_CONF);
         $gconf['enabled'] = false;
         unset($gconf['method']);
         file_put_contents(GDRIVE_CONF, json_encode($gconf, JSON_PRETTY_PRINT));
@@ -681,7 +650,7 @@ if ($method === 'POST' && isset($_GET['restore-archive'])) {
             $base = basename($f);
             if (isset($configMap[$base])) {
                 if (copy($f, $configMap[$base])) {
-                    if (preg_match('/(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json|rclone\.conf)$/', $configMap[$base])) {
+                    if (preg_match('/(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json)$/', $configMap[$base])) {
                         @chmod($configMap[$base], 0660);
                     }
                     $restored[] = $configMap[$base];

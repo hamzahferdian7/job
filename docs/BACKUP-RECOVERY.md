@@ -10,10 +10,10 @@ Backup penuh berjalan setiap hari pukul 00:00 WIB dan mencakup:
 |---|---|---|
 | Database | `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, `whatsapp`; termasuk trigger, event, routine, dan data teks | `SQL/` |
 | Media | `designs/`, `payment/`, `audio/`, `voice-messages/`; termasuk gambar dan bukti transfer | `Media/` |
-| Fiber | `/home/barokah/fiber`; copy incremental tanpa menghapus histori cloud | `Media/FIBER/` |
+| Fiber | `/home/barokah/fiber`; termasuk paket/token `Property/BCM Print Agent` dan `Property/XC3000S Monitor`; copy incremental tanpa menghapus histori cloud | `Media/FIBER/` |
 | Integrasi | Source/config Cashflow, Mitra, WhatsApp; lampiran Cashflow dan media user Mitra | `Integrations/` |
 | Source | Source aplikasi saat ini, tanpa data runtime dan secret | `Source/` |
-| Config | Config lokal, WA, Google Drive, TikTok, rclone, nginx, PM2, systemd, dan dokumen | `Config/` |
+| Config | Config lokal, WA, Google Drive OAuth, TikTok, nginx, PM2, systemd, dan dokumen | `Config/` |
 | Manifest | Hasil, waktu, ukuran, error, dan SHA-256 setiap artefak | `Manifests/` |
 
 Target operasional:
@@ -22,6 +22,8 @@ Target operasional:
 - Salinan lokal: retensi normal SQL 7, media 3, source 3, config 7.
 - Saat cloud gagal: retensi lokal otomatis diperpanjang agar kegagalan tidak langsung menghapus jaring pengaman.
 - Backup dianggap aman hanya jika artefak lokal valid dan ukuran file di Google Drive terverifikasi.
+
+Mode produksi dapat memakai `BACKUP_REMOTE_MODE=office-gateway` ketika OAuth server dinonaktifkan. Dalam mode ini backup lokal keluar sukses dengan status menunggu PC kantor, sedangkan handoff dipantau oleh `/home/barokah/backup-gateway/server/bin/check-health.php`. Petunjuk Samba, Windows Scheduled Task, batas file, dan pemeriksaan Google Drive Desktop berada di `/home/barokah/backup-gateway/README.md`.
 
 Folder `/home/barokah/whatsapp/media` (cache pesan sekitar puluhan GB) dan profil browser `auth_wasession` tidak dianggap data kanonik Dashboard. Keduanya aktif berubah dan tidak aman dijadikan restore session. Database/config WA tetap dicadangkan; setelah recovery lakukan scan QR ulang. Bukti transfer kanonik berada di media Job dan lampiran Cashflow.
 
@@ -77,7 +79,7 @@ Upload ulang seluruh artefak lokal:
 php japi/backup.php --sync-existing
 ```
 
-## Menyambungkan ulang Google Drive
+## Menyambungkan ulang Google Drive secara langsung (opsional)
 
 Gejala token rusak biasanya `invalid_grant`. Ini berarti token dicabut, kedaluwarsa, password/izin akun berubah, atau aplikasi OAuth tidak lagi diizinkan.
 
@@ -101,12 +103,9 @@ Nilai Branding publik yang dipakai proyek OAuth:
 Nomor awal OAuth Client di Google Cloud harus sama dengan Client ID yang tampil pada tab Backup & Cloud. Saat runbook ini diperbarui, konfigurasi aktif aplikasi diawali `275197937550`; mengubah Branding/Audience pada proyek dengan Client ID berbeda tidak memengaruhi token aplikasi.
 8. Jalankan backup penuh manual. Pastikan semua baris menyatakan lokal dan Google Drive OK.
 
-Metode B—token rclone dari PC tetap dipertahankan untuk keadaan OAuth web bermasalah. Ikuti petunjuk PowerShell pada tab yang sama, tempel JSON token lengkap, simpan, lalu test koneksi.
-
-Setelah reconnect, validasi dari server:
+Dashboard mengunggah langsung melalui Google Drive API. Tidak ada executable atau token config alternatif. Setelah reconnect, validasi dari server:
 
 ```bash
-rclone about gdrive: --config /home/barokah/job/rclone.conf --json
 php /home/barokah/job/japi/backup.php --cron-backup
 ```
 
@@ -143,7 +142,7 @@ Jangan arahkan trafik publik ke server baru. Install paket minimum:
 
 ```bash
 sudo apt update
-sudo apt install -y git nginx mysql-server php-fpm php-mysql php-curl php-gd php-mbstring php-xml php-zip rclone
+sudo apt install -y git nginx mysql-server php-fpm php-mysql php-curl php-gd php-mbstring php-xml php-zip
 ```
 
 ### 2. Pulihkan source dari GitHub
@@ -187,7 +186,7 @@ find /tmp/bcm-config-review -maxdepth 2 -type f -print
 
 Gunakan `inventory.json` untuk memetakan nama arsip ke path asal. Pulihkan minimal:
 
-- `config.local.php`, `wa-config.json`, `gdrive-config.json`, `gdrive-oauth.json`, `tiktok-oauth.json`, `rclone.conf` ke `/home/barokah/job/`.
+- `config.local.php`, `wa-config.json`, `gdrive-config.json`, `gdrive-oauth.json`, dan `tiktok-oauth.json` ke `/home/barokah/job/`.
 - nginx `job.conf` ke `/etc/nginx/sites-available/`.
 - unit `dashboard-backup*` ke `/home/barokah/.config/systemd/user/`.
 - PM2 dump hanya setelah path setiap process ditinjau; jangan menyalakan process asing/basi secara buta.
@@ -220,7 +219,7 @@ sudo chown -R www-data:www-data designs payment audio voice-messages backups
 sudo chmod -R u=rwX,g=rwX,o= designs payment audio voice-messages backups
 ```
 
-Untuk fiber, gunakan copy dari `Media/FIBER/` ke `/home/barokah/fiber`. Jangan gunakan sync dua arah selama recovery.
+Untuk fiber, gunakan copy dari `Media/FIBER/` ke `/home/barokah/fiber`. Jangan gunakan sync dua arah selama recovery. Pastikan file `SYSTEM JOB DASHBOARD/Property/BCM Print Agent/.bcm-print-agent-token`, `bcm-print-agent.json`, dan `Property/XC3000S Monitor/.xc3000s-webhook-token` ikut pulih dengan permission privat.
 
 ### 7. Pulihkan paket integrasi
 
@@ -257,6 +256,7 @@ Script instalasi juga memastikan `loginctl` menunjukkan `Linger=yes`, sehingga t
 - WhatsApp: session, target grup, API key, dan pengiriman uji bekerja.
 - Google Drive: test koneksi dan backup penuh manual lulus.
 - TikTok/Buffer/Cashflow: status token dan satu transaksi uji non-produksi tervalidasi.
+- BCM Print Agent: paket/token folder `Property` pulih, installer dijalankan ulang pada komputer printer, heartbeat hijau, dan satu test page non-pelanggan berhasil.
 - Nginx/PHP-FPM/PM2/systemd berjalan dari path yang benar.
 - Baru setelah seluruh checklist lulus, arahkan trafik publik ke server baru.
 

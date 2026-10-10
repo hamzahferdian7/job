@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/BackupCatalog.php';
+require_once __DIR__ . '/GoogleDriveClient.php';
 
 /**
  * Caption: mesin pencadangan terpusat untuk HTTP, systemd, dan pemeriksaan manual.
@@ -22,27 +23,26 @@ final class BcmBackupService
         $this->ensureDirectory(BACKUP_ROOT);
     }
 
-    /** Caption: tujuan remote berasal dari konfigurasi admin, bukan ditulis tersebar di kode. */
+    /** Caption: cloud hanya aktif setelah admin mengaktifkan setting dan token OAuth tersedia. */
     public static function gdriveBase(): ?string
     {
         $settings = self::readJson(GDRIVE_CONF);
         if (empty($settings['enabled'])) return null;
-
-        $remote = trim((string)($settings['remote'] ?? 'gdrive')) ?: 'gdrive';
         $folderId = trim((string)($settings['folderId'] ?? ''));
-        if ($folderId !== '') {
-            if (!preg_match('/^[A-Za-z0-9_-]+$/', $folderId)) return null;
-            // Caption: root_folder_id menunjuk ID Drive asli; menaruh ID setelah titik dua hanya membuat folder bernama ID.
-            return rtrim($remote, ':') . ',root_folder_id=' . $folderId . ':';
-        }
-
-        return rtrim($remote, ':') . ':Dashboard Barokah CNC Madura';
+        if ($folderId !== '' && !preg_match('/^[A-Za-z0-9_-]+$/', $folderId)) return null;
+        return BcmGoogleDriveOAuth::hasToken(OAUTH_CONF) ? 'google-drive-api' : null;
     }
 
     /** Caption: pesan detail terakhir disanitasi sebelum ditampilkan ke log/UI. */
     public function lastError(): string
     {
         return $this->lastError;
+    }
+
+    /** Caption: mode gateway menganggap cloud sebagai tanggung jawab PC kantor dan watchdog terpisah. */
+    private static function officeGatewayEnabled(): bool
+    {
+        return getenv('BACKUP_REMOTE_MODE') === 'office-gateway';
     }
 
     /** Caption: satu pintu pembuatan backup manual maupun terjadwal. */
@@ -68,7 +68,7 @@ final class BcmBackupService
             }
         }
 
-        $retention = ($remote['attempted'] && !$remote['ok'])
+        $retention = (($remote['attempted'] && !$remote['ok']) || (self::officeGatewayEnabled() && !$remote['attempted']))
             ? BcmBackupCatalog::failureRetention()
             : BcmBackupCatalog::normalRetention();
         $this->cleanup($result['pattern'], $retention[$type] ?? 3);
@@ -103,10 +103,14 @@ final class BcmBackupService
         $this->log('Memulai backup penuh yang terverifikasi...');
 
         $cloudEnabled = self::gdriveBase() !== null;
-        if (!$cloudEnabled && getenv('BACKUP_ALLOW_LOCAL_ONLY') !== 'true') {
+        $gatewayEnabled = self::officeGatewayEnabled();
+        if (!$cloudEnabled && !$gatewayEnabled && getenv('BACKUP_ALLOW_LOCAL_ONLY') !== 'true') {
             $failed = true;
             $status['cloud'] = ['ok' => false, 'error' => 'Google Drive nonaktif atau konfigurasinya tidak valid.'];
             $this->log('GOOGLE DRIVE: GAGAL - cloud wajib aktif untuk backup terjadwal.');
+        } elseif ($gatewayEnabled && !$cloudEnabled) {
+            $status['delivery'] = ['mode' => 'office-gateway', 'status' => 'pending'];
+            $this->log('OFFICE GATEWAY: aktif - PC kantor akan menarik artefak lokal terverifikasi.');
         }
 
         foreach (['sql', 'media', 'integrations', 'source', 'config'] as $type) {
@@ -119,6 +123,8 @@ final class BcmBackupService
                     $this->log("{$label}: lokal OK, GOOGLE DRIVE GAGAL - {$result['remoteError']}");
                 } elseif ($result['gdrive']) {
                     $this->log("{$label}: lokal dan Google Drive OK ({$result['sizeFormatted']})");
+                } elseif ($gatewayEnabled) {
+                    $this->log("{$label}: lokal OK, menunggu PC kantor ({$result['sizeFormatted']})");
                 } else {
                     $this->log("{$label}: lokal OK, cloud nonaktif ({$result['sizeFormatted']})");
                 }
@@ -132,9 +138,12 @@ final class BcmBackupService
 
         $status['status'] = $failed ? 'error' : 'ok';
         $status['finishedAt'] = date('c');
-        $status['message'] = $failed
-            ? 'Backup belum aman: lihat artefak yang gagal.'
-            : 'Semua artefak backup selesai dan tujuan cloud terverifikasi.';
+        $status['message'] = match (true) {
+            $failed => 'Backup belum aman: lihat artefak yang gagal.',
+            $gatewayEnabled && !$cloudEnabled => 'Semua artefak lokal valid; menunggu PC kantor mengambil set backup.',
+            $cloudEnabled => 'Semua artefak backup selesai dan tujuan cloud terverifikasi.',
+            default => 'Semua artefak lokal valid; tujuan remote tidak diaktifkan.',
+        };
         $manifestPath = $this->writeManifest($timestamp, $status);
         $status['manifest'] = basename($manifestPath);
         $this->writeStatus($status);
@@ -156,7 +165,7 @@ final class BcmBackupService
         return $failed ? 1 : 0;
     }
 
-    /** Caption: direktori DXF disalin tanpa mode sync agar penghapusan lokal tidak merambat ke cloud. */
+    /** Caption: direktori DXF ditambah/diperbarui lewat API tanpa menghapus histori cloud. */
     public function copyExternalMedia(): int
     {
         if (self::gdriveBase() === null) {
@@ -172,17 +181,13 @@ final class BcmBackupService
                 $this->log("{$label}: GAGAL - direktori {$directory} tidak ditemukan.");
                 continue;
             }
-            $remote = self::gdriveBase() . '/Media/' . strtoupper($label);
-            $run = $this->runCommand([
-                'rclone', '--config', RCLONE_CONF, 'copy', $directory, $remote,
-                '--checksum', '--create-empty-src-dirs', '--retries', '3', '--low-level-retries', '10',
-            ]);
-            if ($run['code'] !== 0) {
+            try {
+                $result = $this->driveClient()->uploadDirectory($directory, ['Media', strtoupper($label)]);
+                $this->log("{$label}: Google Drive OK ({$result['uploaded']} upload, {$result['skipped']} tidak berubah; tanpa delete).");
+            } catch (Throwable $exception) {
                 $failed = true;
-                $this->lastError = $this->sanitizeError($run['error']);
+                $this->lastError = $this->sanitizeError($exception->getMessage());
                 $this->log("{$label}: GAGAL - {$this->lastError}");
-            } else {
-                $this->log("{$label}: Google Drive OK (copy incremental, tanpa delete).");
             }
         }
 
@@ -227,17 +232,13 @@ final class BcmBackupService
         return $health ?: ['status' => 'unknown', 'message' => 'Backup baru belum pernah mencatat health status.'];
     }
 
-    /** Caption: pemeriksaan koneksi menggunakan remote dasar untuk mendeteksi token kadaluarsa. */
+    /** Caption: pemeriksaan koneksi memakai endpoint About Google Drive API langsung. */
     public function testGoogleDrive(): array
     {
-        $run = $this->runCommand(['rclone', '--config', RCLONE_CONF, 'about', 'gdrive:', '--json']);
-        if ($run['code'] !== 0) {
-            $this->lastError = $this->sanitizeError($run['error']);
-            return ['ok' => false, 'error' => $this->lastError];
-        }
-        $about = json_decode($run['output'], true);
-        if (!is_array($about) || !isset($about['total'])) {
-            $this->lastError = 'Respons kapasitas Google Drive tidak valid.';
+        try {
+            $about = $this->driveClient()->testConnection();
+        } catch (Throwable $exception) {
+            $this->lastError = $this->sanitizeError($exception->getMessage());
             return ['ok' => false, 'error' => $this->lastError];
         }
         return ['ok' => true, 'about' => $about];
@@ -411,25 +412,20 @@ final class BcmBackupService
         $base = self::gdriveBase();
         if ($base === null) return ['attempted' => false, 'ok' => false, 'error' => 'Cloud nonaktif.'];
         if (!is_file($localFile)) return ['attempted' => true, 'ok' => false, 'error' => 'File lokal tidak ditemukan.'];
-
-        $remoteFile = rtrim($base, '/') . '/' . trim($remoteDirectory, '/') . '/' . basename($localFile);
-        $copy = $this->runCommand([
-            'rclone', '--config', RCLONE_CONF, 'copyto', $localFile, $remoteFile,
-            '--checksum', '--retries', '3', '--low-level-retries', '10',
-        ]);
-        if ($copy['code'] !== 0) {
-            $this->lastError = $this->sanitizeError($copy['error']);
+        try {
+            $parts = array_values(array_filter(explode('/', trim($remoteDirectory, '/')), static fn(string $part): bool => $part !== ''));
+            $this->driveClient()->uploadFile($localFile, $parts);
+        } catch (Throwable $exception) {
+            $this->lastError = $this->sanitizeError($exception->getMessage());
             return ['attempted' => true, 'ok' => false, 'error' => $this->lastError];
         }
-
-        $size = $this->runCommand(['rclone', '--config', RCLONE_CONF, 'size', $remoteFile, '--json']);
-        $remoteSize = json_decode($size['output'], true);
-        if ($size['code'] !== 0 || (int)($remoteSize['bytes'] ?? -1) !== (int)filesize($localFile)) {
-            $this->lastError = 'Ukuran file cloud tidak sama dengan file lokal.';
-            return ['attempted' => true, 'ok' => false, 'error' => $this->lastError];
-        }
-
         return ['attempted' => true, 'ok' => true, 'error' => ''];
+    }
+
+    /** Caption: satu factory menjaga seluruh upload memakai credential dan setting yang sama. */
+    private function driveClient(): BcmGoogleDriveClient
+    {
+        return new BcmGoogleDriveClient(OAUTH_CONF, GDRIVE_CONF);
     }
 
     private function verifyTar(string $path, array $creation, string $label): void

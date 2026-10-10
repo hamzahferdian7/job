@@ -2,6 +2,22 @@
 .stair-detail-overlay { z-index: 1600 !important; padding: 14px; }
 .stair-detail-modal { width: min(960px, 96vw); max-width: 960px !important; }
 .stair-detail-modal .modal-body { max-height: min(74vh, 760px); overflow-y: auto; }
+/* Caption: pemilih metode mengisi area kanan kepala modal yang ditunjuk operator. */
+.stair-modal-header-actions { display: flex; align-items: center; gap: 12px; }
+.stair-method-switch { display: inline-flex; padding: 3px; border: 1px solid var(--bg3); border-radius: 8px; background: var(--bg); }
+.stair-method-switch button {
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text2);
+  background: transparent;
+  font-size: .7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.stair-method-switch button.is-active { color: #fff; background: linear-gradient(135deg, var(--accent), var(--cyan)); }
+.stair-method-switch button:disabled { cursor: default; opacity: .82; }
 .stair-detail-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11,7 +27,6 @@
 .stair-detail-layout,
 .stair-design-preview,
 .stair-design-controls,
-.stair-profile-fields,
 .stair-basic-fields,
 .stair-design-controls label { min-width: 0; max-width: 100%; }
 .stair-design-preview {
@@ -30,15 +45,54 @@ svg.stair-design-svg text.stair-measure-label { font-size: 8px; }
 .stair-design-svg .stair-value-auto { fill: #94a3b8; font-weight: 600; }
 .stair-design-svg .stair-point-label { fill: #ef4444; font-weight: 700; }
 .stair-design-svg .stair-reference-title { fill: #94a3b8; font-size: 12px; font-weight: 600; }
+/* Caption: garis putus-putus menandai bentuk parsial masih perkiraan dan belum menjadi jalur potong. */
+.stair-design-svg .stair-profile-partial { stroke-dasharray: 7 3; }
+/* Caption: dua garis emas menunjukkan meteran AC dan BD, bukan garis yang ikut dipotong. */
+.stair-design-svg .stair-diagonal-guide { stroke: #f59e0b; stroke-width: 1.1; stroke-dasharray: 5 3; opacity: .86; vector-effect: non-scaling-stroke; }
+/* Caption: angka ukuran dapat diketik langsung di garis tanpa mencari kotak input di bawah preview. */
+.stair-inline-editor,
+.polygon-side-editor,
+.polygon-distance-editor {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 2px 4px;
+  border: 1px solid rgba(239, 68, 68, .72);
+  border-radius: 5px;
+  color: #f87171;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  font: 700 8px 'Segoe UI', system-ui, sans-serif;
+}
+.stair-inline-editor span,
+.polygon-side-editor span,
+.polygon-distance-editor span { flex: 0 0 auto; color: #22d3ee; }
+.stair-inline-editor input,
+.polygon-side-editor input,
+.polygon-distance-editor input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 22px;
+  padding: 1px 2px;
+  border: 0;
+  outline: 0;
+  color: #f87171;
+  background: transparent;
+  font: 700 10px 'Segoe UI', system-ui, sans-serif;
+  text-align: center;
+}
+/* Caption: kontrol Tangga hanya setinggi satu baris agar outline merah tidak menghabiskan ruang diagram. */
+.stair-inline-editor { padding: 1px 3px; border-radius: 4px; }
+.stair-inline-editor input { height: 16px; padding: 0 1px; line-height: 16px; }
+.stair-inline-editor input::placeholder { color: #64748b; }
+.stair-inline-control.is-auto .stair-inline-editor { border-color: rgba(148, 163, 184, .58); }
+.stair-inline-control.is-auto .stair-inline-editor input { color: #94a3b8; }
 .stair-design-controls { display: grid; gap: 8px; }
-.stair-profile-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.stair-profile-fields-primary,
-.stair-profile-fields-custom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stair-basic-fields { display: grid; grid-template-columns: minmax(180px, 280px); gap: 8px; }
 .stair-design-controls label { display: grid; gap: 4px; color: var(--text2); font-size: .73rem; }
-.stair-profile-fields label span { min-height: 1.2em; }
-.stair-profile-fields label b { color: var(--cyan); letter-spacing: .04em; }
-.stair-design-controls input,
 .stair-design-controls select {
   min-width: 0;
   width: 100%;
@@ -48,9 +102,6 @@ svg.stair-design-svg text.stair-measure-label { font-size: 8px; }
   border: 1px solid var(--bg3);
   border-radius: 6px;
 }
-.stair-profile-fields label.is-manual input { color: #f87171; border-color: rgba(239, 68, 68, .65); }
-.stair-profile-fields label.is-auto input { color: #94a3b8; border-color: rgba(148, 163, 184, .38); }
-.stair-profile-fields input[readonly] { color: #94a3b8; background: color-mix(in srgb, #94a3b8 7%, var(--bg)); cursor: not-allowed; }
 .stair-custom-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text2); font-size: .73rem; }
 .stair-custom-controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .stair-custom-controls label {
@@ -102,6 +153,107 @@ tr[data-item-type="tangga"] > td:first-child {
   color: var(--cyan) !important;
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cyan) 72%, transparent);
 }
+/* Caption: baris Polygon memakai ungu agar berbeda jelas dari Tangga cyan dan kotak biasa. */
+tr[data-item-type="polygon"] { background: rgba(168, 85, 247, .06); }
+tr[data-item-type="polygon"] > td:first-child {
+  color: #c084fc !important;
+  box-shadow: inset 3px 0 0 rgba(168, 85, 247, .72);
+}
+tr[data-item-type="polygon"] input[readonly] {
+  color: #c084fc;
+  background: rgba(168, 85, 247, .07);
+  cursor: default;
+}
+
+/* Caption: editor Polygon memakai hampir seluruh layar desktop agar bidang tinggi tetap besar dan mudah digeser. */
+.polygon-detail-overlay { z-index: 1610 !important; padding: 12px; }
+.polygon-detail-modal {
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 24px);
+  height: min(920px, calc(100dvh - 24px));
+  max-width: none !important;
+  max-height: calc(100dvh - 24px);
+}
+.polygon-detail-modal .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 16px 14px;
+  overflow: hidden;
+}
+.polygon-detail-modal .modal-body > *:first-child { margin-top: 12px; }
+.polygon-detail-layout { display: grid; grid-template-rows: minmax(0, 1fr) repeat(3, auto); gap: 8px; min-width: 0; height: 100%; }
+.polygon-design-preview {
+  position: relative;
+  min-width: 0;
+  color: var(--cyan);
+  background: var(--bg);
+  border: 1px solid rgba(168, 85, 247, .38);
+  border-radius: 8px;
+  overflow: hidden;
+  user-select: none;
+}
+.polygon-design-svg { display: block; width: 100%; height: 100%; min-height: 0; touch-action: none; }
+.polygon-design-svg.is-zoomed { cursor: grab; }
+.polygon-design-svg.is-panning { cursor: grabbing; }
+.polygon-reference-title { fill: var(--text2); font: 600 12px 'Segoe UI', system-ui, sans-serif; }
+.polygon-cut-path { fill: rgba(56, 189, 248, .1); stroke: var(--cyan); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+.polygon-billing-box { fill: none; stroke: #ef4444; stroke-width: 1.2; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; }
+.polygon-point-handle { fill: #ef4444; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.polygon-point-handle.is-draggable { cursor: grab; }
+.polygon-point-handle.is-draggable:active { cursor: grabbing; }
+.polygon-point-handle.is-selected { fill: #facc15; stroke: #ef4444; stroke-width: 2.2; }
+.polygon-point-handle.is-pair-selected { fill: #a855f7; stroke: #facc15; stroke-width: 2.6; }
+.polygon-point-label { fill: #f87171; font: 700 11px 'Segoe UI', system-ui, sans-serif; pointer-events: none; }
+.polygon-side-label { fill: #ef4444; font: 700 9px 'Segoe UI', system-ui, sans-serif; }
+.polygon-side-label.is-locked { fill: #facc15; font-weight: 700; }
+/* Caption: warna emas pada ruas menunjukkan panjang terkunci tanpa menambah angka yang menghalangi bentuk. */
+.polygon-locked-side-guide { stroke: #f59e0b; stroke-width: 2.8; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* Caption: kunci arah diberi garis cyan putus-putus agar berbeda dari kunci panjang berwarna emas. */
+.polygon-axis-lock-guide { stroke: #22d3ee; stroke-width: 4; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.polygon-axis-lock-label { fill: #22d3ee; stroke: var(--bg); stroke-width: 3px; paint-order: stroke fill; font: 800 13px 'Segoe UI', system-ui, sans-serif; pointer-events: none; }
+/* Caption: diagonal aktif berwarna merah sesuai sketsa ukur; emas menandakan jaraknya sudah terkunci. */
+.polygon-distance-guide { stroke: #a855f7; stroke-width: 1.4; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.polygon-distance-constraint.is-locked .polygon-distance-guide { stroke: #f59e0b; }
+.polygon-distance-constraint.is-selected:not(.is-locked) .polygon-distance-guide { stroke: #ef4444; stroke-width: 2.4; stroke-dasharray: none; }
+.polygon-distance-constraint.is-selected.is-locked .polygon-distance-guide { stroke-width: 2.4; }
+.polygon-distance-label { fill: #d8b4fe; stroke: var(--bg); stroke-width: 3px; paint-order: stroke fill; font: 700 9px 'Segoe UI', system-ui, sans-serif; pointer-events: none; }
+.polygon-distance-constraint.is-locked .polygon-distance-label { fill: #facc15; }
+/* Caption: ukuran ujung-ke-ujung diketik tepat pada diagonal dan mengikuti sudut garis supaya hubungan ukur terlihat langsung. */
+.polygon-distance-editor { padding: 2px 3px; border-color: rgba(239, 68, 68, .9); background: color-mix(in srgb, var(--bg) 96%, transparent); }
+.polygon-distance-editor em { color: #94a3b8; font-size: 7px; font-style: normal; font-weight: 600; }
+.polygon-distance-control.is-locked .polygon-distance-editor { border-color: #f59e0b; }
+/* Caption: seluruh garis menjadi sasaran klik lebar tanpa menambah angka permanen di atas gambar. */
+.polygon-side-hit { stroke: transparent; stroke-width: 18; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
+.polygon-side-hit:hover,
+.polygon-side-hit:focus { stroke: rgba(34, 211, 238, .28); stroke-width: 7; outline: none; }
+.polygon-side-hit.is-selected { stroke: rgba(250, 204, 21, .45); stroke-width: 5; }
+.polygon-side-editor { padding: 2px 3px; }
+.polygon-side-control.is-locked .polygon-side-editor { border-color: #f59e0b; }
+.polygon-side-editor em { color: #94a3b8; font-size: 7px; font-style: normal; font-weight: 600; }
+.polygon-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.polygon-toolbar .polygon-count { margin-left: auto; color: var(--text2); font-size: .75rem; }
+/* Caption: kontrol orientasi dipadatkan satu baris agar kanvas tetap dominan dan ukuran kandidat mudah dibandingkan. */
+.polygon-orientation-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 34px; padding: 5px 7px; border: 1px solid rgba(34, 211, 238, .24); border-radius: 7px; background: rgba(34, 211, 238, .045); }
+.polygon-orientation-panel > strong { color: var(--cyan); font-size: .72rem; white-space: nowrap; }
+.polygon-orientation-panel .btn:disabled { opacity: .42; cursor: not-allowed; }
+.polygon-axis-toggle.is-locked { color: #facc15; border-color: rgba(250, 204, 21, .6); background: rgba(250, 204, 21, .08); }
+.polygon-auto-rotate.is-active { color: #facc15; border-color: rgba(250, 204, 21, .55); background: rgba(250, 204, 21, .08); }
+.polygon-orientation-hint { color: var(--text3); font-size: .7rem; }
+.polygon-orientation-nav { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 7px; border-left: 1px solid rgba(148, 163, 184, .22); }
+.polygon-orientation-nav .btn { min-width: 30px; padding-inline: 8px; }
+.polygon-orientation-nav strong { color: #facc15; font-size: .68rem; white-space: nowrap; }
+.polygon-orientation-nav span { min-width: 118px; color: var(--green); font-size: .75rem; font-weight: 700; text-align: center; white-space: nowrap; }
+.polygon-distance-mode.is-active { color: #facc15; border-color: rgba(250, 204, 21, .65); background: rgba(250, 204, 21, .08); }
+.polygon-unlock { color: #f59e0b !important; border-color: rgba(245, 158, 11, .48) !important; }
+.polygon-distance-panel { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 7px 10px; border: 1px dashed rgba(168, 85, 247, .45); border-radius: 7px; background: rgba(168, 85, 247, .06); color: var(--text2); font-size: .75rem; }
+.polygon-distance-panel.is-ready { border-style: solid; }
+.polygon-distance-panel strong { color: #d8b4fe; white-space: nowrap; }
+.polygon-distance-panel input { width: 100px; min-width: 72px; padding: 6px 8px; color: var(--text); background: var(--bg); border: 1px solid rgba(168, 85, 247, .5); border-radius: 5px; }
+.polygon-distance-panel > span { color: var(--text3); }
+.polygon-status { padding: 8px 10px; border-radius: 6px; background: var(--bg3); color: var(--red); font-size: .75rem; }
+.polygon-status.is-valid { color: var(--green); }
+.btn-polygon-detail { color: #c084fc; border-color: rgba(168, 85, 247, .55); background: rgba(168, 85, 247, .08); }
 /* Caption: akses cepat SVG/DXF ditempatkan sejajar judul Detail Ukuran sesuai alur kerja operator. */
 .detail-vector-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .detail-vector-heading h3 { margin: 0 !important; }
@@ -113,14 +265,26 @@ tr[data-item-type="tangga"] > td:first-child {
   .stair-detail-modal { width: 100%; max-width: none !important; max-height: 96vh; border-radius: 14px 14px 0 0; }
   .stair-detail-modal .modal-body { max-height: calc(96vh - 126px); padding: 10px; }
   .stair-design-svg { min-height: 90px; }
-  .stair-profile-fields, .stair-profile-fields-primary, .stair-profile-fields-custom { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .stair-profile-fields label { font-size: .62rem; }
-  .stair-profile-fields input { padding: 7px 4px; font-size: .72rem; }
-  .stair-field-caption { display: none; }
+  .stair-detail-modal .modal-header { gap: 8px; padding: 11px 12px; flex-wrap: wrap; }
+  .stair-detail-modal .modal-header h2 { flex: 1 1 130px; font-size: .83rem; }
+  .stair-modal-header-actions { flex: 1 1 auto; justify-content: flex-end; gap: 6px; }
+  .stair-method-switch button { padding: 5px 7px; font-size: .6rem; }
   .stair-custom-row { display: grid; gap: 6px; }
   .stair-custom-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stair-custom-controls label { justify-content: center; padding: 7px 4px; font-size: .68rem; }
   .stair-basic-fields { grid-template-columns: minmax(0, 1fr); }
   .btn-stair-detail { width: 27px; padding: 3px; }
   .detail-vector-heading { align-items: flex-start; }
+  .polygon-detail-overlay { padding: 0; align-items: flex-end; }
+  .polygon-detail-modal { width: 100%; max-width: none !important; max-height: 96vh; border-radius: 14px 14px 0 0; }
+  .polygon-detail-modal .modal-body { max-height: calc(96vh - 126px); padding: 8px; overflow-y: auto; }
+  .polygon-detail-modal .modal-body > *:first-child { margin-top: 0; }
+  .polygon-detail-layout { grid-template-rows: repeat(4, auto); height: auto; }
+  .polygon-design-svg { height: auto; min-height: 230px; }
+  .polygon-toolbar .polygon-count { width: 100%; margin-left: 0; }
+  .polygon-orientation-panel { align-items: stretch; }
+  .polygon-orientation-panel > strong { width: 100%; }
+  .polygon-orientation-nav { width: 100%; margin-left: 0; padding: 5px 0 0; border-top: 1px solid rgba(148, 163, 184, .18); border-left: 0; }
+  .polygon-orientation-nav span { flex: 1 1 auto; min-width: 0; }
+  .polygon-distance-panel { flex-wrap: wrap; }
 }

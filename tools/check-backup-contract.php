@@ -12,7 +12,6 @@ if (!defined('BACKUP_ROOT')) define('BACKUP_ROOT', JOB_DIR . '/backups');
 if (!defined('GDRIVE_CONF')) define('GDRIVE_CONF', JOB_DIR . '/gdrive-config.json');
 if (!defined('OAUTH_CONF')) define('OAUTH_CONF', JOB_DIR . '/gdrive-oauth.json');
 if (!defined('SYSTEMD_DIR')) define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
-if (!defined('RCLONE_CONF')) define('RCLONE_CONF', JOB_DIR . '/rclone.conf');
 require_once JOB_DIR . '/app/Backup/BackupCatalog.php';
 
 $failures = [];
@@ -24,6 +23,11 @@ $expectContains = static function (array $actual, array $required, string $capti
 
 $expectContains(BcmBackupCatalog::databases(), [DB_NAME, SHOP_DB_NAME, 'mitra', 'JobQueue', 'Cashflow_BCM', 'whatsapp'], 'Database');
 $expectContains(BcmBackupCatalog::mediaDirectories(), ['designs', 'payment', 'audio', 'voice-messages'], 'Media');
+$expectContains(BcmBackupCatalog::externalMediaCriticalPaths(), [
+    'SYSTEM JOB DASHBOARD/Property/BCM Print Agent/.bcm-print-agent-token',
+    'SYSTEM JOB DASHBOARD/Property/BCM Print Agent/bcm-print-agent.json',
+    'SYSTEM JOB DASHBOARD/Property/XC3000S Monitor/.xc3000s-webhook-token',
+], 'Path kritis Fiber');
 $expectContains(BcmBackupCatalog::integrationArchivePaths(), [
     'home/barokah/cashflow', 'home/barokah/mitra', 'home/barokah/whatsapp',
 ], 'Integrasi');
@@ -38,8 +42,11 @@ $expectContains(BcmBackupCatalog::sourceExcludes(), [
 $configNames = array_map('basename', BcmBackupCatalog::configurationFiles());
 $expectContains($configNames, [
     'config.local.php', 'wa-config.json', 'gdrive-config.json', 'gdrive-oauth.json',
-    'tiktok-oauth.json', 'rclone.conf', 'BACKUP-RECOVERY.md',
+    'tiktok-oauth.json', 'BACKUP-RECOVERY.md',
 ], 'Konfigurasi recovery');
+if (in_array('rclone.conf', $configNames, true)) {
+    $failures[] = 'Konfigurasi recovery tidak boleh menghidupkan kembali dependency cloud lama.';
+}
 
 $backupApi = (string)file_get_contents(JOB_DIR . '/japi/backup.php');
 foreach (['runFullBackup()', 'copyExternalMedia()', '--sync-existing', "exit(\$backupService->runFullBackup())", "'integrations'"] as $needle) {
@@ -53,12 +60,32 @@ if (str_contains($backupApi, 'mysqldump -u') || str_contains($backupApi, ' -p' .
 }
 
 $service = (string)file_get_contents(JOB_DIR . '/app/Backup/BackupService.php');
-foreach (['--checksum', "'copy'", "return \$failed ? 1 : 0", 'verifyChecksumWhenPresent'] as $needle) {
+foreach (['uploadDirectory', 'uploadFile', "return \$failed ? 1 : 0", 'verifyChecksumWhenPresent', 'officeGatewayEnabled'] as $needle) {
     if (!str_contains($service, $needle)) $failures[] = 'Verifikasi service hilang: ' . $needle;
 }
-if (str_contains($service, "'sync'")) $failures[] = 'Mode rclone sync dilarang karena dapat merambatkan penghapusan lokal.';
 
+// Caption: timer produksi harus memilih gateway secara eksplisit agar local-only tidak aktif tanpa pengawasan.
+$backupUnit = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup.service');
+if (!str_contains($backupUnit, 'BACKUP_REMOTE_MODE=office-gateway')) {
+    $failures[] = 'Timer backup belum diarahkan ke office gateway.';
+}
+
+// Caption: client native wajib mendukung file besar, checksum cloud, dan tidak boleh mengirim operasi delete.
+$driveClient = (string)file_get_contents(JOB_DIR . '/app/Backup/GoogleDriveClient.php');
+foreach (['uploadType=resumable', 'Content-Range:', 'md5Checksum', 'uploadDirectory', 'accessToken'] as $needle) {
+    if (!str_contains($driveClient, $needle)) $failures[] = 'Kontrak Google Drive API langsung hilang: ' . $needle;
+}
+if (preg_match("/request\(\s*['\"]DELETE['\"]/", $driveClient)) {
+    $failures[] = 'Client backup dilarang menghapus file Google Drive.';
+}
 $dashboard = (string)file_get_contents(JOB_DIR . '/index.html');
+foreach ([$service, $backupApi, (string)file_get_contents(JOB_DIR . '/gdrive-callback.php'), $dashboard] as $operationalSource) {
+    if (stripos($operationalSource, 'rclone') !== false) {
+        $failures[] = 'Dependency cloud lama masih hidup di source operasional.';
+        break;
+    }
+}
+
 foreach (['fetchBackupJson', 'server mengirim respons kosong', 'Status Google Drive'] as $needle) {
     if (!str_contains($dashboard, $needle)) $failures[] = 'Diagnostik tab Backup & Cloud hilang: ' . $needle;
 }
@@ -66,6 +93,7 @@ foreach (['fetchBackupJson', 'server mengirim respons kosong', 'Status Google Dr
 foreach ([
     JOB_DIR . '/docs/BACKUP-RECOVERY.md',
     JOB_DIR . '/app/Backup/GoogleDriveOAuth.php',
+    JOB_DIR . '/app/Backup/GoogleDriveClient.php',
     JOB_DIR . '/oauth-app.html',
     JOB_DIR . '/privacy-policy.html',
     JOB_DIR . '/terms-of-service.html',
@@ -83,8 +111,8 @@ $oauthCallback = (string)file_get_contents(JOB_DIR . '/gdrive-callback.php');
 if (!str_contains($oauthPolicy, '/auth/drive.file') || !str_contains($backupApi, 'BcmGoogleDriveOAuth::GOOGLE_SCOPE')) {
     $failures[] = 'OAuth backup wajib memakai scope minimum drive.file.';
 }
-if (!str_contains($oauthCallback, 'BcmGoogleDriveOAuth::RCLONE_SCOPE')) {
-    $failures[] = 'Konfigurasi rclone callback wajib mempertahankan scope drive.file.';
+if (!str_contains($oauthCallback, 'storeAuthorizationResponse') || !str_contains($oauthCallback, 'BcmGoogleDriveClient')) {
+    $failures[] = 'Callback OAuth wajib menyimpan token privat dan menguji Google Drive API langsung.';
 }
 
 // Caption: halaman publik OAuth harus tetap saling tertaut agar Branding Google tidak kembali berstatus incomplete.
@@ -104,7 +132,12 @@ foreach ([JOB_DIR . '/app', JOB_DIR . '/app/Backup'] as $webDirectory) {
         $failures[] = 'Permission web tidak aman: direktori wajib minimal memiliki r-x untuk PHP-FPM: ' . $webDirectory;
     }
 }
-foreach ([JOB_DIR . '/app/Backup/BackupCatalog.php', JOB_DIR . '/app/Backup/BackupService.php'] as $webFile) {
+foreach ([
+    JOB_DIR . '/app/Backup/BackupCatalog.php',
+    JOB_DIR . '/app/Backup/BackupService.php',
+    JOB_DIR . '/app/Backup/GoogleDriveOAuth.php',
+    JOB_DIR . '/app/Backup/GoogleDriveClient.php',
+] as $webFile) {
     $mode = @fileperms($webFile);
     if ($mode === false || (($mode & 0004) !== 0004)) {
         $failures[] = 'Permission web tidak aman: class backup wajib dapat dibaca PHP-FPM: ' . $webFile;

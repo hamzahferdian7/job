@@ -34,7 +34,9 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if (!preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m)) jsonErr('Token tidak ada', 401);
 $payload = verifyJwt($m[1], JWT_SECRET);
 if (!$payload) jsonErr('Token tidak valid', 401);
-$pdo = getDB();
+// Caption performa: upload hanya membaca aturan akses; migrasi skema lengkap
+// tidak perlu diulang untuk setiap foto referensi.
+$pdo = getDB(false);
 enforceInternetAccess($pdo, $payload);
 
 if (empty($_FILES['file'])) jsonErr('File tidak ada');

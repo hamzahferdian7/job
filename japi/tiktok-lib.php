@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/app/TikTok/ProductionSpeed.php';
+
 require_once dirname(__DIR__) . '/db.php';
 
 const TIKTOK_OAUTH_FILE = __DIR__ . '/../tiktok-oauth.json';
@@ -330,11 +332,13 @@ function tiktokMaterialText(array $job): string
     return $material ?: 'material plat';
 }
 
-function tiktokFallbackCaption(array $job): string
+function tiktokFallbackCaption(array $job, array $speedMetadata = []): string
 {
     $m2 = number_format(tiktokJobTotalM2($job), 2, ',', '.');
     $material = tiktokMaterialText($job);
-    return "Hasil laser cutting luas {$m2} m2, material {$material}.\n"
+    $speedLead = $speedMetadata ? TikTokProductionSpeed::captionLead($speedMetadata) . "\n\n" : '';
+    return $speedLead
+        . "Hasil laser cutting luas {$m2} m2, material {$material}.\n"
         . "Butuh cutting custom yang rapi dan presisi? Hubungi Barokah CNC Madura.\n\n"
         . "#lasercutting #pamekasan #barokahcncmadura #platcutting #ornament";
 }
@@ -413,10 +417,16 @@ function tiktokCreatorInfo(PDO $pdo, ?array $acct = null): array
     return $res['json']['data'];
 }
 
-function tiktokGenerateCaption(PDO $pdo, array $job, string $photoUrl = ''): array
+function tiktokGenerateCaption(PDO $pdo, array $job, string $photoUrl = '', ?string $finishedAt = null): array
 {
     // Jangan pakai AI bebas untuk bahan; caption harus persis mengikuti material di nota job.
-    return ['caption' => tiktokFallbackCaption($job), 'status' => 'generated', 'error' => null];
+    $speedMetadata = TikTokProductionSpeed::resolve(
+        $pdo,
+        (int)($job['job_id'] ?? $job['id'] ?? 0),
+        tiktokJobTotalM2($job),
+        $finishedAt ?: date('Y-m-d H:i:s')
+    );
+    return ['caption' => tiktokFallbackCaption($job, $speedMetadata), 'status' => 'generated', 'error' => null];
 }
 
 function tiktokQueueQcPhoto(PDO $pdo, int $jobId, string $photoRelPath, string $actor = ''): array
@@ -631,8 +641,14 @@ function tiktokImportExistingQcPhotos(PDO $pdo, string $actor = '', int $limit =
             continue;
         }
 
-        $caption = tiktokFallbackCaption($job);
         $queuedAt = $job['updatedAt'] ?: date('Y-m-d H:i:s');
+        $speedMetadata = TikTokProductionSpeed::resolve(
+            $pdo,
+            (int)$job['id'],
+            tiktokJobTotalM2($job),
+            (string)$queuedAt
+        );
+        $caption = tiktokFallbackCaption($job, $speedMetadata);
         $insert->execute([
             (int)$job['id'],
             $photo['path'],
@@ -938,9 +954,13 @@ function tiktokSyncBufferStatuses(PDO $pdo, int $limit = 200, array $onlyPublish
 function tiktokQueueItem(PDO $pdo, int $id): ?array
 {
     tiktokEnsureTables($pdo);
-    $stmt = $pdo->prepare("SELECT q.*, j.order_number, j.customer_name, j.customer_address, j.material_type, j.ukuran_items, j.status AS job_status
+    $stmt = $pdo->prepare("SELECT q.*, j.order_number, j.customer_name, j.customer_address,
+                                  j.material_type, j.ukuran_items, j.status AS job_status,
+                                  j.desain_referensi, j.foto_approved, j.approved_submission_id,
+                                  COALESCE(NULLIF(j.foto_approved, ''), ds.jpg_clean_path, ds.jpg_path) AS story_approved_path
                            FROM TikTokQcQueue q
                            LEFT JOIN JobDetails j ON j.id = q.job_id
+                           LEFT JOIN DesignSubmissions ds ON ds.id = j.approved_submission_id
                            WHERE q.id = ? LIMIT 1");
     $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);

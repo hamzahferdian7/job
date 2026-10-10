@@ -3,16 +3,18 @@ ob_start(); // buffer any stray output (warnings, notices) before JSON response
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/app/WhatsApp/DraftDesignFormatter.php';
 require_once __DIR__ . '/app/WhatsApp/DraftSizeAccess.php';
+require_once __DIR__ . '/app/WhatsApp/DesignerRecipient.php';
+require_once __DIR__ . '/app/WhatsApp/DesignerDeliveryFallback.php';
 /**
- * Send Draft Desain ke WA Grup Desainer
+ * Kirim draft desain ke grup desainer atau langsung ke Joko.
  * POST /send-draft.php
- * Body (JSON): { jobOrderId: int }
+ * Body (JSON): { jobOrderId: int, recipient?: "group"|"joko" }
  * Header: Authorization: Bearer <token>
  *
  * Flow:
  *   1. Validate JWT
  *   2. Fetch job order from MySQL
- *   3. Send text summary to WA design group
+ *   3. Kirim ringkasan yang sama ke tujuan WhatsApp terpilih
  *   4. Send reference images without crowded captions
  *   5. Advance status → PROSES_DESAIN
  *   6. Return JSON success
@@ -27,6 +29,9 @@ if (file_exists(SETTINGS_FILE)) {
     $waConfig = json_decode(file_get_contents(SETTINGS_FILE), true) ?: [];
 }
 $WA_GROUP_DESAIN   = $waConfig['grup_desain']   ?? '';
+$WA_DESAINER_BCM   = array_key_exists('desainer_bcm', $waConfig)
+    ? (string)$waConfig['desainer_bcm']
+    : BCM_DESIGNER_JOKO['number'];
 $WA_GROUP_PRODUKSI = $waConfig['grup_produksi'] ?? '';
 $WA_API_KEY        = $waConfig['wa_api_key']    ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
 $WA_BOT_URL        = rtrim($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001', '/');
@@ -134,9 +139,20 @@ $body = json_decode(file_get_contents('php://input'), true);
 $jobOrderId = (int)($body['jobOrderId'] ?? 0);
 if (!$jobOrderId) jsonErr('jobOrderId tidak valid');
 
-// ─── CHECK GROUP ID ────────────────────────────────────────────────────────
-if (empty($WA_GROUP_DESAIN)) {
-    jsonErr('ID Grup/Nomor WA Desainer belum diisi. Buka Pengaturan → WhatsApp untuk mengisinya.');
+// Caption: tujuan langsung dipetakan dari pilihan terbatas dan config server;
+// nomor bebas dari payload browser tidak pernah diterima endpoint.
+try {
+    $recipient = draftDesignerRecipient(
+        (string)($body['recipient'] ?? 'group'),
+        $WA_GROUP_DESAIN,
+        $WA_DESAINER_BCM
+    );
+} catch (InvalidArgumentException $error) {
+    jsonErr($error->getMessage(), 422);
+}
+if ($recipient['number'] === '') {
+    $emptyTargetLabel = $recipient['mode'] === 'joko' ? 'Desainer BCM' : 'Desainer';
+    jsonErr('ID Grup/Nomor WA ' . $emptyTargetLabel . ' belum diisi. Buka Pengaturan → WhatsApp untuk mengisinya.');
 }
 
 // ─── FETCH JOB ORDER ───────────────────────────────────────────────────────
@@ -171,11 +187,51 @@ if ($job['status'] !== 'DP_MASUK') {
     jsonErr('Order ini bukan status DP_MASUK, status saat ini: ' . $job['status']);
 }
 
+// Caption: grup tetap menolak draft tanpa referensi agar tombol disabled tidak
+// dapat dilewati; jalur Joko boleh membawa pesan teks saat referensi belum ada.
+$referenceStmt = $pdo->prepare("SELECT desain_referensi FROM JobDetails WHERE id=? LIMIT 1");
+$referenceStmt->execute([$jobOrderId]);
+$latestReferenceRaw = $referenceStmt->fetchColumn();
+$designImages = json_decode((string)($latestReferenceRaw ?: '[]'), true) ?: [];
+$availableReferences = array_values(array_filter($designImages, static fn($image) => is_string($image) && trim($image) !== ''));
+if ($recipient['requires_reference'] && !$availableReferences) {
+    jsonErr('Gambar referensi belum dicantumkan.', 422);
+}
+
 // ─── LOOKUP SALES WA SESSION ─────────────────────────────────────────────
 $usedSession = 'main';
 $salesName = trim((string)($job['sales_name'] ?? ''));
 $salesLabel = $salesName !== '' ? $salesName : '-';
+// Caption: grup dan Desainer BCM sama-sama dikirim dari sesi milik sales pada
+// nota; findWaSessionForSales juga memetakan pembuat admin ke sesi utama/admin.
 $preferredSession = findWaSessionForSales($pdo, $salesName);
+if ($recipient['mode'] === 'joko' && !$preferredSession) {
+    jsonErr('Nomor WhatsApp sales/admin pemilik nota belum terhubung ke sesi bot.', 503);
+}
+// Caption: jalur Joko tidak memakai fallback pengirim generik. Resolver memilih
+// tujuan handoff sesuai kontrak sales → Utama → sesi aktif lain.
+$deliveryRoute = [
+    'mode' => 'direct',
+    'session' => $preferredSession,
+    'target_number' => $recipient['number'],
+    'manual_forward' => false,
+];
+if ($recipient['mode'] === 'joko') {
+    try {
+        $deliveryRoute = draftDesignerResolveDelivery(
+            $pdo,
+            $WA_BOT_URL,
+            $WA_API_KEY,
+            (string)$preferredSession,
+            (string)$recipient['number'],
+            $waConfig
+        );
+    } catch (RuntimeException $error) {
+        jsonErr($error->getMessage(), 503);
+    }
+}
+$deliverySession = $deliveryRoute['session'] ?: $preferredSession;
+$deliveryTarget = (string)$deliveryRoute['target_number'];
 
 // ─── PARSE SIZE/ITEMS ──────────────────────────────────────────────────────
 $sizeData    = json_decode($job['ukuran_items'] ?? '{}', true) ?: [];
@@ -207,33 +263,54 @@ if (strpos($templateRaw, '{nama_sales}') === false) {
     $textMsg .= "\n_Sales: {$salesLabel}_";
 }
 $textMsg = draftDesignEnsureDownloadLink($textMsg, $downloadUkuranUrl);
+$outgoingText = draftDesignerMessageForRoute(
+    $textMsg,
+    $deliveryRoute,
+    (string)$job['order_number'],
+    $salesLabel
+);
 
-    // ─── SEND TEXT TO WA GROUP (kunci ke WA sales/admin pemilik) ──────────────
-    // Jangan fallback ke sales lain; jika WA pemilik tidak siap, simpan ke antrian.
+    // ─── KIRIM PESAN KE TUJUAN TERPILIH ────────────────────────────────────────
+    // Caption: textMsg disusun satu kali sebelum tujuan dipilih, sehingga isi
+    // pesan Joko selalu sama dengan pesan yang biasa dikirim ke grup desain.
     $r1 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-message', [
-        'number'      => $WA_GROUP_DESAIN,
-        'message'     => $textMsg,
+        'number'      => $deliveryTarget,
+        'message'     => $outgoingText,
         '_strict_session' => true,
-    ], 'Kirim draft desain ' . $job['order_number'] . ' ke grup desainer', $preferredSession);
+    ], 'Kirim draft desain ' . $job['order_number'] . ' via ' . $deliveryRoute['mode'], $deliverySession);
 if (!$r1['ok'] && !($r1['buffered'] ?? false)) {
-    jsonErr('Gagal kirim pesan WA: semua session offline', 502);
+    $failedTarget = $deliveryRoute['mode'] === 'sales_handoff'
+        ? 'sales pemilik nota'
+        : ($deliveryRoute['mode'] === 'main_handoff' ? 'WA Utama' : $recipient['name']);
+    jsonErr('Gagal kirim pesan WA ke ' . $failedTarget . ': ' . ($r1['error'] ?? 'sesi tidak siap'), 502);
 }
 $usedSession = $r1['session'];
-$sendSession = $usedSession ?: $preferredSession;
+$sendSession = $usedSession ?: $deliverySession;
 
 // ─── SAVE & SEND DESIGN IMAGES TO WA ──────────────────────────────────────
 // WA bot harus fetch dari localhost (tidak bisa akses HTTPS publik)
 $BOT_LOCAL = 'http://127.0.0.1:3003';
 
-$designImages = json_decode($job['desain_referensi'] ?? '[]', true) ?: [];
+// Caption: daftar referensi selalu dibaca langsung dari database; setiap gambar
+// yang tersedia dikirim ke tujuan yang sama dengan pesan utama.
 $designDir    = __DIR__ . '/designs/reference';
 if (!is_dir($designDir)) @mkdir($designDir, 0777, true);
 $orderSlug    = preg_replace('/[^A-Za-z0-9\-]/', '-', $job['order_number']);
+$referenceTotal = 0;
+$referenceSent = 0;
+$referenceBuffered = 0;
+$referenceFailures = [];
 
 foreach ($designImages as $n => $imgData) {
     if (empty($imgData)) continue;
+    $referenceTotal++;
     $idx      = $n + 1;
     $mediaUrl = null;
+
+    if (!is_string($imgData)) {
+        $referenceFailures[] = $idx;
+        continue;
+    }
 
     if (strpos($imgData, 'data:') === 0) {
         // Decode base64 and save to public path, bot fetches via localhost
@@ -257,13 +334,28 @@ foreach ($designImages as $n => $imgData) {
     }
 
     if ($mediaUrl) {
-        sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
-            'number'      => $WA_GROUP_DESAIN,
+        $referenceResult = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+            'number'      => $deliveryTarget,
             'mediaUrl'    => $mediaUrl,
-            'caption'     => draftDesignReferenceCaption($idx, (string)$job['order_number']),
+            'caption'     => draftDesignerReferenceCaptionForRoute($deliveryRoute, $idx, (string)$job['order_number']),
             '_strict_session' => true,
-        ], 'Referensi ' . $job['order_number'], $sendSession);
+        ], 'Referensi ' . $job['order_number'] . ' via ' . $deliveryRoute['mode'], $sendSession);
+        if ($referenceResult['ok'] ?? false) {
+            $referenceSent++;
+        } elseif ($referenceResult['buffered'] ?? false) {
+            $referenceBuffered++;
+        } else {
+            $referenceFailures[] = $idx;
+        }
+    } else {
+        $referenceFailures[] = $idx;
     }
+}
+
+// Caption: status tidak boleh maju diam-diam jika ada gambar referensi yang
+// gagal diproses; operator dapat mencoba ulang setelah penyebabnya diperbaiki.
+if ($referenceFailures) {
+    jsonErr('Pesan utama terkirim, tetapi gambar referensi nomor ' . implode(', ', $referenceFailures) . ' gagal dikirim.', 502);
 }
 
 // Caption: PDF draft sengaja tidak dikirim agar percakapan grup desain tetap ringkas.
@@ -273,6 +365,15 @@ $pdfSent = false;
 try {
     $newStatus = 'PROSES_DESAIN';
     $actor     = $payload['name'] ?? $payload['username'] ?? 'system';
+    if ($recipient['mode'] !== 'joko') {
+        $historyNote = 'Kirim ke desainer via WA grup';
+    } elseif ($deliveryRoute['mode'] === 'sales_handoff') {
+        $historyNote = 'WA sales offline; WA Utama menitipkan draft ke sales untuk diteruskan ke Joko (' . $salesLabel . ')';
+    } elseif ($deliveryRoute['mode'] === 'main_handoff') {
+        $historyNote = 'WA sales/Utama offline; sesi aktif menitipkan draft ke WA Utama untuk diteruskan ke Joko (' . $salesLabel . ')';
+    } else {
+        $historyNote = 'Kirim ke Joko (Desainer BCM) via WA sales/admin pemilik nota (' . $salesLabel . ')';
+    }
     $upd = $pdo->prepare("UPDATE JobDetails SET status=?, updatedAt=NOW() WHERE id=? AND status='DP_MASUK'");
     $upd->execute([$newStatus, $jobOrderId]);
     if ($upd->rowCount() < 1) {
@@ -280,31 +381,50 @@ try {
             'message' => 'Status sudah diproses sebelumnya.',
             'already_changed' => true,
             'pdf_sent' => $pdfSent,
-            'wa_group' => $WA_GROUP_DESAIN,
+            'wa_recipient' => $recipient['name'],
             'wa_session' => $usedSession,
             'preferred_wa_session' => $preferredSession,
+            'delivery_mode' => $deliveryRoute['mode'],
+            'manual_forward' => $deliveryRoute['manual_forward'],
+            'reference_total' => $referenceTotal,
+            'reference_sent' => $referenceSent,
+            'reference_buffered' => $referenceBuffered,
         ]);
     }
     $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
                    VALUES (?,?,?,?,?,NOW())")
-        ->execute([$jobOrderId, $job['status'], $newStatus, $actor, 'Kirim ke desainer via WA']);
+        ->execute([$jobOrderId, $job['status'], $newStatus, $actor, $historyNote]);
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobOrderId, 'status' => $newStatus]);
-    syncToMitra($pdo, $jobOrderId);
+    enqueueJobIntegrationSync($pdo, $jobOrderId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobOrderId, 'status', [
         'from_status' => $job['status'],
         'to_status' => $newStatus,
         'actor' => $actor,
-        'note' => 'Kirim ke desainer via WA',
+        'note' => $historyNote,
     ]);
 } catch (PDOException $e) {
     jsonErr('Pesan WA terkirim tapi gagal update status: ' . $e->getMessage(), 502);
 }
 
 // ─── DONE ──────────────────────────────────────────────────────────────────
+if ($r1['buffered'] ?? false) {
+    $deliveryMessage = 'Pesan fallback masuk antrean WA. Status → Proses Desain.';
+} elseif ($deliveryRoute['mode'] === 'sales_handoff') {
+    $deliveryMessage = 'WA sales offline. WA Utama sudah menitipkan pesan ke sales untuk diteruskan ke Joko. Status → Proses Desain.';
+} elseif ($deliveryRoute['mode'] === 'main_handoff') {
+    $deliveryMessage = 'WA sales dan WA Utama offline. Sesi aktif sudah menitipkan pesan ke WA Utama. Status → Proses Desain.';
+} else {
+    $deliveryMessage = 'Berhasil dikirim ke ' . $recipient['name'] . '. Status → Proses Desain.';
+}
 jsonOk([
-    'message'  => 'Berhasil dikirim ke grup desainer. Status → Proses Desain.',
+    'message'  => $deliveryMessage,
     'pdf_sent' => $pdfSent,
-    'wa_group' => $WA_GROUP_DESAIN,
+    'wa_recipient' => $recipient['name'],
     'wa_session' => $usedSession,
     'preferred_wa_session' => $preferredSession,
+    'delivery_mode' => $deliveryRoute['mode'],
+    'manual_forward' => $deliveryRoute['manual_forward'],
+    'reference_total' => $referenceTotal,
+    'reference_sent' => $referenceSent,
+    'reference_buffered' => $referenceBuffered,
 ]);

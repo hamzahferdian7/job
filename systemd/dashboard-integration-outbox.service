@@ -1,0 +1,19 @@
+[Unit]
+Description=Dashboard BCM Mitra and Cashflow outbox worker
+Documentation=file:///home/barokah/job/docs/INTEGRATION-OUTBOX.md
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/barokah/job
+ExecStartPre=/usr/bin/php /home/barokah/job/tools/process-integration-outbox.php --ensure
+ExecStart=/usr/bin/php /home/barokah/job/tools/process-integration-outbox.php --max=25 --sleep=1
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+Nice=5
+UMask=0027
+SyslogIdentifier=dashboard-integration-outbox
+
+[Install]
+WantedBy=default.target

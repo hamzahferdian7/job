@@ -144,7 +144,7 @@ try { calculateCommission($pdo, $jobId); } catch (Exception $e) { /* silent */ }
 $affectedIds = $allocation['affected_job_ids'] ?: [$jobId];
 foreach ($affectedIds as $affectedJobId) {
     notifySSE('job_changed', ['action' => 'paid', 'id' => (int)$affectedJobId]);
-    syncToMitra($pdo, (int)$affectedJobId);
+    enqueueJobIntegrationSync($pdo, (int)$affectedJobId, true, false);
     syncClientOmset($pdo, (int)$affectedJobId);
     $affectedAmount = (int)$affectedJobId === $jobId ? (float)($allocation['source_amount'] ?? $payAmount) : 0.0;
     foreach (($allocation['allocations'] ?? []) as $allocationRow) {
@@ -162,7 +162,9 @@ foreach ($affectedIds as $affectedJobId) {
         'note' => 'Pelunasan',
     ]);
 }
-syncCashflowJobPaymentsForJobs($pdo, $affectedIds);
+foreach ($affectedIds as $affectedJobId) {
+    enqueueJobIntegrationSync($pdo, (int)$affectedJobId, false, true);
+}
 
 jsonOk([
     'message'   => 'Pembayaran berhasil dikonfirmasi.',

@@ -6,9 +6,10 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101827">
   <title>Form Permintaan Pelanggan — Barokah CNC Madura</title>
+  <link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.4">
   <style>
     /* Caption: tampilan mandiri dibuat ringan agar formulir nyaman dipakai dari ponsel pelanggan. */
-    :root{--ink:#182235;--muted:#677489;--line:#dce3ec;--panel:#fff;--bg:#eef2f7;--navy:#101827;--brand:#ef3d34;--ok:#14804a;--warn:#b7791f;--shadow:0 18px 52px rgba(15,23,42,.12)}
+    :root{--ink:#182235;--muted:#677489;--line:#dce3ec;--panel:#fff;--bg:#eef2f7;--navy:#101827;--brand:#ef3d34;--ok:#14804a;--warn:#b7791f;--shadow:0 18px 52px rgba(15,23,42,.12);--bg2:#fbfcfe;--bg3:#dce3ec;--text:#182235;--text2:#526176;--text3:#7b8798;--cyan:#1685a7;--accent:#294b78;--green:#14804a;--red:#c63830;--yellow:#b7791f}
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:linear-gradient(150deg,#e9eef5 0,#f7f9fc 48%,#e8edf4 100%);color:var(--ink);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
     button,input,select,textarea{font:inherit}button{cursor:pointer}.shell{width:min(820px,100%);margin:0 auto;padding:28px 18px 64px}.hero{background:var(--navy);color:#fff;border-radius:24px 24px 10px 10px;padding:24px;display:flex;gap:16px;align-items:center;box-shadow:var(--shadow)}
     .logo{width:64px;height:64px;flex:0 0 64px;border-radius:16px;background:#fff;padding:5px;object-fit:contain}.hero h1{font-size:clamp(1.15rem,4vw,1.55rem);line-height:1.25;margin:0 0 5px}.hero p{margin:0;color:#c5d0df;font-size:.88rem}.owner{display:inline-flex;margin-top:9px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1);font-size:.78rem;color:#eef5ff}
@@ -17,9 +18,21 @@
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-size:.78rem;font-weight:750;margin-bottom:6px;color:#344054}.required{color:var(--brand)}input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--ink);padding:11px 12px;outline:none;transition:border-color .15s,box-shadow .15s}input:focus,select:focus,textarea:focus{border-color:#7185a1;box-shadow:0 0 0 3px rgba(61,87,122,.12)}textarea{min-height:98px;resize:vertical}.help{display:block;color:var(--muted);font-size:.72rem;margin-top:5px}
     .choice{display:grid;grid-template-columns:1fr 1fr;gap:9px}.choice label{position:relative;margin:0}.choice input{position:absolute;opacity:0;pointer-events:none}.choice span{display:block;border:1px solid var(--line);border-radius:11px;padding:11px;text-align:center;background:#fbfcfe;font-size:.82rem}.choice input:checked+span{border-color:#294b78;background:#edf4ff;color:#183e70;font-weight:750;box-shadow:inset 0 0 0 1px #294b78}
     .btn{border:0;border-radius:10px;padding:10px 14px;font-weight:750;display:inline-flex;align-items:center;justify-content:center;gap:7px}.btn-dark{background:var(--navy);color:#fff}.btn-soft{background:#e7ecf3;color:#29384d}.btn-danger{background:#fff0ef;color:#a82d26}.btn:disabled{opacity:.55;cursor:not-allowed}
-    .items{display:grid;gap:11px}.item{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfcfe}.item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.item-title{font-size:.82rem;font-weight:800}.item-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.item-grid .wide{grid-column:span 2}.remove{border:0;background:#fff0ef;color:#a82d26;width:29px;height:29px;border-radius:8px;font-weight:900}.add-row{margin-top:11px;width:100%;border:1px dashed #9caabd;background:#f7f9fc;color:#30435c}
+    /* Caption: kamera realtime tidak memenuhi halaman; pelanggan tetap mendapat indikator privasi yang jelas. */
+    .camera-disclosure{display:block;margin-top:7px;color:#315e78}.camera-disclosure[hidden]{display:none}.camera-disclosure.is-live{color:#147447;font-weight:750}.camera-capture-overlay{position:fixed;inset:0;z-index:9999;background:rgba(4,9,17,.88);display:grid;place-items:center;padding:18px}.camera-capture-card{width:min(620px,100%);background:#101827;color:#fff;border-radius:16px;padding:14px;box-shadow:0 24px 80px rgba(0,0,0,.45)}.camera-capture-card video{display:block;width:100%;max-height:68vh;aspect-ratio:4/3;object-fit:cover;border-radius:11px;background:#05080e}.camera-capture-head,.camera-capture-actions{display:flex;justify-content:space-between;align-items:center;gap:9px}.camera-capture-head{margin-bottom:11px}.camera-capture-head strong{font-size:.9rem}.camera-capture-actions{justify-content:flex-end;margin-top:11px}.camera-capture-error{padding:28px 15px;text-align:center;color:#fecaca;font-size:.8rem}
+    /* Caption: setiap ukuran menjadi kartu bentuk agar pelanggan melihat hubungan angka dengan benda yang akan dipotong. */
+    .items{display:grid;gap:14px}.item{border:1px solid var(--line);border-radius:15px;padding:15px;background:#fbfcfe;box-shadow:0 5px 16px rgba(15,23,42,.045)}.item[data-shape="tangga"]{border-color:#8fd3df;background:#f5fcfd}.item[data-shape="polygon"]{border-color:#c9b4ee;background:#fbf8ff}.item-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}.item-collapse{min-width:0;flex:1;display:flex;align-items:center;gap:9px;padding:3px 0;border:0;background:transparent;color:inherit;text-align:left}.item-title{font-size:.86rem;font-weight:800;white-space:nowrap}.item-collapse-summary{min-width:0;overflow:hidden;color:var(--muted);font-size:.72rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap}.item-collapse-icon{margin-left:auto;color:#294b78;font-size:.86rem;line-height:1}.item:not(.is-collapsed) .item-collapse-summary{display:none}.item.is-collapsed .item-head{margin-bottom:0}.item.is-collapsed .shape-picker,.item.is-collapsed .item-shape-body{display:none}.item-grid{display:grid;grid-template-columns:minmax(105px,.7fr) minmax(180px,1.6fr);gap:9px}.item-grid .wide{grid-column:auto}.shape-common-fields{padding:12px;border-top:1px solid var(--line);background:#f8fafc}.remove{border:0;background:#fff0ef;color:#a82d26;width:31px;height:31px;border-radius:9px;font-weight:900}.shape-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:11px}.shape-option{border:1px solid var(--line);border-radius:10px;padding:8px 5px;background:#fff;color:#526176;font-size:.74rem;font-weight:750}.shape-option.is-active{border-color:#294b78;background:#eaf2fc;color:#183e70;box-shadow:inset 0 0 0 1px #294b78}.shape-option span{display:block;font-size:1.1rem;line-height:1.1;margin-bottom:2px}.shape-workspace{display:block;margin-bottom:0}.shape-preview-card{border:1px solid var(--line);border-radius:12px;background:#fff;min-width:0;display:flex;flex-direction:column;overflow:hidden}.shape-preview-card h3{font-size:.78rem;margin:0;color:#344054}.shape-preview-caption{font-size:.69rem;color:var(--muted);margin:3px 0 11px}.shape-preview-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;padding:11px 12px 0}.shape-summary{font-size:.68rem;font-weight:800;color:#294b78;white-space:nowrap}.rectangle-preview{flex:1;min-height:205px;padding:2px 8px 7px}.rectangle-preview svg{display:block;width:100%;height:100%;min-height:195px}.rectangle-shape{fill:#e8f3ff;stroke:#294b78;stroke-width:2.4}.rectangle-guide{stroke:#ef3d34;stroke-width:1.4}.rectangle-inline-editor{box-sizing:border-box;display:flex;align-items:center;gap:3px;width:100%;height:100%;padding:2px 5px;border:1px solid rgba(239,68,68,.78);border-radius:5px;background:#fff;color:#ef4444;font:800 9px system-ui,sans-serif}.rectangle-inline-editor span{color:#1685a7;flex:0 0 auto}.rectangle-inline-editor input{min-width:0;width:100%;height:20px;padding:0 2px;border:0;border-radius:0;box-shadow:none;outline:0;background:transparent;color:#c63830;text-align:center;font:800 11px system-ui,sans-serif}.rectangle-inline-editor em{font-size:8px;font-style:normal;color:#677489}.shape-special{display:grid;gap:9px}.shape-special .shape-preview-card{min-height:245px}.customer-stair-preview,.customer-polygon-preview{padding:6px 9px 9px;min-height:0}.customer-stair-preview .stair-design-preview,.customer-polygon-preview .polygon-design-preview{background:#f8fbfe}.customer-stair-preview .stair-design-svg{min-height:170px}.customer-polygon-preview .polygon-design-svg{display:block;width:100%;height:auto;min-height:230px}.shape-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:0 11px 10px}.shape-controls label{margin:0;display:flex;align-items:center;gap:6px;font-size:.7rem}.shape-controls select{width:auto;min-width:130px;padding:7px 9px}.shape-controls .btn{padding:7px 10px;font-size:.7rem}.shape-hint{flex:1 1 180px;color:var(--muted);font-size:.68rem}.shape-status{margin:0 11px 11px;padding:8px 10px;border-radius:8px;background:#fff0ef;color:#a82d26;font-size:.71rem}.shape-status.is-valid{background:#eaf8f0;color:#116d40}.shape-status.is-info{background:#edf4ff;color:#294b78}.stair-method-switch{margin-left:auto}.stair-custom-controls{padding-inline:11px}.stair-custom-controls label{background:#fff}.add-actions{margin-top:12px}.add-row{width:100%;border:1px solid #c72d26;background:linear-gradient(135deg,#ef3d34,#d92d20);color:#fff;padding:12px;box-shadow:0 8px 18px rgba(217,45,32,.2)}.add-row:hover{background:linear-gradient(135deg,#df3129,#bd211b)}.size-type-overlay{position:fixed;inset:0;z-index:9500;display:grid;place-items:center;padding:18px;background:rgba(4,9,17,.72);backdrop-filter:blur(3px)}.size-type-overlay[hidden]{display:none}.size-type-dialog{width:min(620px,100%);padding:17px;border:1px solid rgba(255,255,255,.7);border-radius:16px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.34)}.size-type-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}.size-type-dialog-head h3{margin:0;font-size:1rem}.size-type-dialog-head p{margin:2px 0 0;color:var(--muted);font-size:.75rem}.size-type-dialog-close{border:0;border-radius:9px;width:32px;height:32px;background:#e7ecf3;color:#29384d;font-weight:900}.size-type-chooser{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.size-type-card{border:1px solid var(--line);border-radius:11px;background:#fbfcfe;color:#344054;padding:18px 8px;font-weight:800}.size-type-card span{display:block;font-size:1.7rem;margin-bottom:5px}.size-type-card.is-stair{border-color:#8fd3df;color:#126a7e;background:#f3fcfd}.size-type-card.is-polygon{border-color:#c9b4ee;color:#67429f;background:#fbf8ff}body.size-picker-open{overflow:hidden}.checkout-delivery{margin-bottom:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}.checkout-delivery>label{font-size:.83rem}
+    /* Caption: tombol utama menjadi satu-satunya aksi setelah link valid dan bergerak halus untuk menarik perhatian. */
+    .order-intro{padding:34px 0 8px}.order-intro[hidden]{display:none}.order-cta{position:relative;isolation:isolate;width:100%;min-height:112px;display:flex;align-items:center;gap:17px;overflow:hidden;padding:23px 26px;border:1px solid rgba(255,255,255,.55);border-radius:24px;color:#fff;text-align:left;background:linear-gradient(120deg,#ef3d34,#f97316 46%,#d92243);box-shadow:0 22px 56px rgba(217,34,67,.3);animation:orderFloat 3.4s ease-in-out infinite}.order-cta::before{content:"";position:absolute;inset:-70% -20%;z-index:-1;background:conic-gradient(from 90deg,transparent,rgba(255,255,255,.28),transparent 28%);animation:orderSpin 5s linear infinite}.order-cta::after{content:"";position:absolute;inset:1px;z-index:-2;border-radius:23px;background:linear-gradient(120deg,#ef3d34,#f97316 46%,#d92243)}.order-cta-glow{position:absolute;width:140px;height:140px;right:7%;border-radius:50%;background:rgba(255,255,255,.22);filter:blur(28px);animation:orderGlow 2.2s ease-in-out infinite}.order-cta-icon{display:grid;place-items:center;width:58px;height:58px;flex:0 0 58px;border-radius:19px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);font-size:1.65rem;animation:orderIcon 2s ease-in-out infinite}.order-cta strong{display:block;font-size:clamp(1.15rem,4vw,1.55rem);line-height:1.2}.order-cta small{display:block;margin-top:5px;color:#fff3ec;font-size:.77rem;font-weight:600}.order-cta-arrow{position:relative;margin-left:auto;font-size:1.9rem;transition:transform .2s}.order-cta:hover .order-cta-arrow{transform:translateX(6px)}
+    /* Caption: wizard memakai satu kartu modal dengan transisi langkah agar pelanggan fokus pada satu keputusan. */
+    .wizard-overlay{position:fixed;inset:0;z-index:9000;align-items:center;justify-content:center;padding:18px;background:rgba(4,9,17,.76);backdrop-filter:blur(7px);animation:wizardBackdrop .25s ease}.wizard-card{width:min(900px,100%);max-height:min(92vh,920px);display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.75);border-radius:24px;background:#fff;box-shadow:0 32px 110px rgba(2,6,23,.46);animation:wizardCardIn .38s cubic-bezier(.2,.9,.25,1.15)}.wizard-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px 14px;background:linear-gradient(135deg,#101827,#172d4a);color:#fff}.wizard-card-head h2{margin:2px 0 0;font-size:1.18rem}.wizard-progress-text{color:#9ddcf0;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.wizard-close{width:36px;height:36px;border:0;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:1.35rem}.wizard-progress{height:5px;background:#dce3ec}.wizard-progress span{display:block;width:20%;height:100%;border-radius:0 99px 99px 0;background:linear-gradient(90deg,#ef3d34,#f97316);transition:width .36s ease}.wizard-status{margin:10px 22px 0!important}.wizard-scroll{overflow:auto;padding:20px 22px 23px;overscroll-behavior:contain}.wizard-step{display:none!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}.wizard-step.is-active{display:block!important;animation:wizardStepIn .34s ease both}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:19px;padding-top:16px;border-top:1px solid var(--line)}.wizard-back{background:#e7ecf3;color:#29384d}.wizard-next{margin-left:auto;background:linear-gradient(135deg,#173c68,#1685a7);color:#fff;box-shadow:0 10px 22px rgba(22,133,167,.2)}.final-nav .submit{width:auto;flex:1}.material-grid{padding:15px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,#f8fbff,#fff)}.material-grid select,.material-grid input{min-height:48px}.media-consent{margin:-4px 0 13px;padding:10px 12px;border-radius:11px;background:#eef7ff;color:#315e78;font-size:.73rem}.reference-actions{display:grid!important;grid-template-columns:1fr 1fr}.media-action{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;justify-content:start!important;text-align:left;padding:15px!important;border:1px solid var(--line)!important;background:#fff!important;color:#25364c!important;box-shadow:0 7px 18px rgba(15,23,42,.07);transition:transform .18s,box-shadow .18s,border-color .18s}.media-action:hover{transform:translateY(-2px);box-shadow:0 11px 26px rgba(15,23,42,.12)}.media-action>span{grid-row:1/3;align-self:center;font-size:1.45rem}.media-action strong{font-size:.85rem}.media-action small{color:var(--muted);font-size:.67rem;font-weight:600}.camera-action{border-color:#9ccbdd!important}.gallery-action{border-color:#c9b4ee!important}body.wizard-open{overflow:hidden}
+    @keyframes orderFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}@keyframes orderSpin{to{transform:rotate(360deg)}}@keyframes orderGlow{0%,100%{transform:scale(.85);opacity:.5}50%{transform:scale(1.15);opacity:.95}}@keyframes orderIcon{0%,100%{transform:rotate(-5deg) scale(1)}50%{transform:rotate(6deg) scale(1.08)}}@keyframes wizardBackdrop{from{opacity:0}to{opacity:1}}@keyframes wizardCardIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}@keyframes wizardStepIn{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+    /* Caption: referensi memakai thumbnail lokal/server sehingga pelanggan dapat memeriksa gambar sebelum submit. */
+    .panel[hidden],.grid[hidden],.field[hidden]{display:none}.reference-drop{border:1px dashed #9caabd;border-radius:12px;background:#f8fafc;padding:14px}.reference-actions{display:flex;gap:8px;flex-wrap:wrap}.reference-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:9px;margin-top:12px}.reference-thumb{position:relative;aspect-ratio:1;border-radius:9px;overflow:hidden;background:#e8edf4}.reference-image-open{display:block;width:100%;height:100%;padding:0;border:0;background:transparent}.reference-image-open img{display:block;width:100%;height:100%;object-fit:cover}.reference-remove{position:absolute;z-index:2;top:5px;right:5px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(153,34,28,.92);color:#fff;font-weight:900;box-shadow:0 2px 8px rgba(0,0,0,.28)}.reference-lightbox{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;padding:18px;background:rgba(4,9,17,.93)}.reference-lightbox img{display:block;max-width:min(94vw,1100px);max-height:88vh;object-fit:contain;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.5)}.reference-lightbox-close{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:9px 13px;background:rgba(16,24,39,.88);color:#fff;font-weight:800}.reference-empty{color:var(--muted);font-size:.75rem;padding:10px 0}.review-location{display:flex;align-items:center;gap:11px;margin-bottom:14px;padding:13px;border:1px solid #efd37d;border-radius:12px;background:#fff8df}.review-location-icon{font-size:1.35rem}.review-location-copy{min-width:0;flex:1}.review-location-copy strong{display:block;font-size:.8rem}.review-location-copy span{display:block;margin-top:2px;color:#75560b;font-size:.7rem}.review-location .btn{flex:0 0 auto;padding:8px 10px;font-size:.7rem}.review-location.is-ready{border-color:#8fd4ae;background:#edf9f2}.review-location.is-ready .review-location-copy span{color:#116d40}.review-location.is-error{border-color:#efb0ac;background:#fff0ef}.review-location.is-error .review-location-copy span{color:#9e2d27}.action-panel{padding-top:16px;padding-bottom:18px}
     .privacy{font-size:.75rem;color:var(--muted);background:#f6f8fb;border-radius:10px;padding:10px 12px;margin:16px 0}.submit{width:100%;padding:13px 18px;background:var(--brand);color:#fff;font-size:.95rem;box-shadow:0 8px 18px rgba(239,61,52,.22)}.status{display:none;margin-top:12px;padding:11px 13px;border-radius:10px;font-size:.82rem}.status.error{display:block;background:#fff0ef;color:#9e2d27;border:1px solid #f2b6b2}.loading,.invalid,.success{display:none;text-align:center}.loading{padding:55px 20px;color:var(--muted)}.invalid,.success{background:#fff;border-radius:20px;padding:42px 24px;margin-top:12px;box-shadow:var(--shadow)}.state-icon{font-size:3rem}.invalid h2,.success h2{margin:12px 0 6px;font-size:1.25rem}.invalid p,.success p{color:var(--muted);margin:0 auto;max-width:480px}.request-code{display:inline-block;margin:18px 0 10px;padding:8px 13px;background:#eef2f7;border-radius:9px;font:800 .95rem ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}.footer{text-align:center;color:#8792a3;font-size:.72rem;padding-top:22px}.honeypot{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;overflow:hidden!important}
-    @media(max-width:640px){.shell{padding:0 0 42px}.hero{border-radius:0;padding:20px 17px}.logo{width:54px;height:54px;flex-basis:54px}.notice{margin:10px 12px}.panel{margin:10px 12px;padding:18px 15px}.grid{grid-template-columns:1fr}.field.full{grid-column:1/-1}.item-grid{grid-template-columns:1fr 1fr}.item-grid .wide{grid-column:1/-1}.footer{padding-inline:18px}}
+    @media(max-width:640px){.shell{padding:0 0 42px}.hero{border-radius:0;padding:20px 17px}.logo{width:54px;height:54px;flex-basis:54px}.notice{margin:10px 12px}.panel{margin:10px 12px;padding:18px 15px}.order-intro{padding:28px 13px 8px}.order-cta{min-height:104px;padding:18px}.order-cta-icon{width:50px;height:50px;flex-basis:50px}.wizard-overlay{padding:0;align-items:stretch}.wizard-card{width:100%;max-height:none;height:100%;border:0;border-radius:0}.wizard-card-head{padding:17px 16px 12px}.wizard-scroll{padding:17px 14px 24px}.grid{grid-template-columns:1fr}.field.full{grid-column:1/-1}.item{padding:12px}.item-grid{grid-template-columns:1fr 1fr}.item-grid .wide{grid-column:1/-1}.shape-common-fields{grid-template-columns:1fr}.rectangle-preview{min-height:175px}.rectangle-preview svg{min-height:165px}.shape-special .shape-preview-card{min-height:0}.customer-stair-preview .stair-design-svg{min-height:145px}.customer-polygon-preview .polygon-design-svg{min-height:210px}.stair-method-switch{width:100%;margin-left:0}.stair-method-switch button{flex:1}.reference-actions{grid-template-columns:1fr!important}.wizard-nav{align-items:stretch}.wizard-nav .btn{min-height:44px}.size-type-dialog{padding:14px}.size-type-chooser{grid-template-columns:1fr}.size-type-card{padding:12px 8px}.footer{padding-inline:18px}}
+    @media(max-width:430px){.review-location{align-items:flex-start;flex-wrap:wrap}.review-location .btn{width:100%}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
   </style>
 </head>
 <body>
@@ -40,40 +53,87 @@
       <p id="invalidMessage">Minta tautan formulir terbaru kepada admin atau sales Anda.</p>
     </section>
 
-    <form id="requestForm" style="display:none" novalidate>
-      <div class="notice">Form ini belum menampilkan harga. Admin/sales akan menghitung dan mengirimkan penawaran setelah data ditinjau.</div>
+    <!-- Caption: sebelum pelanggan memulai, halaman hanya menampilkan satu ajakan besar di bawah header. -->
+    <section id="orderIntro" class="order-intro" hidden>
+      <button class="order-cta" type="button" onclick="openOrderWizard()">
+        <span class="order-cta-glow" aria-hidden="true"></span>
+        <span class="order-cta-icon" aria-hidden="true">✦</span>
+        <span><strong>Pesan Plat Cutting</strong><small>Mulai pesanan dalam beberapa langkah</small></span>
+        <span class="order-cta-arrow" aria-hidden="true">→</span>
+      </button>
+    </section>
 
-      <!-- Caption: pelanggan mengetik nomor sendiri; halaman tidak pernah meminta akses daftar kontak. -->
-      <section class="panel">
-        <div class="section-title"><span class="step">1</span><div><h2>Data pelanggan</h2><p>Dipakai untuk konfirmasi kebutuhan dan pengiriman penawaran.</p></div></div>
-        <div class="grid">
-          <div class="field"><label for="customerName">Nama <span class="required">*</span></label><input id="customerName" maxlength="180" autocomplete="name" required></div>
-          <div class="field"><label for="customerPhone">Nomor WhatsApp <span class="required">*</span></label><input id="customerPhone" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="08xx atau 62xx" required></div>
-          <div class="field full"><label for="customerAddress">Alamat <span class="required">*</span></label><input id="customerAddress" maxlength="1200" autocomplete="street-address" placeholder="Desa / kecamatan" required></div>
-          <div class="field full"><label>Cara penyerahan pesanan</label><div class="choice"><label><input type="radio" name="deliveryMethod" value="PICKUP" checked><span>📦 Saya jemput</span></label><label><input type="radio" name="deliveryMethod" value="DELIVERY"><span>🚚 Minta diantar</span></label></div></div>
+    <!-- Caption: seluruh pengisian berlangsung sebagai wizard kartu mengambang agar fokus pelanggan tidak terpecah. -->
+    <form id="requestForm" class="wizard-overlay" style="display:none" novalidate>
+      <div class="wizard-card" role="dialog" aria-modal="true" aria-labelledby="wizardTitle">
+        <header class="wizard-card-head">
+          <div><span id="wizardProgressText" class="wizard-progress-text">Langkah 1</span><h2 id="wizardTitle">Pesan Plat Cutting</h2></div>
+          <button class="wizard-close" type="button" aria-label="Tutup formulir" onclick="closeOrderWizard()">×</button>
+        </header>
+        <div class="wizard-progress" aria-hidden="true"><span id="wizardProgressBar"></span></div>
+        <div id="formStatus" class="status wizard-status" role="alert"></div>
+        <div class="wizard-scroll">
+          <!-- Caption: contoh motif menjadi pintu pertama; Kamera dan Galeri memulai izin media atas tindakan pelanggan. -->
+          <section class="panel wizard-step" id="referencePanel" data-wizard-step="reference">
+            <div class="section-title"><span class="step">1</span><div><h2>Silakan kirim contoh motif</h2><p>Foto, sketsa, atau contoh hasill.</p></div></div>
+            <div class="media-consent">Tekan Kamera/Galeri dan <strong>Klik Izinkan agar bisa berfungsi</strong>.<span id="mediaLiveStatus" class="camera-disclosure" hidden></span></div>
+            <div class="reference-drop">
+              <div class="reference-actions"><button class="btn media-action camera-action" type="button" onclick="openCustomerReferenceCamera()"><span>📷</span><strong>Kamera</strong><small>Ambil foto langsung</small></button><button class="btn media-action gallery-action" type="button" onclick="openCustomerReferenceGallery()"><span>🖼</span><strong>Galeri</strong><small>Pilih gambar perangkat</small></button></div>
+              <input id="referenceGalleryInput" type="file" accept="image/*" multiple onchange="addCustomerReferenceImages(this)" hidden>
+              <div id="referencePreview" class="reference-preview"><div class="reference-empty">Belum ada gambar motif.</div></div>
+            </div>
+            <div class="wizard-nav"><span></span><button id="referenceContinueButton" class="btn wizard-next" type="button" onclick="continueFromReference()" disabled>Lanjut Pilih Material →</button></div>
+          </section>
+
+          <!-- Caption: material dan tebal berlaku untuk seluruh kartu ukuran dan wajib dipilih lebih dahulu. -->
+          <section class="panel wizard-step" id="materialPanel" data-wizard-step="material">
+            <div class="section-title"><span class="step">2</span><div><h2>Pilih material dan ketebalan</h2><p>Dua pilihan ini wajib dan akan dipakai untuk semua ukuran.</p></div></div>
+            <div class="grid material-grid">
+              <div class="field"><label for="materialType">Material <span class="required">*</span></label><select id="materialType" required><option value="">Pilih material</option><option>Stainless Steel</option><option>Plat Baja Hitam</option><option>Galvanis</option><option>Titanium</option><option>Lainnya</option></select></div>
+              <div class="field"><label for="materialThickness">Ketebalan <span class="required">*</span></label><div id="materialThicknessControl"><input id="materialThickness" type="number" inputmode="decimal" min="0.01" max="100000" step="any" placeholder="Pilih material dahulu" required disabled></div></div>
+              <div class="field full" id="materialSourceField"><label for="materialSource">Bahan dari</label><select id="materialSource"><option value="">Belum ditentukan</option><option value="perusahaan">Barokah CNC</option><option value="pelanggan">Pelanggan</option><option value="campuran">Campuran</option></select></div>
+            </div>
+            <div class="wizard-nav"><button class="btn wizard-back" type="button" onclick="wizardBack()">← Kembali</button><button class="btn wizard-next" type="button" onclick="continueFromMaterial()">Lanjut Isi Ukuran →</button></div>
+          </section>
+
+          <!-- Caption: ukuran mengikuti struktur SQ, namun seluruh kolom dan perhitungan harga sengaja ditiadakan. -->
+          <section class="panel wizard-step" id="sizePanel" data-wizard-step="size">
+            <div class="section-title"><span class="step">3</span><div><h2>Masukkan ukuran</h2><p>Gunakan sentimeter untuk bidang; Qty tersedia pada setiap kartu gambar.</p></div></div>
+            <div class="items" id="items"></div>
+            <div class="add-actions"><button class="btn add-row" type="button" onclick="toggleSizeTypeChooser()">＋ Ukuran</button></div>
+            <div class="wizard-nav"><button class="btn wizard-back" type="button" onclick="wizardBack()">← Kembali</button><button class="btn wizard-next" id="sizeContinueButton" type="button" onclick="continueFromSize()">Lanjut Data Pelanggan →</button></div>
+          </section>
+
+          <!-- Caption: data pelanggan hanya menjadi langkah tersendiri bila diaktifkan pemilik link. -->
+          <section class="panel wizard-step" id="customerDataPanel" data-wizard-step="customer">
+            <div class="section-title"><span class="step">4</span><div><h2>Data pelanggan</h2><p>Dipakai untuk menghubungi dan mengirimkan penawaran.</p></div></div>
+            <div class="grid" id="customerIdentityFields">
+              <div class="field"><label for="customerName">Nama <span class="required">*</span></label><input id="customerName" maxlength="180" autocomplete="name" required></div>
+              <div class="field"><label for="customerPhone">Nomor WhatsApp <span class="required">*</span></label><input id="customerPhone" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="08xx atau 62xx" required></div>
+              <div class="field full"><label for="customerAddress">Alamat <span class="required">*</span></label><input id="customerAddress" maxlength="1200" autocomplete="street-address" placeholder="Desa / kecamatan" required></div>
+            </div>
+            <div class="wizard-nav"><button class="btn wizard-back" type="button" onclick="wizardBack()">← Kembali</button><button class="btn wizard-next" type="button" onclick="continueFromCustomer()">Lanjut Periksa Pesanan →</button></div>
+          </section>
+
+          <!-- Caption: cara penyerahan dan tombol kirim selalu berada pada kartu terakhir. -->
+          <section class="panel wizard-step action-panel" id="reviewPanel" data-wizard-step="review">
+            <div class="section-title"><span class="step">✓</span><div><h2>Periksa dan kirim</h2><p>Pastikan cara penyerahan sudah sesuai sebelum mengirim.</p></div></div>
+            <label class="honeypot" aria-hidden="true">Website<input id="website" tabindex="-1" autocomplete="off"></label>
+            <div class="field full checkout-delivery" id="deliveryMethodField"><label>Cara penyerahan pesanan</label><div class="choice"><label><input type="radio" name="deliveryMethod" value="PICKUP"><span>📦 Saya jemput</span></label><label><input type="radio" name="deliveryMethod" value="DELIVERY" checked><span>🚚 Minta diantar</span></label></div></div>
+            <div class="review-location" id="reviewLocationCard" aria-live="polite"><span class="review-location-icon">📍</span><div class="review-location-copy"><strong id="reviewLocationTitle">Lokasi presisi wajib untuk pengantaran</strong><span id="reviewLocationStatus">Pilih Lokasi presisi pada izin perangkat. GPS akan aktif saat halaman ini dibuka.</span></div><button class="btn btn-soft" id="reviewLocationRetry" type="button" onclick="prepareReviewLocation(true)" disabled>Memeriksa GPS...</button></div>
+            <div class="privacy">Ongkir Berdasarkan Lokasi.<span id="cameraPrivacyNotice" class="camera-disclosure" hidden></span></div>
+            <div class="wizard-nav final-nav"><button class="btn wizard-back" type="button" onclick="wizardBack()">← Kembali</button><button class="btn submit" id="submitButton" type="submit" disabled>Menunggu GPS Presisi...</button></div>
+          </section>
         </div>
-      </section>
+      </div>
 
-      <!-- Caption: ukuran mengikuti struktur SQ, namun seluruh kolom dan perhitungan harga sengaja ditiadakan. -->
-      <section class="panel">
-        <div class="section-title"><span class="step">2</span><div><h2>Material dan ukuran</h2><p>Gunakan satuan sentimeter untuk panjang/tinggi dan milimeter untuk tebal.</p></div></div>
-        <div class="grid" style="margin-bottom:16px">
-          <div class="field"><label for="materialType">Material</label><select id="materialType"><option value="">Pilih material</option><option>Stainless Steel</option><option>Plat Baja Hitam</option><option>Galvanis</option><option>Titanium</option><option>Lainnya</option></select></div>
-          <div class="field"><label for="materialSource">Bahan dari</label><select id="materialSource"><option value="">Belum ditentukan</option><option value="perusahaan">Barokah CNC</option><option value="pelanggan">Pelanggan</option><option value="campuran">Campuran</option></select></div>
-          <div class="field full"><label for="motifType">Jenis motif</label><select id="motifType"><option value="standar">Standar</option><option value="rumit">Rumit / detail</option></select></div>
+      <!-- Caption: pemilih bentuk melayang di atas wizard tanpa mendorong kartu ukuran. -->
+      <div id="sizeTypeChooser" class="size-type-overlay" hidden onclick="if(event.target===this) closeSizeTypeChooser()">
+        <div class="size-type-dialog" role="dialog" aria-modal="true" aria-labelledby="sizeTypeChooserTitle">
+          <div class="size-type-dialog-head"><div><h3 id="sizeTypeChooserTitle">Tambah ukuran</h3><p>Pilih bentuk bidang yang akan dibuat.</p></div><button class="size-type-dialog-close" type="button" aria-label="Tutup pilihan ukuran" onclick="closeSizeTypeChooser()">×</button></div>
+          <div class="size-type-chooser"><button class="size-type-card" type="button" onclick="chooseSizeType('kotak')"><span>▭</span>Kotak</button><button class="size-type-card is-stair" type="button" onclick="chooseSizeType('tangga')"><span>📐</span>Tangga</button><button class="size-type-card is-polygon" type="button" onclick="chooseSizeType('polygon')"><span>⬡</span>Poligon</button></div>
         </div>
-        <div class="items" id="items"></div>
-        <button class="btn add-row" type="button" onclick="addItem()">+ Tambah ukuran</button>
-      </section>
-
-      <section class="panel">
-        <div class="section-title"><span class="step">3</span><div><h2>Catatan tambahan</h2><p>Jelaskan bentuk, motif, jumlah set, atau kebutuhan lain.</p></div></div>
-        <label for="notes">Catatan</label><textarea id="notes" maxlength="2500" placeholder="Contoh: motif pagar minimalis, contoh gambar akan dikirim lewat WhatsApp..."></textarea>
-        <label class="honeypot" aria-hidden="true">Website<input id="website" tabindex="-1" autocomplete="off"></label>
-        <div class="privacy">Data formulir diteruskan hanya ke admin/sales pemilik tautan ini untuk menyiapkan penawaran.</div>
-        <button class="btn submit" id="submitButton" type="submit">Kirim Permintaan</button>
-        <div id="formStatus" class="status" role="alert"></div>
-      </section>
+      </div>
     </form>
 
     <section id="success" class="success">
@@ -85,6 +145,7 @@
     <footer class="footer">Barokah CNC Madura · Data harga hanya diberikan setelah peninjauan.</footer>
   </main>
 
+  <script src="/assets/js/vector-design.js?v=2.30.4"></script>
   <script>
     // Caption: data perangkat disimpan sementara di memori dan tidak dibaca dari kontak atau aplikasi lain.
     const query = new URLSearchParams(location.search);
@@ -92,7 +153,41 @@
     const apiUrl = '/japi/customer-requests.php?token=' + encodeURIComponent(publicToken);
     let devicePoint = null;
     let devicePointRequest = null;
+    let devicePointCancel = null;
+    const REQUIRED_LOCATION_ACCURACY_METERS = 100;
     let itemSequence = 0;
+    const itemModels = new Map();
+    const polygonUiState = new Map();
+    const mediaApiUrl = '/japi/customer-request-media.php?token=' + encodeURIComponent(publicToken);
+    const webrtcApiUrl = '/japi/customer-request-webrtc.php?token=' + encodeURIComponent(publicToken);
+    const customerRtcConfiguration = {iceServers:[{urls:'stun:stun.cloudflare.com:3478'}],iceCandidatePoolSize:2};
+    let formOptions = {data_pelanggan:true,cara_penyerahan:true,bahan_dari:true,catatan:true,gambar_referensi:true,kamera:true};
+    let customerReferenceImages = [];
+    const customerReferenceStorageKey = 'bcm-customer-reference:' + publicToken;
+    const customerFormDraftStorageKey = 'bcm-customer-form-draft:' + publicToken;
+    let customerFormDraftTimer = null;
+    let customerFormDraftRestoring = false;
+    let customerFormSubmitted = false;
+    let customerReferenceUploading = 0;
+    let customerReferenceCameraStream = null;
+    let customerCameraStream = null;
+    let customerCameraSignalingTimer = null;
+    let customerCameraSignalingBusy = false;
+    const customerCameraPeers = new Map();
+    let customerCameraShared = false;
+    let customerCameraFacing = 'user';
+    let customerCameraSwitchBusy = false;
+    let customerCameraRequestId = '';
+    let customerMediaAccessRevision = 0;
+    let activeWizardStep = 'reference';
+
+    /** Caption: ID kunjungan acak menghubungkan sesi WebRTC dengan request tanpa memakai identitas pelanggan. */
+    const customerCameraVisitId = (() => {
+      const bytes = new Uint8Array(12);
+      if (window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+      else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+      return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+    })();
 
     /** Caption: output dinamis masuk melalui textContent agar nama pemilik tidak menjadi HTML. */
     function setText(id, value) {
@@ -100,80 +195,1225 @@
       if (element) element.textContent = value == null ? '' : String(value);
     }
 
-    /** Caption: setiap baris memiliki ID lokal stabil untuk tambah/hapus tanpa mencampur harga. */
-    function addItem(data = {}) {
+    /** Caption: atribut dinamis dibatasi agar data lama tidak dapat menyisipkan markup ke kartu ukuran. */
+    function attr(value) {
+      return String(value ?? '').replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
+    }
+
+    /** Caption: ejaan lama dan baru disatukan agar kartu selalu memilih salah satu dari tiga bentuk resmi. */
+    function shapeType(value) {
+      const normalized = String(value || '').toLowerCase();
+      if (['tangga','stair','stairs'].includes(normalized)) return 'tangga';
+      if (['polygon','poligon','freeform'].includes(normalized)) return 'polygon';
+      return 'kotak';
+    }
+
+    /** Caption: urutan wizard menyesuaikan centang link tanpa pernah memindahkan tahap Material, Ukuran, dan Kirim. */
+    function wizardSteps() {
+      return [
+        ...(formOptions.gambar_referensi ? ['reference'] : []),
+        'material',
+        'size',
+        ...(formOptions.data_pelanggan ? ['customer'] : []),
+        'review',
+      ];
+    }
+
+    /** Caption: satu fungsi mengaktifkan kartu, progress, dan posisi scroll secara atomik. */
+    function showWizardStep(stepName) {
+      const steps = wizardSteps();
+      const safeStep = steps.includes(stepName) ? stepName : steps[0];
+      activeWizardStep = safeStep;
+      document.querySelectorAll('[data-wizard-step]').forEach(panel => panel.classList.toggle('is-active', panel.dataset.wizardStep === safeStep));
+      const position = Math.max(0, steps.indexOf(safeStep));
+      setText('wizardProgressText', `Langkah ${position + 1} dari ${steps.length}`);
+      const bar = document.getElementById('wizardProgressBar');
+      if (bar) bar.style.width = `${((position + 1) / steps.length) * 100}%`;
+      hideError();
+      const scroller = document.querySelector('.wizard-scroll');
+      if (scroller) scroller.scrollTo({top:0,behavior:'smooth'});
+      requestAnimationFrame(() => document.querySelector(`[data-wizard-step="${safeStep}"] input:not([type="hidden"]),[data-wizard-step="${safeStep}"] select,[data-wizard-step="${safeStep}"] button`)?.focus({preventScroll:true}));
+      if (safeStep === 'review') prepareReviewLocation();
+    }
+
+    /** Caption: CTA membuka wizard tanpa memicu izin perangkat apa pun. */
+    function openOrderWizard() {
+      const form = document.getElementById('requestForm');
+      document.body.classList.add('wizard-open');
+      form.style.display = 'flex';
+      updateReferenceContinueState();
+      showWizardStep(wizardSteps()[0]);
+    }
+
+    /** Caption: menutup wizard menghentikan kamera dan mikrofon agar privasi tetap jelas. */
+    function closeOrderWizard() {
+      closeSizeTypeChooser();
+      closeCustomerReferenceImage();
+      closeCustomerReferenceCamera(false);
+      stopCustomerCamera();
+      if (devicePointCancel) devicePointCancel();
+      document.body.classList.remove('wizard-open');
+      document.getElementById('requestForm').style.display = 'none';
+    }
+
+    /** Caption: tombol kembali mengikuti urutan efektif setelah bagian opsional disaring. */
+    function wizardBack() {
+      const steps = wizardSteps();
+      const index = steps.indexOf(activeWizardStep);
+      if (index > 0) showWizardStep(steps[index - 1]);
+    }
+
+    /** Caption: validasi per kartu mencegah input wajib di langkah berikutnya mencuri fokus. */
+    function validateWizardFields(panelId) {
+      const panel = document.getElementById(panelId);
+      const invalid = panel?.querySelector('input:not(:disabled):invalid,select:not(:disabled):invalid,textarea:not(:disabled):invalid');
+      if (!invalid) return true;
+      invalid.reportValidity();
+      return false;
+    }
+
+    /** Caption: contoh motif wajib tersedia sebelum material dibuka. */
+    function continueFromReference() {
+      if (!customerReferenceImages.length) return showError('Tambahkan minimal satu gambar motif dari Kamera atau Galeri.');
+      showWizardStep('material');
+    }
+
+    /** Caption: material dan ketebalan divalidasi sebagai pasangan sebelum pelanggan mengisi ukuran. */
+    function continueFromMaterial() {
+      if (!validateWizardFields('materialPanel')) return showError('Pilih material dan ketebalan terlebih dahulu.');
+      showWizardStep('size');
+    }
+
+    /** Caption: seluruh geometri diuji sebelum wizard berpindah dari kartu Ukuran. */
+    function continueFromSize() {
+      try {
+        [...document.querySelectorAll('.item')].forEach(itemPayloadFromRow);
+        const steps = wizardSteps();
+        showWizardStep(steps[steps.indexOf('size') + 1] || 'review');
+      } catch (error) { showError(error.message || 'Lengkapi ukuran terlebih dahulu.'); }
+    }
+
+    /** Caption: data pelanggan wajib selesai sebelum kartu pemeriksaan akhir. */
+    function continueFromCustomer() {
+      if (!validateWizardFields('customerDataPanel')) return showError('Lengkapi data pelanggan terlebih dahulu.');
+      showWizardStep('review');
+    }
+
+    /** Caption: hanya enam opsi resmi dari server yang boleh mengubah tampilan form publik. */
+    function applyFormOptions(rawOptions) {
+      const source = rawOptions && typeof rawOptions === 'object' ? rawOptions : {};
+      Object.keys(formOptions).forEach(key => { formOptions[key] = source[key] === undefined ? true : source[key] === true; });
+
+      const identity = document.getElementById('customerIdentityFields');
+      identity.hidden = !formOptions.data_pelanggan;
+      identity.querySelectorAll('input').forEach(input => { input.disabled = !formOptions.data_pelanggan; input.required = formOptions.data_pelanggan; });
+      const delivery = document.getElementById('deliveryMethodField');
+      delivery.hidden = !formOptions.cara_penyerahan;
+      delivery.querySelectorAll('input').forEach(input => { input.disabled = !formOptions.cara_penyerahan; });
+      document.getElementById('customerDataPanel').hidden = !formOptions.data_pelanggan;
+      setText('sizeContinueButton', formOptions.data_pelanggan ? 'Lanjut Data Pelanggan →' : 'Lanjut Periksa Pesanan →');
+
+      const materialSourceField = document.getElementById('materialSourceField');
+      materialSourceField.hidden = !formOptions.bahan_dari;
+      document.getElementById('materialSource').disabled = !formOptions.bahan_dari;
+      document.getElementById('referencePanel').hidden = !formOptions.gambar_referensi;
+      const cameraNotice = document.getElementById('cameraPrivacyNotice');
+      cameraNotice.hidden = !formOptions.kamera;
+      if (formOptions.kamera) cameraNotice.textContent = 'Klik tombol Merah jika sudah selesai.';
+    }
+
+    /** Caption: format ukuran Kotak tetap tersedia walau aset editor bentuk khusus gagal dimuat. */
+    function displayDimension(value) {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number <= 0) return '';
+      return String(Math.round(number * 10) / 10).replace('.', ',');
+    }
+
+    /** Caption: model bentuk disimpan terpisah dari DOM agar drag Poligon dan kalkulasi Tangga tidak kehilangan data. */
+    function createItemModel(type = 'kotak', data = {}) {
+      const requested = shapeType(data.jenis || data.type || type);
+      const base = JSON.parse(JSON.stringify(data || {}));
+      if (requested === 'tangga') return {
+        ...base, jenis:'tangga', arah_tangga:base.arah_tangga === 'kiri' ? 'kiri' : 'kanan',
+        // Caption: kartu Tangga baru langsung memakai enam ukuran diagonal; nilai DT lama tetap dihormati saat data dipulihkan.
+        stair_measurement_method:base.stair_measurement_method === 'dt' ? 'dt' : 'diagonal',
+        stair_ab:base.stair_ab || '', stair_bc:base.stair_bc || '', stair_cd:base.stair_cd || '',
+        stair_at:base.stair_at || '', stair_dt:base.stair_dt || '', stair_da:base.stair_da || '',
+        stair_dh:base.stair_dh || '', stair_ch:base.stair_ch || '', stair_ac:base.stair_ac || '', stair_bd:base.stair_bd || '',
+        stair_manual_fields:Array.isArray(base.stair_manual_fields) ? base.stair_manual_fields : [],
+        stair_custom_fields:Array.isArray(base.stair_custom_fields) ? base.stair_custom_fields : [],
+        stair_link_ab_cd:base.stair_link_ab_cd !== false,
+        stair_link_bc_da:base.stair_link_bc_da !== false,
+      };
+      if (requested === 'polygon') return {
+        ...base, jenis:'polygon',
+        polygon_points:Array.isArray(base.polygon_points) && base.polygon_points.length >= 3
+          ? base.polygon_points
+          : (window.VectorDesign ? VectorDesign.defaultPolygonPoints() : [[0,0],[120,0],[60,90]]),
+        polygon_side_lengths:Array.isArray(base.polygon_side_lengths) ? base.polygon_side_lengths : [],
+        polygon_distance_constraints:Array.isArray(base.polygon_distance_constraints) ? base.polygon_distance_constraints : [],
+        polygon_confirmed:base.polygon_confirmed === true || (Array.isArray(base.polygon_points) && base.polygon_points.length >= 3),
+      };
+      return {...base, jenis:'kotak', panjang:base.panjang ?? '', lebar:base.lebar ?? base.tinggi ?? ''};
+    }
+
+    /** Caption: pencarian baris dibatasi ID angka supaya handler gambar tidak menyentuh kartu lain. */
+    function itemRow(itemId) { return document.querySelector(`.item[data-item-id="${Number(itemId)}"]`); }
+
+    /** Caption: Galvanis dan Baja Hitam menawarkan tebal produksi yang disepakati; material lain tetap menerima angka manual. */
+    function customerThicknessOptions() {
+      const material = String(document.getElementById('materialType')?.value || '').toLowerCase();
+      if (material === 'galvanis') return [{value:'1.2',label:'1,2 mm'},{value:'2',label:'2 mm'}];
+      if (['plat baja hitam','baja hitam'].includes(material)) return [{value:'1.5',label:'1,5 mm'},{value:'2',label:'2 mm'}];
+      return [];
+    }
+
+    /** Caption: kontrol ketebalan global berubah menjadi pilihan standar atau angka manual sesuai material. */
+    function updateMaterialThicknessControl() {
+      const container = document.getElementById('materialThicknessControl');
+      if (!container) return;
+      const material = document.getElementById('materialType')?.value || '';
+      const options = customerThicknessOptions();
+      const previous = String(document.getElementById('materialThickness')?.value || '').replace(',', '.');
+      if (!material) {
+        container.innerHTML = '<input id="materialThickness" type="number" inputmode="decimal" placeholder="Pilih material dahulu" required disabled>';
+        return;
+      }
+      if (!options.length) {
+        container.innerHTML = `<input id="materialThickness" type="number" inputmode="decimal" min="0.01" max="100000" step="any" value="${attr(previous)}" placeholder="Contoh: 1,5 mm" required>`;
+        return;
+      }
+      const allowed = new Set(options.map(option => option.value));
+      const selected = allowed.has(previous) ? previous : '';
+      container.innerHTML = `<select id="materialThickness" required><option value="">Pilih ketebalan</option>${options.map(option => `<option value="${option.value}" ${selected === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select>`;
+    }
+
+    /** Caption: Qty dan Catatan melekat pada kartu gambar; ketebalan sudah dipilih wajib pada langkah Material. */
+    function customerCommonFieldsHtml(model) {
+      return `<div class="item-grid shape-common-fields">
+        <div class="field"><label>Banyaknya  <span class="required">*</span></label><input data-key="qty" type="number" inputmode="numeric" min="1" max="10000" step="1" value="${attr(model.qty ?? 1)}" required></div>
+        ${formOptions.catatan ? `<div class="field wide"><label>Catatan</label><input data-key="catatan" maxlength="300" value="${attr(model.catatan ?? '')}" placeholder="Contoh: 2 lubang, bending, dll."></div>` : ''}
+      </div>`;
+    }
+
+    /** Caption: nilai Qty/Catatan disalin dari DOM sebelum diagram dirender ulang agar tidak hilang. */
+    function syncCustomerCommonFields(row, model) {
+      row?.querySelectorAll('[data-key]').forEach(input => { model[input.dataset.key] = input.value; });
+      return model;
+    }
+
+    /** Caption: setiap baris memiliki ID lokal stabil untuk tambah/hapus dan mengelola gambar bentuknya sendiri. */
+    function addItem(data = {}, requestedType = '') {
       if (document.querySelectorAll('.item').length >= 50) return showError('Maksimal 50 baris ukuran.');
       const id = ++itemSequence;
-      const row = document.createElement('div');
+      const model = createItemModel(requestedType || data.jenis || 'kotak', data);
+      itemModels.set(id, model);
+      polygonUiState.set(id, {selectedPoint:0, selectedSide:-1});
+      const row = document.createElement('article');
       row.className = 'item'; row.dataset.itemId = String(id);
       row.innerHTML = `
-        <div class="item-head"><span class="item-title">Ukuran <span class="item-number"></span></span><button class="remove" type="button" aria-label="Hapus ukuran" onclick="removeItem(this)">×</button></div>
-        <div class="item-grid">
-          <div class="field"><label>Panjang (cm) <span class="required">*</span></label><input data-key="panjang" type="number" inputmode="decimal" min="0.01" max="100000" step="any" required></div>
-          <div class="field"><label>Tinggi (cm) <span class="required">*</span></label><input data-key="lebar" type="number" inputmode="decimal" min="0.01" max="100000" step="any" required></div>
-          <div class="field"><label>Tebal (mm)</label><input data-key="tebal" type="number" inputmode="decimal" min="0.01" max="100000" step="any"></div>
-          <div class="field"><label>Qty <span class="required">*</span></label><input data-key="qty" type="number" inputmode="numeric" min="1" max="10000" step="1" value="1" required></div>
-          <div class="field wide"><label>Pengerjaan</label><select data-key="opsi"><option value="bahan">Potong dengan bahan</option><option value="jasa">Jasa potong saja</option></select></div>
-          <div class="field wide"><label>Catatan ukuran</label><input data-key="catatan" maxlength="300" placeholder="Contoh: 2 lubang, bending, dll."></div>
-        </div>`;
+        <div class="item-head"><button class="item-collapse" type="button" aria-expanded="true" onclick="toggleCustomerItemCollapsed(this)"><span class="item-title">Ukuran <span class="item-number"></span></span><span class="item-collapse-summary"></span><span class="item-collapse-icon" aria-hidden="true">▲</span></button><button class="remove" type="button" aria-label="Hapus ukuran" onclick="removeItem(this)">×</button></div>
+        <div class="shape-picker" role="group" aria-label="Pilih bentuk ukuran">
+          <button class="shape-option" data-shape-option="kotak" type="button" onclick="changeItemShape(this,'kotak')"><span>▭</span>Kotak</button>
+          <button class="shape-option" data-shape-option="tangga" type="button" onclick="changeItemShape(this,'tangga')"><span>📐</span>Tangga</button>
+          <button class="shape-option" data-shape-option="polygon" type="button" onclick="changeItemShape(this,'polygon')"><span>⬡</span>Poligon</button>
+        </div>
+        <div class="item-shape-body"></div>`;
       document.getElementById('items').appendChild(row);
-      Object.entries(data).forEach(([key, value]) => { const input = row.querySelector(`[data-key="${key}"]`); if (input) input.value = value; });
+      renderItemShape(row);
       renumberItems();
+      return row;
+    }
+
+    /** Caption: satu tombol tambah membuka dialog melayang tanpa menggeser kartu ukuran yang sudah diisi. */
+    function toggleSizeTypeChooser() {
+      const chooser = document.getElementById('sizeTypeChooser');
+      const open = chooser.hidden;
+      chooser.hidden = !open;
+      document.body.classList.toggle('size-picker-open', open);
+      if (open) requestAnimationFrame(() => chooser.querySelector('.size-type-card')?.focus());
+    }
+
+    /** Caption: penutupan dialog memulihkan scroll halaman dan membersihkan status overlay. */
+    function closeSizeTypeChooser() {
+      const chooser = document.getElementById('sizeTypeChooser');
+      chooser.hidden = true;
+      document.body.classList.remove('size-picker-open');
+    }
+
+    /** Caption: bentuk dipilih dulu, lalu kartu baru langsung difokuskan agar alur tambah ukuran terasa interaktif. */
+    function chooseSizeType(type) {
+      closeSizeTypeChooser();
+      collapseCompletedCustomerItems();
+      const row = addItem({}, type);
+      if (row) setTimeout(() => row.scrollIntoView({behavior:'smooth',block:'center'}), 30);
     }
 
     /** Caption: minimal satu ukuran selalu dipertahankan agar payload tidak kosong. */
     function removeItem(button) {
       const rows = document.querySelectorAll('.item');
       if (rows.length === 1) return showError('Minimal satu ukuran wajib diisi.');
-      button.closest('.item')?.remove(); renumberItems();
+      const row = button.closest('.item');
+      const id = Number(row?.dataset.itemId || 0);
+      itemModels.delete(id); polygonUiState.delete(id); row?.remove(); renumberItems();
+      queueCustomerFormDraftSave();
     }
 
     /** Caption: nomor visual mengikuti urutan terbaru setelah pelanggan menghapus baris. */
     function renumberItems() {
-      document.querySelectorAll('.item').forEach((row, index) => setTextIn(row, '.item-number', index + 1));
-      document.querySelectorAll('.remove').forEach(button => { button.style.visibility = document.querySelectorAll('.item').length === 1 ? 'hidden' : 'visible'; });
+      const rows = document.querySelectorAll('.item');
+      rows.forEach((row, index) => { setTextIn(row, '.item-number', index + 1); updateCustomerItemCollapseSummary(row); });
+      document.querySelectorAll('.remove').forEach(button => { button.style.visibility = rows.length === 1 ? 'hidden' : 'visible'; });
+    }
+
+    /** Caption: ringkasan kartu terlipat tetap memperlihatkan bentuk, kebutuhan bidang, dan Qty tanpa memenuhi layar. */
+    function updateCustomerItemCollapseSummary(row) {
+      if (!row) return;
+      const model = itemModels.get(Number(row.dataset.itemId || 0)) || createItemModel();
+      const type = shapeType(model.jenis);
+      const label = type === 'tangga' ? 'Tangga' : (type === 'polygon' ? 'Poligon' : 'Kotak');
+      const width = displayDimension(model.panjang);
+      const height = displayDimension(model.lebar);
+      const qty = Math.max(1, Number(row.querySelector('[data-key="qty"]')?.value || model.qty || 1));
+      const dimensions = width && height ? ` · ${width} × ${height} cm` : ' · Belum lengkap';
+      setTextIn(row, '.item-collapse-summary', `${label}${dimensions} · Qty ${qty}`);
+    }
+
+    /** Caption: segitiga atas/bawah membuka dan menutup satu kartu tanpa menghapus data ukurannya. */
+    function setCustomerItemCollapsed(row, collapsed) {
+      if (!row) return;
+      row.classList.toggle('is-collapsed', Boolean(collapsed));
+      const button = row.querySelector('.item-collapse');
+      if (button) button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      setTextIn(row, '.item-collapse-icon', collapsed ? '▼' : '▲');
+      updateCustomerItemCollapseSummary(row);
+    }
+
+    /** Caption: kontrol ringkas memberi pelanggan akses manual untuk memeriksa atau mengubah ukuran lama. */
+    function toggleCustomerItemCollapsed(button) {
+      const row = button?.closest('.item');
+      setCustomerItemCollapsed(row, !row?.classList.contains('is-collapsed'));
+    }
+
+    /** Caption: hanya kartu yang lolos validasi bisnis dilipat otomatis ketika ukuran baru ditambahkan. */
+    function collapseCompletedCustomerItems() {
+      document.querySelectorAll('.item').forEach(row => {
+        try {
+          itemPayloadFromRow(row);
+          setCustomerItemCollapsed(row, true);
+        } catch (_) {
+          setCustomerItemCollapsed(row, false);
+        }
+      });
     }
 
     function setTextIn(root, selector, value) { const element = root.querySelector(selector); if (element) element.textContent = String(value); }
 
-    /** Caption: koordinat diambil tanpa komponen visual; browser tetap mengendalikan prompt keamanannya sendiri. */
-    function refreshDevicePoint() {
+    /** Caption: perpindahan bentuk mempertahankan bounding box sebagai titik awal agar pelanggan tidak mengetik ulang ukuran. */
+    function changeItemShape(button, nextType) {
+      const row = button.closest('.item');
+      const id = Number(row?.dataset.itemId || 0);
+      const current = itemModels.get(id) || createItemModel();
+      syncCustomerCommonFields(row, current);
+      if (shapeType(current.jenis) === 'kotak') {
+        current.panjang = row.querySelector('[data-shape-key="panjang"]')?.value || current.panjang || '';
+        current.lebar = row.querySelector('[data-shape-key="lebar"]')?.value || current.lebar || '';
+      }
+      const oldWidth = Number(current.panjang) || 0;
+      const oldHeight = Number(current.lebar) || 0;
+      const next = createItemModel(nextType, {tebal:current.tebal ?? '',qty:current.qty ?? 1,catatan:current.catatan ?? ''});
+      if (nextType === 'kotak') {
+        next.panjang = oldWidth || '';
+        next.lebar = oldHeight || '';
+      } else if (nextType === 'tangga' && oldWidth > 0 && oldHeight > 0) {
+        next.stair_ab = oldWidth;
+        next.stair_bc = oldHeight;
+        next.stair_manual_fields = ['ab','bc'];
+      } else if (nextType === 'polygon' && oldWidth > 0 && oldHeight > 0) {
+        next.polygon_points = [[0,0],[oldWidth,0],[oldWidth,oldHeight],[0,oldHeight]];
+        next.polygon_confirmed = true;
+      }
+      itemModels.set(id, next);
+      polygonUiState.set(id, {selectedPoint:0, selectedSide:-1});
+      renderItemShape(row);
+    }
+
+    /** Caption: satu pintu render memastikan tombol bentuk, warna kartu, dan editor gambar selalu sinkron. */
+    function renderItemShape(row) {
+      const id = Number(row?.dataset.itemId || 0);
+      const model = itemModels.get(id) || createItemModel();
+      syncCustomerCommonFields(row, model);
+      const type = shapeType(model.jenis);
+      row.dataset.shape = type;
+      row.querySelectorAll('[data-shape-option]').forEach(button => button.classList.toggle('is-active', button.dataset.shapeOption === type));
+      const body = row.querySelector('.item-shape-body');
+      if (!body) return;
+      if (type === 'tangga') body.innerHTML = customerStairCardHtml(id, model);
+      else if (type === 'polygon') body.innerHTML = customerPolygonCardHtml(id, model);
+      else body.innerHTML = customerRectangleCardHtml(id, model);
+      updateCustomerItemCollapseSummary(row);
+      queueCustomerFormDraftSave();
+    }
+
+    /** Caption: kotak memakai skala seragam sehingga perbandingan panjang dan tinggi langsung terlihat pada kartu. */
+    function rectanglePreviewSvg(itemId, rawLength, rawHeight) {
+      const length = Number(rawLength) || 0;
+      const height = Number(rawHeight) || 0;
+      const valid = length > 0 && height > 0;
+      const scale = valid ? Math.min(250 / length, 112 / height) : 1;
+      const boxWidth = valid ? Math.max(24, length * scale) : 230;
+      const boxHeight = valid ? Math.max(24, height * scale) : 105;
+      const x = 50 + ((250 - boxWidth) / 2);
+      const y = 62 + ((112 - boxHeight) / 2);
+      const markerStart = `arrowStart${itemId}`;
+      const markerEnd = `arrowEnd${itemId}`;
+      return `<svg viewBox="0 0 400 205" role="img" aria-label="Editor ukuran kotak">
+        <defs><marker id="${markerStart}" markerWidth="7" markerHeight="7" refX="1" refY="3.5" orient="auto"><path d="M7,0 L0,3.5 L7,7" fill="none" stroke="#ef3d34"/></marker><marker id="${markerEnd}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7" fill="none" stroke="#ef3d34"/></marker></defs>
+        <rect class="rectangle-shape" x="${x}" y="${y}" width="${boxWidth}" height="${boxHeight}" rx="3"/>
+        <line class="rectangle-guide" style="marker-start:url(#${markerStart});marker-end:url(#${markerEnd})" x1="${x}" y1="${y - 13}" x2="${x + boxWidth}" y2="${y - 13}"/>
+        <foreignObject class="rectangle-inline-control" x="${x + (boxWidth / 2) - 42}" y="${Math.max(4, y - 43)}" width="84" height="25"><div xmlns="http://www.w3.org/1999/xhtml" class="rectangle-inline-editor"><span>P</span><input data-shape-key="panjang" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]+)?" value="${attr(modelRectangleValue(rawLength))}" placeholder="panjang" aria-label="Panjang Kotak dalam sentimeter" onfocus="this.select()" oninput="this.value=rectangleInputValue(this.value)" onchange="editCustomerRectangle(${itemId},'panjang',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" required/><em>cm</em></div></foreignObject>
+        <line class="rectangle-guide" style="marker-start:url(#${markerStart});marker-end:url(#${markerEnd})" x1="${x + boxWidth + 11}" y1="${y}" x2="${x + boxWidth + 11}" y2="${y + boxHeight}"/>
+        <foreignObject class="rectangle-inline-control" x="${Math.min(312, x + boxWidth + 18)}" y="${y + (boxHeight / 2) - 12}" width="84" height="25"><div xmlns="http://www.w3.org/1999/xhtml" class="rectangle-inline-editor"><span>T</span><input data-shape-key="lebar" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]+)?" value="${attr(modelRectangleValue(rawHeight))}" placeholder="tinggi" aria-label="Tinggi atau lebar Kotak dalam sentimeter" onfocus="this.select()" oninput="this.value=rectangleInputValue(this.value)" onchange="editCustomerRectangle(${itemId},'lebar',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" required/><em>cm</em></div></foreignObject>
+      </svg>`;
+    }
+
+    /** Caption: angka Kotak ditampilkan ringkas pada editor gambar dan tetap menerima koma desimal Indonesia. */
+    function modelRectangleValue(value) {
+      const number = Number(String(value ?? '').replace(',', '.'));
+      return Number.isFinite(number) && number > 0 ? String(Math.round(number * 1000) / 1000) : '';
+    }
+
+    /** Caption: filter ringan menjaga editor gambar hanya berisi angka desimal tanpa mengubah validasi server. */
+    function rectangleInputValue(value) {
+      const cleaned = String(value || '').replace(/[^0-9,.]/g, '').replace(',', '.');
+      const parts = cleaned.split('.');
+      const whole = parts.shift() || (parts.length ? '0' : '');
+      return whole + (parts.length ? '.' + parts.join('') : '');
+    }
+
+    /** Caption: Kotak mengikuti pola Tangga: ukuran diketik langsung pada garis diagram. */
+    function customerRectangleCardHtml(itemId, model) {
+      const summary = Number(model.panjang) > 0 && Number(model.lebar) > 0
+        ? `${attr(displayDimension(model.panjang))} × ${attr(displayDimension(model.lebar))} cm`
+        : 'Belum lengkap';
+      return `<div class="shape-workspace"><div class="shape-preview-card"><div class="shape-preview-head"><div><h3>Gambar Kotak</h3><p class="shape-preview-caption">Ketik panjang dan tinggi langsung pada kotak merah di garis.</p></div><span class="shape-summary">${summary}</span></div><div class="rectangle-preview">${rectanglePreviewSvg(itemId, model.panjang, model.lebar)}</div>${customerCommonFieldsHtml(model)}</div></div>`;
+    }
+
+    /** Caption: perubahan ukuran Kotak disimpan pada model lalu menggambar ulang kartu setelah input selesai. */
+    function editCustomerRectangle(itemId, field, value) {
+      const id = Number(itemId);
+      const row = itemRow(id);
+      const model = itemModels.get(id);
+      if (!row || !model || !['panjang','lebar'].includes(field)) return;
+      syncCustomerCommonFields(row, model);
+      model[field] = rectangleInputValue(value);
+      renderItemShape(row);
+    }
+
+    /** Caption: sumber bahan kosong memakai aturan perusahaan sebagai preview aman sampai pelanggan memilih. */
+    function customerMaterialSource() {
+      return document.getElementById('materialSource')?.value || 'perusahaan';
+    }
+
+    /** Caption: ukuran hasil diagram Tangga disalin ke bounding box yang akan dibuka kembali di editor SQ. */
+    function syncCustomerStair(model) {
+      if (!window.VectorDesign) return null;
+      const profile = VectorDesign.stairProfileMetrics(model);
+      const billing = VectorDesign.stairBillingMetrics(model, customerMaterialSource(), profile);
+      if (profile.hasAny) {
+        model.stair_manual_fields = [...(profile.manualFields || [])];
+        model.stair_custom_fields = [...(profile.customFields || [])];
+        model.stair_link_ab_cd = Boolean(profile.links?.abCd);
+        model.stair_link_bc_da = Boolean(profile.links?.bcDa);
+        Object.entries(profile.values || {}).forEach(([code, value]) => { model[`stair_${code}`] = value > 0 ? Number(value.toFixed(4)) : ''; });
+      }
+      model.panjang = billing.valid ? Number(billing.widthCm.toFixed(4)) : '';
+      model.lebar = billing.valid ? Number(billing.heightCm.toFixed(4)) : '';
+      return {profile, billing};
+    }
+
+    /** Caption: kartu Tangga memakai mesin diagram yang sama dengan Nota agar hasil review admin tidak berubah bentuk. */
+    function customerStairCardHtml(itemId, model) {
+      if (!window.VectorDesign) return '<div class="shape-status">Editor Tangga gagal dimuat. Muat ulang halaman.</div>';
+      const result = syncCustomerStair(model);
+      const {profile, billing} = result;
+      const diagonal = profile.measurementMethod === 'diagonal';
+      const custom = new Set(profile.customFields || []);
+      const customControls = diagonal ? '' : `<div class="stair-custom-controls">${VectorDesign.STAIR_CUSTOM_EDIT_FIELDS.map(code => `<label><input type="checkbox" ${custom.has(code) ? 'checked' : ''} onchange="toggleCustomerStairCustom(${itemId},'${code}',this.checked)"><span>Ukuran ${VectorDesign.stairFieldLabel(code)}</span></label>`).join('')}</div>`;
+      const status = billing.valid
+        ? `Kebutuhan bahan ${VectorDesign.stairDisplayValue(billing.widthCm)} × ${VectorDesign.stairDisplayValue(billing.heightCm)} cm. Angka merah diisi pelanggan; angka abu-abu dihitung otomatis.`
+        : (profile.errors?.[0] || (diagonal ? 'Isi AB, BC, CD, DA, AC, dan BD pada gambar.' : 'Isi AB, AT, lalu BC atau DT pada gambar.'));
+      return `<div class="shape-special"><div class="shape-preview-card">
+        <div class="shape-preview-head"><div><h3>Gambar Tangga</h3><p class="shape-preview-caption">Ketik ukuran langsung pada kotak merah di garis.</p></div>${billing.valid ? `<span class="shape-summary">${VectorDesign.stairDisplayValue(billing.widthCm)} × ${VectorDesign.stairDisplayValue(billing.heightCm)} cm</span>` : ''}</div>
+        <div class="customer-stair-preview"><div class="stair-design-preview">${VectorDesign.stairPreviewSvg(model, {materialSource:customerMaterialSource(),editable:true,inputHandler:'editCustomerStair'})}</div></div>
+        <div class="shape-controls"><label>Arah<select onchange="changeCustomerStairDirection(${itemId},this.value)"><option value="kanan" ${model.arah_tangga !== 'kiri' ? 'selected' : ''}>Naik ke kanan</option><option value="kiri" ${model.arah_tangga === 'kiri' ? 'selected' : ''}>Naik ke kiri</option></select></label><div class="stair-method-switch" role="group" aria-label="Metode ukur Tangga"><button type="button" class="${diagonal ? '' : 'is-active'}" onclick="changeCustomerStairMethod(${itemId},'dt')">Siku / DT</button><button type="button" class="${diagonal ? 'is-active' : ''}" onclick="changeCustomerStairMethod(${itemId},'diagonal')">Diagonal</button></div></div>
+        ${customControls}<div class="shape-status ${billing.valid ? 'is-valid' : ''}">${attr(status)}</div>${customerCommonFieldsHtml(model)}
+      </div></div>`;
+    }
+
+    /** Caption: input pada garis Tangga hanya memperbarui model kartu yang sedang aktif. */
+    function editCustomerStair(code, value) {
+      const row = document.activeElement?.closest('.item');
+      const model = itemModels.get(Number(row?.dataset.itemId || 0));
+      if (!row || !model || !window.VectorDesign) return;
+      VectorDesign.applyStairProfileEdit(model, code, value);
+      renderItemShape(row);
+    }
+
+    /** Caption: pergantian metode mempertahankan profil yang dapat dikonversi oleh resolver pusat. */
+    function changeCustomerStairMethod(itemId, method) {
+      const model = itemModels.get(Number(itemId));
+      if (!model || !window.VectorDesign) return;
+      VectorDesign.applyStairMeasurementMethod(model, method);
+      renderItemShape(itemRow(itemId));
+    }
+
+    /** Caption: ukuran custom CD, DA, atau T2 dibuka secara eksplisit agar diagram dasar tetap ringkas. */
+    function toggleCustomerStairCustom(itemId, code, enabled) {
+      const model = itemModels.get(Number(itemId));
+      if (!model || !window.VectorDesign) return;
+      VectorDesign.applyStairProfileCustomField(model, code, enabled);
+      renderItemShape(itemRow(itemId));
+    }
+
+    /** Caption: arah naik hanya mencerminkan gambar dan tidak mengubah besar bounding box. */
+    function changeCustomerStairDirection(itemId, value) {
+      const model = itemModels.get(Number(itemId));
+      if (!model) return;
+      model.arah_tangga = value === 'kiri' ? 'kiri' : 'kanan';
+      renderItemShape(itemRow(itemId));
+    }
+
+    /** Caption: kartu Poligon menampilkan kanvas sentuh; garis dipilih untuk diukur dan titik merah dapat digeser. */
+    function customerPolygonCardHtml(itemId, model) {
+      if (!window.VectorDesign) return '<div class="shape-status">Editor Poligon gagal dimuat. Muat ulang halaman.</div>';
+      const profile = VectorDesign.polygonMetrics(model);
+      if (profile.valid) {
+        model.panjang = Number(profile.widthCm.toFixed(4)); model.lebar = Number(profile.heightCm.toFixed(4));
+        model.polygon_area_cm2 = Number(profile.areaCm2.toFixed(4)); model.polygon_perimeter_cm = Number(profile.perimeterCm.toFixed(4));
+      } else { model.panjang = ''; model.lebar = ''; }
+      const ui = polygonUiState.get(itemId) || {selectedPoint:0,selectedSide:-1};
+      polygonUiState.set(itemId, ui);
+      const status = profile.valid && model.polygon_confirmed
+        ? `Kebutuhan bahan ${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm · ${profile.rawPointsCm.length} titik. Klik garis untuk mengetik panjang sisinya.`
+        : (!model.polygon_confirmed ? 'Ini bentuk contoh. Seret satu titik atau isi panjang sisi agar Poligon dikonfirmasi.' : (profile.errors?.[0] || 'Atur minimal tiga titik hingga membentuk bidang tertutup.'));
+      return `<div class="shape-special"><div class="shape-preview-card">
+        <div class="shape-preview-head"><div><h3>Gambar Poligon</h3><p class="shape-preview-caption">Seret titik merah; klik garis untuk mengisi ukurannya.</p></div>${profile.valid ? `<span class="shape-summary">${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm</span>` : ''}</div>
+        <div class="customer-polygon-preview"><div class="polygon-design-preview">${VectorDesign.polygonPreviewSvg(model, {editable:true,inputHandler:'editCustomerPolygonSide',pointHandler:'beginCustomerPolygonDrag',sideHandler:'selectCustomerPolygonSide',selectedPoint:ui.selectedPoint,selectedSide:ui.selectedSide})}</div></div>
+        <div class="shape-controls"><button class="btn btn-soft" type="button" onclick="addCustomerPolygonPoint(${itemId})">＋ Titik</button><button class="btn btn-soft" type="button" onclick="removeCustomerPolygonPoint(${itemId})" ${profile.rawPointsCm.length <= VectorDesign.POLYGON_MIN_POINTS ? 'disabled' : ''}>− Titik dipilih</button><span class="shape-hint">${profile.rawPointsCm.length}/${VectorDesign.POLYGON_MAX_POINTS} titik · sisi yang diketik akan dikunci.</span></div>
+        <div class="shape-status ${profile.valid && model.polygon_confirmed ? 'is-valid' : (profile.valid ? 'is-info' : '')}">${attr(status)}</div>${customerCommonFieldsHtml(model)}
+      </div></div>`;
+    }
+
+    /** Caption: panjang sisi yang diketik menjadi constraint agar drag berikutnya menjaga ukuran tersebut. */
+    function editCustomerPolygonSide(sideIndex, value) {
+      const row = document.activeElement?.closest('.item');
+      const id = Number(row?.dataset.itemId || 0);
+      const model = itemModels.get(id);
+      if (!row || !model || !window.VectorDesign) return;
+      VectorDesign.applyPolygonSideLength(model, sideIndex, value);
+      model.polygon_confirmed = true;
+      const ui = polygonUiState.get(id) || {};
+      ui.selectedSide = Number(sideIndex) || 0;
+      ui.selectedPoint = (ui.selectedSide + 1) % VectorDesign.polygonRawPoints(model).length;
+      polygonUiState.set(id, ui);
+      renderItemShape(row);
+    }
+
+    /** Caption: satu garis aktif menampilkan satu input sehingga gambar tidak tertutup banyak kotak angka. */
+    function selectCustomerPolygonSide(event, sideIndex) {
+      if ((event?.button ?? 0) > 0) return;
+      event?.preventDefault();
+      const row = event.currentTarget?.closest('.item');
+      const id = Number(row?.dataset.itemId || 0);
+      const model = itemModels.get(id);
+      if (!row || !model || !window.VectorDesign) return;
+      const ui = polygonUiState.get(id) || {selectedPoint:0,selectedSide:-1};
+      const currentInput = row.querySelector('[data-polygon-side-input]');
+      const inputChanged = currentInput && Number(String(currentInput.value).replace(',', '.')) !== Number(String(currentInput.dataset.polygonSideOriginal || '').replace(',', '.'));
+      if (inputChanged && Number.isInteger(ui.selectedSide) && ui.selectedSide >= 0) {
+        VectorDesign.applyPolygonSideLength(model, ui.selectedSide, currentInput.value);
+        model.polygon_confirmed = true;
+      }
+      ui.selectedSide = Number(sideIndex) || 0;
+      ui.selectedPoint = (ui.selectedSide + 1) % VectorDesign.polygonRawPoints(model).length;
+      polygonUiState.set(id, ui);
+      renderItemShape(row);
+      requestAnimationFrame(() => row.querySelector(`[data-polygon-side-input="${ui.selectedSide}"]`)?.focus());
+    }
+
+    /** Caption: titik baru selalu ditambahkan lewat batas mesin geometri maksimal 24 titik. */
+    function addCustomerPolygonPoint(itemId) {
+      const model = itemModels.get(Number(itemId));
+      if (!model || !window.VectorDesign) return;
+      const result = VectorDesign.addPolygonPoint(model);
+      if (result.blockedReason) return showError(result.blockedReason);
+      model.polygon_confirmed = true;
+      polygonUiState.set(Number(itemId), {selectedPoint:Number.isInteger(result.insertedIndex) ? result.insertedIndex : 0,selectedSide:-1});
+      renderItemShape(itemRow(itemId));
+    }
+
+    /** Caption: penghapusan memakai titik merah yang terakhir dipilih dan menjaga minimum tiga titik. */
+    function removeCustomerPolygonPoint(itemId) {
+      const id = Number(itemId);
+      const model = itemModels.get(id);
+      const ui = polygonUiState.get(id) || {selectedPoint:0};
+      if (!model || !window.VectorDesign) return;
+      const result = VectorDesign.removePolygonPoint(model, Number(ui.selectedPoint) || 0);
+      model.polygon_confirmed = true;
+      ui.selectedPoint = Math.max(0, Math.min(Number(ui.selectedPoint) || 0, result.rawPointsCm.length - 1));
+      ui.selectedSide = -1; polygonUiState.set(id, ui); renderItemShape(itemRow(id));
+    }
+
+    /** Caption: pointer layar dikonversi ke sentimeter agar drag pada ponsel tersimpan sebagai geometri produksi. */
+    function beginCustomerPolygonDrag(event, pointIndex) {
+      if ((event?.button ?? 0) > 0 || !window.VectorDesign) return;
+      event.preventDefault();
+      const row = event.currentTarget?.closest('.item');
+      const id = Number(row?.dataset.itemId || 0);
+      const model = itemModels.get(id);
+      const svg = event.currentTarget?.ownerSVGElement;
+      if (!row || !model || !svg) return;
+      const ui = polygonUiState.get(id) || {};
+      ui.selectedPoint = Number(pointIndex) || 0; ui.selectedSide = -1; polygonUiState.set(id, ui);
+      const mapping = {minX:Number(svg.dataset.polygonMinX)||0,minY:Number(svg.dataset.polygonMinY)||0,originX:Number(svg.dataset.polygonOriginX)||0,originY:Number(svg.dataset.polygonOriginY)||0,scale:Number(svg.dataset.polygonScale)||1};
+      const toSvgPoint = pointerEvent => { const point = svg.createSVGPoint(); point.x = pointerEvent.clientX; point.y = pointerEvent.clientY; return point.matrixTransform(svg.getScreenCTM().inverse()); };
+      const redraw = () => {
+        const points = VectorDesign.polygonRawPoints(model).map(([x,y]) => [mapping.originX + ((x-mapping.minX)*mapping.scale),mapping.originY + ((y-mapping.minY)*mapping.scale)]);
+        const path = svg.querySelector('[data-polygon-cut-path]');
+        if (path) path.setAttribute('d', points.map(([x,y], index) => `${index ? 'L' : 'M'} ${x} ${y}`).join(' ') + ' Z');
+        points.forEach(([x,y], index) => { const handle = svg.querySelector(`[data-polygon-point-index="${index}"]`); if (handle) { handle.setAttribute('cx',x); handle.setAttribute('cy',y); } });
+      };
+      const move = moveEvent => { const point = toSvgPoint(moveEvent); VectorDesign.applyPolygonPoint(model, pointIndex, mapping.minX + ((point.x-mapping.originX)/mapping.scale), mapping.minY + ((point.y-mapping.originY)/mapping.scale)); model.polygon_confirmed = true; redraw(); };
+      const stop = () => { window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',stop); window.removeEventListener('pointercancel',stop); renderItemShape(row); };
+      window.addEventListener('pointermove',move); window.addEventListener('pointerup',stop,{once:true}); window.addEventListener('pointercancel',stop,{once:true});
+    }
+
+    /** Caption: perubahan sumber bahan merender ulang ringkasan Tangga tanpa mengubah input pelanggan. */
+    function refreshSpecialShapeCards() {
+      document.querySelectorAll('.item').forEach(row => { if (row.dataset.shape !== 'kotak') renderItemShape(row); });
+    }
+
+    /** Caption: pergantian material memperbarui kontrol ketebalan wajib pada kartu Material. */
+    function refreshCustomerMaterialCards() {
+      updateMaterialThicknessControl();
+    }
+
+    /** Caption: status siap hanya berlaku untuk koordinat baru dengan galat maksimal seratus meter. */
+    function devicePointIsPrecise(point = devicePoint) {
+      return Boolean(point && Number(point.accuracy) > 0
+        && Number(point.accuracy) <= REQUIRED_LOCATION_ACCURACY_METERS
+        && Date.now() - Number(point.capturedAt || 0) <= 10 * 60 * 1000);
+    }
+
+    /** Caption: metode efektif tetap jemput ketika bagian pilihan penyerahan dimatikan oleh pemilik link. */
+    function selectedDeliveryMethod() {
+      return formOptions.cara_penyerahan
+        ? (document.querySelector('[name="deliveryMethod"]:checked')?.value || 'DELIVERY')
+        : 'PICKUP';
+    }
+
+    /** Caption: GPS hanya menjadi syarat bisnis ketika pesanan perlu dikirim ke lokasi pelanggan. */
+    function deliveryRequiresPreciseLocation() {
+      return selectedDeliveryMethod() === 'DELIVERY';
+    }
+
+    /** Caption: kartu pemeriksaan menjelaskan kualitas GPS dan menjadi satu pintu pengunci tombol kirim. */
+    function setReviewLocationState(state, message) {
+      const card = document.getElementById('reviewLocationCard');
+      const title = document.getElementById('reviewLocationTitle');
+      const status = document.getElementById('reviewLocationStatus');
+      const retry = document.getElementById('reviewLocationRetry');
+      const submit = document.getElementById('submitButton');
+      const pickup = state === 'pickup';
+      const ready = state === 'ready' || pickup;
+      if (card) {
+        card.classList.toggle('is-ready', ready);
+        card.classList.toggle('is-error', state === 'error');
+      }
+      if (title) title.textContent = pickup ? 'Pesanan akan dijemput' : 'Lokasi presisi wajib untuk pengantaran';
+      if (status) status.textContent = message;
+      if (retry) {
+        retry.hidden = pickup;
+        retry.disabled = state === 'loading' || pickup;
+        retry.textContent = state === 'loading' ? 'Memeriksa GPS...' : (state === 'ready' ? 'Perbarui GPS' : 'Coba GPS Lagi');
+      }
+      if (submit) {
+        submit.disabled = !ready || customerReferenceUploading > 0;
+        submit.textContent = ready ? 'Kirim Formulir' : 'Menunggu GPS Presisi...';
+      }
+    }
+
+    /** Caption: perubahan pilihan antar/jemput langsung menyelaraskan kebutuhan GPS dan tombol kirim. */
+    function syncReviewDeliveryState() {
+      if (!deliveryRequiresPreciseLocation()) {
+        if (devicePointCancel) devicePointCancel();
+        setReviewLocationState('pickup', 'GPS tidak diperlukan karena pesanan akan dijemput.');
+        return;
+      }
+      prepareReviewLocation();
+    }
+
+    /** Caption: masuk ke langkah terakhir otomatis meminta lokasi dan menolak koordinat perkiraan yang terlalu lebar. */
+    async function prepareReviewLocation(force = false) {
+      if (!deliveryRequiresPreciseLocation()) {
+        setReviewLocationState('pickup', 'GPS tidak diperlukan karena pesanan akan dijemput.');
+        return null;
+      }
+      if (!force && devicePointIsPrecise()) {
+        setReviewLocationState('ready', `GPS presisi aktif · akurasi ±${Math.round(devicePoint.accuracy)} meter.`);
+        return devicePoint;
+      }
+      setReviewLocationState('loading', 'Izinkan GPS, pilih Lokasi jika ingin diantar.');
+      try {
+        const point = await refreshDevicePoint(force);
+        if (!devicePointIsPrecise(point)) {
+          setReviewLocationState('error', `Akurasi ±${Math.round(point?.accuracy || 0)} meter. Aktifkan Lokasi presisi.`);
+          return null;
+        }
+        setReviewLocationState('ready', `GPS presisi aktif · akurasi ±${Math.round(point.accuracy)} meter.`);
+        return point;
+      } catch (error) {
+        if (!deliveryRequiresPreciseLocation()) return null;
+        setReviewLocationState('error', error.message || 'GPS Tidak Presisi. Coba lagi.');
+        return null;
+      }
+    }
+
+    /** Caption: watchPosition menunggu pembacaan terbaik, bukan menerima lokasi jaringan pertama yang masih kasar. */
+    function refreshDevicePoint(force = false) {
+      if (!force && devicePointIsPrecise()) return Promise.resolve(devicePoint);
       if (devicePointRequest) return devicePointRequest;
       devicePointRequest = new Promise((resolve, reject) => {
-        if (!navigator.geolocation) return reject(new Error('Perangkat belum siap. Silakan coba lagi.'));
-        navigator.geolocation.getCurrentPosition(position => {
-          devicePoint = {
+        if (!navigator.geolocation) {
+          reject(new Error('Perangkat tidak mendukung GPS browser.'));
+          return;
+        }
+        let bestPoint = null;
+        let watchId = null;
+        let timer = null;
+        let finished = false;
+        const finish = (error, discardBest = false) => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          if (bestPoint && !discardBest) resolve(bestPoint);
+          else reject(error || new Error('GPS presisi belum tersedia. Periksa izin lokasi perangkat.'));
+        };
+        devicePointCancel = () => finish(new Error('Pemeriksaan GPS dihentikan.'), true);
+        watchId = navigator.geolocation.watchPosition(position => {
+          const point = {
             lat: Number(position.coords.latitude.toFixed(7)),
             lng: Number(position.coords.longitude.toFixed(7)),
             accuracy: Number(position.coords.accuracy.toFixed(2)),
             capturedAt: Date.now()
           };
-          resolve(devicePoint);
-        }, () => reject(new Error('Perangkat belum siap. Silakan coba lagi.')), {enableHighAccuracy:true,timeout:20000,maximumAge:0});
-      }).finally(() => { devicePointRequest = null; });
+          if (!bestPoint || point.accuracy < bestPoint.accuracy) {
+            bestPoint = point;
+            devicePoint = point;
+            if (point.accuracy > REQUIRED_LOCATION_ACCURACY_METERS) {
+              setReviewLocationState('loading', `GPS ditemukan dengan akurasi ±${Math.round(point.accuracy)} meter. Meningkatkan presisi...`);
+            }
+          }
+          if (point.accuracy <= REQUIRED_LOCATION_ACCURACY_METERS) finish();
+        }, error => {
+          const message = error?.code === 1
+            ? 'Izin lokasi ditolak. Aktifkan izin lokasi situs ini dan pilih Lokasi presisi/Precise.'
+            : 'Nyalakan GPS perangkat dan coba lagi.';
+          finish(new Error(message));
+        }, {enableHighAccuracy:true,timeout:25000,maximumAge:0});
+        timer = setTimeout(() => finish(new Error('GPS presisi belum tercapai dalam 25 detik.')), 26000);
+      }).finally(() => { devicePointRequest = null; devicePointCancel = null; });
       return devicePointRequest;
+    }
+
+    /** Caption: payload menggabungkan input biasa dengan geometri kartu tanpa pernah menambahkan harga. */
+    function itemPayloadFromRow(row) {
+      const id = Number(row.dataset.itemId || 0);
+      const model = itemModels.get(id) || createItemModel();
+      const type = shapeType(model.jenis);
+      if (type === 'kotak') {
+        model.panjang = rectangleInputValue(row.querySelector('[data-shape-key="panjang"]')?.value || '');
+        model.lebar = rectangleInputValue(row.querySelector('[data-shape-key="lebar"]')?.value || '');
+        if (!(Number(model.panjang) > 0) || !(Number(model.lebar) > 0)) throw new Error(`Ukuran ${row.querySelector('.item-number')?.textContent || ''}: isi panjang dan tinggi Kotak.`);
+      } else if (type === 'tangga') {
+        const result = syncCustomerStair(model);
+        if (!result?.billing?.valid) throw new Error(`Ukuran ${row.querySelector('.item-number')?.textContent || ''}: lengkapi gambar Tangga.`);
+      } else {
+        const profile = window.VectorDesign ? VectorDesign.polygonMetrics(model) : null;
+        if (!profile?.valid) throw new Error(`Ukuran ${row.querySelector('.item-number')?.textContent || ''}: Poligon belum valid.`);
+        if (!model.polygon_confirmed) throw new Error(`Ukuran ${row.querySelector('.item-number')?.textContent || ''}: ubah titik atau isi sisi Poligon terlebih dahulu.`);
+        model.panjang = Number(profile.widthCm.toFixed(4)); model.lebar = Number(profile.heightCm.toFixed(4));
+        model.polygon_area_cm2 = Number(profile.areaCm2.toFixed(4)); model.polygon_perimeter_cm = Number(profile.perimeterCm.toFixed(4));
+      }
+      const common = Object.fromEntries([...row.querySelectorAll('[data-key]')].map(input => [input.dataset.key, input.value]));
+      const qty = Number(common.qty);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 10000) throw new Error(`Ukuran ${row.querySelector('.item-number')?.textContent || ''}: Qty harus 1 sampai 10.000.`);
+      const thickness = document.getElementById('materialThickness')?.value || '';
+      if (!(Number(thickness) > 0)) throw new Error('Pilih ketebalan material terlebih dahulu.');
+      return {...JSON.parse(JSON.stringify(model)),...common,tebal:thickness,jenis:type};
+    }
+
+    /** Caption: draft menangkap input yang masih aktif agar refresh tepat setelah mengetik tidak kehilangan karakter terakhir. */
+    function customerFormDraftItems() {
+      return [...document.querySelectorAll('.item')].map(row => {
+        const id = Number(row.dataset.itemId || 0);
+        const model = itemModels.get(id) || createItemModel();
+        syncCustomerCommonFields(row, model);
+        const type = shapeType(model.jenis);
+        if (type === 'kotak') {
+          model.panjang = rectangleInputValue(row.querySelector('[data-shape-key="panjang"]')?.value || model.panjang || '');
+          model.lebar = rectangleInputValue(row.querySelector('[data-shape-key="lebar"]')?.value || model.lebar || '');
+        } else if (type === 'tangga' && window.VectorDesign) {
+          row.querySelectorAll('[data-stair-detail-field]').forEach(input => {
+            VectorDesign.applyStairProfileEdit(model, input.dataset.stairDetailField, input.value);
+          });
+        } else if (type === 'polygon' && window.VectorDesign) {
+          row.querySelectorAll('[data-polygon-side-input]').forEach(input => {
+            const current = Number(String(input.value || '').replace(',', '.'));
+            const original = Number(String(input.dataset.polygonSideOriginal || '').replace(',', '.'));
+            if (current > 0 && current !== original) {
+              VectorDesign.applyPolygonSideLength(model, Number(input.dataset.polygonSideInput), current);
+              model.polygon_confirmed = true;
+            }
+          });
+        }
+        return JSON.parse(JSON.stringify(model));
+      });
+    }
+
+    /** Caption: seluruh isian bisnis disimpan per link di tab ini; GPS, kamera, dan token izin tidak pernah masuk draft. */
+    function saveCustomerFormDraft() {
+      if (customerFormDraftRestoring || customerFormSubmitted || !/^[a-z0-9]{6}$/.test(publicToken)) return;
+      clearTimeout(customerFormDraftTimer); customerFormDraftTimer = null;
+      const draft = {
+        version:1,
+        saved_at:Date.now(),
+        material_type:document.getElementById('materialType')?.value || '',
+        material_thickness:document.getElementById('materialThickness')?.value || '',
+        material_source:formOptions.bahan_dari ? (document.getElementById('materialSource')?.value || '') : 'perusahaan',
+        customer_name:formOptions.data_pelanggan ? (document.getElementById('customerName')?.value || '') : '',
+        customer_phone:formOptions.data_pelanggan ? (document.getElementById('customerPhone')?.value || '') : '',
+        customer_address:formOptions.data_pelanggan ? (document.getElementById('customerAddress')?.value || '') : '',
+        delivery_method:formOptions.cara_penyerahan ? (document.querySelector('[name="deliveryMethod"]:checked')?.value || 'DELIVERY') : 'PICKUP',
+        items:customerFormDraftItems(),
+      };
+      try { sessionStorage.setItem(customerFormDraftStorageKey, JSON.stringify(draft)); } catch (_) {}
+    }
+
+    /** Caption: debounce menjaga pengetikan ringan sambil tetap menyimpan segera ketika tab direfresh. */
+    function queueCustomerFormDraftSave() {
+      if (customerFormDraftRestoring || customerFormSubmitted) return;
+      clearTimeout(customerFormDraftTimer);
+      customerFormDraftTimer = setTimeout(saveCustomerFormDraft, 180);
+    }
+
+    /** Caption: draft dipulihkan defensif dan selalu dirender ulang melalui pembuat kartu resmi. */
+    function restoreCustomerFormDraft() {
+      let draft = null;
+      try { draft = JSON.parse(sessionStorage.getItem(customerFormDraftStorageKey) || 'null'); } catch (_) {}
+      if (!draft || typeof draft !== 'object' || Number(draft.version) !== 1) return false;
+      customerFormDraftRestoring = true;
+      try {
+        const material = document.getElementById('materialType');
+        const materialValue = String(draft.material_type || '');
+        if (material && [...material.options].some(option => option.value === materialValue)) material.value = materialValue;
+        const source = document.getElementById('materialSource');
+        const sourceValue = formOptions.bahan_dari ? String(draft.material_source || '') : 'perusahaan';
+        if (source && [...source.options].some(option => option.value === sourceValue)) source.value = sourceValue;
+        updateMaterialThicknessControl();
+        const thickness = document.getElementById('materialThickness');
+        const thicknessValue = String(draft.material_thickness || '');
+        if (thickness) {
+          if (thickness.tagName === 'SELECT') {
+            if ([...thickness.options].some(option => option.value === thicknessValue)) thickness.value = thicknessValue;
+          } else thickness.value = thicknessValue;
+        }
+        if (formOptions.data_pelanggan) {
+          document.getElementById('customerName').value = String(draft.customer_name || '').slice(0, 180);
+          document.getElementById('customerPhone').value = String(draft.customer_phone || '').slice(0, 30);
+          document.getElementById('customerAddress').value = String(draft.customer_address || '').slice(0, 1200);
+        }
+        const delivery = !formOptions.cara_penyerahan ? 'PICKUP' : (draft.delivery_method === 'PICKUP' ? 'PICKUP' : 'DELIVERY');
+        const deliveryInput = document.querySelector(`[name="deliveryMethod"][value="${delivery}"]`);
+        if (deliveryInput) deliveryInput.checked = true;
+        document.getElementById('items').innerHTML = '';
+        itemModels.clear(); polygonUiState.clear(); itemSequence = 0;
+        const savedItems = Array.isArray(draft.items) ? draft.items.filter(item => item && typeof item === 'object').slice(0, 50) : [];
+        savedItems.forEach(item => addItem(item, shapeType(item.jenis || item.type)));
+        if (!savedItems.length) addItem({}, 'kotak');
+        return true;
+      } finally {
+        customerFormDraftRestoring = false;
+      }
+    }
+
+    /** Caption: path hasil upload dipertahankan per tab agar thumbnail kamera tidak hilang saat komponen kamera dibuka ulang. */
+    function saveCustomerReferenceImages() {
+      try { sessionStorage.setItem(customerReferenceStorageKey, JSON.stringify(customerReferenceImages)); } catch (_) {}
+    }
+
+    /** Caption: pemulihan sesi hanya menerima path resmi milik endpoint Form Pelanggan. */
+    function restoreCustomerReferenceImages() {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(customerReferenceStorageKey) || '[]');
+        customerReferenceImages = Array.isArray(saved)
+          ? [...new Set(saved.filter(path => /^\/designs\/customer-requests\/[0-9]+\/ref-[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i.test(String(path))))].slice(0, 5)
+          : [];
+      } catch (_) { customerReferenceImages = []; }
+      renderCustomerReferenceImages();
+    }
+
+    /** Caption: thumbnail memakai path server yang telah divalidasi dan tombol hapus hanya mengeluarkannya dari request ini. */
+    function renderCustomerReferenceImages() {
+      const preview = document.getElementById('referencePreview');
+      const continueButton = document.getElementById('referenceContinueButton');
+      if (continueButton) continueButton.disabled = customerReferenceImages.length < 1;
+      if (!customerReferenceImages.length) {
+        preview.innerHTML = '<div class="reference-empty">Belum ada gambar motif.</div>';
+        return;
+      }
+      preview.innerHTML = customerReferenceImages.map((path, index) => `<div class="reference-thumb"><button class="reference-image-open" type="button" aria-label="Perbesar referensi ${index + 1}" onclick="openCustomerReferenceImage(${index})"><img src="${attr(path)}" alt="Referensi ${index + 1}"></button><button class="reference-remove" type="button" aria-label="Hapus referensi ${index + 1}" onclick="removeCustomerReferenceImage(${index})">×</button></div>`).join('');
+    }
+
+    /** Caption: pelanggan dapat memastikan foto sudah tersimpan dengan membuka thumbnail pada layar penuh. */
+    function openCustomerReferenceImage(index) {
+      const path = customerReferenceImages[Number(index)];
+      if (!/^\/designs\/customer-requests\/[0-9]+\/ref-[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i.test(String(path || ''))) return;
+      closeCustomerReferenceImage();
+      const lightbox = document.createElement('div');
+      lightbox.id = 'customerReferenceLightbox'; lightbox.className = 'reference-lightbox';
+      lightbox.innerHTML = `<button class="reference-lightbox-close" type="button" onclick="closeCustomerReferenceImage()">✕ Tutup</button><img src="${attr(path)}" alt="Foto referensi diperbesar">`;
+      lightbox.addEventListener('click', event => { if (event.target === lightbox) closeCustomerReferenceImage(); });
+      document.body.appendChild(lightbox);
+    }
+
+    /** Caption: penutup lightbox hanya melepas lapisan gambar dan tidak mengubah daftar referensi. */
+    function closeCustomerReferenceImage() {
+      document.getElementById('customerReferenceLightbox')?.remove();
+    }
+
+    /** Caption: tombol lanjut Motif selalu mengikuti keberadaan file server yang sudah berhasil disimpan. */
+    function updateReferenceContinueState() { renderCustomerReferenceImages(); }
+
+    /** Caption: satu helper upload dipakai kamera asli dan galeri agar validasi keduanya identik. */
+    async function uploadCustomerReferenceFile(file, filename = 'referensi.jpg') {
+      if (!file?.type?.startsWith('image/')) throw new Error('File referensi harus berupa gambar.');
+      if (file.size > 12 * 1024 * 1024) throw new Error('Ukuran tiap gambar maksimal 12 MB.');
+      const body = new FormData(); body.append('image', file, filename);
+      const response = await fetch(mediaApiUrl + '&kind=reference', {method:'POST',body});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.path) throw new Error(data.error || 'Gambar referensi gagal diunggah.');
+      customerReferenceImages.push(data.path);
+      saveCustomerReferenceImages();
+      renderCustomerReferenceImages();
+    }
+
+    /** Caption: input image native membuka photo picker/galeri ponsel tanpa memaksa kamera atau file manager khusus. */
+    function openCustomerReferenceGallery() {
+      document.getElementById('referenceGalleryInput').click();
+    }
+
+    /** Caption: input fallback Galeri sengaja tidak memiliki capture agar tidak memaksa kamera. */
+    async function addCustomerReferenceImages(input) {
+      const files = [...(input.files || [])]; input.value = '';
+      await uploadCustomerReferenceFiles(files);
+      // Caption: izin realtime diminta setelah photo picker ditutup agar tombol Galeri tidak dialihkan ke dialog lain.
+      if (files.length && formOptions.kamera && !customerCameraStream) await startCustomerCamera();
+    }
+
+    /** Caption: unggahan galeri dilakukan satu per satu agar kegagalan satu foto tidak menghapus foto lain. */
+    async function uploadCustomerReferenceFiles(files) {
+      if (!files.length) return;
+      if (customerReferenceImages.length + files.length > 5) return showError('Maksimal lima gambar referensi.');
+      customerReferenceUploading += files.length;
+      const button = document.getElementById('submitButton');
+      button.disabled = true; button.textContent = 'Mengunggah gambar...';
+      let uploaded = false;
+      try {
+        for (const file of files) await uploadCustomerReferenceFile(file, file.name || 'referensi.jpg');
+        uploaded = true;
+      } catch (error) {
+        showError(error.message || 'Gambar referensi gagal diunggah.');
+      } finally {
+        customerReferenceUploading = Math.max(0, customerReferenceUploading - files.length);
+        button.disabled = false; button.textContent = 'Kirim Formulir';
+      }
+      if (uploaded && customerReferenceImages.length) {
+        setCustomerCameraNotice('Foto tersimpan. Ketuk thumbnail untuk memperbesar, lalu tekan Lanjut.', Boolean(customerCameraStream));
+      }
+    }
+
+    /** Caption: menghapus thumbnail tidak menghapus arsip file agar histori backup tidak ikut terhapus. */
+    function removeCustomerReferenceImage(index) {
+      customerReferenceImages.splice(Number(index), 1);
+      saveCustomerReferenceImages();
+      renderCustomerReferenceImages();
+    }
+
+    /** Caption: error izin bawaan browser diterjemahkan menjadi petunjuk singkat yang mudah dipahami pelanggan. */
+    function customerMediaAccessMessage(error) {
+      const name = String(error?.name || '');
+      const rawMessage = String(error?.message || '').toLowerCase();
+      if (['NotAllowedError','SecurityError'].includes(name) || /permission|denied|dismissed|not allowed/.test(rawMessage)) {
+        return 'Tutup dan  Izinkan.';
+      }
+      if (['NotFoundError','DevicesNotFoundError'].includes(name)) {
+        return 'Akses gagal. Kamera tdk ditemukan';
+      }
+      if (['NotReadableError','TrackStartError'].includes(name)) {
+        return 'Tunggu Sebentar';
+      }
+      return 'Akses kamera gagal. Periksa izin perangkat lalu coba lagi.';
+    }
+
+    /** Caption: tombol Kamera meminta kamera belakang dan mikrofon hanya setelah gesture pelanggan. */
+    async function openCustomerReferenceCamera() {
+      if (customerReferenceImages.length >= 5) return showError('Maksimal lima gambar referensi.');
+      closeCustomerReferenceCamera(false);
+      stopCustomerCamera();
+      const mediaRevision = customerMediaAccessRevision;
+      const overlay = document.createElement('div');
+      overlay.id = 'customerReferenceCameraOverlay'; overlay.className = 'camera-capture-overlay';
+      overlay.innerHTML = `<div class="camera-capture-card"><div class="camera-capture-head"><strong>📷 Ambil foto motif</strong><button class="btn btn-soft" type="button" onclick="closeCustomerReferenceCamera()">Tutup</button></div><div id="customerReferenceCameraLoading" class="camera-capture-error">Izinkan Kamera untuk memfoto contoh Gambar</div><video id="customerReferenceCameraVideo" autoplay muted playsinline style="display:none"></video><div class="camera-capture-actions"><button id="customerReferenceCaptureButton" class="btn btn-dark" type="button" onclick="captureCustomerReferencePhoto()" disabled>Ambil Foto</button></div></div>`;
+      document.body.appendChild(overlay);
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera membutuhkan browser HTTPS yang mendukung getUserMedia.');
+        const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1200}},audio:{echoCancellation:true,noiseSuppression:true}});
+        if (mediaRevision !== customerMediaAccessRevision) { stream.getTracks().forEach(track => track.stop()); return; }
+        customerReferenceCameraStream = stream;
+        customerCameraFacing = 'environment';
+        if (formOptions.kamera) {
+          customerCameraStream = customerReferenceCameraStream;
+          customerCameraShared = true;
+          setCustomerCameraNotice('● Kamera dan mikrofon realtime aktif. Menunggu dashboard pemilik link.', true);
+          pollCustomerCameraSignaling();
+        }
+        const video = document.getElementById('customerReferenceCameraVideo');
+        if (!video) return closeCustomerReferenceCamera();
+        video.srcObject = customerReferenceCameraStream; video.style.display = 'block';
+        await video.play();
+        document.getElementById('customerReferenceCameraLoading')?.remove();
+        document.getElementById('customerReferenceCaptureButton').disabled = false;
+      } catch (error) {
+        const loading = document.getElementById('customerReferenceCameraLoading');
+        if (loading) loading.textContent = customerMediaAccessMessage(error);
+      }
+    }
+
+    /** Caption: frame kamera dikonversi ke JPEG lalu masuk jalur upload referensi yang sama dengan galeri. */
+    async function captureCustomerReferencePhoto() {
+      const video = document.getElementById('customerReferenceCameraVideo');
+      const button = document.getElementById('customerReferenceCaptureButton');
+      if (!video || video.readyState < 2 || !customerReferenceCameraStream) return;
+      button.disabled = true; button.textContent = 'Mengunggah...';
+      customerReferenceUploading++;
+      try {
+        const sourceWidth = video.videoWidth || 1280; const sourceHeight = video.videoHeight || 960;
+        const width = Math.min(1800, sourceWidth); const height = Math.max(1, Math.round(sourceHeight * width / sourceWidth));
+        const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Browser tidak dapat menyiapkan hasil foto.');
+        context.drawImage(video, 0, 0, width, height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
+        if (!blob) throw new Error('Foto kamera tidak dapat dibuat.');
+        await uploadCustomerReferenceFile(blob, 'kamera-referensi.jpg');
+        closeCustomerReferenceCamera();
+        setCustomerCameraNotice('Foto tersimpan. Ketuk thumbnail untuk memperbesar, lalu tekan Lanjut.', Boolean(customerCameraStream));
+      } catch (error) {
+        const message = error.message || 'Foto kamera gagal diunggah.';
+        showError(message);
+        let cameraError = document.getElementById('customerReferenceCameraLoading');
+        if (!cameraError) {
+          cameraError = document.createElement('div');
+          cameraError.id = 'customerReferenceCameraLoading'; cameraError.className = 'camera-capture-error';
+          video.insertAdjacentElement('afterend', cameraError);
+        }
+        cameraError.textContent = message;
+        button.disabled = false; button.textContent = 'Ambil Foto';
+      } finally {
+        customerReferenceUploading = Math.max(0, customerReferenceUploading - 1);
+      }
+    }
+
+    /** Caption: modal foto boleh ditutup tanpa memutus stream yang sedang dipakai realtime. */
+    function closeCustomerReferenceCamera() {
+      const hadOverlay = Boolean(document.getElementById('customerReferenceCameraOverlay'));
+      if (hadOverlay && !customerReferenceCameraStream) customerMediaAccessRevision++;
+      const sharedWithRealtime = Boolean(customerReferenceCameraStream && customerReferenceCameraStream === customerCameraStream);
+      if (customerReferenceCameraStream && !sharedWithRealtime) customerReferenceCameraStream.getTracks().forEach(track => track.stop());
+      customerReferenceCameraStream = null;
+      document.getElementById('customerReferenceCameraOverlay')?.remove();
+    }
+
+    /** Caption: indikator kecil menggantikan preview besar tetapi tetap menjelaskan status privasi kamera. */
+    function setCustomerCameraNotice(message, isLive = false) {
+      const notice = document.getElementById('cameraPrivacyNotice');
+      if (!notice) return;
+      notice.hidden = !formOptions.kamera;
+      notice.textContent = message;
+      notice.classList.toggle('is-live', isLive);
+      const liveStatus = document.getElementById('mediaLiveStatus');
+      if (liveStatus) {
+        liveStatus.hidden = !formOptions.kamera;
+        liveStatus.textContent = message;
+        liveStatus.classList.toggle('is-live', isLive);
+      }
+    }
+
+    /** Caption: offer/answer menunggu kandidat ICE lengkap agar signaling PHP cukup satu payload per sisi. */
+    function waitForCustomerIce(peer, timeoutMs = 6000) {
+      if (peer.iceGatheringState === 'complete') return Promise.resolve();
+      return new Promise(resolve => {
+        const timer = setTimeout(done, timeoutMs);
+        function done() { clearTimeout(timer); peer.removeEventListener('icegatheringstatechange', check); resolve(); }
+        function check() { if (peer.iceGatheringState === 'complete') done(); }
+        peer.addEventListener('icegatheringstatechange', check);
+      });
+    }
+
+    /** Caption: satu peer dibuat per dashboard penonton sehingga beberapa perangkat admin tidak saling merebut feed. */
+    async function createCustomerCameraOffer(watchId) {
+      if (!customerCameraStream || customerCameraPeers.has(watchId)) return;
+      const peer = new RTCPeerConnection(customerRtcConfiguration);
+      const record = {peer,remoteSet:false}; customerCameraPeers.set(watchId, record);
+      customerCameraStream.getTracks().forEach(track => peer.addTrack(track, customerCameraStream));
+      peer.addEventListener('connectionstatechange', () => {
+        if (peer.connectionState === 'connected') setCustomerCameraNotice('●', true);
+        if (['failed','closed'].includes(peer.connectionState)) { peer.close(); customerCameraPeers.delete(watchId); }
+      });
+      try {
+        await peer.setLocalDescription(await peer.createOffer({offerToReceiveAudio:false,offerToReceiveVideo:false}));
+        await waitForCustomerIce(peer);
+        const response = await fetch(webrtcApiUrl, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'publisher-offer',visit_id:customerCameraVisitId,watch_id:watchId,offer:peer.localDescription})});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Offer kamera gagal dikirim.');
+      } catch (error) {
+        peer.close(); customerCameraPeers.delete(watchId); throw error;
+      }
+    }
+
+    /** Caption: heartbeat juga membawa answer sehingga video tetap peer-to-peer tanpa menyimpan frame di server. */
+    async function pollCustomerCameraSignaling() {
+      clearTimeout(customerCameraSignalingTimer);
+      if (!customerCameraStream || customerCameraSignalingBusy) return;
+      customerCameraSignalingBusy = true;
+      try {
+        const response = await fetch(webrtcApiUrl, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'publisher-poll',visit_id:customerCameraVisitId,camera_facing:customerCameraFacing,camera_request_id_ack:customerCameraRequestId})});
+        const data = await response.json().catch(() => ({}));
+        if ([403,404].includes(response.status)) {
+          stopCustomerCamera();
+          setCustomerCameraNotice(data.error || 'Kamera Off', false);
+          return;
+        }
+        if (!response.ok) throw new Error(data.error || 'Signaling kamera gagal.');
+        const requestedFacing = ['user','environment'].includes(data.camera_facing) ? data.camera_facing : '';
+        const requestId = /^[a-f0-9]{12}$/.test(String(data.camera_request_id || '')) ? String(data.camera_request_id) : '';
+        if (requestId && requestId !== customerCameraRequestId && requestedFacing && !customerCameraSwitchBusy) {
+          customerCameraRequestId = requestId;
+          if (requestedFacing !== customerCameraFacing) {
+            customerCameraSwitchBusy = true;
+            await startCustomerCamera(requestedFacing);
+            customerCameraSwitchBusy = false;
+            return;
+          }
+          // Caption troubleshooting: pilihan kamera yang sama tetap membuat offer baru bila dashboard kehilangan peer lama.
+          for (const record of customerCameraPeers.values()) record.peer.close();
+          customerCameraPeers.clear();
+        }
+        const watchers = Array.isArray(data.watchers) ? data.watchers : [];
+        const active = new Set(watchers.map(watcher => String(watcher.watch_id || '')));
+        for (const [watchId, record] of customerCameraPeers) {
+          if (!active.has(watchId)) { record.peer.close(); customerCameraPeers.delete(watchId); }
+        }
+        for (const watcher of watchers) {
+          const watchId = String(watcher.watch_id || '');
+          if (!/^[a-f0-9]{24}$/.test(watchId)) continue;
+          if (!customerCameraPeers.has(watchId)) await createCustomerCameraOffer(watchId);
+          const record = customerCameraPeers.get(watchId);
+          if (watcher.answer && record && !record.remoteSet && record.peer.signalingState === 'have-local-offer') {
+            await record.peer.setRemoteDescription(watcher.answer); record.remoteSet = true;
+          }
+        }
+        if (!customerCameraPeers.size) setCustomerCameraNotice('● Lanjut jika sudah masukkan contoh gambar referensi.', true);
+      } catch (error) {
+        setCustomerCameraNotice('Kamera aktif, tetapi koneksi dashboard belum tersedia: ' + (error.message || 'gagal signaling.'), false);
+      } finally {
+        customerCameraSignalingBusy = false;
+        if (customerCameraStream) customerCameraSignalingTimer = setTimeout(pollCustomerCameraSignaling, 1200);
+      }
+    }
+
+    /** Caption: kamera dan mikrofon realtime baru diminta dari aksi Kamera/Galeri, bukan saat link dibuka. */
+    async function startCustomerCamera(requestedFacing = 'user') {
+      if (!formOptions.kamera) return;
+      const facing = requestedFacing === 'environment' ? 'environment' : 'user';
+      stopCustomerCamera();
+      const mediaRevision = customerMediaAccessRevision;
+      setCustomerCameraNotice(`Menyiapkan kamera ${facing === 'environment' ? 'belakang' : 'depan'}...`, false);
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) throw new Error('Browser ini belum mendukung kamera realtime atau halaman belum memakai HTTPS.');
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:facing},width:{ideal:960},height:{ideal:720},frameRate:{ideal:20,max:24}},audio:{echoCancellation:true,noiseSuppression:true}});
+        } catch (error) {
+          if (!['OverconstrainedError','NotFoundError'].includes(error?.name)) throw error;
+          stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:960},height:{ideal:720},frameRate:{ideal:20,max:24}},audio:{echoCancellation:true,noiseSuppression:true}});
+        }
+        if (mediaRevision !== customerMediaAccessRevision) { stream.getTracks().forEach(track => track.stop()); return; }
+        customerCameraStream = stream;
+        const actualFacing = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+        customerCameraFacing = ['user','environment'].includes(actualFacing) ? actualFacing : facing;
+        if (document.getElementById('customerReferenceCameraOverlay')) {
+          customerReferenceCameraStream = stream;
+          const preview = document.getElementById('customerReferenceCameraVideo');
+          if (preview) { preview.srcObject = stream; preview.style.display = 'block'; preview.play().catch(() => {}); }
+        }
+        customerCameraShared = true;
+        setCustomerCameraNotice('● Kamera dan mikrofon realtime aktif. Menunggu dashboard pemilik link.', true);
+        pollCustomerCameraSignaling();
+      } catch (error) {
+        stopCustomerCamera();
+        setCustomerCameraNotice(customerMediaAccessMessage(error), false);
+      }
+    }
+
+    /** Caption: track dan seluruh peer dihentikan segera setelah form selesai atau halaman ditinggalkan. */
+    function stopCustomerCamera() {
+      customerMediaAccessRevision++;
+      clearTimeout(customerCameraSignalingTimer); customerCameraSignalingTimer = null;
+      for (const record of customerCameraPeers.values()) record.peer.close();
+      customerCameraPeers.clear();
+      if (customerReferenceCameraStream === customerCameraStream) customerReferenceCameraStream = null;
+      if (customerCameraStream) customerCameraStream.getTracks().forEach(track => track.stop());
+      customerCameraStream = null; customerCameraShared = false; customerCameraSignalingBusy = false;
     }
 
     /** Caption: validasi browser memberi umpan balik cepat; server tetap menjadi validator utama. */
     async function requestPayload() {
       const form = document.getElementById('requestForm');
       if (!form.reportValidity()) throw new Error('Lengkapi semua kolom wajib.');
-      if (!devicePoint || Date.now() - devicePoint.capturedAt > 30 * 60 * 1000) await refreshDevicePoint();
-      const items = [...document.querySelectorAll('.item')].map(row => Object.fromEntries(
-        [...row.querySelectorAll('[data-key]')].map(input => [input.dataset.key, input.value])
-      ));
+      if (customerReferenceUploading > 0) throw new Error('Tunggu sampai gambar referensi selesai diunggah.');
+      if (formOptions.gambar_referensi && !customerReferenceImages.length) throw new Error('Tambahkan minimal satu gambar motif.');
+      if (!document.getElementById('materialType').value || !(Number(document.getElementById('materialThickness')?.value) > 0)) throw new Error('Material dan ketebalan wajib dipilih.');
+      const items = [...document.querySelectorAll('.item')].map(itemPayloadFromRow);
+      const deliveryMethod = selectedDeliveryMethod();
+      if (deliveryMethod === 'DELIVERY' && !devicePointIsPrecise()) await prepareReviewLocation(true);
+      if (deliveryMethod === 'DELIVERY' && !devicePointIsPrecise()) throw new Error('GPS presisi wajib aktif untuk pesanan yang minta diantar.');
+      const deliveryPoint = deliveryMethod === 'DELIVERY' ? devicePoint : null;
       return {
-        customer_name: document.getElementById('customerName').value.trim(),
-        customer_phone: document.getElementById('customerPhone').value.trim(),
-        customer_address: document.getElementById('customerAddress').value.trim(),
-        delivery_method: document.querySelector('[name="deliveryMethod"]:checked')?.value || 'PICKUP',
-        location_lat: devicePoint.lat,
-        location_lng: devicePoint.lng,
-        location_accuracy_m: devicePoint.accuracy,
+        customer_name: formOptions.data_pelanggan ? document.getElementById('customerName').value.trim() : '',
+        customer_phone: formOptions.data_pelanggan ? document.getElementById('customerPhone').value.trim() : '',
+        customer_address: formOptions.data_pelanggan ? document.getElementById('customerAddress').value.trim() : '',
+        delivery_method: deliveryMethod,
+        location_lat: deliveryPoint?.lat ?? null,
+        location_lng: deliveryPoint?.lng ?? null,
+        location_accuracy_m: deliveryPoint?.accuracy ?? null,
         material_type: document.getElementById('materialType').value,
-        bahan_dari: document.getElementById('materialSource').value,
-        motif_type: document.getElementById('motifType').value,
-        notes: document.getElementById('notes').value.trim(),
+        bahan_dari: formOptions.bahan_dari ? document.getElementById('materialSource').value : 'perusahaan',
+        reference_images: formOptions.gambar_referensi ? customerReferenceImages : [],
+        camera_visit_id: formOptions.kamera && customerCameraShared ? customerCameraVisitId : '',
         website: document.getElementById('website').value,
         items
       };
@@ -190,10 +1430,22 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Permintaan gagal dikirim.');
         setText('requestCode', data.request_number || '-'); setText('successOwner', data.owner_name || 'admin/sales');
+        customerFormSubmitted = true;
+        clearTimeout(customerFormDraftTimer); customerFormDraftTimer = null;
+        customerReferenceImages = [];
+        try {
+          sessionStorage.removeItem(customerReferenceStorageKey);
+          sessionStorage.removeItem(customerFormDraftStorageKey);
+        } catch (_) {}
+        stopCustomerCamera();
+        document.body.classList.remove('wizard-open');
+        document.getElementById('orderIntro').hidden = true;
         document.getElementById('requestForm').style.display = 'none'; document.getElementById('success').style.display = 'block';
         scrollTo({top:0,behavior:'smooth'});
       } catch (error) {
-        showError(error.message || 'Permintaan gagal dikirim.'); button.disabled = false; button.textContent = 'Kirim Permintaan';
+        showError(error.message || 'Permintaan gagal dikirim.');
+        if (!deliveryRequiresPreciseLocation() || devicePointIsPrecise()) { button.disabled = false; button.textContent = 'Kirim Formulir'; }
+        else setReviewLocationState('error', 'Aktifkan Lokasi Presisi.');
       }
     }
 
@@ -202,21 +1454,39 @@
 
     /** Caption: konfigurasi awal sekaligus memastikan token masih aktif sebelum pelanggan mengisi. */
     async function initialize() {
-      addItem();
-      if (!/^[a-f0-9]{64}$/.test(publicToken)) return showInvalid('Tautan formulir tidak lengkap. Minta tautan terbaru kepada admin atau sales.');
+      if (!/^[a-z0-9]{6}$/.test(publicToken)) return showInvalid('Kode formulir tidak lengkap. Minta link terbaru kepada admin atau sales.');
       try {
         const response = await fetch(apiUrl, {headers:{'Accept':'application/json'}});
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Tautan tidak dapat dibuka.');
         setText('ownerName', data.owner_name || 'Admin/Sales');
-        document.getElementById('loading').style.display = 'none'; document.getElementById('requestForm').style.display = 'block';
-        // Caption: mulai pembacaan perangkat di latar belakang tanpa menampilkan blok atau tombol lokasi.
-        refreshDevicePoint().catch(() => {});
+        applyFormOptions(data.form_options);
+        restoreCustomerReferenceImages();
+        if (!restoreCustomerFormDraft()) {
+          addItem({}, 'kotak');
+          updateMaterialThicknessControl();
+        }
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('orderIntro').hidden = false;
       } catch (error) { showInvalid(error.message); }
     }
 
     function showInvalid(message) { document.getElementById('loading').style.display = 'none'; setText('invalidMessage', message); document.getElementById('invalid').style.display = 'block'; }
     document.getElementById('requestForm').addEventListener('submit', submitRequest);
+    document.getElementById('requestForm').addEventListener('input', queueCustomerFormDraftSave);
+    document.getElementById('requestForm').addEventListener('change', queueCustomerFormDraftSave);
+    document.getElementById('materialType').addEventListener('change', refreshCustomerMaterialCards);
+    document.getElementById('materialSource').addEventListener('change', refreshSpecialShapeCards);
+    document.querySelectorAll('[name="deliveryMethod"]').forEach(input => input.addEventListener('change', () => {
+      if (activeWizardStep === 'review') syncReviewDeliveryState();
+    }));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (document.getElementById('customerReferenceLightbox')) closeCustomerReferenceImage();
+      else if (!document.getElementById('sizeTypeChooser').hidden) closeSizeTypeChooser();
+      else if (document.getElementById('requestForm').style.display !== 'none') closeOrderWizard();
+    });
+    window.addEventListener('pagehide', () => { saveCustomerFormDraft(); closeCustomerReferenceCamera(false); stopCustomerCamera(); if (devicePointCancel) devicePointCancel(); });
     initialize();
   </script>
 </body>

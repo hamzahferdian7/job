@@ -62,7 +62,7 @@ if (!empty($input['jobId']) && $statusId === 'DP_MASUK') {
             $pdo = getDB();
         $pdo->prepare("UPDATE Payments SET proof_url = ? WHERE job_id = ? AND proof_url IS NULL ORDER BY id DESC LIMIT 1")
             ->execute([$savedUrl, (int)$input['jobId']]);
-        syncCashflowJobPaymentsForJob($pdo, (int)$input['jobId'], true);
+        enqueueJobIntegrationSync($pdo, (int)$input['jobId'], false, true, true);
     } catch (Exception $e) { /* silent */ }
 }
 

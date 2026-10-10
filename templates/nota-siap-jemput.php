@@ -6,6 +6,7 @@
  * sehingga perubahan status tidak mengganggu template nota cetak/manual.
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/Order/NotaPriceGuard.php';
 
 function nsjError(string $message, int $code = 400): void {
     http_response_code($code);
@@ -65,9 +66,19 @@ function nsjRp($value): string {
 }
 
 function nsjNumber($value): string {
-    $number = (float)$value;
+    $number = round((float)$value, 1);
     if (abs($number - round($number)) < 0.001) return number_format($number, 0, ',', '.');
-    return number_format($number, 2, ',', '.');
+    return number_format($number, 1, ',', '.');
+}
+
+/** Caption: tipe Tangga dibaca dari semua alias lama agar penanda birunya tidak hilang. */
+function nsjIsStair(array $item): bool {
+    return in_array(strtolower((string)($item['jenis'] ?? $item['type'] ?? '')), ['tangga', 'stair', 'stairs'], true);
+}
+
+/** Caption: tipe Polygon dikenali dari alias lama agar penanda ungu konsisten pada Nota otomatis. */
+function nsjIsPolygon(array $item): bool {
+    return in_array(strtolower((string)($item['jenis'] ?? $item['type'] ?? '')), ['polygon', 'poligon', 'freeform'], true);
 }
 
 function nsjDate($value): string {
@@ -95,10 +106,11 @@ function nsjExtraCharges($raw): array {
     foreach ($data as $charge) {
         if (!is_array($charge)) continue;
         $name = trim((string)($charge['name'] ?? $charge['label'] ?? ''));
+        $note = trim((string)($charge['note'] ?? $charge['notes'] ?? ''));
         $amount = max(0, nsjMoney($charge['amount'] ?? $charge['nominal'] ?? 0));
         $included = array_key_exists('included', $charge) ? (bool)$charge['included'] : true;
         if (($name !== '' || $amount > 0) && $included) {
-            $result[] = ['name' => $name ?: 'Biaya tambahan', 'amount' => $amount];
+            $result[] = ['name' => $name ?: 'Biaya tambahan', 'note' => $note, 'amount' => $amount];
         }
     }
     return $result;
@@ -120,13 +132,18 @@ try {
     nsjError('Gagal memuat nota', 500);
 }
 if (!$job) nsjError('Nota tidak ditemukan', 404);
+$missingPriceRows = \App\Order\NotaPriceGuard::missingPriceRows($job['ukuran_items'] ?? $job['size'] ?? '');
+if ($missingPriceRows) {
+    nsjError('Harga baris ' . implode(', ', $missingPriceRows) . ' belum diisi. Lengkapi harga sebelum menerbitkan Nota.', 422);
+}
 
 $items = nsjItems($job['ukuran_items'] ?? '');
 $extraCharges = nsjExtraCharges($job['extra_charges'] ?? '');
 $itemRows = '';
-$itemSubtotal = 0.0;
+$itemRowNumber = 0;
 foreach ($items as $index => $item) {
     if (!is_array($item)) continue;
+    $itemRowNumber++;
     $qty = max(1, (int)($item['qty'] ?? 1));
     $length = (float)str_replace(',', '.', (string)($item['panjang'] ?? 0));
     $width = (float)str_replace(',', '.', (string)($item['lebar'] ?? 0));
@@ -137,24 +154,37 @@ foreach ($items as $index => $item) {
     }
     $lineTotal = nsjMoney($item['total'] ?? 0);
     if ($lineTotal <= 0) $lineTotal = $priceEach * $qty;
-    $itemSubtotal += $lineTotal;
     $description = 'P ' . nsjNumber($length) . 'cm × T ' . nsjNumber($width) . 'cm';
     if ($thickness > 0) $description .= ' × Tebal ' . nsjNumber($thickness) . 'mm';
-    $itemRows .= '<tr>'
-        . '<td class="num">' . ($index + 1) . '</td>'
-        . '<td>' . nsjEsc($description) . '</td>'
+    $isStair = nsjIsStair($item);
+    $isPolygon = nsjIsPolygon($item);
+    $shapeBadge = $isStair
+        ? '<span class="stair-badge">Tangga</span>'
+        : ($isPolygon ? '<span class="polygon-badge">Polygon</span>' : '');
+    $shapeClass = $isStair ? ' class="is-stair"' : ($isPolygon ? ' class="is-polygon"' : '');
+    $itemRows .= '<tr' . $shapeClass . '>'
+        . '<td class="num">' . $itemRowNumber . '</td>'
+        . '<td>' . $shapeBadge . nsjEsc($description) . '</td>'
         . '<td class="num">' . $qty . '</td>'
         . '<td class="money">' . nsjRp($priceEach) . '</td>'
         . '<td class="money strong">' . nsjRp($lineTotal) . '</td>'
         . '</tr>';
 }
+// Caption: biaya tambahan menyatu dengan rincian Nota; Qty dan Harga/PCS tidak berlaku sehingga dibiarkan kosong.
+foreach ($extraCharges as $charge) {
+    $itemRowNumber++;
+    $description = nsjEsc($charge['name']);
+    if ($charge['note'] !== '') $description .= '<br><span class="charge-note">' . nsjEsc($charge['note']) . '</span>';
+    $itemRows .= '<tr class="extra-charge">'
+        . '<td class="num">' . $itemRowNumber . '</td>'
+        . '<td>' . $description . '</td>'
+        . '<td class="num"></td>'
+        . '<td class="money"></td>'
+        . '<td class="money strong">' . nsjRp($charge['amount']) . '</td>'
+        . '</tr>';
+}
 if ($itemRows === '') {
     $itemRows = '<tr><td colspan="5" class="empty">Belum ada rincian ukuran</td></tr>';
-}
-
-$chargeRows = '';
-foreach ($extraCharges as $charge) {
-    $chargeRows .= '<tr><td>' . nsjEsc($charge['name']) . '</td><td>' . nsjRp($charge['amount']) . '</td></tr>';
 }
 
 $paymentsTotal = 0.0;
@@ -188,7 +218,7 @@ header('Cache-Control: no-store, max-age=0');
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nota <?= nsjEsc($job['order_number']) ?></title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#172033;font-family:Arial,"Segoe UI",sans-serif}.nota-ready-sheet{width:794px;min-height:1123px;margin:0 auto;background:#fff;display:flex;flex-direction:column}.head{height:176px;padding:34px 46px;color:#fff;background:linear-gradient(135deg,#101b31,#263754);display:flex;align-items:flex-start;justify-content:space-between}.brand{display:flex;align-items:center;gap:18px}.brand img{width:122px;height:80px;object-fit:contain;background:#fff;border-radius:8px;padding:5px}.brand h1{margin:5px 0 8px;font-size:22px}.brand p{margin:3px 0;color:#dbe4f1;font-size:12px}.doc-title{text-align:right;font-size:30px;font-weight:900;letter-spacing:2px;line-height:1.05}.body{padding:36px 46px 32px;flex:1}.meta{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:28px}.caption{font-size:10px;font-weight:800;letter-spacing:1px;color:#778399;text-transform:uppercase;margin-bottom:8px}.customer-name{font-size:22px;font-weight:800;margin-bottom:5px}.customer-line{color:#5e6a7d;font-size:13px;line-height:1.55}.facts{width:100%;border-collapse:collapse;font-size:13px}.facts td{padding:7px 0;border-bottom:1px solid #dce1e8}.facts td:first-child{color:#667085;font-weight:700;width:42%}.facts td:last-child{font-weight:700}.items{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}.items th{background:#202b42;color:#fff;text-align:left;padding:11px 9px;font-size:11px}.items td{padding:11px 9px;border-bottom:1px solid #e5e8ed}.items tr:nth-child(even) td{background:#f7f8fa}.items .num{text-align:center}.items .money{text-align:right;white-space:nowrap}.items .strong{font-weight:800}.items .empty{text-align:center;color:#8b95a5;padding:28px}.summary-wrap{display:flex;justify-content:flex-end;margin-top:28px}.summary{width:340px;border-collapse:collapse;font-size:14px}.summary td{padding:8px 12px}.summary td:last-child{text-align:right;font-weight:700}.summary .discount{color:#138a50}.summary .balance td{background:#202b42;color:#fff;font-weight:900;font-size:18px;padding:13px 12px}.summary .balance td:last-child{color:#ffd75e}.summary .paid td{background:#168354}.note{margin-top:22px;padding:12px 14px;background:#fff8df;border:1px solid #f2d675;border-radius:6px;font-size:12px;line-height:1.45}.footer{height:94px;padding:30px 46px 0;background:#17243b;color:#e4eaf3;text-align:center;font-size:12px}.footer small{display:block;color:#9facc0;margin-top:8px}.render-marker{display:none}
+*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#172033;font-family:Arial,"Segoe UI",sans-serif}.nota-ready-sheet{width:794px;min-height:1123px;margin:0 auto;background:#fff;display:flex;flex-direction:column}.head{height:176px;padding:34px 46px;color:#fff;background:linear-gradient(135deg,#101b31,#263754);display:flex;align-items:flex-start;justify-content:space-between}.brand{display:flex;align-items:center;gap:18px}.brand img{width:122px;height:80px;object-fit:contain;background:#fff;border-radius:8px;padding:5px}.brand h1{margin:5px 0 8px;font-size:22px}.brand p{margin:3px 0;color:#dbe4f1;font-size:12px}.doc-title{text-align:right;font-size:30px;font-weight:900;letter-spacing:2px;line-height:1.05}.body{padding:36px 46px 32px;flex:1}.meta{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:28px}.caption{font-size:10px;font-weight:800;letter-spacing:1px;color:#778399;text-transform:uppercase;margin-bottom:8px}.customer-name{font-size:22px;font-weight:800;margin-bottom:5px}.customer-line{color:#5e6a7d;font-size:13px;line-height:1.55}.facts{width:100%;border-collapse:collapse;font-size:13px}.facts td{padding:7px 0;border-bottom:1px solid #dce1e8}.facts td:first-child{color:#667085;font-weight:700;width:42%}.facts td:last-child{font-weight:700}.items{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}.items th{background:#202b42;color:#fff;text-align:left;padding:11px 9px;font-size:11px}.items td{padding:11px 9px;border-bottom:1px solid #e5e8ed}.items tr:nth-child(even) td{background:#f7f8fa}.items tr.is-stair td{background:#ecfeff!important}.items tr.is-stair td:first-child{border-left:4px solid #06b6d4;color:#0891b2;font-weight:800}.items tr.is-polygon td{background:#faf5ff!important}.items tr.is-polygon td:first-child{border-left:4px solid #a855f7;color:#7e22ce;font-weight:800}.stair-badge,.polygon-badge{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:700}.stair-badge{border:1px solid #06b6d4;color:#0891b2}.polygon-badge{border:1px solid #a855f7;color:#7e22ce}.charge-note{font-size:10px;color:#8b95a5}.items .num{text-align:center}.items .money{text-align:right;white-space:nowrap}.items .strong{font-weight:800}.items .empty{text-align:center;color:#8b95a5;padding:28px}.summary-wrap{display:flex;justify-content:flex-end;margin-top:28px}.summary{width:340px;border-collapse:collapse;font-size:14px}.summary td{padding:8px 12px}.summary td:last-child{text-align:right;font-weight:700}.summary .discount{color:#138a50}.summary .balance td{background:#202b42;color:#fff;font-weight:900;font-size:18px;padding:13px 12px}.summary .balance td:last-child{color:#ffd75e}.summary .paid td{background:#168354}.note{margin-top:22px;padding:12px 14px;background:#fff8df;border:1px solid #f2d675;border-radius:6px;font-size:12px;line-height:1.45}.footer{height:94px;padding:30px 46px 0;background:#17243b;color:#e4eaf3;text-align:center;font-size:12px}.footer small{display:block;color:#9facc0;margin-top:8px}.render-marker{display:none}
 </style>
 </head>
 <body>
@@ -219,12 +249,11 @@ header('Cache-Control: no-store, max-age=0');
     </div>
     <div class="caption">Rincian Pesanan</div>
     <table class="items">
-      <thead><tr><th style="width:42px;text-align:center">No</th><th>Deskripsi Ukuran</th><th style="width:52px;text-align:center">Qty</th><th style="width:116px;text-align:right">Harga/PCS</th><th style="width:116px;text-align:right">Jumlah</th></tr></thead>
+      <thead><tr><th style="width:42px;text-align:center">No</th><th>Deskripsi</th><th style="width:52px;text-align:center">Qty</th><th style="width:116px;text-align:right">Harga/PCS</th><th style="width:116px;text-align:right">Jumlah</th></tr></thead>
       <tbody><?= $itemRows ?></tbody>
     </table>
     <div class="summary-wrap">
       <table class="summary">
-        <?php if ($chargeRows): ?><tr><td>Subtotal ukuran</td><td><?= nsjRp($itemSubtotal) ?></td></tr><?= $chargeRows ?><?php endif; ?>
         <tr><td>Total harga</td><td><?= nsjRp($total) ?></td></tr>
         <?php if ($discount > 0): ?><tr class="discount"><td>Diskon</td><td>-<?= nsjRp($discount) ?></td></tr><?php endif; ?>
         <tr><td>DP / Terbayar</td><td><?= nsjRp($paid) ?></td></tr>

@@ -478,8 +478,9 @@ if ($method === 'POST') {
         if (!$job) shopJsonErr('Job tidak ditemukan', 404);
         $origin = shopFindOriginForJob($dashboard, $jobId);
         if (!$origin) shopJsonErr('Job ini bukan order shop', 404);
-        syncShopOrderToMitra($dashboard, $job, $origin);
-        shopJsonOk(['job_id' => $jobId]);
+        // Caption retry: permintaan admin masuk outbox agar halaman Shop tidak menunggu API Mitra.
+        enqueueJobIntegrationSync($dashboard, $jobId, true, false);
+        shopJsonOk(['job_id' => $jobId, 'queued' => true]);
     }
 
     shopJsonErr('Action tidak dikenal', 404);

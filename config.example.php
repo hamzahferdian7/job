@@ -14,4 +14,6 @@ return [
     'BUFFER_CHANNEL_IDS' => '',
     'BUFFER_DEFAULT_MODE' => 'shareNow',
     'BUFFER_PUBLIC_BASE_URL' => 'https://job.barokahcncmadura.my.id',
+    // Caption: samakan dengan environment Windows BCM_GALERI_WEBHOOK_TOKEN; jangan commit nilai aslinya.
+    'MATERIAL_REMNANT_WEBHOOK_TOKEN' => '',
 ];

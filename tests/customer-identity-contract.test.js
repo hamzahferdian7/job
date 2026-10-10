@@ -1,0 +1,26 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const dashboard = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const jobsApi = fs.readFileSync(path.join(root, 'japi', 'jobs.php'), 'utf8');
+
+/** Caption kontrak edit: form Nota tidak boleh dibuka dari payload daftar yang sengaja ringkas. */
+const editFlow = dashboard.match(/async function openEdit\(id\)[\s\S]+?\n}\n\nasync function saveEdit/)?.[0] || '';
+assert.match(editFlow, /if \(!Array\.isArray\(j\.history\)\)[\s\S]+?await fetchJobDetail\(id\)/);
+assert.ok(
+  editFlow.indexOf('await fetchJobDetail(id)') < editFlow.indexOf('formHtml(j)'),
+  'Data lengkap Nota harus dimuat sebelum form Edit dirender.'
+);
+assert.match(dashboard, /function cacheDashboardJobDetail\(job\)[\s\S]+?mergeDashboardJobRows\(\[job\]\)/);
+
+/** Caption kontrak konversi: SQ menjadi pagar terakhir bila browser mengirim identitas kosong. */
+assert.match(
+  jobsApi,
+  /foreach \(\['customer_name','customer_phone','customer_address'] as \$field\)[\s\S]+?trim\(\(string\)\(\$body\[\$field\] \?\? ''\)\) === ''[\s\S]+?\$sourceSq\[\$field\]/
+);
+
+console.log('customer identity contract tests: OK');

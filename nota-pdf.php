@@ -205,14 +205,12 @@ try {
     $payments = [];
 }
 
-$itemSubtotal = 0.0;
 $hasItemNotes = false;
 $calculatedItems = [];
 foreach ($items as $item) {
     if (!is_array($item)) continue;
     $calc = nota_pdf_item_calc($item);
     if ($calc['note'] !== '') $hasItemNotes = true;
-    $itemSubtotal += $calc['total'];
     $calculatedItems[] = $calc;
 }
 
@@ -424,11 +422,11 @@ $pdf->sectionTitle('Detail Ukuran');
 
 if ($hasItemNotes) {
     $widths = [9, 65, 35, 13, 30, 34];
-    $headers = ['No', 'Deskripsi Ukuran', 'Catatan', 'Qty', 'Harga/PCS', 'Jumlah'];
+    $headers = ['No', 'Deskripsi', 'Catatan', 'Qty', 'Harga/PCS', 'Jumlah'];
     $aligns = ['C', 'L', 'L', 'C', 'R', 'R'];
 } else {
     $widths = [10, 86, 15, 35, 40];
-    $headers = ['No', 'Deskripsi Ukuran', 'Qty', 'Harga/PCS', 'Jumlah'];
+    $headers = ['No', 'Deskripsi', 'Qty', 'Harga/PCS', 'Jumlah'];
     $aligns = ['C', 'L', 'C', 'R', 'R'];
 }
 
@@ -445,7 +443,7 @@ $pdf->SetFont('Arial', '', 8);
 $pdf->SetTextColor(30, 41, 59);
 $pdf->SetDrawColor(226, 232, 240);
 
-if (!$calculatedItems) {
+if (!$calculatedItems && !$extraCharges) {
     $pdf->Cell(array_sum($widths), 12, nota_pdf_utf('Belum ada item'), 1, 1, 'C');
 } else {
     foreach ($calculatedItems as $idx => $item) {
@@ -481,6 +479,34 @@ if (!$calculatedItems) {
                 nota_pdf_rp($item['total']),
             ];
         }
+        $pdf->tableRow($row, $widths, $aligns, $fill);
+    }
+    // Caption: biaya tambahan menjadi baris Nota; kolom Qty dan Harga/PCS sengaja kosong.
+    foreach ($extraCharges as $chargeIndex => $charge) {
+        $rowNumber = count($calculatedItems) + $chargeIndex + 1;
+        $description = $charge['name'];
+        if ($charge['note'] !== '') $description .= ' - ' . $charge['note'];
+        if (!$charge['included']) $description .= ' (info)';
+        if ($hasItemNotes) {
+            $row = [
+                (string)$rowNumber,
+                $description,
+                '',
+                '',
+                '',
+                $charge['included'] ? nota_pdf_rp($charge['amount']) : '-',
+            ];
+        } else {
+            $row = [
+                (string)$rowNumber,
+                $description,
+                '',
+                '',
+                $charge['included'] ? nota_pdf_rp($charge['amount']) : '-',
+            ];
+        }
+        $fill = ($rowNumber - 1) % 2 === 1;
+        $pdf->SetFillColor($fill ? 248 : 255, $fill ? 250 : 255, $fill ? 252 : 255);
         $pdf->tableRow($row, $widths, $aligns, $fill);
     }
 }
@@ -526,15 +552,6 @@ $pdf->sectionTitle('Ringkasan');
 $pdf->SetFont('Arial', '', 8.5);
 
 $summaryRows = [];
-if ($extraCharges) {
-    $summaryRows[] = ['Subtotal Ukuran', nota_pdf_rp($itemSubtotal), false];
-    foreach ($extraCharges as $charge) {
-        $label = $charge['name'];
-        if ($charge['note'] !== '') $label .= ' - ' . $charge['note'];
-        if (!$charge['included']) $label .= ' (info)';
-        $summaryRows[] = [$label, $charge['included'] ? nota_pdf_rp($charge['amount']) : '-', false];
-    }
-}
 $summaryRows[] = ['Total Harga', nota_pdf_rp($total), false];
 if ($diskon > 0) $summaryRows[] = ['Diskon', '-' . nota_pdf_rp($diskon), false];
 $summaryRows[] = ['DP / Terbayar', nota_pdf_rp($dp), false];

@@ -19,6 +19,8 @@ audio/
 .claude/
 .vscode/
 .idea/
+*.swp
+*.swo
 
 # Logs, databases, dumps, archives
 *.log
@@ -41,6 +43,8 @@ vendor/
 .cache/
 .tmp/
 tmp/
+__pycache__/
+*.py[cod]
 
 # OS metadata
 .DS_Store

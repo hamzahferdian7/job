@@ -33,23 +33,57 @@ if (!preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m)) jsonErr('Token tidak ada
 $jwt = verifyJwt($m[1], JWT_SECRET);
 if (!$jwt) jsonErr('Token tidak valid', 401);
 
-// Only admin
-$perms = $jwt['permissions'] ?? $jwt['role'] ?? '';
-if (is_array($perms)) { if (!in_array('job_admin', $perms)) jsonErr('Hanya admin', 403); }
-else { if (!str_contains((string)$perms, 'job_admin')) jsonErr('Hanya admin', 403); }
-
 $pdo = getDB();
 enforceInternetAccess($pdo, $jwt);
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 
+// Caption akses antrean: admin mengelola seluruh pesan, sedangkan sales hanya
+// boleh membaca dan memproses pesan yang memakai sesi WA miliknya sendiri.
+$rawPerms = $jwt['permissions'] ?? $jwt['role'] ?? [];
+$perms = is_array($rawPerms) ? array_map('strval', $rawPerms) : preg_split('/\s*,\s*/', (string)$rawPerms, -1, PREG_SPLIT_NO_EMPTY);
+$isAdmin = in_array('job_admin', $perms, true);
+$isSales = in_array('job_finance', $perms, true);
+if (!$isAdmin && !$isSales) jsonErr('Hanya admin atau sales', 403);
+$actorName = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
+$salesSession = $isAdmin ? null : findWaSessionForSales($pdo, $actorName);
+if (!$isAdmin && !$salesSession) jsonErr('Sesi WA untuk akun sales ini belum terhubung', 403);
+
+function waPendingPayloadSession(array $row): string {
+    $payload = json_decode((string)($row['payload'] ?? ''), true);
+    return is_array($payload) ? trim((string)($payload['_preferred_session'] ?? '')) : '';
+}
+
+function waPendingCanAccess(array $row, bool $isAdmin, ?string $salesSession): bool {
+    return $isAdmin || ($salesSession !== null && hash_equals($salesSession, waPendingPayloadSession($row)));
+}
+
+/** Caption query aman: payload ikut dibaca hanya untuk memverifikasi kepemilikan sesi, lalu tidak dikirim ke browser. */
+function waPendingRowsForActor(PDO $pdo, bool $isAdmin, ?string $salesSession): array {
+    $rows = $pdo->query(
+        "SELECT id, endpoint, payload, context, attempts, last_error, created_at
+         FROM WaPendingMessages WHERE status = 'pending' ORDER BY created_at ASC"
+    )->fetchAll(PDO::FETCH_ASSOC);
+    return array_values(array_filter($rows, fn(array $row): bool => waPendingCanAccess($row, $isAdmin, $salesSession)));
+}
+
+function waPendingRequireOwned(PDO $pdo, int $id, bool $isAdmin, ?string $salesSession): array {
+    $stmt = $pdo->prepare("SELECT id, payload FROM WaPendingMessages WHERE id=? AND status='pending' LIMIT 1");
+    $stmt->execute([$id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) jsonErr('Pesan tertunda tidak ditemukan', 404);
+    if (!waPendingCanAccess($row, $isAdmin, $salesSession)) jsonErr('Pesan ini bukan milik sesi WA Anda', 403);
+    return $row;
+}
+
 // ─── GET: list pending + WA health ─────────────────────────────────────────
 if ($method === 'GET') {
     // Pending messages
-    $rows = $pdo->query(
-        "SELECT id, endpoint, context, attempts, last_error, created_at
-         FROM WaPendingMessages WHERE status = 'pending' ORDER BY created_at ASC"
-    )->fetchAll();
+    $rows = waPendingRowsForActor($pdo, $isAdmin, $salesSession);
+    $publicRows = array_map(static function(array $row): array {
+        unset($row['payload']);
+        return $row;
+    }, $rows);
 
     // WA health check
     $waConfig = [];
@@ -65,6 +99,11 @@ if ($method === 'GET') {
         $data = $resp ? json_decode($resp, true) : null;
         if ($data && isset($data['sessions'])) $sessions = $data['sessions'];
     } catch (Exception $e) {}
+    if (!$isAdmin) {
+        $sessions = array_values(array_filter($sessions, static fn(array $session): bool =>
+            (string)($session['sessionId'] ?? '') === (string)$salesSession
+        ));
+    }
 
     $allReady = true;
     $readyCount = 0;
@@ -74,8 +113,8 @@ if ($method === 'GET') {
     }
 
     echo json_encode([
-        'pending' => $rows,
-        'pendingCount' => count($rows),
+        'pending' => $publicRows,
+        'pendingCount' => count($publicRows),
         'waHealth' => [
             'sessions' => $sessions,
             'allReady' => $allReady,
@@ -92,12 +131,13 @@ if ($method === 'POST') {
         $body = json_decode(file_get_contents('php://input'), true) ?: [];
         $id = (int)($body['id'] ?? 0);
         if (!$id) jsonErr('id wajib');
+        waPendingRequireOwned($pdo, $id, $isAdmin, $salesSession);
         $result = retryPendingWa($pdo, $id);
         echo json_encode($result);
         exit;
     }
     if ($action === 'retry-all') {
-        $rows = $pdo->query("SELECT id FROM WaPendingMessages WHERE status = 'pending' ORDER BY created_at ASC")->fetchAll();
+        $rows = waPendingRowsForActor($pdo, $isAdmin, $salesSession);
         $ok = 0; $fail = 0;
         foreach ($rows as $row) {
             $r = retryPendingWa($pdo, $row['id']);
@@ -114,6 +154,7 @@ if ($method === 'DELETE') {
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
     $id = (int)($body['id'] ?? 0);
     if (!$id) jsonErr('id wajib');
+    waPendingRequireOwned($pdo, $id, $isAdmin, $salesSession);
     $pdo->prepare("DELETE FROM WaPendingMessages WHERE id = ?")->execute([$id]);
     echo json_encode(['ok' => true]);
     exit;

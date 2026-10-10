@@ -73,16 +73,6 @@ if (is_array($extraChargesRaw)) {
         if ($n['name'] !== '' || $n['amount'] > 0) $extraCharges[] = $n;
     }
 }
-$itemSubtotal = 0;
-foreach ($items as $it) $itemSubtotal += (float)($it['total'] ?? 0);
-$extraRows = '';
-foreach ($extraCharges as $ch) {
-    $label = htmlspecialchars($ch['name'] ?: 'Biaya tambahan');
-    if ($ch['note'] !== '') $label .= '<br><span style="font-size:10px;color:#94a3b8">' . htmlspecialchars($ch['note']) . '</span>';
-    if (!$ch['included']) $label .= '<br><span style="font-size:10px;color:#f59e0b">Info saja</span>';
-    $extraRows .= '<tr><td style="padding:5px 16px 5px 0;color:#475569">' . $label . '</td><td style="padding:5px 0;text-align:right;font-weight:600">' . ($ch['included'] ? $fmtRp($ch['amount']) : '-') . '</td></tr>';
-}
-
 $payStmt = $pdo->prepare("SELECT id, amount, method, proof_url, notes, created_at FROM Payments WHERE job_id = ? AND amount > 0 ORDER BY created_at ASC, id ASC");
 $payStmt->execute([$id]);
 $payments = $payStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -122,7 +112,9 @@ foreach ($items as $it) {
 
 // Build rows
 $rows = '';
+$rowNumber = 0;
 foreach ($items as $i => $it) {
+    $rowNumber++;
     $qty = (int)($it['qty'] ?? 1);
     $p = (float)($it['panjang'] ?? 0);
     $l = (float)($it['lebar'] ?? 0);
@@ -143,7 +135,7 @@ foreach ($items as $i => $it) {
     $prefix = $isTangga ? 'Tangga (' . $arah . $profileCaption . ') - ' : '';
     $desc = $prefix . 'Panjang ' . $fn($it['panjang'] ?? '-') . 'cm x Tinggi ' . $fn($it['lebar'] ?? '-') . 'cm x Tebal ' . ($it['tebal'] ?? '-') . 'mm';
     $bg = ($i % 2 === 0) ? '#fff' : '#f8fafc';
-    $rows .= '<tr style="background:'.$bg.'"><td style="padding:8px;text-align:center;border-bottom:1px solid #e5e7eb;color:#64748b;font-size:11px">'.($i+1).'</td>';
+    $rows .= '<tr style="background:'.$bg.'"><td style="padding:8px;text-align:center;border-bottom:1px solid #e5e7eb;color:#64748b;font-size:11px">'.$rowNumber.'</td>';
     $rows .= '<td style="padding:8px 10px;border-bottom:1px solid #e5e7eb">'.$desc.'</td>';
     if ($hasItemNotes) {
         $note = trim((string)($it['catatan'] ?? $it['notes'] ?? ''));
@@ -152,6 +144,20 @@ foreach ($items as $i => $it) {
     $rows .= '<td style="padding:8px;text-align:center;border-bottom:1px solid #e5e7eb">'.$qty.'</td>';
     $rows .= '<td style="padding:8px 10px;text-align:right;border-bottom:1px solid #e5e7eb">'.$fmtRp($hPcs).'</td>';
     $rows .= '<td style="padding:8px 10px;text-align:right;border-bottom:1px solid #e5e7eb;font-weight:600">'.$fmtRp($itemTotal).'</td></tr>';
+}
+// Caption: biaya tambahan dicetak sebagai baris Nota dengan Qty dan Harga/PCS kosong.
+foreach ($extraCharges as $ch) {
+    $rowNumber++;
+    $label = htmlspecialchars($ch['name'] ?: 'Biaya tambahan');
+    if ($ch['note'] !== '') $label .= '<br><span style="font-size:10px;color:#94a3b8">' . htmlspecialchars($ch['note']) . '</span>';
+    if (!$ch['included']) $label .= '<br><span style="font-size:10px;color:#f59e0b">Info saja</span>';
+    $bg = ($rowNumber % 2 === 0) ? '#f8fafc' : '#fff';
+    $rows .= '<tr class="extra-charge" style="background:'.$bg.'"><td style="padding:8px;text-align:center;border-bottom:1px solid #e5e7eb;color:#64748b;font-size:11px">'.$rowNumber.'</td>';
+    $rows .= '<td style="padding:8px 10px;border-bottom:1px solid #e5e7eb">'.$label.'</td>';
+    if ($hasItemNotes) $rows .= '<td style="padding:8px 10px;border-bottom:1px solid #e5e7eb"></td>';
+    $rows .= '<td style="padding:8px;border-bottom:1px solid #e5e7eb"></td>';
+    $rows .= '<td style="padding:8px 10px;border-bottom:1px solid #e5e7eb"></td>';
+    $rows .= '<td style="padding:8px 10px;text-align:right;border-bottom:1px solid #e5e7eb;font-weight:600">'.($ch['included'] ? $fmtRp($ch['amount']) : '-').'</td></tr>';
 }
 if (!$rows) $rows = '<tr><td colspan="'.($hasItemNotes ? 6 : 5).'" style="padding:20px;text-align:center;color:#999">Belum ada item</td></tr>';
 
@@ -218,7 +224,7 @@ html,body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#222;widt
   <table style="width:100%;border-collapse:collapse;margin-bottom:16px">
     <thead><tr style="background:#1e293b;color:#fff">
       <th style="padding:9px 8px;text-align:center;font-size:12px;font-weight:600;width:40px">No</th>
-      <th style="padding:9px 10px;text-align:left;font-size:12px;font-weight:600">Deskripsi Ukuran</th>
+      <th style="padding:9px 10px;text-align:left;font-size:12px;font-weight:600">Deskripsi</th>
       <?php if ($hasItemNotes): ?><th style="padding:9px 10px;text-align:left;font-size:12px;font-weight:600;width:130px">Catatan</th><?php endif; ?>
       <th style="padding:9px 8px;text-align:center;font-size:12px;font-weight:600;width:55px">Qty</th>
       <th style="padding:9px 10px;text-align:right;font-size:12px;font-weight:600;width:120px">Harga / PCS</th>
@@ -239,7 +245,6 @@ html,body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#222;widt
 	    </td>
     <td style="vertical-align:top">
       <table style="border:none;min-width:280px;font-size:13px;float:right">
-        <?php if ($extraRows): ?><tr><td style="padding:5px 16px 5px 0;color:#475569">Subtotal Ukuran</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($itemSubtotal) ?></td></tr><?= $extraRows ?><?php endif; ?>
         <tr><td style="padding:5px 16px 5px 0;color:#475569">Total Harga</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($total) ?></td></tr>
         <?php if ($diskon > 0): ?><tr><td style="padding:5px 16px 5px 0;color:#16a34a">Diskon</td><td style="padding:5px 0;text-align:right;font-weight:600;color:#16a34a">-<?= $fmtRp($diskon) ?></td></tr><?php endif; ?>
 	        <tr><td style="padding:5px 16px 5px 0;color:#475569">DP / Terbayar</td><td style="padding:5px 0;text-align:right;font-weight:600"><?= $fmtRp($dp) ?></td></tr>

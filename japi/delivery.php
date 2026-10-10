@@ -79,7 +79,7 @@ function deliveryDistanceMeters(float $lat1, float $lng1, float $lat2, float $ln
  * Caption: notifikasi pelanggan selalu memakai sesi sales pemilik order; bila
  * sesi offline helper WA menyimpannya ke antrean tanpa membocorkan lokasi driver.
  */
-function deliveryNotifyCustomer(PDO $pdo, array $job, string $message, ?string $photoPath = null): array {
+function deliveryNotifyCustomer(PDO $pdo, array $job, string $message, ?string $photoPath = null, ?string $messageKind = null): array {
     $number = deliveryWaNumber($job['customer_phone'] ?? '');
     if ($number === '') return ['ok' => false, 'buffered' => false, 'error' => 'Nomor pelanggan kosong'];
     $config = is_file(SETTINGS_FILE) ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: []) : [];
@@ -87,7 +87,10 @@ function deliveryNotifyCustomer(PDO $pdo, array $job, string $message, ?string $
     $botUrl = rtrim((string)($config['wa_bot_url'] ?? 'http://127.0.0.1:3001'), '/');
     if ($apiKey === '') return ['ok' => false, 'buffered' => false, 'error' => 'WA belum dikonfigurasi'];
     $session = findWaSessionForSales($pdo, trim((string)($job['sales_name'] ?? '')));
-    $payload = ['number' => $number, '_strict_session' => true, '_ready_pickup_job_id' => (int)($job['id'] ?? 0)];
+    $payload = ['number' => $number, '_strict_session' => true];
+    if ($messageKind) $payload['_customer_message_kind'] = $messageKind;
+    // Caption: hanya pesan perjalanan perlu dirender ulang; pesan akhir membawa promo ulasan yang harus tetap utuh.
+    if (($job['status'] ?? '') !== 'SELESAI') $payload['_ready_pickup_job_id'] = (int)($job['id'] ?? 0);
     if ($photoPath) {
         $payload['mediaUrl'] = 'http://127.0.0.1:3003' . $photoPath;
         $payload['caption'] = $message;
@@ -329,7 +332,7 @@ if ($action === 'start') {
     }
     $job['status'] = 'DALAM_PENGANTARAN';
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'DALAM_PENGANTARAN']);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
         'from_status' => 'SIAP_JEMPUT', 'to_status' => 'DALAM_PENGANTARAN', 'actor' => $actorName,
         'note' => 'Barang sudah dinaikkan; pengantaran dimulai',
@@ -405,15 +408,47 @@ if ($action === 'arrive') {
     }
     $job['status'] = 'SELESAI';
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SELESAI']);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     syncClientOmset($pdo, $jobId);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
         'from_status' => 'DALAM_PENGANTARAN', 'to_status' => 'SELESAI', 'actor' => $actorName,
         'note' => 'Pesanan tiba; foto penerimaan tersimpan',
     ]);
     deliveryExpireStaleMessages($pdo, $jobId, 'Status berubah menjadi Selesai');
+    // Caption: bukti tiba tetap terkirim seperti biasa dan tidak dicampur dengan dua chat promo ulasan.
     $wa = deliveryNotifyCustomer($pdo, $job, deliveryArrivedCustomerMessage($job), $photoPath);
-    deliveryJsonOk(['status' => 'SELESAI', 'photo_path' => $photoPath, 'wa' => $wa]);
+    $reviewVoucherService = new ReviewVoucherService($pdo);
+    $reviewLive = ReviewVoucherService::liveSendingEnabled($pdo);
+    $alreadyHasVoucher = $reviewVoucherService->customerAlreadyHasVoucher($job['customer_phone'] ?? '');
+    $reviewAllowed = customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_REVIEW);
+    $reviewWa = [
+        'ok' => false,
+        'buffered' => false,
+        'skipped' => true,
+        'mode' => $reviewLive ? 'live' : 'test',
+        'reason' => !$reviewAllowed ? 'customer_excluded' : ($alreadyHasVoucher ? 'voucher_exists' : ($reviewLive ? 'wa_unavailable' : 'test_mode')),
+        'messages' => [],
+    ];
+    if ($reviewAllowed && $reviewLive && !$alreadyHasVoucher) {
+        $reviewMessages = ReviewVoucherService::completionMessages(
+            $job,
+            getRawMsgTemplate('ulasan_selesai_pelanggan'),
+            getRawMsgTemplate('voucher_ulasan_pelanggan')
+        );
+        $results = [];
+        foreach ($reviewMessages as $reviewMessage) {
+            $results[] = deliveryNotifyCustomer($pdo, $job, $reviewMessage, null, CUSTOMER_MESSAGE_KIND_REVIEW);
+        }
+        $reviewWa = [
+            'ok' => count($results) === 2 && !array_filter($results, static fn(array $item): bool => empty($item['ok'])),
+            'buffered' => (bool)array_filter($results, static fn(array $item): bool => !empty($item['buffered'])),
+            'skipped' => false,
+            'mode' => 'live',
+            'reason' => null,
+            'messages' => $results,
+        ];
+    }
+    deliveryJsonOk(['status' => 'SELESAI', 'photo_path' => $photoPath, 'wa' => $wa, 'reviewWa' => $reviewWa]);
 }
 
 deliveryJsonErr('Action tidak dikenal', 404);

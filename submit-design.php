@@ -59,11 +59,18 @@ function curlPost($url, $data, $headers = []) {
 
 function normalizeJpgRenderMeta($meta): string {
     if (!is_array($meta)) $meta = [];
+    // Caption: metadata kualitas disimpan agar kasus gambar buram dapat ditelusuri
+    // tanpa menebak apakah desainer memakai mode Normal atau HD.
+    $qualityMode = ($meta['qualityMode'] ?? '') === 'hd' ? 'hd' : 'normal';
     $out = [
         'designY' => max(0, (int)round((float)($meta['designY'] ?? 0))),
         'designHeight' => max(1, (int)round((float)($meta['designHeight'] ?? 1))),
         'canvasWidth' => max(1, (int)round((float)($meta['canvasWidth'] ?? 1))),
         'canvasHeight' => max(1, (int)round((float)($meta['canvasHeight'] ?? 1))),
+        'qualityMode' => $qualityMode,
+        'sourceMaxWidth' => $qualityMode === 'hd' ? 3400 : 1200,
+        'sourceQuality' => $qualityMode === 'hd' ? 0.98 : 0.85,
+        'outputQuality' => $qualityMode === 'hd' ? 0.96 : 0.88,
     ];
     return json_encode($out);
 }

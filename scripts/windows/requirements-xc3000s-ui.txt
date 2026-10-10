@@ -1,0 +1,5 @@
+# Caption dependency: pywinauto membaca UI Automation XC3000S secara read-only.
+pywinauto==0.6.9
+
+# Caption gambar: Pillow dipakai pywinauto untuk screenshot kartu galeri.
+Pillow==12.3.0

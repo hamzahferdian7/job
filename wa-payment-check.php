@@ -169,7 +169,7 @@ if ($jobs) {
 	            );
 	            foreach ($allocation['affected_job_ids'] ?: [(int)$job['id']] as $affectedJobId) {
 	                notifySSE('job_changed', ['action' => 'payment', 'id' => (int)$affectedJobId]);
-	                syncToMitra($pdo, (int)$affectedJobId);
+	                enqueueJobIntegrationSync($pdo, (int)$affectedJobId, true, false);
 	                $affectedAmount = (int)$affectedJobId === (int)$job['id'] ? (float)($allocation['source_amount'] ?? $nominal) : 0.0;
 	                foreach (($allocation['allocations'] ?? []) as $allocationRow) {
 	                    if ((int)($allocationRow['job_id'] ?? 0) === (int)$affectedJobId) {

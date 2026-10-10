@@ -72,6 +72,7 @@ if ($hashOnly) {
 $stmt = $pdo->query(
     "SELECT jo.id, jo.order_number, jo.job_name, jo.customer_name, jo.customer_address,
             jo.material_type, jo.ukuran_items AS size, jo.bahan_dari, jo.deadline, jo.status, jo.notes, jo.catatan_desainer,
+            jo.desain_referensi,
             jo.date_in,
             (SELECT REPLACE(ds.notes, 'REVISI:', '')
              FROM DesignSubmissions ds

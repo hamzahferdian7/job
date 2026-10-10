@@ -40,7 +40,9 @@ $perms = (array)($jwt['permissions'] ?? []);
 if (!array_intersect($perms, ['job_admin', 'job_finance', 'job_asisten_sales'])) jErr('Tidak ada izin', 403);
 
 // Kontrol akses internet per user
-$pdo = getDB();
+// Caption performa: endpoint gambar hanya membaca aturan akses dan tidak perlu
+// memeriksa seluruh migrasi Dashboard pada setiap file.
+$pdo = getDB(false);
 enforceInternetAccess($pdo, $jwt);
 
 if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) {

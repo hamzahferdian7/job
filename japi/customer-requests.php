@@ -66,6 +66,18 @@ function customerRequestPublicUrl(PDO $pdo, string $token): string
     return rtrim($baseUrl, '/') . '/form-pelanggan/?token=' . rawurlencode($token);
 }
 
+/** Caption: respons link selalu membawa pilihan form yang sudah dinormalisasi untuk UI centang dashboard. */
+function customerRequestLinkPayload(PDO $pdo, array $link): array
+{
+    return [
+        'token' => (string)($link['public_token'] ?? ''),
+        'url' => customerRequestPublicUrl($pdo, (string)($link['public_token'] ?? '')),
+        'is_active' => (bool)($link['is_active'] ?? true),
+        'last_used_at' => $link['last_used_at'] ?? null,
+        'form_options' => CustomerRequestRepository::normalizeFormOptions($link['form_options'] ?? null),
+    ];
+}
+
 try {
     $pdo = getDB();
     $repo = new CustomerRequestRepository($pdo);
@@ -75,24 +87,29 @@ try {
 
     // Caption: endpoint publik tidak membaca JWT dan hanya mengungkap nama sales penanggung jawab.
     if ($publicToken !== '') {
+        $publicFingerprint = CustomerRequestRepository::fingerprint(
+            customerRequestClientIp(),
+            (string)($_SERVER['HTTP_USER_AGENT'] ?? ''),
+            JWT_SECRET
+        );
+        CustomerRequestRepository::assertPublicTokenAttemptAllowed($publicFingerprint);
         $link = $repo->publicLink($publicToken);
-        if (!$link) customerRequestError('Tautan formulir tidak valid atau sudah diganti.', 404);
+        if (!$link) {
+            CustomerRequestRepository::recordInvalidPublicTokenAttempt($publicFingerprint);
+            customerRequestError('Tautan formulir tidak valid atau sudah diganti.', 404);
+        }
         if ($method === 'GET') {
             echo json_encode([
                 'business_name' => 'Barokah CNC Madura',
                 'owner_name' => $link['owner_name'],
                 'price_visible' => false,
+                'form_options' => $link['form_options'],
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }
         if ($method !== 'POST') customerRequestError('Method not allowed.', 405);
-        $fingerprint = CustomerRequestRepository::fingerprint(
-            customerRequestClientIp(),
-            (string)($_SERVER['HTTP_USER_AGENT'] ?? ''),
-            JWT_SECRET
-        );
         $body = json_decode((string)file_get_contents('php://input'), true) ?: [];
-        $request = $repo->createPublic($publicToken, $body, $fingerprint);
+        $request = $repo->createPublic($publicToken, $body, $publicFingerprint);
         notifySSE('customer_request_changed', [
             'action' => 'created',
             'owner_user_id' => (int)$link['owner_user_id'],
@@ -116,12 +133,7 @@ try {
 
     if ($method === 'GET' && isset($_GET['link'])) {
         $link = $repo->findOwnerLink($ownerId);
-        echo json_encode(['link' => $link ? [
-            'token' => $link['public_token'],
-            'url' => customerRequestPublicUrl($pdo, $link['public_token']),
-            'is_active' => (bool)$link['is_active'],
-            'last_used_at' => $link['last_used_at'],
-        ] : null], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['link' => $link ? customerRequestLinkPayload($pdo, $link) : null], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -149,12 +161,17 @@ try {
         $action = strtolower(trim((string)($_GET['action'] ?? $body['action'] ?? '')));
         if ($action === 'link') {
             $link = $repo->getOrCreateOwnerLink($ownerId, $ownerName);
-            echo json_encode(['link' => ['token' => $link['public_token'], 'url' => customerRequestPublicUrl($pdo, $link['public_token']), 'is_active' => true]], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['link' => customerRequestLinkPayload($pdo, $link)], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($action === 'update-link-options') {
+            $link = $repo->updateOwnerLinkOptions($ownerId, $ownerName, $body['form_options'] ?? []);
+            echo json_encode(['link' => customerRequestLinkPayload($pdo, $link)], JSON_UNESCAPED_UNICODE);
             exit;
         }
         if ($action === 'regenerate-link') {
             $link = $repo->regenerateOwnerLink($ownerId, $ownerName);
-            echo json_encode(['link' => ['token' => $link['public_token'], 'url' => customerRequestPublicUrl($pdo, $link['public_token']), 'is_active' => true]], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['link' => customerRequestLinkPayload($pdo, $link)], JSON_UNESCAPED_UNICODE);
             exit;
         }
         if ($action === 'reject' && isset($_GET['id'])) {

@@ -9,6 +9,7 @@
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/WhatsApp/DesignerRecipient.php';
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Authorization, Content-Type');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
@@ -34,6 +35,9 @@ enforceInternetAccess($pdo, $jwt);
 // Load defaults
 $defaults = [
     'grup_desain'    => '',   // WA group/number for design team
+    // Caption: nomor Joko menjadi default kompatibel untuk instalasi lama;
+    // admin dapat menggantinya dengan nomor atau ID grup Desainer BCM.
+    'desainer_bcm'   => BCM_DESIGNER_JOKO['number'],
     'grup_produksi'  => '',   // WA group/number for production team
     'grup_shop'      => '',   // WA group/number for web shop order notifications
     'wa_api_key'     => getenv('WA_API_KEY') ?: ($GLOBALS['jobCfg']('WA_API_KEY', '') ?? ''),
@@ -99,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ─── ACTION: SAVE ───────────────────────────────────────────────────────
-    $allowed = ['grup_desain', 'grup_produksi', 'grup_shop', 'wa_api_key', 'wa_bot_url', 'base_url', 'openrouter_key', 'openrouter_model'];
+    $allowed = ['grup_desain', 'desainer_bcm', 'grup_produksi', 'grup_shop', 'wa_api_key', 'wa_bot_url', 'base_url', 'openrouter_key', 'openrouter_model'];
     foreach ($allowed as $k) {
         if (isset($body[$k])) {
             $current[$k] = trim($body[$k]);

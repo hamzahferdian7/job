@@ -91,7 +91,7 @@ try {
     }
 
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => $status]);
-    syncToMitra($pdo, $jobId);
+    enqueueJobIntegrationSync($pdo, $jobId, true, false);
     if ($fromStatus !== $status) {
         shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
             'from_status' => $fromStatus,

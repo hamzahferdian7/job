@@ -8,7 +8,11 @@ unit_dir="/home/barokah/.config/systemd/user"
 # Caption: PHP-FPM berjalan sebagai www-data; direktori mesin backup wajib dapat dilintasi tanpa membuka file secret.
 install -d -m 0755 "$repo_dir/app" "$repo_dir/app/Backup"
 chmod 0755 "$repo_dir/app" "$repo_dir/app/Backup"
-chmod 0644 "$repo_dir/app/Backup/BackupCatalog.php" "$repo_dir/app/Backup/BackupService.php"
+chmod 0644 \
+  "$repo_dir/app/Backup/BackupCatalog.php" \
+  "$repo_dir/app/Backup/BackupService.php" \
+  "$repo_dir/app/Backup/GoogleDriveClient.php" \
+  "$repo_dir/app/Backup/GoogleDriveOAuth.php"
 
 install -d -m 0755 "$unit_dir"
 for unit in "$repo_dir"/systemd/dashboard-backup*.service "$repo_dir"/systemd/dashboard-backup*.timer; do

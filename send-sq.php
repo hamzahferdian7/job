@@ -223,6 +223,13 @@ $caption = getMsgTemplate('kirim_sq', [
 $imgUrl = $BOT_LOCAL . '/designs/sq-images/' . $fname;
 if ($isFallback) {
     if ($isAdminSales && !$salesPhone) {
+        $isFallback = false;
+        $usedSession = 'main';
+    }
+}
+
+if ($isFallback) {
+    if ($isAdminSales && !$salesPhone) {
         jsonErr('WA utama/admin sedang offline. Surat penawaran belum dikirim ke pelanggan.', 502);
     }
     if (!$salesPhone) {
@@ -275,6 +282,19 @@ $r = curlPost($WA_BOT_URL . '/send-media', [
     'session'     => $usedSession,
     'fromSession' => $usedSession,
 ]);
+
+$sendBody = json_decode((string)$r['body'], true);
+if ($r['code'] === 202 || (is_array($sendBody) && ($sendBody['status'] ?? '') === 'queued')) {
+    jsonOk([
+        'message' => 'WA sedang tertunda. Surat penawaran disimpan di antrean WA dan akan dikirim otomatis.',
+        'usedSession' => $usedSession,
+        'fallback' => false,
+        'manualForward' => false,
+        'buffered' => true,
+        'queueId' => is_array($sendBody) ? ($sendBody['queueId'] ?? null) : null,
+        'phone' => $phone,
+    ]);
+}
 
 if ($r['code'] !== 200) {
     @unlink($fpath); // bersihkan file jika gagal kirim

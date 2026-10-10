@@ -29,26 +29,124 @@ define('CASHFLOW_JOB_SYNC_ENABLED', getenv('CASHFLOW_JOB_SYNC_ENABLED') !== 'fal
 define('CASHFLOW_JOB_SYNC_URL', getenv('CASHFLOW_JOB_SYNC_URL') ?: 'http://127.0.0.1:3007/api/integrations.php?action=job-payment');
 define('CASHFLOW_JOB_SYNC_KEY', getenv('CASHFLOW_INTEGRATION_API_KEY') ?: (getenv('CF_INTEGRATION_API_KEY') ?: $jobCfg('CASHFLOW_JOB_SYNC_KEY', '')));
 define('CASHFLOW_JOB_SYNC_START_AT', getenv('CASHFLOW_JOB_SYNC_START_AT') ?: '2026-06-18 00:00:00');
+// Caption: token mesin dipisah dari JWT user dan wajib berasal dari environment/config lokal.
+define('MATERIAL_REMNANT_WEBHOOK_TOKEN', $jobCfg('MATERIAL_REMNANT_WEBHOOK_TOKEN', ''));
 
 date_default_timezone_set('Asia/Jakarta');
 
 // Caption: helper jadwal dipusatkan agar kiriman langsung dan antrean WA memakai aturan yang sama.
 require_once __DIR__ . '/app/WhatsApp/ReadyPickupSchedule.php';
 require_once __DIR__ . '/app/WhatsApp/DeliverySchedule.php';
+// Caption: pengecualian pesan pelanggan dipusatkan agar kiriman langsung dan antrean memakai aturan sama.
+require_once __DIR__ . '/app/WhatsApp/CustomerMessagePolicy.php';
+// Caption: layanan voucher ulasan dipusatkan agar pesan, aturan akun, dan nominal selalu sama.
+require_once __DIR__ . '/app/ReviewVoucher/ReviewVoucherService.php';
+// Caption: nominal pelunasan edit Nota memakai satu rumus yang dapat diuji terpisah.
+require_once __DIR__ . '/app/Order/PaymentSettlement.php';
+// Caption: outbox memisahkan sinkronisasi integrasi dari worker PHP web.
+require_once __DIR__ . '/app/Integration/JobIntegrationOutbox.php';
+// Caption: penyimpanan idempotensi melindungi mutasi Nota dari retry/klik ganda.
+require_once __DIR__ . '/app/Http/MutationIdempotencyStore.php';
 
-function getDB(): PDO {
+/**
+ * Caption performa: endpoint baca berfrekuensi tinggi boleh melewati pemeriksaan
+ * migrasi; endpoint bisnis tetap memastikan skema secara default.
+ */
+function getDB(bool $ensureSchema = true): PDO {
     static $pdo = null;
+    static $schemaReady = false;
     if ($pdo === null) {
         $pdo = new PDO(
             "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4",
             DB_USER, DB_PASS,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
+    }
+    if ($ensureSchema && !$schemaReady) {
         ensurePaymentMethodSchema($pdo);
         ensureStairDetailsSchema($pdo);
         ensureDeliverySchema($pdo);
+        ensureReviewVoucherSchema($pdo);
+        jobIntegrationOutbox($pdo)->ensureSchema();
+        $schemaReady = true;
     }
     return $pdo;
+}
+
+/** Caption helper: satu instance outbox dipakai sepanjang request PHP yang sama. */
+function jobIntegrationOutbox(PDO $pdo): \App\Integration\JobIntegrationOutbox {
+    static $instances = [];
+    $key = spl_object_id($pdo);
+    if (!isset($instances[$key])) {
+        $instances[$key] = new \App\Integration\JobIntegrationOutbox($pdo);
+    }
+    return $instances[$key];
+}
+
+/**
+ * Caption enqueue: endpoint web hanya menulis pekerjaan lokal; worker terpisah
+ * menjalankan kontrak Mitra/Cashflow yang sudah ada.
+ */
+function enqueueJobIntegrationSync(
+    PDO $pdo,
+    int $jobId,
+    bool $mitra = true,
+    bool $cashflow = true,
+    bool $replaceCashflowAttachment = false
+): void {
+    $outbox = jobIntegrationOutbox($pdo);
+    if ($mitra) $outbox->enqueue($jobId, 'mitra');
+    if ($cashflow) $outbox->enqueue($jobId, 'cashflow', $replaceCashflowAttachment);
+}
+
+/** Caption hapus Cashflow: ID pembayaran tetap disimpan walau baris lokal sudah dihapus. */
+function enqueueCashflowPaymentDelete(PDO $pdo, int $paymentId): void {
+    jobIntegrationOutbox($pdo)->enqueue($paymentId, 'cashflow_delete');
+}
+
+/** Caption idempotensi: header kosong mempertahankan kompatibilitas klien lama. */
+function beginMutationIdempotency(PDO $pdo, string $scope, string $requestBody): array {
+    $key = trim((string)($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? ''));
+    return idempotencyStore($pdo)->begin($scope, $key, $requestBody);
+}
+
+/** Caption replay: retry menerima respons sukses lama tanpa menjalankan mutasi ulang. */
+function replayMutationIdempotency(array $claim): bool {
+    if (empty($claim['completed'])) return false;
+    http_response_code((int)($claim['http_status'] ?? 200));
+    echo (string)($claim['response_body'] ?? '{}');
+    return true;
+}
+
+/** Caption sibuk: request kedua mendapat jawaban cepat dan tidak memenuhi antrean PHP. */
+function rejectProcessingMutationIdempotency(array $claim): bool {
+    if (empty($claim['processing'])) return false;
+    http_response_code(409);
+    echo json_encode(['error' => 'Permintaan yang sama masih diproses. Tunggu hasil pertama.']);
+    return true;
+}
+
+/** Caption selesai: respons disimpan untuk replay idempotensi selama 24 jam. */
+function completeMutationIdempotency(PDO $pdo, array $claim, array $payload, int $httpStatus = 200): string {
+    $json = json_encode($payload);
+    if ($json === false) throw new RuntimeException('Respons idempotensi tidak dapat di-encode');
+    idempotencyStore($pdo)->complete($claim, $httpStatus, $json);
+    return $json;
+}
+
+/** Caption gagal: claim dilepas supaya retry setelah error tetap dimungkinkan. */
+function releaseMutationIdempotency(PDO $pdo, array $claim): void {
+    idempotencyStore($pdo)->release($claim);
+}
+
+/** Caption helper: instance idempotensi dibagi agar pemeriksaan skema tidak berulang dalam satu request. */
+function idempotencyStore(PDO $pdo): \App\Http\MutationIdempotencyStore {
+    static $stores = [];
+    $key = spl_object_id($pdo);
+    if (!isset($stores[$key])) {
+        $stores[$key] = new \App\Http\MutationIdempotencyStore($pdo);
+    }
+    return $stores[$key];
 }
 
 /**
@@ -92,6 +190,14 @@ function ensureDeliverySchema(PDO $pdo): void {
     $jobIndexes = array_column($pdo->query('SHOW INDEX FROM JobDetails')->fetchAll(PDO::FETCH_ASSOC), 'Key_name');
     if (!in_array('idx_job_delivery_queue', $jobIndexes, true)) {
         $pdo->exec('CREATE INDEX idx_job_delivery_queue ON JobDetails (delivery_method, status, delivery_scheduled_date)');
+    }
+    // Caption performa dashboard: filter status/rentang dan kalender memakai
+    // indeks khusus agar lazy-load tetap cepat saat histori Nota terus bertambah.
+    if (!in_array('idx_job_status_created', $jobIndexes, true)) {
+        $pdo->exec('CREATE INDEX idx_job_status_created ON JobDetails (status, createdAt)');
+    }
+    if (!in_array('idx_job_deadline_status', $jobIndexes, true)) {
+        $pdo->exec('CREATE INDEX idx_job_deadline_status ON JobDetails (deadline, status)');
     }
 
     $sqColumns = [
@@ -184,6 +290,16 @@ function getMsgTemplateDefaults(): array {
             'label' => 'Notif Pesanan Selesai ke Pelanggan',
             'vars'  => ['{nomor_order}','{jadwal_jemput}'],
             'text'  => "✅ *Pesanan Selesai*\n📦 No. Order: *{nomor_order}*\n🚚 {jadwal_jemput}",
+        ],
+        'ulasan_selesai_pelanggan' => [
+            'label' => 'Terima Kasih & Ulasan Google',
+            'vars'  => ['{nomor_order}','{link_ulasan}'],
+            'text'  => "🙏✨ *Terima kasih atas orderannya* ✨🙏\n\n🎉 Kami senang garapan *{nomor_order}* telah selesai.\n\n⭐⭐⭐⭐⭐ mohon bantu berikan ulasan serta bintang 5 di Google Maps ini :\n📍 {link_ulasan}",
+        ],
+        'voucher_ulasan_pelanggan' => [
+            'label' => 'Informasi Voucher Ulasan Google',
+            'vars'  => ['{nilai_voucher}'],
+            'text'  => "🎁✨ Dapatkan *voucher diskon {nilai_voucher}* untuk garapan berikutnya! 🎉\n\n📸 dg cara kirim *screenshot ulasan* ke WhatsApp ini ya. 🙏",
         ],
         'kirim_sq' => [
             'label' => 'Surat Penawaran ke Pelanggan',
@@ -399,8 +515,15 @@ function calculateCommission(PDO $pdo, int $jobId): void {
     $dupStmt->execute([$jobId, $user['id']]);
     if ($dupStmt->fetch()) return;
 
-    // 6. Hitung komisi
-    $totalPrice = (float)$job['total_price'] - (float)($job['diskon'] ?? 0);
+    // Caption keuangan: voucher ulasan adalah subsidi perusahaan sehingga tidak mengurangi dasar komisi sales.
+    $companyVoucherSubsidy = (new ReviewVoucherService($pdo))->companySubsidyForJob($jobId);
+
+    // 6. Hitung komisi; diskon biasa tetap mengurangi dasar komisi, subsidi voucher perusahaan ditambahkan kembali.
+    $totalPrice = ReviewVoucherService::commissionBase(
+        (float)$job['total_price'],
+        (float)($job['diskon'] ?? 0),
+        $companyVoucherSubsidy
+    );
     if ($totalPrice <= 0) return;
 
     $commType  = $cfg['type'];
@@ -736,15 +859,17 @@ function cashflowJobRequest(string $method, array $payload): array {
     return ['ok' => true, 'status' => $status, 'data' => $decoded ?: $body];
 }
 
-function deleteCashflowJobPayment(int $paymentId): void {
-    if ($paymentId <= 0) return;
+function deleteCashflowJobPayment(int $paymentId): bool {
+    if ($paymentId <= 0) return true;
     $res = cashflowJobRequest('DELETE', [
         'payment_id' => $paymentId,
         'external_id' => 'job_payment_' . $paymentId,
     ]);
     if (empty($res['ok'])) {
         error_log('Cashflow job payment delete failed #' . $paymentId . ': ' . ($res['error'] ?? 'unknown'));
+        return false;
     }
+    return true;
 }
 
 function cashflowJobPaymentRows(PDO $pdo, int $jobId): array {
@@ -829,22 +954,26 @@ function cashflowJobPaymentPayloads(PDO $pdo, int $jobId, bool $includeDeletes =
     return $payloads;
 }
 
-function syncCashflowJobPaymentsForJob(PDO $pdo, int $jobId, bool $replaceAttachment = false): void {
-    if ($jobId <= 0) return;
+function syncCashflowJobPaymentsForJob(PDO $pdo, int $jobId, bool $replaceAttachment = false): bool {
+    if ($jobId <= 0) return true;
+    $success = true;
     try {
         foreach (cashflowJobPaymentPayloads($pdo, $jobId, true, $replaceAttachment) as $payload) {
             if (!empty($payload['delete'])) {
-                deleteCashflowJobPayment((int)$payload['payment_id']);
+                if (!deleteCashflowJobPayment((int)$payload['payment_id'])) $success = false;
                 continue;
             }
             $res = cashflowJobRequest('POST', $payload);
             if (empty($res['ok'])) {
+                $success = false;
                 error_log('Cashflow job payment sync failed #' . ($payload['payment_id'] ?? '-') . ': ' . ($res['error'] ?? 'unknown'));
             }
         }
     } catch (Throwable $e) {
         error_log('Cashflow job payment sync exception job #' . $jobId . ': ' . $e->getMessage());
+        return false;
     }
+    return $success;
 }
 
 function syncCashflowJobPaymentsForJobs(PDO $pdo, array $jobIds, bool $replaceAttachment = false): void {
@@ -931,7 +1060,9 @@ function recordPaymentWithAllocation(
 
         if ($startedTx) {
             $pdo->commit();
-            syncCashflowJobPaymentsForJobs($pdo, $affected);
+            foreach ($affected as $affectedJobId) {
+                enqueueJobIntegrationSync($pdo, (int)$affectedJobId, false, true);
+            }
         }
         return [
             'source_payment_id' => $sourcePaymentId,
@@ -943,6 +1074,79 @@ function recordPaymentWithAllocation(
     } catch (Throwable $e) {
         if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
+    }
+}
+
+/**
+ * Caption: pilihan Lunas dari form edit dicatat sebagai transaksi sebesar sisa
+ * tagihan. Kunci baris mencegah dua klik bersamaan menghasilkan pembayaran ganda.
+ */
+function settleJobRemainingPayment(
+    PDO $pdo,
+    int $jobId,
+    string $recordedBy,
+    string $method = 'tunai',
+    ?string $proofUrl = null,
+    bool $syncCashflow = true
+): array {
+    $method = in_array($method, ['transfer', 'tunai', 'qris', 'tempo'], true) ? $method : 'tunai';
+    $startedTx = !$pdo->inTransaction();
+    if ($startedTx) $pdo->beginTransaction();
+
+    try {
+        $jobStmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status != 'DELETE' LIMIT 1 FOR UPDATE");
+        $jobStmt->execute([$jobId]);
+        $job = $jobStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$job) throw new RuntimeException('Job tidak ditemukan');
+
+        $paidBefore = paymentPaidSum($pdo, $jobId);
+        $remaining = \App\Order\PaymentSettlement::remainingAmount(
+            (float)($job['total_price'] ?? 0),
+            (float)($job['diskon'] ?? 0),
+            $paidBefore
+        );
+        $allocation = [
+            'source_payment_id' => null,
+            'source_amount' => 0.0,
+            'allocations' => [],
+            'unallocated' => 0.0,
+            'affected_job_ids' => [$jobId],
+        ];
+
+        if ($remaining > 0) {
+            $allocation = recordPaymentWithAllocation(
+                $pdo,
+                $jobId,
+                $remaining,
+                $method,
+                $proofUrl,
+                $recordedBy,
+                'Pelunasan dari Edit Nota',
+                false,
+                false
+            );
+        } elseif (paymentNetTotal($job) <= 0) {
+            // Caption: diskon penuh boleh dikonfirmasi Lunas tanpa transaksi Rp0.
+            $pdo->prepare("UPDATE JobDetails SET dp_amount = ?, is_paid = 1, updatedAt = NOW() WHERE id = ?")
+                ->execute([$paidBefore, $jobId]);
+            try { calculateCommission($pdo, $jobId); } catch (Throwable $error) { /* non-fatal */ }
+            try { syncClientOmset($pdo, $jobId); } catch (Throwable $error) { /* non-fatal */ }
+        } else {
+            recalcJobPayment($pdo, $jobId);
+        }
+
+        if ($startedTx) {
+            $pdo->commit();
+            if ($syncCashflow && $remaining > 0) {
+                enqueueJobIntegrationSync($pdo, $jobId, false, true);
+            }
+        }
+
+        $allocation['settled_amount'] = $remaining;
+        return $allocation;
+    } catch (Throwable $error) {
+        if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
 }
 
@@ -1001,7 +1205,9 @@ function redistributeExistingOverpayment(PDO $pdo, int $jobId, string $actor = '
 
         if ($startedTx) {
             $pdo->commit();
-            syncCashflowJobPaymentsForJobs($pdo, $affected);
+            foreach ($affected as $affectedJobId) {
+                enqueueJobIntegrationSync($pdo, (int)$affectedJobId, false, true);
+            }
         }
         return [
             'moved' => $over - $remaining,
@@ -1541,8 +1747,12 @@ function moveDxfToJobFolder(PDO $pdo, string $currentPath, int $jobId, string $o
 }
 
 /**
- * Kirim WA ke grup via preferred session, fallback ke main, sales1, lalu session sales lain.
+ * Kirim WA generik via preferred session, fallback ke main, sales1, lalu sesi lain.
  * Jika semua session offline → simpan ke WaPendingMessages (buffer).
+ *
+ * Caption: fallback generik ini hanya aman untuk notifikasi bersama yang tidak
+ * mewakili identitas sales. Alur berbasis pemilik wajib memakai strict session
+ * dan handoff docs/WHATSAPP-FALLBACK.md, bukan langsung mengganti pengirim.
  * @param string $botUrl   WA Bot base URL
  * @param string $apiKey   API key
  * @param string $endpoint '/send-message' atau '/send-media'
@@ -1602,6 +1812,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
             : $payload;
         unset($sendPayload['_preferred_session']);
         unset($sendPayload['_strict_session']);
+        unset($sendPayload['_customer_message_kind']);
         $sendPayload['api_key'] = $apiKey;
         // WA bot versi baru membaca fromSession, sedangkan sebagian helper lama
         // masih memakai session. Kirim keduanya agar semua endpoint konsisten.
@@ -1622,7 +1833,9 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         curl_close($ch);
 
         if ($httpCode >= 200 && $httpCode < 300) {
-            return ['ok' => true, 'session' => $sid, 'response' => json_decode($resp, true), 'buffered' => false];
+            $decoded = json_decode((string)$resp, true);
+            $queued = is_array($decoded) && (($decoded['status'] ?? '') === 'queued' || !empty($decoded['queueId']));
+            return ['ok' => !$queued, 'session' => $sid, 'response' => $decoded, 'buffered' => $queued];
         }
         if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
             return ['ok' => false, 'session' => $sid, 'response' => json_decode((string)$resp, true), 'buffered' => false, 'error' => $msg];
@@ -1635,12 +1848,64 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         $pdo = getDB();
         $bufferPayload = $payload;
         if ($preferredSession) $bufferPayload['_preferred_session'] = $preferredSession;
+        $encodedPayload = json_encode($bufferPayload);
+        $bufferContext = $context !== '' ? substr($context, 0, 250) : null;
         $lastErr = substr(implode(' | ', array_slice($errors, -8)) ?: 'No WA session available', 0, 250);
-        $stmt = $pdo->prepare(
-            "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
-        );
-        $stmt->execute([$endpoint, json_encode($bufferPayload), $context !== '' ? substr($context, 0, 250) : null, $lastErr]);
-        return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => true, 'error' => $lastErr];
+        // Caption: lock dan perbandingan payload mencegah klik ulang membuat
+        // antrean identik, tetapi media berbeda pada job yang sama tetap tersimpan.
+        $dedupeLock = 'wa_pending_' . substr(hash('sha256', $endpoint . "\0" . ($bufferContext ?? '') . "\0" . $encodedPayload), 0, 40);
+        $lockStmt = $pdo->prepare('SELECT GET_LOCK(?, 3)');
+        $lockStmt->execute([$dedupeLock]);
+        $lockAcquired = (int)$lockStmt->fetchColumn() === 1;
+        if (!$lockAcquired) {
+            throw new RuntimeException('Antrean WA sedang diproses; silakan coba lagi.');
+        }
+        try {
+            $existingStmt = $pdo->prepare(
+                "SELECT id, payload FROM WaPendingMessages
+                 WHERE endpoint=? AND context <=> ? AND status='pending'
+                 ORDER BY id DESC"
+            );
+            $existingStmt->execute([$endpoint, $bufferContext]);
+            $existingId = 0;
+            foreach ($existingStmt->fetchAll(PDO::FETCH_ASSOC) as $pendingRow) {
+                $pendingPayload = json_decode((string)($pendingRow['payload'] ?? ''), true);
+                if (is_array($pendingPayload) && $pendingPayload == $bufferPayload) {
+                    $existingId = (int)$pendingRow['id'];
+                    break;
+                }
+            }
+            if ($existingId > 0) {
+                return [
+                    'ok' => false,
+                    'session' => '',
+                    'response' => null,
+                    'buffered' => true,
+                    'pending_id' => $existingId,
+                    'deduplicated' => true,
+                    'error' => $lastErr,
+                ];
+            }
+
+            $stmt = $pdo->prepare(
+                "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
+            );
+            $stmt->execute([$endpoint, $encodedPayload, $bufferContext, $lastErr]);
+            return [
+                'ok' => false,
+                'session' => '',
+                'response' => null,
+                'buffered' => true,
+                'pending_id' => (int)$pdo->lastInsertId(),
+                'deduplicated' => false,
+                'error' => $lastErr,
+            ];
+        } finally {
+            if ($lockAcquired) {
+                $releaseStmt = $pdo->prepare('SELECT RELEASE_LOCK(?)');
+                $releaseStmt->execute([$dedupeLock]);
+            }
+        }
     } catch (Exception $e) {
         return ['ok' => false, 'session' => '', 'response' => null, 'buffered' => false, 'error' => $e->getMessage()];
     }
@@ -1661,10 +1926,18 @@ function retryPendingWa(PDO $pdo, int $id): array {
     $apiKey = $waConfig['wa_api_key'] ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
 
     $payload = json_decode($row['payload'], true) ?: [];
+    // Caption: retry lama dibatalkan sebelum menyentuh WA bot bila pelanggan sudah dikecualikan.
+    if (customerMessagePendingBlocked($row, $payload)) {
+        $reason = 'Dibatalkan: Helmi tidak menerima Nota atau pesan ulasan';
+        $pdo->prepare("UPDATE WaPendingMessages SET status='failed', attempts=attempts+1, last_error=? WHERE id=?")
+            ->execute([$reason, $id]);
+        return ['ok' => true, 'skipped' => true, 'reason' => 'customer_excluded'];
+    }
     $preferredSession = $payload['_preferred_session'] ?? null;
     $strictSession = !empty($payload['_strict_session']);
     unset($payload['_preferred_session']);
     unset($payload['_strict_session']);
+    unset($payload['_customer_message_kind']);
     $sessions = ($strictSession && $preferredSession) ? [$preferredSession] : getWaSessionOrder($preferredSession);
     $errors = [];
     foreach ($sessions as $sid) {
@@ -2868,11 +3141,14 @@ function syncToMitraViaApiResult(int $jobId): array {
     ];
 }
 
-function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): void {
+function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin, bool $throwOnFailure = false): bool {
     $jobId = (int)($job['id'] ?? 0);
-    if (!$jobId) return;
+    if (!$jobId) return true;
     $shop = getShopDB();
-    if (!$shop) return;
+    if (!$shop) {
+        if ($throwOnFailure) throw new RuntimeException('Database Shop tidak dapat dihubungi');
+        return false;
+    }
 
     try {
         $log = $shop->prepare("SELECT status FROM mitra_sync_logs WHERE job_id=? LIMIT 1");
@@ -2882,7 +3158,7 @@ function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): voi
                 $shop->prepare("UPDATE submissions SET status='mitra_synced', updated_at=NOW() WHERE id=?")
                     ->execute([(int)$origin['id']]);
             }
-            return;
+            return true;
         }
 
         if (!in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', 'DALAM_PENGANTARAN', 'SELESAI'], true)) {
@@ -2890,7 +3166,7 @@ function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): voi
                 $shop->prepare("UPDATE submissions SET status='imported_job', updated_at=NOW() WHERE id=? AND status IN ('submitted','imported_sq','imported_job')")
                     ->execute([(int)$origin['id']]);
             }
-            return;
+            return true;
         }
 
         if ((string)($job['status'] ?? '') === 'SIAP_JEMPUT' && !empty($origin['id'])) {
@@ -2930,7 +3206,16 @@ function syncShopOrderToMitra(PDO $dashboardPdo, array $job, array $origin): voi
             $shop->prepare("UPDATE submissions SET status='mitra_synced', updated_at=NOW() WHERE id=?")
                 ->execute([(int)$origin['id']]);
         }
-    } catch (Throwable $e) {}
+        if (!$result['ok']) {
+            $message = trim((string)($result['error'] ?? '')) ?: 'Mitra API menolak sinkronisasi Shop';
+            if ($throwOnFailure) throw new RuntimeException($message);
+            return false;
+        }
+        return true;
+    } catch (Throwable $e) {
+        if ($throwOnFailure) throw $e;
+        return false;
+    }
 }
 
 function mitraJobItems(array $job, PDO $pricePdo, array $existingItems = [], bool $final = false, bool $reseller = true): array {
@@ -3073,7 +3358,7 @@ function syncToMitraViaApi(int $jobId): bool {
     return (bool)($result['ok'] ?? false);
 }
 
-function syncToMitra(PDO $pdo, int $jobId): void {
+function syncToMitra(PDO $pdo, int $jobId, bool $throwOnFailure = false): void {
     try {
         $j = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ?");
         $j->execute([$jobId]);
@@ -3084,6 +3369,9 @@ function syncToMitra(PDO $pdo, int $jobId): void {
         if ($shopOrigin) {
             if ((string)($job['status'] ?? '') === 'DELETE') {
                 $shop = getShopDB();
+                if (!$shop && $throwOnFailure) {
+                    throw new RuntimeException('Database Shop tidak dapat dihubungi untuk pembatalan Mitra');
+                }
                 if ($shop && !empty($shopOrigin['id'])) {
                     $shop->prepare("UPDATE submissions SET status='cancelled', updated_at=NOW() WHERE id=?")
                         ->execute([(int)$shopOrigin['id']]);
@@ -3114,10 +3402,13 @@ function syncToMitra(PDO $pdo, int $jobId): void {
                         substr((string)($result['response'] ?? ''), 0, 65000),
                         $result['ok'] ? date('Y-m-d H:i:s') : null,
                     ]);
+                    if (!$result['ok'] && $throwOnFailure) {
+                        throw new RuntimeException(trim((string)($result['error'] ?? '')) ?: 'Mitra API menolak pembatalan Shop');
+                    }
                 }
                 return;
             }
-            syncShopOrderToMitra($pdo, $job, $shopOrigin);
+            syncShopOrderToMitra($pdo, $job, $shopOrigin, $throwOnFailure);
             return;
         }
 
@@ -3389,7 +3680,10 @@ function syncToMitra(PDO $pdo, int $jobId): void {
                     $job['notes'], $mitraStatus, $qcUrl, $buktiUrl, $job['status']
                 ]);
         }
-    } catch (Exception $e) { /* silent — mitra sync failure should not break dashboard */ }
+    } catch (Throwable $e) {
+        if ($throwOnFailure) throw $e;
+        /* silent — mitra sync failure should not break dashboard */
+    }
 }
 
 /** CNC Jobs masih di JobQueue (read-only) */

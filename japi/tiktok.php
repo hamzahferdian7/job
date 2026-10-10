@@ -186,7 +186,14 @@ try {
             $stmt->execute([(int)$item['job_id']]);
             $job = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$job) tkErr('Job tidak ditemukan', 404);
-            $cap = tiktokGenerateCaption($pdo, $job, (string)$item['photo_url']);
+            // Caption: regenerasi tetap memakai waktu foto QC masuk antrean agar angka hari
+            // tidak bertambah hanya karena admin membuka ulang caption beberapa hari kemudian.
+            $cap = tiktokGenerateCaption(
+                $pdo,
+                $job,
+                (string)$item['photo_url'],
+                (string)($item['queuedAt'] ?? '')
+            );
             $pdo->prepare("UPDATE TikTokQcQueue SET caption=?, caption_status=?, last_error=?, status=IF(status='uploaded', status, 'queued'), updatedAt=NOW() WHERE id=?")
                 ->execute([$cap['caption'], $cap['status'], $cap['error'], $id]);
             if (function_exists('notifySSE')) notifySSE('tiktok_queue_changed', ['id' => $id]);

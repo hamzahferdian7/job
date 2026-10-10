@@ -16,6 +16,7 @@
  */
 ob_start();
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/ExternalJob/DxfLengthCalculator.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -32,6 +33,7 @@ const HELMI_MATERIAL = 'Titanium';
 const HELMI_BAHAN_DARI = 'pelanggan';
 const HELMI_LINE_RATE = 80;
 const HELMI_DEFAULT_THICKNESS = 1.0;
+const HELMI_SCAN_COOLDOWN_SECONDS = 45;
 
 function jErr(string $msg, int $code = 400): void {
     ob_clean();
@@ -85,6 +87,12 @@ function dbHasColumn(PDO $pdo, string $table, string $column): bool {
     return (bool)$stmt->fetch();
 }
 
+/** Caption performa: cek katalog ringan menghindari CREATE TABLE berulang pada polling. */
+function dbHasTable(PDO $pdo, string $table): bool {
+    $stmt = $pdo->query('SHOW TABLES LIKE ' . $pdo->quote($table));
+    return (bool)$stmt->fetchColumn();
+}
+
 function ensureColumn(PDO $pdo, string $table, string $column, string $definition): void {
     if (!dbHasColumn($pdo, $table, $column)) {
         $pdo->exec("ALTER TABLE `$table` ADD COLUMN $definition");
@@ -92,7 +100,9 @@ function ensureColumn(PDO $pdo, string $table, string $column, string $definitio
 }
 
 function ensureTables(PDO $pdo): void {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS ExternalJobSources (
+    // Caption performa: DDL hanya dijalankan saat tabel memang belum tersedia.
+    if (!dbHasTable($pdo, 'ExternalJobSources')) {
+        $pdo->exec("CREATE TABLE ExternalJobSources (
         id         INT AUTO_INCREMENT PRIMARY KEY,
         name       VARCHAR(120) NOT NULL,
         slug       VARCHAR(80) NOT NULL,
@@ -103,9 +113,11 @@ function ensureTables(PDO $pdo): void {
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uq_external_source_slug (slug),
         UNIQUE KEY uq_external_source_key (api_key)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS ExternalJobRequests (
+    if (!dbHasTable($pdo, 'ExternalJobRequests')) {
+        $pdo->exec("CREATE TABLE ExternalJobRequests (
         id               INT AUTO_INCREMENT PRIMARY KEY,
         source_id        INT NOT NULL,
         source_name      VARCHAR(120) NOT NULL,
@@ -127,7 +139,8 @@ function ensureTables(PDO $pdo): void {
         UNIQUE KEY uq_source_external_id (source_id, external_id),
         KEY idx_status_created (status, created_at),
         KEY idx_source_status (source_id, status)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
 
     ensureColumn($pdo, 'ExternalJobSources', 'source_type', "`source_type` VARCHAR(40) NOT NULL DEFAULT 'api' AFTER `slug`");
     ensureColumn($pdo, 'ExternalJobSources', 'folder_path', "`folder_path` VARCHAR(500) NULL AFTER `api_key`");
@@ -352,59 +365,9 @@ function dxfArcDelta(float $startDeg, float $endDeg): float {
 }
 
 function dxfLengthCm(string $path): float {
-    $pairs = dxfPairs($path);
-    if (!$pairs) return 0.0;
-    $lenUnits = 0.0;
-    $i = 0;
-    $n = count($pairs);
-
-    while ($i < $n) {
-        if ($pairs[$i][0] !== '0') { $i++; continue; }
-        $type = strtoupper($pairs[$i][1]);
-
-        if ($type === 'LINE') {
-            $raw = collectDxfEntity($pairs, $i);
-            $x1 = dxfFirst($raw, '10'); $y1 = dxfFirst($raw, '20');
-            $x2 = dxfFirst($raw, '11'); $y2 = dxfFirst($raw, '21');
-            if ($x1 !== null && $y1 !== null && $x2 !== null && $y2 !== null) {
-                $lenUnits += hypot(dxfFloat($x2) - dxfFloat($x1), dxfFloat($y2) - dxfFloat($y1));
-            }
-            continue;
-        }
-
-        if ($type === 'CIRCLE') {
-            $raw = collectDxfEntity($pairs, $i);
-            $r = dxfFloat(dxfFirst($raw, '40', 0));
-            if ($r > 0) $lenUnits += 2 * M_PI * $r;
-            continue;
-        }
-
-        if ($type === 'ARC') {
-            $raw = collectDxfEntity($pairs, $i);
-            $r = dxfFloat(dxfFirst($raw, '40', 0));
-            $sa = dxfFloat(dxfFirst($raw, '50', 0));
-            $ea = dxfFloat(dxfFirst($raw, '51', 0));
-            if ($r > 0) $lenUnits += $r * deg2rad(dxfArcDelta($sa, $ea));
-            continue;
-        }
-
-        if ($type === 'LWPOLYLINE') {
-            $raw = collectDxfEntity($pairs, $i);
-            $flag = (int)dxfFirst($raw, '70', 0);
-            $lenUnits += dxfPolylineLength(dxfLwPolylineVertices($raw), (bool)($flag & 1));
-            continue;
-        }
-
-        if ($type === 'POLYLINE') {
-            $lenUnits += dxfPolylineEntityLength($pairs, $i);
-            continue;
-        }
-
-        $i++;
-    }
-
-    // Dashboard/viewer DXF memakai mm. Untuk catatan dan harga Helmi disimpan sebagai cm.
-    return round($lenUnits / 10, 2);
+    // Caption: parser lama dipertahankan sebagai helper kompatibilitas, tetapi jalur
+    // aktif memakai pembaca streaming agar worker PHP tidak kehabisan memori.
+    return \App\ExternalJob\DxfLengthCalculator::calculateCm($path);
 }
 
 function inferHelmiThickness(string $filename): ?float {
@@ -469,7 +432,49 @@ function helmiItemPayload(string $workName, float $lineLengthCm, ?float $thickne
     ];
 }
 
-function scanHelmiFolder(PDO $pdo, array $jwt = []): array {
+/** Caption: respons scan yang dilewati tetap stabil bagi UI tanpa memulai pekerjaan berat. */
+function skippedHelmiScan(string $reason): array {
+    return [
+        'created' => 0,
+        'updated' => 0,
+        'skipped' => 0,
+        'imported' => 0,
+        'import_failed' => 0,
+        'ids' => [],
+        'job_ids' => [],
+        'order_numbers' => [],
+        'errors' => [],
+        'scan_skipped' => true,
+        'skip_reason' => $reason,
+    ];
+}
+
+/** Caption: kunci lintas worker dan cooldown server mencegah banyak tab Dashboard
+ * memindai folder serta mengimpor file yang sama secara bersamaan. */
+function scanHelmiFolder(PDO $pdo, array $jwt = [], bool $force = false): array {
+    $lockPath = sys_get_temp_dir() . '/dashboard-bcm-helmi-scan.lock';
+    $stampPath = sys_get_temp_dir() . '/dashboard-bcm-helmi-scan.last';
+    $lock = @fopen($lockPath, 'c');
+    if ($lock === false) throw new RuntimeException('Kunci scan Helmi tidak dapat dibuka');
+    @chmod($lockPath, 0666);
+    $locked = false;
+    try {
+        $locked = @flock($lock, LOCK_EX | LOCK_NB);
+        if (!$locked) return skippedHelmiScan('busy');
+        if (!$force && is_file($stampPath) && time() - (int)filemtime($stampPath) < HELMI_SCAN_COOLDOWN_SECONDS) {
+            return skippedHelmiScan('cooldown');
+        }
+        $result = scanHelmiFolderUnlocked($pdo, $jwt);
+        @touch($stampPath);
+        @chmod($stampPath, 0666);
+        return $result;
+    } finally {
+        if ($locked) @flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
+function scanHelmiFolderUnlocked(PDO $pdo, array $jwt = []): array {
     $dirs = ensureHelmiFolders();
     $source = ensureSource($pdo, HELMI_SOURCE_NAME, HELMI_SOURCE_SLUG, 'helmi_folder', $dirs['production']);
     $prodReal = realpath($dirs['production']);
@@ -483,6 +488,8 @@ function scanHelmiFolder(PDO $pdo, array $jwt = []): array {
         new RecursiveDirectoryIterator($prodReal, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::SELF_FIRST
     );
+    $latestByPath = $pdo->prepare("SELECT * FROM ExternalJobRequests WHERE dxf_path = ? ORDER BY id DESC LIMIT 1");
+    $pendingByPath = $pdo->prepare("SELECT * FROM ExternalJobRequests WHERE dxf_path = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1");
 
     foreach ($it as $file) {
         if (!$file->isFile()) continue;
@@ -494,6 +501,20 @@ function scanHelmiFolder(PDO $pdo, array $jwt = []): array {
         $size = $file->getSize();
         $hash = @sha1_file($real) ?: sha1($real . '|' . $mtime . '|' . $size);
         $externalId = 'helmi:' . sha1($real . '|' . $mtime . '|' . $size . '|' . $hash);
+        // Caption: file identik tidak dihitung ulang. Request PENDING tetap masuk
+        // antrean retry impor tanpa membaca ulang jutaan baris geometri.
+        $latestByPath->execute([$real]);
+        $latest = $latestByPath->fetch(PDO::FETCH_ASSOC);
+        if ($latest
+            && (int)($latest['dxf_mtime'] ?? 0) === $mtime
+            && hash_equals((string)($latest['dxf_hash'] ?? ''), $hash)) {
+            if (($latest['status'] ?? '') === 'PENDING') {
+                $rows[] = (int)$latest['id'];
+            } else {
+                $skipped++;
+            }
+            continue;
+        }
         $filename = $file->getFilename();
         $workName = helmiWorkName($filename);
         $lineLengthCm = dxfLengthCm($real);
@@ -511,9 +532,8 @@ function scanHelmiFolder(PDO $pdo, array $jwt = []): array {
             'line_length_cm' => $lineLengthCm,
         ];
 
-        $existing = $pdo->prepare("SELECT * FROM ExternalJobRequests WHERE dxf_path = ? AND status != 'IMPORTED' ORDER BY id DESC LIMIT 1");
-        $existing->execute([$real]);
-        $row = $existing->fetch(PDO::FETCH_ASSOC);
+        $pendingByPath->execute([$real]);
+        $row = $pendingByPath->fetch(PDO::FETCH_ASSOC);
 
         if ($row) {
             $savedWorkName = trim((string)($row['work_name'] ?? '')) ?: $workName;
@@ -962,7 +982,7 @@ function importExternalJob(PDO $pdo, int $id, array $jwt, bool $jsonErrors = tru
     notifySSE('job_changed', ['action' => 'created', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
     notifySSE('fiber_changed', ['action' => 'helmi_imported', 'jobId' => $jobId, 'path' => $finalDxf]);
 
-    try { syncToMitra($pdo, $jobId); } catch (Exception $e) {}
+    try { enqueueJobIntegrationSync($pdo, $jobId, true, false); } catch (Exception $e) {}
     try { syncClientOmset($pdo, $jobId); } catch (Exception $e) {}
 
     return [
@@ -1030,7 +1050,8 @@ if (!$isAdmin && !$isFinance) jErr('Akses ditolak', 403);
 
 if ($method === 'POST' && isset($_GET['scan']) && strtolower((string)($_GET['source'] ?? '')) === 'helmi') {
     try {
-        jOk(scanHelmiFolder($pdo, $jwt));
+        $forceScan = isset($_GET['force']) && in_array(strtolower((string)$_GET['force']), ['1', 'true', 'yes'], true);
+        jOk(scanHelmiFolder($pdo, $jwt, $forceScan));
     } catch (Throwable $e) {
         jErr('Scan Helmi gagal: ' . $e->getMessage(), 500);
     }
