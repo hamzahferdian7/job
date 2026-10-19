@@ -16,4 +16,15 @@ return [
     'BUFFER_PUBLIC_BASE_URL' => 'https://job.barokahcncmadura.my.id',
     // Caption: samakan dengan environment Windows BCM_GALERI_WEBHOOK_TOKEN; jangan commit nilai aslinya.
     'MATERIAL_REMNANT_WEBHOOK_TOKEN' => '',
+    // Caption webhook pembayaran: token BRImo dibuat per perangkat dari dashboard superadmin.
+    // Caption parser BRImo: model kecil dipakai hanya jika regex tidak memperoleh hasil pasti.
+    'BRIMO_PARSER_MODEL' => 'openai/gpt-4o-mini',
+    'WHATSAPP_PAYMENT_WEBHOOK_TOKEN' => '',
+    // Caption rekonsiliasi: host media kosong berarti webhook wajib mengirim base64 atau multipart.
+    'PAYMENT_MATCH_WINDOW_MINUTES' => '30',
+    'PAYMENT_PROOF_MEDIA_HOSTS' => '',
+    'PAYMENT_OCR_MODEL' => 'openai/gpt-4o-mini',
+    'PAYMENT_TESSERACT_BINARY' => '/usr/bin/tesseract',
+    'PAYMENT_TESSERACT_LANG' => 'ind+eng',
+    'PAYMENT_RECONCILIATION_AUTO_CONVERT_QUOTES' => 'true',
 ];

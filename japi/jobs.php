@@ -12,6 +12,7 @@
  */
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/design-image-lib.php';
+require_once dirname(__DIR__) . '/app/Order/JobDeadlinePolicy.php';
 require_once dirname(__DIR__) . '/app/WhatsApp/DraftSizeAccess.php';
 
 header('Content-Type: application/json');
@@ -263,7 +264,8 @@ if ($method === 'GET') {
         $listView       = $viewMode === 'list';
         $warmView       = $viewMode === 'warm';
 
-        if ($statusFilter !== '' && !in_array($statusFilter, STATUSES, true)) {
+        // Caption Trash: DELETE valid hanya sebagai filter baca, bukan status alur produksi.
+        if ($statusFilter !== '' && $statusFilter !== 'DELETE' && !in_array($statusFilter, STATUSES, true)) {
             jsonErr('Status tidak dikenal', 422);
         }
         if ($fromFilter !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromFilter)) {
@@ -314,8 +316,8 @@ if ($method === 'GET') {
             if ($scopeFilter === 'active') {
                 $where[] = "jd.status != 'SELESAI'";
             } elseif ($scopeFilter === 'overdue') {
-                $where[] = "jd.status NOT IN ('SELESAI','SIAP_JEMPUT','DALAM_PENGANTARAN')";
-                $where[] = 'jd.deadline IS NOT NULL AND jd.deadline < CURDATE()';
+                // Caption sinkronisasi: panel memakai definisi yang sama dengan angka kartu statistik.
+                $where[] = \App\Order\JobDeadlinePolicy::overdueSql('jd');
             } elseif ($scopeFilter === 'near-deadline') {
                 $where[] = "jd.status NOT IN ('SELESAI','SIAP_JEMPUT','DALAM_PENGANTARAN')";
                 $where[] = 'jd.deadline BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)';

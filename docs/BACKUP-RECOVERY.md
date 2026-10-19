@@ -4,26 +4,30 @@ Dokumen ini adalah runbook resmi. Gunakan bersama `AGENTS.md`. Tujuannya bukan h
 
 ## Cakupan dan target
 
-Backup penuh berjalan setiap hari pukul 00:00 WIB dan mencakup:
+Scheduler memeriksa jadwal setiap jam dan membandingkan interval pilihan dengan umur arsip terakhir. Nilai baku SQL serta Config adalah setiap enam jam; Source, Integrasi, dan Media setiap hari. Jenis yang jatuh tempo dibuat bersama dalam satu proses agar tidak berebut lock. PC kantor mengambil arsip yang sudah terverifikasi lalu meneruskannya melalui Google Drive Desktop.
+
+Pilihan jadwal dijaga sesuai risiko data: SQL dapat dipilih setiap 3, 6, 12 jam, atau harian; Config setiap 6, 12 jam, harian, atau mingguan; Source, Integrasi, dan Media setiap 12 jam, harian, atau mingguan. Arsip yang belum pernah dibuat dianggap langsung jatuh tempo. Interval SQL mingguan sengaja tidak tersedia untuk menjaga data keuangan.
 
 | Kelompok | Isi | Tujuan Google Drive |
 |---|---|---|
 | Database | `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, `whatsapp`; termasuk trigger, event, routine, dan data teks | `SQL/` |
-| Media | `designs/`, `payment/`, `audio/`, `voice-messages/`; termasuk gambar dan bukti transfer | `Media/` |
-| Fiber | `/home/barokah/fiber`; termasuk paket/token `Property/BCM Print Agent` dan `Property/XC3000S Monitor`; copy incremental tanpa menghapus histori cloud | `Media/FIBER/` |
-| Integrasi | Source/config Cashflow, Mitra, WhatsApp; lampiran Cashflow dan media user Mitra | `Integrations/` |
+| Media Job | `designs/`, `payment/`, `audio/`, `voice-messages/`; termasuk gambar dan bukti transfer | `Media/Job/` incremental |
+| Fiber | `/home/barokah/fiber`; termasuk paket/token `Property/BCM Print Agent` dan `Property/XC3000S Monitor` | `Media/DXF/` incremental |
+| Media integrasi | Lampiran Cashflow dan folder media user Mitra | `Media/Cashflow/` dan `Media/Mitra/` incremental |
+| Integrasi | Source/config Cashflow, Mitra, WhatsApp; cache/session dan media besar dikeluarkan dari arsip | `Integrations/YYYY/MM/DD/` |
 | Source | Source aplikasi saat ini, tanpa data runtime dan secret | `Source/` |
 | Config | Config lokal, WA, Google Drive OAuth, TikTok, nginx, PM2, systemd, dan dokumen | `Config/` |
 | Manifest | Hasil, waktu, ukuran, error, dan SHA-256 setiap artefak | `Manifests/` |
 
 Target operasional:
 
-- RPO: maksimal kehilangan perubahan sejak backup harian terakhir (sekitar 24 jam).
+- RPO baku database/config: sekitar 6 jam; SQL tetap dibatasi maksimal harian.
+- RPO baku media/source/integrasi: sekitar 24 jam; pemilik dapat memperlebar interval hingga mingguan dari panel jadwal.
 - Salinan lokal: retensi normal SQL 7, media 3, source 3, config 7.
 - Saat cloud gagal: retensi lokal otomatis diperpanjang agar kegagalan tidak langsung menghapus jaring pengaman.
 - Backup dianggap aman hanya jika artefak lokal valid dan ukuran file di Google Drive terverifikasi.
 
-Mode produksi dapat memakai `BACKUP_REMOTE_MODE=office-gateway` ketika OAuth server dinonaktifkan. Dalam mode ini backup lokal keluar sukses dengan status menunggu PC kantor, sedangkan handoff dipantau oleh `/home/barokah/backup-gateway/server/bin/check-health.php`. Petunjuk Samba, Windows Scheduled Task, batas file, dan pemeriksaan Google Drive Desktop berada di `/home/barokah/backup-gateway/README.md`.
+Mode produksi memakai `BACKUP_REMOTE_MODE=office-gateway` ketika OAuth server dinonaktifkan. Media dengan isi sama tidak disalin ulang; perubahan dengan nama sama mempertahankan versi lama dan penghapusan lokal tidak diteruskan ke Drive. Handoff dipantau oleh `/home/barokah/backup-gateway/server/bin/check-health.php`.
 
 Folder `/home/barokah/whatsapp/media` (cache pesan sekitar puluhan GB) dan profil browser `auth_wasession` tidak dianggap data kanonik Dashboard. Keduanya aktif berubah dan tidak aman dijadikan restore session. Database/config WA tetap dicadangkan; setelah recovery lakukan scan QR ulang. Bukti transfer kanonik berada di media Job dan lampiran Cashflow.
 
@@ -35,15 +39,14 @@ Lihat status timer:
 
 ```bash
 systemctl --user list-timers 'dashboard-backup*' --all
-systemctl --user status dashboard-backup.service --no-pager
-systemctl --user status dashboard-backup-dxf.service --no-pager
+systemctl --user status dashboard-backup-scheduler.timer --no-pager
+systemctl --user status dashboard-backup-scheduler.service --no-pager
 ```
 
 Lihat log terbaru:
 
 ```bash
-journalctl --user -u dashboard-backup.service -n 150 --no-pager
-journalctl --user -u dashboard-backup-dxf.service -n 150 --no-pager
+journalctl --user -u dashboard-backup-scheduler.service -n 150 --no-pager
 ```
 
 Lihat health machine-readable:
@@ -54,7 +57,11 @@ php japi/backup.php --healthcheck
 php tools/backup-watchdog.php
 ```
 
-Di dashboard, buka `Pengaturan -> Backup & Cloud`. Status hijau hanya muncul bila run terakhir selesai. Status systemd `active timer` saja bukan bukti bahwa upload sukses.
+Di dashboard, buka `Pengaturan -> Backup & Cloud`. Pada mode produksi, status kuning "Arsip lokal siap diambil PC kantor" berarti artefak server sudah valid tetapi perjalanan ke Google Drive belum boleh dianggap selesai. Jalur aktif ditampilkan sebagai Server, PC kantor, lalu Google Drive. Status merah tetap berarti backup lokal bermasalah dan wajib diperiksa. Status systemd `active timer` saja bukan bukti bahwa upload sukses.
+
+Panel menampilkan satu arsip paling baru untuk setiap jenis utama dalam urutan `Config`, `SQL`, `Source`, `Integrasi`, dan `Media`. Warna label jenis serta tombol aksi dipertahankan sebagai kode operasional, dan motion satu kali membantu mata mengikuti daftar terbaru tanpa animasi berulang. Tombol `Tampilkan semua` membuka histori lengkap, sedangkan backup manual, restore, unduh, dan hapus tetap tersedia.
+
+Bagian `Jadwal backup` mengatur SQL, Config, Source, Integrasi, dan Media secara terpisah. Simpan mengubah satu setting atomik, lalu `dashboard-backup-scheduler.timer` membaca pilihan itu pada pemeriksaan berikutnya. Kontrol OAuth langsung tidak ditampilkan karena jalur produksi memakai PC kantor. Salinan USB tetap tersedia sebagai tindakan manual untuk pemulihan offline; endpoint dan implementasi fallback lain tetap dipertahankan untuk recovery oleh maintainer.
 
 ## Menjalankan backup manual
 
@@ -67,7 +74,21 @@ php japi/backup.php --cron-backup
 
 Exit code harus `0`. Jika muncul `GOOGLE DRIVE GAGAL`, backup lokal mungkin tersedia tetapi kondisi belum aman.
 
-Copy fiber/DXF:
+Backup SQL/config ringan:
+
+```bash
+BACKUP_REMOTE_MODE=office-gateway php japi/backup.php --cron-light
+```
+
+Jalankan keputusan scheduler per jenis seperti timer produksi:
+
+```bash
+BACKUP_REMOTE_MODE=office-gateway php japi/backup.php --cron-scheduled
+```
+
+Perintah ini keluar `0` tanpa membuat arsip jika belum ada jenis yang jatuh tempo. Kegagalan database, artefak, atau pengiriman tetap menghasilkan exit non-zero.
+
+Fallback copy Fiber/DXF melalui API langsung hanya ketika OAuth server sudah sehat:
 
 ```bash
 php japi/backup.php --cron-dxf
@@ -88,10 +109,10 @@ Metode A—Login Google dari dashboard:
 1. Di Google Cloud Console, buka `Google Auth Platform -> Audience`.
 2. Di `Data Access`, deklarasikan scope minimum `https://www.googleapis.com/auth/drive.file`. Jangan memakai scope penuh `.../auth/drive` karena memberikan akses ke seluruh Drive dan memerlukan verifikasi restricted-scope.
 3. Untuk aplikasi External, tambahkan akun Drive sebagai `Test user` untuk pengujian awal. Setelah Branding lengkap, klik `Publish app` hingga publishing status menjadi `In production`; token mode `Testing` kedaluwarsa sekitar 7 hari.
-4. Login dashboard sebagai admin dan buka `Pengaturan -> Backup & Cloud`.
-5. Pada bagian Google Drive, pilih `Login Google`.
-6. Klik login, pilih akun Drive tujuan, lalu klik `Izinkan`.
-7. Kembali ke tab Backup & Cloud dan klik `Test Koneksi`.
+4. Hentikan perubahan jadwal produksi dan lakukan reconnect sebagai prosedur maintenance; kontrol OAuth sengaja tidak ditampilkan di panel operasional.
+5. Pulihkan `gdrive-config.json` dan `gdrive-oauth.json` dari arsip Config yang sah, atau gunakan endpoint OAuth terautentikasi oleh maintainer untuk membuat token baru.
+6. Login memakai akun Drive tujuan, klik `Izinkan`, lalu pastikan token privat tersimpan dengan mode `0660`.
+7. Jalankan tes koneksi dan backup penuh dari server sebelum menganggap jalur API aman.
 
 Nilai Branding publik yang dipakai proyek OAuth:
 
@@ -100,7 +121,7 @@ Nilai Branding publik yang dipakai proyek OAuth:
 - Terms of Service: `https://job.barokahcncmadura.my.id/terms-of-service.html`
 - Authorized domain: `barokahcncmadura.my.id`
 
-Nomor awal OAuth Client di Google Cloud harus sama dengan Client ID yang tampil pada tab Backup & Cloud. Saat runbook ini diperbarui, konfigurasi aktif aplikasi diawali `275197937550`; mengubah Branding/Audience pada proyek dengan Client ID berbeda tidak memengaruhi token aplikasi.
+Nomor awal OAuth Client di Google Cloud harus sama dengan Client ID di file konfigurasi privat. Saat runbook ini diperbarui, konfigurasi aktif aplikasi diawali `275197937550`; mengubah Branding/Audience pada proyek dengan Client ID berbeda tidak memengaruhi token aplikasi.
 8. Jalankan backup penuh manual. Pastikan semua baris menyatakan lokal dan Google Drive OK.
 
 Dashboard mengunggah langsung melalui Google Drive API. Tidak ada executable atau token config alternatif. Setelah reconnect, validasi dari server:
@@ -154,22 +175,23 @@ cd /home/barokah/job
 
 Jika source GitHub tertinggal, ambil `Source/source_*.tar.gz` terbaru dari Google Drive lalu extract ke `/home/barokah`.
 
-### 3. Ambil satu set backup yang waktunya sama
+### 3. Ambil arsip dan media yang diperlukan
 
-Dari Google Drive, ambil SQL, Media, Integrations, Config, Source, checksum `.sha256`, dan manifest dengan timestamp yang sama. Jangan otomatis memilih file terbesar atau tertua.
+Dari Google Drive, ambil SQL dari `SQL/YYYY/MM/DD`, arsip Integrations/Config/Source beserta checksum, serta folder `Media`. Gunakan `Media/_MANIFEST/latest-media-index.json` untuk daftar path dan SHA-256. Jangan otomatis memilih file terbesar atau tertua.
 
 Verifikasi checksum:
 
 ```bash
 cd /lokasi/backup
-php /home/barokah/job/tools/verify-backup-set.php TIMESTAMP /lokasi/backup
-
-# Atau periksa manual:
 sha256sum -c backup_Dashboard_BCM_TIMESTAMP.sql.sha256
-sha256sum -c media_TIMESTAMP.tar.gz.sha256
 sha256sum -c integrations_TIMESTAMP.tar.gz.sha256
 sha256sum -c source_TIMESTAMP.tar.gz.sha256
 sha256sum -c config_TIMESTAMP.tar.gz.sha256
+
+# Verifikasi seluruh folder Media terhadap indeks dari PC kantor:
+php /home/barokah/job/tools/verify-media-index.php \
+  /lokasi/Media/_MANIFEST/latest-media-index.json \
+  /lokasi/Media
 ```
 
 Jika checksum gagal, jangan restore. Ambil salinan/timestamp lain.
@@ -213,13 +235,13 @@ Jangan restore ke server produksi aktif tanpa membuat safety backup lebih dahulu
 
 ```bash
 cd /home/barokah/job
-tar -xzf /lokasi/backup/media_TIMESTAMP.tar.gz
+# Salin kembali isi Media/Job ke direktori yang sesuai.
 mkdir -p backups
 sudo chown -R www-data:www-data designs payment audio voice-messages backups
 sudo chmod -R u=rwX,g=rwX,o= designs payment audio voice-messages backups
 ```
 
-Untuk fiber, gunakan copy dari `Media/FIBER/` ke `/home/barokah/fiber`. Jangan gunakan sync dua arah selama recovery. Pastikan file `SYSTEM JOB DASHBOARD/Property/BCM Print Agent/.bcm-print-agent-token`, `bcm-print-agent.json`, dan `Property/XC3000S Monitor/.xc3000s-webhook-token` ikut pulih dengan permission privat.
+Untuk fiber, gunakan copy dari `Media/DXF/` ke `/home/barokah/fiber`. Jangan gunakan sync dua arah selama recovery. Versi lama dari file yang pernah berubah berada di `Media/_VERSI_LAMA/`. Pastikan file `SYSTEM JOB DASHBOARD/Property/BCM Print Agent/.bcm-print-agent-token`, `bcm-print-agent.json`, dan `Property/XC3000S Monitor/.xc3000s-webhook-token` ikut pulih dengan permission privat.
 
 ### 7. Pulihkan paket integrasi
 

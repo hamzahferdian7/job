@@ -33,6 +33,7 @@ sesi lain aktif ──── ya ──> sesi aktif ──> nomor WA Utama ──
 
 ## Aturan Identitas
 
+- M. Hamzah Ferdian N memiliki dua nomor dan dua jabatan yang berbeda: sesi `main` adalah **WA Utama** berakhiran `877` dan paling sering aktif; sesi `sales1` adalah **Sales 1** berakhiran `12285` pada HP terpisah. Nomor `877` tidak boleh diberi label Sales 1.
 - Sesi pengganti **tidak boleh** mengirim langsung ke Joko seolah-olah menjadi sales pemilik nota.
 - Pemilik pengiriman diambil dari `sales_name` pada nota. Admin dipetakan ke sesi `main` oleh `findWaSessionForSales()`.
 - Nomor sales untuk handoff harus berasal dari baris `WASales` dengan `session_id` yang sama.
@@ -50,6 +51,16 @@ Caption/instruksi handoff harus ringkas, maksimal 72 karakter pada baris pertama
 
 Isi draft order asli tetap ditempatkan utuh di bawah instruksi pendek. Gambar referensi tetap dilampirkan dengan caption pendek agar penerima dapat meneruskan paket tanpa mengetik ulang.
 
+## Tampilan Antrean Operasional
+
+- Tombol **Antrean WA** tersedia untuk admin dan sales. Admin melihat seluruh kiriman, sedangkan sales hanya melihat kiriman yang memakai sesi miliknya.
+- Setiap kartu wajib memperlihatkan tujuan, jenis konten, sesi pemilik, pesan, caption, nama lampiran, waktu antre, jumlah percobaan, dan alasan terakhir kiriman tertahan.
+- Browser hanya menerima ringkasan operasional yang sudah dinormalisasi. Payload mentah, API key, URL media lokal, dan marker kebijakan internal tidak boleh dikirim ke browser.
+- Pesan dengan jadwal dinamis, seperti notifikasi Siap Jemput, wajib memakai perakit yang sama dengan proses retry agar pratinjau menunjukkan isi terbaru yang akan dikirim.
+- Endpoint dan ID antrean tetap tersedia di bagian **Detail troubleshooting**, tetapi tidak boleh menjadi informasi utama yang menggantikan isi kiriman.
+- Menghapus antrean wajib meminta konfirmasi dan menjelaskan bahwa kiriman tidak akan diproses otomatis lagi.
+- Perubahan tampilan ini tidak mengubah urutan fallback, tujuan akhir, kepemilikan sesi, maupun aturan identitas pengirim.
+
 ## Implementasi dan Pengujian
 
 - Resolver penerima: `app/WhatsApp/DesignerRecipient.php`
@@ -58,6 +69,7 @@ Isi draft order asli tetap ditempatkan utuh di bawah instruksi pendek. Gambar re
 - Pengaturan tujuan: `wa-settings.php` dan tab WhatsApp pada `index.html`
 - Tes urutan fallback: `tests/designer-delivery-fallback.test.php`
 - Tes kontrak UI/backend: `tests/wa-draft-gate.test.js`
+- Tes presenter dan UI antrean: `tests/wa-pending-presenter.test.php` dan `tests/wa-pending-ui.test.js`
 
 Setelah mengubah alur WhatsApp, wajib menjalankan:
 

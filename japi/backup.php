@@ -12,6 +12,8 @@
  * GET    /japi/backup/?download=X          → download backup file
  * GET    /japi/backup/?schedule=1          → get backup schedule
  * POST   /japi/backup/?schedule=1          → set backup schedule
+ * GET    /japi/backup/?backup-schedules=1  → get schedules per backup type
+ * POST   /japi/backup/?backup-schedules=1  → save schedules per backup type
  * GET    /japi/backup/?dxf-schedule=1      → get DXF backup schedule
  * POST   /japi/backup/?dxf-schedule=1      → set DXF backup schedule
  * GET    /japi/backup/?gdrive=settings     → get Google Drive settings
@@ -32,7 +34,25 @@ define('OAUTH_CONF',  JOB_DIR . '/gdrive-oauth.json');
 define('FIBER_DIR',   '/home/barokah/fiber');
 define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
 require_once JOB_DIR . '/app/Backup/GoogleDriveOAuth.php';
+require_once JOB_DIR . '/app/Backup/BackupSchedule.php';
 require_once JOB_DIR . '/app/Backup/BackupService.php';
+
+/** Caption: jadwal per jenis dibaca dari Settings dengan nilai baku aman untuk instalasi lama. */
+function loadBackupTypeSchedules(PDO $pdo): array {
+    $stmt = $pdo->prepare('SELECT `value` FROM Settings WHERE `key` = ? LIMIT 1');
+    $stmt->execute([BcmBackupSchedule::SETTING_KEY]);
+    $decoded = json_decode((string)($stmt->fetchColumn() ?: ''), true);
+    return BcmBackupSchedule::normalize(is_array($decoded) ? $decoded : []);
+}
+
+/** Caption: satu upsert atomik mencegah jadwal lima jenis tersimpan separuh. */
+function saveBackupTypeSchedules(PDO $pdo, array $schedules): void {
+    $encoded = json_encode($schedules, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $pdo->prepare(
+        'INSERT INTO Settings (`key`, `value`, createdAt, updatedAt) VALUES (?, ?, NOW(), NOW()) '
+        . 'ON DUPLICATE KEY UPDATE `value` = VALUES(`value`), updatedAt = NOW()'
+    )->execute([BcmBackupSchedule::SETTING_KEY, $encoded]);
+}
 
 // ─── Caption: wrapper kompatibilitas menuju mesin backup terpusat ───────────
 function gdriveBase() {
@@ -75,6 +95,22 @@ if (php_sapi_name() === 'cli') {
     $cliLogger = static function (string $message): void { fwrite(STDOUT, $message . PHP_EOL); };
     $backupService = new BcmBackupService($cliLogger);
     if (in_array('--cron-backup', $argv ?? [], true)) exit($backupService->runFullBackup());
+    if (in_array('--cron-light', $argv ?? [], true)) exit($backupService->runLightBackup());
+    if (in_array('--cron-scheduled', $argv ?? [], true)) {
+        try {
+            $schedules = loadBackupTypeSchedules(getDB(false));
+            $latestTimes = BcmBackupSchedule::latestArtifactTimes(BACKUP_ROOT);
+            $dueTypes = BcmBackupSchedule::dueTypes($schedules, $latestTimes, time());
+            if (!$dueTypes) {
+                $cliLogger('SCHEDULER: belum ada jenis backup yang jatuh tempo.');
+                exit(0);
+            }
+            exit($backupService->runScheduledBackup($dueTypes));
+        } catch (Throwable $exception) {
+            fwrite(STDERR, 'SCHEDULER GAGAL: ' . $exception->getMessage() . PHP_EOL);
+            exit(1);
+        }
+    }
     if (in_array('--cron-dxf', $argv ?? [], true)) exit($backupService->copyExternalMedia());
     if (in_array('--sync-existing', $argv ?? [], true)) exit($backupService->syncExistingBackups());
     if (in_array('--healthcheck', $argv ?? [], true)) {
@@ -165,6 +201,28 @@ enforceInternetAccess($pdo, $jwt);
 // Caption: health endpoint memperlihatkan hasil nyata job terakhir tanpa membuka secret.
 if ($method === 'GET' && isset($_GET['health'])) {
     jsonOk(['health' => (new BcmBackupService())->health()]);
+}
+
+// Caption: endpoint jadwal baru hanya mengubah interval; kontrak cloud dan fallback tetap terpisah.
+if (isset($_GET['backup-schedules'])) {
+    if ($method === 'GET') {
+        jsonOk([
+            'schedules' => loadBackupTypeSchedules($pdo),
+            'definitions' => BcmBackupSchedule::definitions(),
+            'frequencyLabels' => BcmBackupSchedule::frequencyLabels(),
+        ]);
+    }
+    if ($method === 'POST') {
+        $body = json_decode(file_get_contents('php://input'), true) ?: [];
+        try {
+            $schedules = BcmBackupSchedule::validateSubmitted($body['schedules'] ?? null);
+            saveBackupTypeSchedules($pdo, $schedules);
+            jsonOk(['schedules' => $schedules]);
+        } catch (InvalidArgumentException $exception) {
+            jsonErr($exception->getMessage());
+        }
+    }
+    jsonErr('Method tidak didukung', 405);
 }
 
 // ─── Download backup file ────────────────────────────────────────────────────

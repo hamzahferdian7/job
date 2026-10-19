@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Dashboard BCM SQL and config backup every six hours
+
+[Timer]
+# Caption: pukul 00:00 sudah termasuk dalam backup harian penuh; light mengisi tiga titik enam jam berikutnya.
+OnCalendar=*-*-* 06,12,18:00:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

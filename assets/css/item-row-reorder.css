@@ -1,0 +1,108 @@
+/* Caption: kotak angka dipisahkan dari area sentuh agar ringkas tanpa menyulitkan drag di HP. */
+.items-table .col-order {
+  width: 36px;
+  min-width: 36px;
+  padding: 1px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.item-row-reorder-handle {
+  display: inline-flex;
+  min-width: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.item-row-reorder-number {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--text2) 75%, var(--bg2));
+  border-radius: 5px;
+  background: var(--bg2);
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.item-row-reorder-handle:hover .item-row-reorder-number {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg2));
+}
+
+.item-row-reorder-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Caption: garis biru menandai nomor tujuan, sedangkan baris asal diredupkan selama drag. */
+.item-row-reorder-active .item-row-reorder-handle { cursor: grabbing; }
+.item-row-reorder-source > td { opacity: .58; }
+.item-row-reorder-target > td {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg2)) !important;
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent);
+}
+.item-row-reorder-page-lock { user-select: none; -webkit-user-select: none; }
+
+.item-order-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.item-row-reorder-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  /* Caption: lebar intrinsik membatasi setiap kolom sesuai isi tanpa mengulang masalah kolom yang bertumpuk. */
+  .items-table-wrap.item-order-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-left: 48px;
+  }
+  .items-table-wrap.item-order-table-wrap > .items-table.item-order-table {
+    width: max-content;
+    min-width: 0;
+    max-width: none;
+    transform: none;
+  }
+  .items-table.item-order-table .col-order { width: 44px; min-width: 44px; padding: 0; }
+  .items-table.item-order-table .col-length,
+  .items-table.item-order-table .col-height { width: 58px; min-width: 58px; }
+  .items-table.item-order-table .col-thickness { width: 44px; min-width: 44px; }
+  .items-table.item-order-table .col-total { width: 1%; }
+  .items-table.item-order-table .col-actions { width: 1%; }
+  .item-order-table thead .col-order { position: sticky; left: 0; z-index: 3; background: var(--bg3); box-shadow: 1px 0 0 var(--bg3); }
+  .item-order-table tbody .col-order { position: sticky; left: 0; z-index: 2; background: var(--bg2); box-shadow: 1px 0 0 var(--bg3); }
+  .item-order-table .row-actions { min-width: max-content; }
+  .item-row-reorder-handle { min-width: 44px; min-height: 44px; }
+  .item-row-reorder-number { width: 30px; height: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item-row-reorder-number { transition: none; }
+}

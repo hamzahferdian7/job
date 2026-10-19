@@ -8,6 +8,9 @@
  */
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/design-image-lib.php';
+require_once dirname(__DIR__) . '/app/Gallery/GalleryOrderSearch.php';
+
+use App\Gallery\GalleryOrderSearch;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -104,6 +107,9 @@ designImageEnsureColumns($pdo);
 galleryRequireAccess($pdo, $jwt);
 
 $q = trim((string)($_GET['q'] ?? ''));
+// Caption query: format exact diseragamkan tanpa mengubah pencarian nama dan alamat.
+$orderQuery = GalleryOrderSearch::normalize($q);
+$searchQuery = $orderQuery ?? $q;
 $limit = max(1, min(500, (int)($_GET['limit'] ?? 300)));
 $candidateLimit = min(700, max($limit * 3, $limit));
 
@@ -115,9 +121,9 @@ $statusPlaceholders = implode(',', array_fill(0, count($approvedStatuses), '?'))
 
 $where = ["j.status IN ($statusPlaceholders)"];
 $params = $approvedStatuses;
-if ($q !== '') {
+if ($searchQuery !== '') {
     $where[] = "(j.customer_name LIKE ? OR j.customer_address LIKE ? OR j.order_number LIKE ? OR j.job_name LIKE ?)";
-    $like = '%' . $q . '%';
+    $like = '%' . $searchQuery . '%';
     array_push($params, $like, $like, $like, $like);
 }
 
@@ -221,4 +227,12 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
     if (count($items) >= $limit) break;
 }
 
-echo json_encode(['success' => true, 'items' => $items, 'count' => count($items)]);
+// Caption respons: jawaban pemilik berasal dari item yang benar-benar tampil di Galeri.
+$orderLookup = GalleryOrderSearch::buildLookup($orderQuery, $items);
+
+echo json_encode([
+    'success' => true,
+    'items' => $items,
+    'count' => count($items),
+    'order_lookup' => $orderLookup,
+]);

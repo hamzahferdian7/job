@@ -780,6 +780,157 @@ assert.equal(polygonProfile.rawPointsCm.length, 3);
 assertClose(polygonProfile.widthCm, 120, 'lebar bounding box Polygon');
 assertClose(polygonProfile.heightCm, 90, 'tinggi bounding box Polygon');
 assertClose(polygonProfile.areaCm2, 5400, 'luas segitiga awal Polygon');
+
+// Caption: sketsa foto belum dapat ditagih sampai semua rusuk dan diagonal lapangan terukur.
+const photoPolygonDraft = {
+  jenis: 'polygon',
+  polygon_measurement_mode: 'photo-diagonal',
+  polygon_points: [[0,0],[100,0],[100,50],[0,50]],
+  polygon_side_lengths: [null,null,null,null],
+  polygon_distance_constraints: [],
+};
+assert.deepEqual(VectorDesign.polygonMeasurementProgress(photoPolygonDraft), {
+  required: true,
+  calibrated: false,
+  complete: false,
+  pointCount: 4,
+  lockedSideCount: 0,
+  missingSideCount: 4,
+  lockedDiagonalCount: 0,
+  requiredDiagonalCount: 1,
+  missingDiagonalCount: 1,
+});
+photoPolygonDraft.polygon_side_lengths = [100,50,100,50];
+photoPolygonDraft.polygon_distance_constraints = [{ from:0, to:2, length:Math.hypot(100,50) }];
+assert.equal(VectorDesign.polygonMeasurementProgress(photoPolygonDraft).complete, true);
+assert.equal(VectorDesign.polygonMeasurementProgress(photoPolygonDraft).calibrated, true);
+assert.equal(VectorDesign.polygonMeasurementProgress(polygonItem).complete, true, 'Polygon manual tidak dipaksa memakai alur foto');
+
+// Caption: ukuran pertama menskalakan mal foto satu kali; setiap ukuran berikutnya mengoreksi bentuk dengan kunci lama tetap aktif.
+const stablePhotoOutline = {
+  jenis: 'polygon',
+  polygon_measurement_mode: 'photo-diagonal',
+  polygon_points: [[0,0],[100,5],[98,70],[0,60]],
+  polygon_side_lengths: [null,null,null,null],
+  polygon_distance_constraints: [],
+  perspective_reference_url: '/designs/mal-foto.jpg',
+};
+const stablePhotoBefore = VectorDesign.polygonRawPoints(stablePhotoOutline);
+const stablePhotoFirst = VectorDesign.applyPolygonSideLength(stablePhotoOutline, 0, 200);
+assert.equal(stablePhotoFirst.photoScaleApplied, true);
+assert.equal(stablePhotoOutline.polygon_photo_scale_calibrated, true);
+assertClose(stablePhotoFirst.sideLengthsCm[0], 200, 'ukuran pertama menjadi skala mal foto');
+stablePhotoFirst.sideLengthsCm.forEach((length, index) => {
+  const beforeLength = Math.hypot(
+    stablePhotoBefore[(index + 1) % stablePhotoBefore.length][0] - stablePhotoBefore[index][0],
+    stablePhotoBefore[(index + 1) % stablePhotoBefore.length][1] - stablePhotoBefore[index][1],
+  );
+  assertClose(length / beforeLength, stablePhotoOutline.polygon_photo_calibration.scale, `skala proporsional sisi ${index}`);
+});
+const stablePhotoAfterFirst = VectorDesign.polygonRawPoints(stablePhotoOutline);
+const stablePhotoReference = stablePhotoOutline.polygon_photo_reference_points.map(point => [...point]);
+const stablePhotoSecond = VectorDesign.applyPolygonSideLength(stablePhotoOutline, 1, 123);
+assert.equal(stablePhotoSecond.photoScaleApplied, false);
+assert.notDeepEqual(VectorDesign.polygonRawPoints(stablePhotoOutline), stablePhotoAfterFirst, 'ukuran sisi kedua wajib mengoreksi outline foto');
+assertClose(stablePhotoSecond.sideLengthsCm[0], 200, 'koreksi kedua mempertahankan sisi pertama');
+assertClose(stablePhotoSecond.sideLengthsCm[1], 123, 'koreksi kedua mencapai ukuran sisi baru');
+assert.deepEqual(stablePhotoOutline.polygon_photo_reference_points, stablePhotoReference, 'titik tekstur sumber tidak ikut berubah bersama geometri');
+assert.equal(VectorDesign.polygonSideConstraints(stablePhotoOutline)[1], 123);
+const stablePhotoAfterSecond = VectorDesign.polygonRawPoints(stablePhotoOutline);
+const stablePhotoDiagonal = VectorDesign.applyPolygonDistanceConstraint(stablePhotoOutline, 0, 2, 275);
+assert.equal(stablePhotoDiagonal.photoScaleApplied, false);
+assert.notDeepEqual(VectorDesign.polygonRawPoints(stablePhotoOutline), stablePhotoAfterSecond, 'ukuran diagonal wajib mengoreksi sudut outline foto');
+assertClose(stablePhotoDiagonal.sideLengthsCm[0], 200, 'diagonal mempertahankan sisi pertama');
+assertClose(stablePhotoDiagonal.sideLengthsCm[1], 123, 'diagonal mempertahankan sisi kedua');
+assertClose(Math.hypot(stablePhotoDiagonal.rawPointsCm[2][0], stablePhotoDiagonal.rawPointsCm[2][1]), 275, 'diagonal mencapai ukuran lapangan');
+assert.equal(stablePhotoDiagonal.valid, true, 'semua ukuran lapangan yang konsisten menghasilkan polygon valid');
+const warpedPhotoOptions = { editable:true, inputHandler:'editSide', liveInputHandler:'previewSide', selectedSide:1 };
+const warpedPhotoPreview = VectorDesign.polygonPreviewSvg(stablePhotoOutline, warpedPhotoOptions);
+assert.match(warpedPhotoPreview, /role="group" aria-label="Editor Polygon 4 titik"/, 'kontrol keyboard tidak boleh disembunyikan oleh role img');
+assert.match(warpedPhotoPreview, /value="123"/);
+assert.match(warpedPhotoPreview, /class="polygon-photo-reference\s/);
+assert.match(warpedPhotoPreview, /polygon-photo-projective/);
+assert.match(warpedPhotoPreview, /class="polygon-photo-projective-image"/);
+assert.match(warpedPhotoPreview, /transform:matrix3d\(/);
+assert.match(warpedPhotoPreview, /oninput="[^"]*previewSide\(1,this\.value\)/, 'angka sisi harus mengubah preview selama diketik');
+
+// Caption: matriks yang tertanam pada markup browser wajib memetakan keempat sudut foto tepat ke titik polygon aktif.
+const embeddedMatrixMatch = warpedPhotoPreview.match(/transform:matrix3d\(([^)]+)\)/);
+assert.ok(embeddedMatrixMatch, 'markup foto harus memiliki matriks perspektif');
+const embeddedMatrix = embeddedMatrixMatch[1].split(',').map(Number);
+assert.equal(embeddedMatrix.length, 16);
+const warpedPhotoLayout = VectorDesign.polygonPreviewLayout(stablePhotoOutline, warpedPhotoOptions);
+stablePhotoOutline.polygon_photo_reference_points.forEach((point,index)=>{
+  const x=point[0]*1024;
+  const y=point[1]*1024;
+  const denominator=(embeddedMatrix[3]*x)+(embeddedMatrix[7]*y)+embeddedMatrix[15];
+  const mappedX=((embeddedMatrix[0]*x)+(embeddedMatrix[4]*y)+embeddedMatrix[12])/denominator;
+  const mappedY=((embeddedMatrix[1]*x)+(embeddedMatrix[5]*y)+embeddedMatrix[13])/denominator;
+  assertClose(mappedX,warpedPhotoLayout.screenPoints[index][0],`markup perspektif x titik ${index}`);
+  assertClose(mappedY,warpedPhotoLayout.screenPoints[index][1],`markup perspektif y titik ${index}`);
+});
+const stablePhotoBeforeCorrection = VectorDesign.polygonRawPoints(stablePhotoOutline);
+const stablePhotoCorrection = VectorDesign.applyPolygonSideLength(stablePhotoOutline,0,205);
+assert.notDeepEqual(VectorDesign.polygonRawPoints(stablePhotoOutline),stablePhotoBeforeCorrection,'koreksi ukuran terkunci wajib mengubah titik lagi');
+assertClose(stablePhotoCorrection.sideLengthsCm[0],205,'koreksi sisi lama memakai angka terbaru');
+assertClose(stablePhotoCorrection.sideLengthsCm[1],123,'koreksi sisi lama mempertahankan sisi lain');
+assertClose(Math.hypot(stablePhotoCorrection.rawPointsCm[2][0],stablePhotoCorrection.rawPointsCm[2][1]),275,'koreksi sisi lama mempertahankan diagonal');
+
+// Caption: ukuran yang mustahil ditolak utuh agar bentuk dan seluruh angka valid sebelumnya tidak rusak.
+const stablePhotoBeforeImpossible = VectorDesign.polygonRawPoints(stablePhotoOutline);
+const stableConstraintsBeforeImpossible = VectorDesign.polygonDistanceConstraints(stablePhotoOutline);
+const stablePhotoImpossible = VectorDesign.applyPolygonDistanceConstraint(stablePhotoOutline,0,2,400);
+assert.match(stablePhotoImpossible.constraintError,/tidak dapat dikunci/);
+assert.deepEqual(VectorDesign.polygonRawPoints(stablePhotoOutline),stablePhotoBeforeImpossible);
+assert.deepEqual(VectorDesign.polygonDistanceConstraints(stablePhotoOutline),stableConstraintsBeforeImpossible);
+const affineSource = [[.1,.2],[.8,.15],[.7,.9]];
+const affineDestination = [[20,30],[210,18],[188,260]];
+const affine = VectorDesign.polygonTriangleAffineMatrix(affineSource, affineDestination);
+affineSource.forEach((point,index)=>{
+  assertClose((affine[0]*point[0])+(affine[2]*point[1])+affine[4],affineDestination[index][0],`warp x titik ${index}`);
+  assertClose((affine[1]*point[0])+(affine[3]*point[1])+affine[5],affineDestination[index][1],`warp y titik ${index}`);
+});
+const projectiveSource = [[120,40],[760,55],[900,960],[250,980]];
+const projectiveDestination = [[80,30],[330,45],[360,510],[95,490]];
+const projective = VectorDesign.polygonProjectiveMatrix(projectiveSource,projectiveDestination);
+projectiveSource.forEach((point,index)=>{
+  const mapped=VectorDesign.polygonMapProjectivePoint(projective,point);
+  assertClose(mapped[0],projectiveDestination[index][0],`homografi x titik ${index}`);
+  assertClose(mapped[1],projectiveDestination[index][1],`homografi y titik ${index}`);
+});
+const multiPointPhotoPreview = VectorDesign.polygonPreviewSvg({
+  jenis:'polygon',polygon_measurement_mode:'photo-diagonal',perspective_reference_url:'/designs/mal-lima-titik.jpg',
+  polygon_points:[[0,0],[80,0],[100,50],[50,100],[0,50]],polygon_side_lengths:[null,null,null,null,null],polygon_distance_constraints:[],
+  polygon_photo_reference_points:[[.1,.1],[.75,.08],[.92,.5],[.5,.92],[.08,.5]],
+});
+assert.match(multiPointPhotoPreview,/role="img" aria-label="Polygon 5 titik"/);
+assert.match(multiPointPhotoPreview,/class="polygon-photo-reference-piece"/,'lebih dari empat titik memakai fallback triangulasi');
+assert.match(multiPointPhotoPreview,/class="polygon-photo-reference-outline"/);
+
+// Caption: kalibrasi hanya dapat diulang setelah seluruh ukuran dilepas secara eksplisit.
+VectorDesign.removePolygonDistanceConstraint(stablePhotoOutline,0,2);
+VectorDesign.removePolygonDistanceConstraint(stablePhotoOutline,1,2);
+VectorDesign.removePolygonDistanceConstraint(stablePhotoOutline,0,1);
+assert.equal(stablePhotoOutline.polygon_photo_scale_calibrated,undefined);
+const stablePhotoRecalibrated = VectorDesign.applyPolygonSideLength(stablePhotoOutline,0,210);
+assert.equal(stablePhotoRecalibrated.photoScaleApplied,true);
+
+// Caption: diagonal juga dapat menjadi angka pertama tanpa mengubah proporsi sketsa foto.
+const diagonalFirstPhoto = {
+  jenis:'polygon',
+  polygon_measurement_mode:'photo-diagonal',
+  polygon_points:[[0,0],[80,0],[80,40],[0,40]],
+  polygon_side_lengths:[null,null,null,null],
+  polygon_distance_constraints:[],
+};
+const diagonalFirstRatio = Math.hypot(80,40);
+const diagonalFirstTarget = 134.1;
+const diagonalFirstScale = diagonalFirstTarget / diagonalFirstRatio;
+const diagonalFirstResult = VectorDesign.applyPolygonDistanceConstraint(diagonalFirstPhoto,0,2,diagonalFirstTarget);
+assert.equal(diagonalFirstResult.photoScaleApplied,true);
+assertClose(diagonalFirstResult.widthCm,80*diagonalFirstScale,'diagonal pertama menskalakan lebar');
+assertClose(diagonalFirstResult.heightCm,40*diagonalFirstScale,'diagonal pertama menskalakan tinggi');
+
 const addedPolygon = VectorDesign.addPolygonPoint(polygonItem);
 assert.equal(addedPolygon.rawPointsCm.length, 4);
 assert.equal(Number.isInteger(addedPolygon.insertedIndex), true);

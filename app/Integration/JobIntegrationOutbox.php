@@ -24,6 +24,19 @@ final class JobIntegrationOutbox
     {
         if ($this->schemaReady) return;
 
+        /** Caption transaksi: tabel yang sudah ada cukup diverifikasi tanpa menjalankan DDL di tengah mutasi Nota. */
+        $table = $this->pdo->prepare(
+            'SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=? LIMIT 1'
+        );
+        $table->execute(['JobIntegrationOutbox']);
+        if ($table->fetchColumn()) {
+            $this->schemaReady = true;
+            return;
+        }
+        if ($this->pdo->inTransaction()) {
+            throw new RuntimeException('Skema outbox belum tersedia sebelum transaksi bisnis dimulai');
+        }
+
         $this->pdo->exec(<<<'SQL'
 CREATE TABLE IF NOT EXISTS JobIntegrationOutbox (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

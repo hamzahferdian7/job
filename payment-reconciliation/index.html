@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Rekonsiliasi Pembayaran - Dashboard BCM</title>
+  <script>
+    (() => {
+      const mode = localStorage.getItem('job_theme') || 'auto';
+      const hour = new Date().getHours();
+      const light = mode === 'light' || (mode === 'auto' && hour >= 6 && hour < 18);
+      document.documentElement.classList.toggle('light', light);
+    })();
+  </script>
+  <!-- Caption tampilan: CSS khusus menjaga monitor keuangan terisolasi dari halaman produksi. -->
+  <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.0">
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Lewati ke data rekonsiliasi</a>
+
+  <header class="page-header">
+    <div class="brand-block">
+      <a class="back-link" href="/">Dashboard BCM</a>
+      <div>
+        <h1>Rekonsiliasi Pembayaran</h1>
+        <p>Mutasi BRImo, bukti WhatsApp, dan ledger Nota dalam satu pemeriksaan.</p>
+      </div>
+    </div>
+    <div class="header-actions" aria-label="Aksi halaman">
+      <button class="button button-secondary" id="themeButton" type="button">Tema Auto</button>
+      <button class="button button-secondary" id="refreshButton" type="button">Muat ulang data</button>
+      <button class="button button-primary" id="reconcileButton" type="button" hidden>Rekonsiliasi ulang</button>
+    </div>
+  </header>
+
+  <main id="mainContent" class="page-shell">
+    <section class="status-rail" aria-labelledby="queueHeading">
+      <div>
+        <p class="section-kicker">Fokus pemeriksaan</p>
+        <h2 id="queueHeading">Transaksi yang belum menemukan pasangan</h2>
+        <p id="snapshotMeta">Memuat snapshot rekonsiliasi…</p>
+      </div>
+      <div class="filter-panel" aria-label="Filter rekonsiliasi">
+        <div class="filter-control">
+          <label for="salesFilter">Rekening</label>
+          <select id="salesFilter">
+            <option value="ALL">Semua rekening</option>
+            <option value="ferdian">Ferdian</option>
+            <option value="marnoto">Marnoto</option>
+          </select>
+        </div>
+        <div class="filter-control">
+          <label for="statusFilter">Status arus bank</label>
+          <select id="statusFilter">
+            <option value="ALL">Semua status</option>
+            <option value="UNMATCHED">Belum cocok</option>
+            <option value="MATCHED">Sudah cocok</option>
+            <option value="AMBIGUOUS">Perlu diperiksa</option>
+            <option value="IGNORED">Tidak masuk pencocokan</option>
+            <option value="DELETED">Trash</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <div id="pageNotice" class="page-notice" role="status" aria-live="polite">Menyiapkan data rekonsiliasi.</div>
+
+    <section class="data-section listener-section" aria-labelledby="listenersHeading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Pemisahan rekening</p>
+          <h2 id="listenersHeading">Perangkat BRImo dan biodata rekening</h2>
+        </div>
+        <p>Unduh setelan per rekening, lalu impor pada HP BRImo pemiliknya. Unduhan baru menggugurkan token lama.</p>
+      </div>
+      <div id="listenersState" class="data-state" aria-live="polite">Memuat perangkat BRImo…</div>
+      <div id="listenerList" class="listener-grid" hidden></div>
+    </section>
+
+    <section class="metric-grid" aria-label="Ringkasan rekonsiliasi">
+      <button class="metric metric-unmatched" type="button" data-status="UNMATCHED">
+        <span class="metric-label">Belum cocok</span>
+        <strong id="countUnmatched">…</strong>
+        <span>Mutasi menunggu bukti</span>
+      </button>
+      <button class="metric metric-ambiguous" type="button" data-status="AMBIGUOUS">
+        <span class="metric-label">Perlu diperiksa</span>
+        <strong id="countAmbiguous">…</strong>
+        <span>Kandidat tidak tunggal</span>
+      </button>
+      <button class="metric metric-proof" type="button" data-proof-focus="true">
+        <span class="metric-label">Bukti menunggu</span>
+        <strong id="countWaitingProof">…</strong>
+        <span>WhatsApp tiba lebih dulu</span>
+      </button>
+      <button class="metric metric-matched" type="button" data-status="MATCHED">
+        <span class="metric-label">Sudah cocok</span>
+        <strong id="countMatched">…</strong>
+        <span>Masuk ledger pembayaran</span>
+      </button>
+    </section>
+
+    <section class="data-section transaction-section" aria-labelledby="transactionsHeading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Arus bank</p>
+          <h2 id="transactionsHeading">Webhook BRImo masuk</h2>
+        </div>
+        <p>Nominal persis dan jarak waktu maksimal <span id="matchWindow">30</span> menit.</p>
+      </div>
+      <div id="transactionsState" class="data-state" aria-live="polite">Memuat mutasi BRImo…</div>
+      <div class="table-wrap" id="transactionsTableWrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Waktu bank</th>
+              <th scope="col">Nominal</th>
+              <th scope="col">Rekening dan pembacaan</th>
+              <th scope="col">Status</th>
+              <th scope="col">Mapping Nota</th>
+              <th scope="col">Notifikasi mentah</th>
+              <th scope="col">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody"></tbody>
+        </table>
+      </div>
+      <div class="section-pagination" id="transactionsPagination" hidden>
+        <span id="transactionsPaginationSummary" aria-live="polite"></span>
+        <button class="button button-secondary" id="transactionsMoreButton" type="button" data-page-section="transactions">Lihat lainnya</button>
+      </div>
+    </section>
+
+    <section class="data-section proof-section" id="proofSection" aria-labelledby="proofHeading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Antrean race condition</p>
+          <h2 id="proofHeading">Bukti WhatsApp</h2>
+        </div>
+        <p>Hanya nomor dengan Penawaran atau Nota aktif yang masuk antrean.</p>
+      </div>
+      <div id="proofState" class="data-state" aria-live="polite">Memuat bukti WhatsApp…</div>
+      <div class="table-wrap" id="proofTableWrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Waktu acuan</th>
+              <th scope="col">Pengirim</th>
+              <th scope="col">Nominal OCR</th>
+              <th scope="col">Kandidat</th>
+              <th scope="col">Status</th>
+              <th scope="col">Lampiran</th>
+              <th scope="col">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="proofBody"></tbody>
+        </table>
+      </div>
+      <div class="section-pagination" id="proofPagination" hidden>
+        <span id="proofPaginationSummary" aria-live="polite"></span>
+        <button class="button button-secondary" id="proofMoreButton" type="button" data-page-section="proof">Lihat lainnya</button>
+      </div>
+    </section>
+
+    <section class="data-section ledger-section" aria-labelledby="ledgerHeading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Catatan keuangan</p>
+          <h2 id="ledgerHeading">Riwayat pembayaran hasil rekonsiliasi</h2>
+        </div>
+        <p>Nomor pembayaran mengikuti urutan ledger pada setiap Nota.</p>
+      </div>
+      <div id="ledgerState" class="data-state" aria-live="polite">Memuat ledger pembayaran…</div>
+      <div class="table-wrap" id="ledgerTableWrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Tercatat</th>
+              <th scope="col">Nota</th>
+              <th scope="col">Pembayaran</th>
+              <th scope="col">Nominal</th>
+              <th scope="col">Posisi tagihan</th>
+              <th scope="col">Bukti transfer</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </div>
+      <div class="section-pagination" id="ledgerPagination" hidden>
+        <span id="ledgerPaginationSummary" aria-live="polite"></span>
+        <button class="button button-secondary" id="ledgerMoreButton" type="button" data-page-section="ledger">Lihat lainnya</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="tokenDialog" class="token-dialog" aria-labelledby="tokenDialogHeading">
+    <form method="dialog">
+      <p class="section-kicker">Ditampilkan satu kali</p>
+      <h2 id="tokenDialogHeading">Token perangkat BRImo</h2>
+      <p id="tokenDialogDescription">Salin token ini ke MacroDroid. Setelah dialog ditutup, token tidak dapat dilihat kembali.</p>
+      <code id="listenerToken" class="listener-token" tabindex="0" aria-describedby="tokenDialogDescription"></code>
+      <div class="dialog-actions">
+        <button class="button button-primary" id="copyTokenButton" type="button">Salin token</button>
+        <button class="button button-secondary" id="closeTokenButton" type="submit">Sudah saya simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="proofDialog" class="proof-dialog" aria-labelledby="proofDialogHeading">
+    <form id="proofChoiceForm">
+      <p class="section-kicker">Pemeriksaan manual</p>
+      <h2 id="proofDialogHeading">Pilih job untuk mutasi BRImo</h2>
+      <p id="proofDialogContext" class="dialog-context"></p>
+      <fieldset class="proof-choice-fieldset">
+        <legend>Kandidat dari bukti WhatsApp yang cocok</legend>
+        <div id="proofChoiceList" class="proof-choice-list"></div>
+      </fieldset>
+      <p class="dialog-help">Sistem tetap memeriksa nominal, waktu, dan rekening BRImo sebelum mencatat pembayaran.</p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="cancelProofChoiceButton" type="button">Batal</button>
+        <button class="button button-primary" id="confirmProofChoiceButton" type="submit">Cocokkan pembayaran</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="deleteProofDialog" class="proof-dialog" aria-labelledby="deleteProofDialogHeading">
+    <form method="dialog">
+      <p class="section-kicker">Kelola antrean bukti</p>
+      <h2 id="deleteProofDialogHeading">Pilih cara menghapus</h2>
+      <p id="deleteProofContext" class="dialog-context"></p>
+      <div class="delete-choice-copy">
+        <p><strong>Hapus dari tampilan</strong> memberi label Deleted. Database dan lampiran tetap tersimpan untuk audit.</p>
+        <p><strong>Hapus permanen</strong> menghapus data dan lampiran. Bukti yang sudah masuk ledger selalu ditolak oleh server.</p>
+      </div>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="cancelDeleteProofButton" type="button">Batal</button>
+        <button class="button button-secondary" id="softDeleteProofButton" type="button">Hapus dari tampilan</button>
+        <button class="button button-danger-solid" id="permanentDeleteProofButton" type="button">Hapus permanen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="imagePreviewDialog" class="image-dialog" aria-labelledby="imagePreviewHeading">
+    <div class="image-dialog-content">
+      <div class="image-dialog-heading">
+        <div>
+          <p class="section-kicker">Bukti pembayaran</p>
+          <h2 id="imagePreviewHeading">Pratinjau gambar</h2>
+        </div>
+        <button class="button button-secondary" id="closeImagePreviewButton" type="button">Tutup</button>
+      </div>
+      <div class="image-preview-frame">
+        <img id="imagePreview" alt="" decoding="async">
+      </div>
+      <a class="button button-secondary image-original-link" id="imageOriginalLink" href="#" target="_blank" rel="noopener">Buka gambar asli</a>
+    </div>
+  </dialog>
+
+  <!-- Caption interaksi: modul mandiri memusatkan fetch, state, tema, dan reflow tabel. -->
+  <script src="/assets/js/payment-reconciliation.js?v=1.9.0" defer></script>
+</body>
+</html>

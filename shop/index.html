@@ -496,6 +496,10 @@ body::after,.login-page::before,.hero-main::after{display:none!important}
   .product:hover .product-img img,.gallery-main img:hover,.thumbs img:hover,.cart-item img:hover{transform:none!important}
 }
 </style>
+<!-- Caption tampilan: polish bersama menyatukan katalog dan admin tanpa mengubah transaksi toko. -->
+<link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+<!-- Caption pointer: efek desktop dimuat bersama tanpa memblokir fungsi toko. -->
+<script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 <div id="loginPage" class="login-page">
@@ -503,7 +507,7 @@ body::after,.login-page::before,.hero-main::after{display:none!important}
     <div class="brand">
       <img src="/icons/shop-bcm-192.png" alt="">
       <div>
-        <h1>Barokah CNC Madura Shop</h1>
+        <h1 class="ui-gradient-text ui-on-light">Barokah CNC Madura Shop</h1>
         <p>Admin masuk ke panel toko, pelanggan masuk ke katalog belanja.</p>
       </div>
     </div>
@@ -517,7 +521,7 @@ body::after,.login-page::before,.hero-main::after{display:none!important}
 <div id="app" class="app">
   <div class="topbar">
     <div class="top-inner">
-      <div class="logo"><img src="/icons/shop-bcm-192.png" alt=""><span>Shop BCM</span></div>
+      <div class="logo"><img src="/icons/shop-bcm-192.png" alt=""><span class="ui-gradient-text ui-on-light">Shop BCM</span></div>
       <div class="search"><input id="searchInput" placeholder="Cari produk laser cutting..." oninput="renderProducts()"><button onclick="renderProducts()">Cari</button></div>
       <div class="top-actions">
         <button class="btn btn-ghost" onclick="showHistory()">Riwayat</button>
@@ -545,7 +549,7 @@ body::after,.login-page::before,.hero-main::after{display:none!important}
     <button type="button" class="admin-menu-toggle" onclick="toggleAdminMenu()" title="Menu" aria-label="Menu">
       <span></span><span></span><span></span>
     </button>
-    <div class="admin-logo"><img src="/icons/shop-bcm-192.png" alt=""><span>Shop BCM Admin</span></div>
+    <div class="admin-logo"><img src="/icons/shop-bcm-192.png" alt=""><span class="ui-gradient-text ui-on-light">Shop BCM Admin</span></div>
     <div class="admin-search"><input id="adminSearch" type="search" name="bcm_shop_admin_search" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Cari produk, pesanan, atau pelanggan..." oninput="renderAdminView()"></div>
     <button class="btn btn-ghost" style="background:#fff;color:#202223" onclick="window.open('/','_blank')">Dashboard Produksi</button>
     <div class="admin-user"><div class="admin-avatar" id="adminAvatar">A</div><span id="adminName">Admin</span></div>

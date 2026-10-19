@@ -31,6 +31,22 @@ define('CASHFLOW_JOB_SYNC_KEY', getenv('CASHFLOW_INTEGRATION_API_KEY') ?: (geten
 define('CASHFLOW_JOB_SYNC_START_AT', getenv('CASHFLOW_JOB_SYNC_START_AT') ?: '2026-06-18 00:00:00');
 // Caption: token mesin dipisah dari JWT user dan wajib berasal dari environment/config lokal.
 define('MATERIAL_REMNANT_WEBHOOK_TOKEN', $jobCfg('MATERIAL_REMNANT_WEBHOOK_TOKEN', ''));
+// Caption keamanan: webhook WA memakai token mesin terpisah; token BRImo dikelola per perangkat di database.
+define('WHATSAPP_PAYMENT_WEBHOOK_TOKEN', $jobCfg('WHATSAPP_PAYMENT_WEBHOOK_TOKEN', ''));
+// Caption rekonsiliasi: jendela waktu dan host media dapat diubah tanpa mengedit source.
+define('PAYMENT_MATCH_WINDOW_MINUTES', max(1, min(180, (int)$jobCfg('PAYMENT_MATCH_WINDOW_MINUTES', '30'))));
+define('PAYMENT_PROOF_MEDIA_HOSTS', $jobCfg('PAYMENT_PROOF_MEDIA_HOSTS', ''));
+define('PAYMENT_OCR_MODEL', $jobCfg('PAYMENT_OCR_MODEL', 'openai/gpt-4o-mini'));
+// Caption OCR lokal: Tesseract menghemat token, sedangkan model vision hanya menangani hasil yang meragukan.
+define('PAYMENT_TESSERACT_BINARY', $jobCfg('PAYMENT_TESSERACT_BINARY', '/usr/bin/tesseract'));
+define('PAYMENT_TESSERACT_LANG', $jobCfg('PAYMENT_TESSERACT_LANG', 'ind+eng'));
+// Caption biaya AI: model kecil hanya menjadi fallback saat parser lokal BRImo tidak yakin.
+define('BRIMO_PARSER_MODEL', $jobCfg('BRIMO_PARSER_MODEL', 'openai/gpt-4o-mini'));
+define('PAYMENT_RECONCILIATION_AUTO_CONVERT_QUOTES', !in_array(
+    strtolower(trim((string)$jobCfg('PAYMENT_RECONCILIATION_AUTO_CONVERT_QUOTES', 'true'))),
+    ['0', 'false', 'off', 'no'],
+    true
+));
 
 date_default_timezone_set('Asia/Jakarta');
 
@@ -213,6 +229,11 @@ function ensureDeliverySchema(PDO $pdo): void {
     foreach ($sqColumns as $name => $definition) {
         if (!isset($sqExisting[$name])) $pdo->exec("ALTER TABLE SalesQuotations ADD COLUMN `{$name}` {$definition}");
     }
+    // Caption performa SQ: satu indeks melayani hitungan dan daftar per status/rentang.
+    $sqIndexes = array_column($pdo->query('SHOW INDEX FROM SalesQuotations')->fetchAll(PDO::FETCH_ASSOC), 'Key_name');
+    if (!in_array('idx_sq_status_created', $sqIndexes, true)) {
+        $pdo->exec('CREATE INDEX idx_sq_status_created ON SalesQuotations (status, createdAt)');
+    }
     $ensured = true;
 }
 
@@ -366,12 +387,13 @@ function normalizeWaSalesName(?string $name): string {
 }
 
 /**
- * Caption: nama Hamzah, Ferdian, dan Hamzah Ferdian adalah satu identitas sales.
+ * Caption: variasi nama M. Hamzah Ferdian N disatukan untuk pencarian rekening,
+ * tetapi pemilihan sesi WA tetap membedakan WA Utama dari Sales 1.
  * Kunci ini mencegah perbedaan penulisan nama memutus relasi rekening pada SQ.
  */
 function salesIdentityKey(?string $name): string {
     $normalized = normalizeWaSalesName($name);
-    if (in_array($normalized, ['hamzah', 'ferdian', 'hamzahferdian'], true)) {
+    if (in_array($normalized, ['hamzah', 'ferdian', 'hamzahferdian', 'mhamzahferdian', 'mhamzahferdiann'], true)) {
         return 'hamzahferdian';
     }
     return $normalized;
@@ -419,6 +441,9 @@ function findWaSessionForSales(PDO $pdo, ?string $salesName): ?string {
     try {
         $target = normalizeWaSalesName($salesName);
         if (in_array($target, ['webshop', 'shop', 'onlinestore'], true)) {
+            return 'main';
+        }
+        if (in_array($target, ['mhamzahferdian', 'mhamzahferdiann'], true)) {
             return 'main';
         }
         $stmt = $pdo->prepare(

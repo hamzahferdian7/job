@@ -7,7 +7,9 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const dashboard = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const jobsApi = fs.readFileSync(path.join(root, 'japi', 'jobs.php'), 'utf8');
+const sqApi = fs.readFileSync(path.join(root, 'japi', 'sq.php'), 'utf8');
 const statsApi = fs.readFileSync(path.join(root, 'japi', 'stats.php'), 'utf8');
+const deadlinePolicy = fs.readFileSync(path.join(root, 'app', 'Order', 'JobDeadlinePolicy.php'), 'utf8');
 const database = fs.readFileSync(path.join(root, 'db.php'), 'utf8');
 
 /** Caption kontrak startup: splash hanya menunggu state rentang dan angka ringkas. */
@@ -23,8 +25,23 @@ const statusList = dashboard.match(/async function renderStatusJobList\(statusId
 assert.ok(statusList.indexOf('getJobsForStatus(statusId, filterMine)') < statusList.indexOf('await fetchDashboardJobSlice({ status: statusId }'), 'Daftar lokal harus dirender sebelum revalidasi jaringan.');
 assert.match(statusList, /warmDashboardJobDetails\(matchedJobs\)/);
 assert.match(dashboard, /function dashboardJobQuery[\s\S]+?new URLSearchParams\(\{ limit: String\(filters\.limit \|\| 500\), view }\)/);
-assert.match(dashboard, /if \(fromParam\) query\.set\('from', fromParam\)/);
+assert.match(dashboard, /if \(fromParam && !filters\.deadline\) query\.set\('from', fromParam\)/);
 assert.match(dashboard, /function jobCreatedInRange[\s\S]+?j\.status !== 'SELESAI'\) return true/);
+
+/** Caption kontrak SQ: klik status harus membedakan proses memuat, kosong, dan gagal. */
+const sqStatusList = dashboard.match(/async function showSQByStatus\(sqStatusId[\s\S]+?\n}\n\nfunction assistantJobRequestCard/)?.[0] || '';
+assert.ok(sqStatusList.indexOf('renderJobListLoading(') < sqStatusList.indexOf('await loadSQStatusList('), 'Loading SQ harus terlihat sebelum request jaringan.');
+assert.match(sqStatusList, /Gagal memuat daftar[\s\S]+?Coba lagi/);
+assert.match(dashboard, /function renderSQStatusList[\s\S]+?rows\.length === 0[\s\S]+?Tidak ada \$\{sqSt\.label}/);
+assert.match(dashboard, /function loadSQStatusList[\s\S]+?status: sqStatus\.dbId[\s\S]+?view: 'list'/);
+assert.doesNotMatch(init, /loadSQList\(\)/, 'Startup tidak boleh mengunduh seluruh detail SQ.');
+assert.match(dashboard, /const keyboardAction = `role="button" tabindex="0"[\s\S]+?event\.key==='Enter'[\s\S]+?event\.key===' '/);
+
+/** Caption kontrak ringkasan SQ: refresh lambat tidak boleh mengganti angka valid dengan nol palsu. */
+assert.match(dashboard, /previousSummaryValues[\s\S]+?_sqSummaryState[\s\S]+?pending: SQ_STATUSES\.map/);
+assert.match(dashboard, /const countText = hasKnownCount \? String\(count\) : \(isPending \? '&hellip;'/);
+assert.match(dashboard, /if \(customerStats\)[\s\S]+?else summaryErrors\.push\('SQ_CUSTOMER_REQUEST'\)/);
+assert.match(dashboard, /API_CUSTOMER_REQUESTS\}\?stats=1`\)/, 'Badge Form Pelanggan aktif tidak boleh dipotong rentang histori.');
 
 /** Caption kontrak warm-up: pemanasan dimulai setelah splash dan detail memakai satu request batch. */
 assert.ok(init.indexOf('scheduleDashboardDataWarmup(activeRows)') > hidePosition, 'Warm-up tidak boleh menahan tampilan awal.');
@@ -42,12 +59,35 @@ assert.match(jobsApi, /\$listView[\s\S]+?jd\.ukuran_items[\s\S]+?: 'jd\.\*'/);
 // Caption identitas: daftar ringkas tetap wajib membawa satu paket nama, HP, dan alamat untuk kirim/edit Nota.
 assert.match(jobsApi, /jd\.customer_name, jd\.customer_phone, jd\.customer_email, jd\.customer_address/);
 assert.match(jobsApi, /jd\.createdAt >= \? OR jd\.status != 'SELESAI'/);
+assert.match(sqApi, /\$where\[\] = 'status = \?'/);
+assert.match(sqApi, /\$where\[\] = 'createdAt >= \?'/);
+assert.match(sqApi, /\$listView[\s\S]+?id, quote_number, customer_name[\s\S]+?: '\*'/);
 assert.match(statsApi, /calendarBreakdown/);
 assert.match(statsApi, /createdAt >= \? OR status != 'SELESAI'/);
+
+/** Caption kontrak keterlambatan: kartu dan panel wajib memakai satu definisi backend. */
+assert.match(jobsApi, /JobDeadlinePolicy::overdueSql\('jd'\)/);
+assert.match(statsApi, /JobDeadlinePolicy::overdueSql\('jd'\)/);
+assert.match(deadlinePolicy, /status IN \('SIAP_JEMPUT','DALAM_PENGANTARAN'\)/);
+assert.match(deadlinePolicy, /SELECT MIN\(overdue_history\.createdAt\)[\s\S]+?to_status = 'SIAP_JEMPUT'/);
+assert.match(deadlinePolicy, /> CONCAT\(\{\$job\}\.deadline, ' 23:59:59'\)/);
+
+/** Caption kontrak kalender: titik bulan tidak boleh ikut filter periode dashboard. */
+assert.match(dashboard, /function getCalendarMonthWindow[\s\S]+?calendar_from:[\s\S]+?calendar_to:/);
+assert.match(dashboard, /function calNav[\s\S]+?loadCalendarMonthBreakdown\(\)/);
+assert.match(dashboard, /calendar_only: '1'/);
+assert.match(dashboard, /_calendarMonthCache\.get\(calendarWindow\.key\)/);
+assert.match(dashboard, /role="button" tabindex="0" aria-label="Buka rincian/);
+assert.match(dashboard, /event\.key==='Enter'\|\|event\.key===' '/);
+assert.match(dashboard, /setCalendarMonthLoadState\('loading', 'Memuat titik\.\.\.'\)/);
+assert.match(dashboard, /setCalendarMonthLoadState\('error', 'Gagal memuat'\)/);
+assert.match(statsApi, /function calendarBreakdownForWindow[\s\S]+?deadline BETWEEN \? AND \?/);
+assert.match(statsApi, /isset\(\$_GET\['calendar_only'\]\)[\s\S]+?calendarBreakdownForWindow/);
 
 /** Caption kontrak indeks: pertumbuhan histori tidak boleh mengubah filter menjadi full table scan. */
 assert.match(database, /idx_job_status_created/);
 assert.match(database, /idx_job_deadline_status/);
+assert.match(database, /idx_sq_status_created/);
 
 /** Caption kontrak realtime: event tidak boleh memuat ulang 500 Nota tanpa panel aktif. */
 const realtime = dashboard.match(/async function flushRealtimeRefresh\(\)[\s\S]+?return null;\n}/)?.[0] || '';

@@ -197,6 +197,12 @@ tr[data-item-type="polygon"] input[readonly] {
 .polygon-design-svg.is-zoomed { cursor: grab; }
 .polygon-design-svg.is-panning { cursor: grabbing; }
 .polygon-reference-title { fill: var(--text2); font: 600 12px 'Segoe UI', system-ui, sans-serif; }
+/* Caption: foto acuan sedikit diredupkan agar garis produksi, titik, dan angka tetap terbaca di atasnya. */
+.polygon-photo-reference { opacity: .78; pointer-events: none; }
+.polygon-photo-reference-image { image-rendering: auto; }
+.polygon-photo-projective { overflow: visible; }
+.polygon-photo-projective-frame { position: relative; overflow: hidden; }
+.polygon-photo-projective-image { position: absolute; inset: 0 auto auto 0; max-width: none; transform-origin: 0 0; backface-visibility: hidden; image-rendering: auto; }
 .polygon-cut-path { fill: rgba(56, 189, 248, .1); stroke: var(--cyan); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
 .polygon-billing-box { fill: none; stroke: #ef4444; stroke-width: 1.2; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; }
 .polygon-point-handle { fill: #ef4444; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -204,6 +210,8 @@ tr[data-item-type="polygon"] input[readonly] {
 .polygon-point-handle.is-draggable:active { cursor: grabbing; }
 .polygon-point-handle.is-selected { fill: #facc15; stroke: #ef4444; stroke-width: 2.2; }
 .polygon-point-handle.is-pair-selected { fill: #a855f7; stroke: #facc15; stroke-width: 2.6; }
+.polygon-point-hit { fill: transparent; stroke: transparent; pointer-events: all; cursor: grab; }
+.polygon-point-hit:focus-visible { stroke: #facc15; stroke-width: 2; outline: none; }
 .polygon-point-label { fill: #f87171; font: 700 11px 'Segoe UI', system-ui, sans-serif; pointer-events: none; }
 .polygon-side-label { fill: #ef4444; font: 700 9px 'Segoe UI', system-ui, sans-serif; }
 .polygon-side-label.is-locked { fill: #facc15; font-weight: 700; }
@@ -221,6 +229,12 @@ tr[data-item-type="polygon"] input[readonly] {
 .polygon-distance-constraint.is-locked .polygon-distance-label { fill: #facc15; }
 /* Caption: ukuran ujung-ke-ujung diketik tepat pada diagonal dan mengikuti sudut garis supaya hubungan ukur terlihat langsung. */
 .polygon-distance-editor { padding: 2px 3px; border-color: rgba(239, 68, 68, .9); background: color-mix(in srgb, var(--bg) 96%, transparent); }
+.polygon-side-editor:focus-within,
+.polygon-distance-editor:focus-within { border-color: #facc15; box-shadow: 0 0 0 2px rgba(250, 204, 21, .32); }
+html.light .polygon-side-editor:focus-within,
+html.light .polygon-distance-editor:focus-within { border-color: #1d4ed8; box-shadow: 0 0 0 2px rgba(29, 78, 216, .24); }
+.polygon-side-editor input,
+.polygon-distance-editor input { height: 100%; min-height: 32px; }
 .polygon-distance-editor em { color: #94a3b8; font-size: 7px; font-style: normal; font-weight: 600; }
 .polygon-distance-control.is-locked .polygon-distance-editor { border-color: #f59e0b; }
 /* Caption: seluruh garis menjadi sasaran klik lebar tanpa menambah angka permanen di atas gambar. */
@@ -251,8 +265,10 @@ tr[data-item-type="polygon"] input[readonly] {
 .polygon-distance-panel strong { color: #d8b4fe; white-space: nowrap; }
 .polygon-distance-panel input { width: 100px; min-width: 72px; padding: 6px 8px; color: var(--text); background: var(--bg); border: 1px solid rgba(168, 85, 247, .5); border-radius: 5px; }
 .polygon-distance-panel > span { color: var(--text3); }
-.polygon-status { padding: 8px 10px; border-radius: 6px; background: var(--bg3); color: var(--red); font-size: .75rem; }
-.polygon-status.is-valid { color: var(--green); }
+.polygon-status { padding: 8px 10px; border-radius: 6px; background: var(--bg3); color: #f87171; font-size: .75rem; }
+.polygon-status.is-valid { color: #22c55e; }
+html.light .polygon-status { color: #991b1b; }
+html.light .polygon-status.is-valid { color: #166534; }
 .btn-polygon-detail { color: #c084fc; border-color: rgba(168, 85, 247, .55); background: rgba(168, 85, 247, .08); }
 /* Caption: akses cepat SVG/DXF ditempatkan sejajar judul Detail Ukuran sesuai alur kerja operator. */
 .detail-vector-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }

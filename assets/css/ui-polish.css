@@ -1,0 +1,266 @@
+/* Caption fondasi: trik visual bersama dipusatkan agar seluruh portal konsisten dan mudah ditelusuri. */
+:root {
+  --ui-motion-fast: 160ms;
+  --ui-motion-enter: 220ms;
+  --ui-motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --ui-accent: var(--accent, var(--blue, var(--brand, var(--green, #2563eb))));
+  --ui-accent-alt: var(--cyan, var(--green, #0f766e));
+  --ui-scroll-track: var(--bg, #f1f5f9);
+  --ui-shadow-card: 0 4px 12px rgba(15, 23, 42, .10);
+  --ui-shadow-raised: 0 12px 30px rgba(15, 23, 42, .16);
+  --ui-shadow-dialog: 0 24px 70px rgba(2, 6, 23, .30);
+}
+
+/* Caption pointer: efek ala Kursor memakai aksen portal dan tidak pernah menerima klik. */
+.bcm-kursor {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  contain: strict;
+}
+.bcm-kursor.is-visible:not(.is-native) { opacity: 1; }
+.bcm-kursor__track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.bcm-kursor__ring,
+.bcm-kursor__dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition:
+    width 140ms var(--ui-motion-ease),
+    height 140ms var(--ui-motion-ease),
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.bcm-kursor__ring {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 7%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+.bcm-kursor__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ui-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ui-accent) 48%, transparent);
+}
+.bcm-kursor.is-interactive .bcm-kursor__ring {
+  width: 44px;
+  height: 44px;
+  border-color: var(--ui-accent-alt);
+  background: color-mix(in srgb, var(--ui-accent-alt) 15%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ui-accent-alt) 24%, transparent);
+}
+.bcm-kursor.is-interactive .bcm-kursor__dot {
+  width: 4px;
+  height: 4px;
+  background: var(--ui-accent-alt);
+}
+.bcm-kursor.is-pressed .bcm-kursor__ring {
+  width: 22px;
+  height: 22px;
+  background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+}
+
+/* Caption fallback pointer: kursor khusus hanya mengganti mouse desktop; area presisi tetap native. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html.bcm-kursor-ready body,
+  html.bcm-kursor-ready :where(
+    a,
+    button:not(:disabled),
+    summary,
+    label[for],
+    [role="button"],
+    [onclick],
+    [style*="cursor:pointer"],
+    [style*="cursor: pointer"]
+  ) {
+    cursor: none !important;
+  }
+  html.bcm-kursor-ready :where(
+    input:not([type="button"]):not([type="submit"]):not([type="reset"]),
+    textarea,
+    [contenteditable]:not([contenteditable="false"])
+  ) {
+    cursor: text !important;
+  }
+  html.bcm-kursor-ready :where(
+    select,
+    option,
+    canvas,
+    iframe,
+    video,
+    audio,
+    .leaflet-container,
+    [data-native-cursor],
+    :disabled
+  ) {
+    cursor: auto !important;
+  }
+}
+
+/* Caption gulir: perpindahan jangkar terasa halus dan scrollbar mengikuti warna aktif aplikasi. */
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--ui-accent) var(--ui-scroll-track);
+  scrollbar-width: thin;
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--ui-scroll-track); }
+::-webkit-scrollbar-thumb {
+  min-height: 36px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ui-accent), var(--ui-accent-alt)) padding-box;
+}
+
+/* Caption tipografi: judul utama berskala cair tanpa mengubah ukuran teks kerja di tabel dan formulir. */
+:where(.header h1, .topbar-left .logo, .topbar .logo > span, .admin-logo > span, .brand h1) {
+  font-size: clamp(1rem, .94rem + .34vw, 1.3rem);
+}
+:where(.hero h1, .hero-main h2, .logo-row h1) {
+  font-size: clamp(1.18rem, 1.02rem + .85vw, 1.8rem);
+}
+
+/* Caption identitas: gradient hanya dipakai pada satu judul merek sebagai titik fokus tiap layar. */
+.ui-gradient-text {
+  --ui-gradient-start: #f8fafc;
+  --ui-gradient-end: #67e8f9;
+  background: linear-gradient(105deg, var(--ui-gradient-start), var(--ui-gradient-end));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.ui-gradient-text.ui-on-light,
+.light .ui-gradient-text,
+html.light .ui-gradient-text,
+body.light .ui-gradient-text {
+  --ui-gradient-start: #0f172a;
+  --ui-gradient-end: #0f766e;
+}
+.ui-gradient-text.ui-on-dark {
+  --ui-gradient-start: #f8fafc;
+  --ui-gradient-end: #67e8f9;
+}
+
+/* Caption ringkasan: nama pendek dipotong rapi agar aksi di sebelahnya tidak terdorong keluar layar. */
+:where(
+  .job-name,
+  .compact-name,
+  .custom-ref-title,
+  .custom-ref-cat,
+  .material-line,
+  .item-collapse-summary,
+  .gallery-customer,
+  .gallery-order,
+  .brand-title,
+  .admin-logo > span,
+  .topbar .logo > span
+) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Caption rasio media: pratinjau katalog dan referensi tetap stabil ketika gambar selesai dimuat. */
+:where(.product-img, .gallery-main, .reference-thumb) { aspect-ratio: 1 / 1; }
+:where(.designer-ref-grid img, .gallery-thumb) { aspect-ratio: 4 / 3; }
+
+/* Caption pusat state: pesan kosong dan loading tetap berada di tengah tanpa mengubah state tampil/sembunyi. */
+:where(div.empty, section.empty, .empty-state, .loading-text) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Caption elevasi: shadow kuat hanya menandai permukaan yang benar-benar berada di atas konten. */
+:where(.modal, .drawer, .wizard-card, .shape-dialog, .login-box, .login-card, .perspective-editor) {
+  box-shadow: var(--ui-shadow-dialog);
+}
+:where(.product, .job-card, .sq-card, .history-card.clickable, .size-card, .stat-box) {
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    transform var(--ui-motion-fast) var(--ui-motion-ease),
+    border-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
+}
+
+/* Caption interaksi: hover dan fokus memberi respons singkat tanpa mengubah event atau area klik. */
+:where(button, .btn, a, summary, [role="button"]) {
+  transition:
+    transform var(--ui-motion-fast) var(--ui-motion-ease),
+    background-color var(--ui-motion-fast) ease,
+    border-color var(--ui-motion-fast) ease,
+    color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease,
+    opacity var(--ui-motion-fast) ease;
+}
+:where(button, .btn, a, summary, input, select, textarea, [role="button"]):focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(.product, .job-card, .sq-card, .history-card.clickable, .size-card, .stat-box):hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-raised);
+  }
+  :where(button, .btn, summary, [role="button"]):hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Caption header: bilah navigasi utama tetap tersedia saat daftar panjang digulir. */
+:where(body > .header, .topbar, .admin-top) {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+/* Caption tracking: header publik tetap statis agar kartu pencarian yang menumpuk tidak tertutup. */
+.ui-header-static { position: static; z-index: auto; }
+
+/* Caption motion masuk: dialog hadir sekali untuk menjelaskan perubahan lapisan, bukan sebagai dekorasi berulang. */
+@keyframes uiSurfaceEnter {
+  from { opacity: .01; transform: translateY(8px) scale(.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+:where(.modal, .drawer, .wizard-card, .shape-dialog[open], .perspective-editor) {
+  animation: uiSurfaceEnter var(--ui-motion-enter) var(--ui-motion-ease) both;
+}
+
+/* Caption aksesibilitas: permintaan minim gerak mematikan perpindahan tanpa menghilangkan state visual. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .bcm-kursor { display: none !important; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}
+
+/* Caption kontras paksa: judul kembali ke warna teks biasa saat sistem mengendalikan palet. */
+@media (forced-colors: active) {
+  .bcm-kursor { display: none !important; }
+  .ui-gradient-text {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}

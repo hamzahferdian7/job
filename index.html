@@ -12,20 +12,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Barokah CNC Madura">
-<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.4">
-<link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.1.0">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.33.0">
+<link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.3.0">
 <!-- Caption: gaya galeri dipisah agar perubahan layout sisa bahan mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/material-remnants.css?v=2.2.0">
+<!-- Caption: pegangan urut dipisah agar perilaku mouse, sentuh, dan keyboard mudah diuji. -->
+<link rel="stylesheet" href="/assets/css/item-row-reorder.css?v=1.0.3">
+<!-- Caption: tampilan SOP dipisah agar konten panjang, mode role, dan cetak mudah dirawat. -->
+<link rel="stylesheet" href="/assets/css/sop-settings.css?v=20261012-r2">
+<!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
+<link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.32.1">
 <!-- Caption: koordinator audio dimuat sebelum dashboard agar bel dan voice note memakai kontrak yang sama. -->
 <script src="/assets/js/tv-audio.js?v=1.0.0"></script>
 <!-- Caption: alarm terjadwal dipisah agar kalender, antrean audio, dan halaman admin mudah diuji. -->
 <script src="/assets/js/tv-announcements.js?v=1.0.0"></script>
+<!-- Caption: satu sumber SOP dipakai oleh Admin, role operasional, dan hasil cetak. -->
+<script src="/assets/js/sop-settings.js?v=20261012-r2"></script>
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
-<script src="/assets/js/vector-design.js?v=2.30.4"></script>
-<script src="/assets/js/perspective-corrector.js?v=1.1.0"></script>
+<script src="/assets/js/vector-design.js?v=2.33.0"></script>
+<script src="/assets/js/perspective-corrector.js?v=2.33.0"></script>
 <script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
 <script src="/assets/js/dxf-viewer-parser.js?v=2.23.2"></script>
 <script src="/assets/js/review-voucher-ui.js?v=1.0.0"></script>
+<!-- Caption: panel aksi menghitung tombol yang tampil agar role terbatas tidak menyisakan kotak kosong. -->
+<script src="/assets/js/job-action-layout.js?v=1.0.0"></script>
+<!-- Caption: pengurutan baris dipakai bersama oleh editor Nota dan Surat Penawaran. -->
+<script src="/assets/js/item-row-reorder.js?v=1.0.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
@@ -215,6 +227,7 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 }
 .legend-item { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: background .15s; }
 .legend-item:hover { background: var(--bg3); }
+.legend-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .legend-item.active { background: var(--bg3); outline: 2px solid var(--accent); }
 .legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
 .legend-label { color: var(--text2); flex: 1; white-space: nowrap; }
@@ -228,9 +241,14 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 .cal-day { padding: 3px 2px; border-radius: 6px; min-height: 32px; background: var(--bg); font-size: .68rem; cursor: default; }
 .cal-day.has-jobs { cursor: pointer; }
 .cal-day.has-jobs:hover { outline: 1px solid var(--accent); }
+.cal-day.has-jobs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-day.today { background: rgba(59,130,246,.15); border: 1px solid var(--accent); }
 .cal-day .day-num { font-weight: 500; color: var(--text2); margin-bottom: 1px; }
 .cal-day.today .day-num { font-weight: 700; color: var(--accent); }
+.cal-load-status { display:none;flex:0 0 auto;font-size:.62rem;font-weight:700; }
+.cal-load-status.is-loading { display:inline;color:var(--accent); }
+.cal-load-status.is-error { display:inline;color:#f87171; }
+html.light .cal-load-status.is-error { color:#b91c1c; }
 .cal-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 1px; max-height: 18px; overflow: hidden; }
 .cal-dot { width: 4px; height: 4px; border-radius: 50%; flex-shrink: 0; box-shadow: none !important; filter: none !important; }
 @media (min-width:1400px) { .cal-dots { max-height: 22px; } .cal-dot { width: 5px; height: 5px; } }
@@ -274,6 +292,11 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 .job-list-header { padding: 12px 20px; border-bottom: 1px solid var(--bg3); display: flex; justify-content: space-between; align-items: center; }
 .job-list-header h3 { font-size: .9rem; }
 .job-list-body { max-height: 50vh; overflow-y: auto; }
+/* Caption state daftar: loading, kosong, dan error tetap terbaca pada dua tema. */
+.job-list-state { padding: 28px; color: var(--text2); text-align: center; }
+.job-list-state.is-error { color: #f87171; }
+.job-list-state .btn { min-height: 44px; }
+html.light .job-list-state.is-error { color: #b91c1c; }
 .job-item { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--bg3); transition: background .15s; cursor: pointer; }
 .job-item:hover { background: rgba(59,130,246,.06); }
 .job-item:last-child { border-bottom: none; }
@@ -412,6 +435,164 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
 .settings-tabs { display:flex;flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--bg3);scrollbar-width:thin;-webkit-overflow-scrolling:touch; }
 .settings-tabs .settab { flex:0 0 auto;min-height:42px;border-top:0;border-left:0;border-right:0;white-space:nowrap; }
 .settings-modal #settingsContent { flex:1 1 auto;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain; }
+/* Caption: panel backup menonjolkan jalur Server ke PC kantor ke Drive, sedangkan opsi teknis tetap tersedia sebagai fallback. */
+.backup-panel { display:grid;gap:12px;min-width:0; }
+.backup-loading,.backup-load-error { margin:0;padding:24px;border:1px solid var(--bg3);border-radius:10px;background:var(--bg);color:var(--text2);font-size:.82rem;line-height:1.5;text-align:center; }
+.backup-load-error { border-color:color-mix(in srgb,var(--red) 55%,var(--bg3));color:var(--red); }
+.backup-load-error .btn { margin-top:12px; }
+.backup-toolbar { display:flex;align-items:flex-start;justify-content:space-between;gap:16px; }
+.backup-toolbar h3 { margin:0;font-size:1rem; }
+.backup-toolbar p { margin:4px 0 0;color:var(--text2);font-size:.75rem;line-height:1.4; }
+.backup-manual { position:relative;flex:0 0 auto; }
+.backup-manual > summary { list-style:none; }
+.backup-manual > summary::-webkit-details-marker { display:none; }
+.backup-manual[open] > summary { border-color:var(--accent);color:var(--text); }
+.backup-panel .btn-primary { background:var(--accent2);color:#fff; }
+.backup-manual-menu { position:absolute;z-index:4;top:calc(100% + 6px);right:0;display:grid;width:210px;padding:6px;border:1px solid var(--bg3);border-radius:9px;background:var(--bg2);box-shadow:var(--shadow); }
+.backup-manual-menu .btn { justify-content:flex-start;min-height:38px;border:0; }
+.backup-status { display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--bg3);border-radius:10px;background:var(--bg); }
+.backup-status.is-ok { border-color:color-mix(in srgb,var(--green) 58%,var(--bg3)); }
+.backup-status.is-pending { border-color:color-mix(in srgb,var(--yellow) 55%,var(--bg3)); }
+.backup-status.is-error { border-color:color-mix(in srgb,var(--red) 62%,var(--bg3)); }
+.backup-status-mark { display:flex;width:36px;height:36px;align-items:center;justify-content:center;border-radius:8px;background:var(--bg3);color:var(--text);font-weight:800; }
+.backup-status.is-ok .backup-status-mark { background:color-mix(in srgb,var(--green) 20%,var(--bg));color:var(--green); }
+.backup-status.is-pending .backup-status-mark { background:color-mix(in srgb,var(--yellow) 17%,var(--bg));color:var(--yellow); }
+.backup-status.is-error .backup-status-mark { background:color-mix(in srgb,var(--red) 17%,var(--bg));color:var(--red); }
+.backup-status-copy { min-width:0; }
+.backup-status-copy strong { display:block;font-size:.9rem;line-height:1.3; }
+.backup-status-copy span { display:block;margin-top:3px;color:var(--text2);font-size:.73rem;line-height:1.4;overflow-wrap:anywhere; }
+.backup-status-time { color:var(--text2);font-size:.7rem;line-height:1.35;text-align:right;white-space:nowrap; }
+.backup-route { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;list-style:none;border:1px solid var(--bg3);border-radius:10px;background:var(--bg); }
+.backup-route li { position:relative;min-width:0;padding:10px 14px 10px 32px;border-right:1px solid var(--bg3); }
+.backup-route li:last-child { border-right:0; }
+.backup-route li::before { content:'';position:absolute;top:14px;left:14px;width:8px;height:8px;border-radius:50%;background:var(--text2); }
+.backup-route li.is-ok::before { background:var(--green); }
+.backup-route li.is-pending::before { background:var(--yellow); }
+.backup-route li.is-error::before { background:var(--red); }
+.backup-route strong,.backup-route span { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.backup-route strong { font-size:.78rem; }
+.backup-route span { margin-top:2px;color:var(--text2);font-size:.67rem; }
+.backup-disclosure { border:1px solid var(--bg3);border-radius:10px;background:var(--bg2); }
+.backup-disclosure > summary { display:flex;min-height:42px;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;color:var(--text);font-size:.8rem;font-weight:700;cursor:pointer;list-style:none; }
+.backup-disclosure > summary::-webkit-details-marker { display:none; }
+.backup-disclosure > summary::after { content:'+';color:var(--text2);font-size:1rem;line-height:1; }
+.backup-disclosure[open] > summary::after { content:'\2212'; }
+.backup-disclosure > summary:focus-visible,.backup-manual > summary:focus-visible,.backup-panel .btn:focus-visible,.backup-panel select:focus-visible,.backup-panel input:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.backup-disclosure-body { padding:0 12px 12px;border-top:1px solid var(--bg3); }
+.backup-scope-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:12px; }
+.backup-scope-item { min-width:0;padding:8px 10px;border:1px solid var(--bg3);border-radius:8px;background:var(--bg); }
+.backup-scope-item strong { display:block;font-size:.75rem; }
+.backup-scope-item span { display:block;margin-top:2px;color:var(--text2);font-size:.68rem;line-height:1.4;overflow-wrap:anywhere; }
+.backup-section { border:1px solid var(--bg3);border-radius:10px;background:var(--bg2);overflow:hidden; }
+.backup-section-head { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid var(--bg3); }
+.backup-section-head h4 { margin:0;font-size:.84rem; }
+.backup-section-head span { color:var(--text2);font-size:.7rem; }
+.backup-table-wrap { overflow-x:auto; }
+.backup-table { width:100%;border-collapse:collapse;font-size:.78rem; }
+.backup-table th { position:static;padding:7px 10px;background:var(--bg);color:var(--text2);font-size:.66rem;letter-spacing:0;text-transform:none; }
+.backup-table td { padding:7px 10px;border-bottom:1px solid var(--bg3);vertical-align:middle; }
+.backup-table tbody tr:last-child td { border-bottom:0; }
+.backup-file { min-width:0; }
+.backup-file-name { display:inline;overflow-wrap:anywhere; }
+.backup-type { display:inline-block;margin-right:6px;padding:3px 6px;border:1px solid transparent;border-radius:4px;background:var(--backup-type-bg,#475569);color:var(--backup-type-fg,#fff);font-size:.64rem;font-weight:750;line-height:1.2;vertical-align:1px; }
+/* Caption: warna kategori adalah kode operasional tetap agar jenis arsip terbaca sebelum nama file. */
+.backup-type--config { --backup-type-bg:#475569;--backup-type-fg:#fff; }
+.backup-type--sql { --backup-type-bg:#0e7490;--backup-type-fg:#fff; }
+.backup-type--source { --backup-type-bg:#eab308;--backup-type-fg:#111827; }
+.backup-type--integrations { --backup-type-bg:#7c3aed;--backup-type-fg:#fff; }
+.backup-type--media { --backup-type-bg:#15803d;--backup-type-fg:#fff; }
+.backup-type--pre-restore { --backup-type-bg:#b91c1c;--backup-type-fg:#fff; }
+.backup-actions { display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap; }
+.backup-actions .btn { min-height:30px;padding:4px 7px;font-size:.7rem;transition:transform .16s ease,filter .16s ease; }
+.backup-actions .btn:hover { transform:translateY(-1px);filter:brightness(1.08); }
+.backup-actions .backup-download { border-color:#2563eb;background:#2563eb;color:#fff; }
+.backup-actions .backup-restore { border-color:#a16207;background:#a16207;color:#fff; }
+.backup-actions .backup-delete { border-color:#b91c1c;background:#b91c1c;color:#fff; }
+/* Caption: motion satu kali menuntun mata mengikuti lima arsip terbaru tanpa mengganggu pekerjaan operator. */
+.backup-archive-row { animation:backupArchiveReveal .34s cubic-bezier(.22,.8,.3,1) both; }
+.backup-archive-row:nth-child(2) { animation-delay:.045s; }
+.backup-archive-row:nth-child(3) { animation-delay:.09s; }
+.backup-archive-row:nth-child(4) { animation-delay:.135s; }
+.backup-archive-row:nth-child(5) { animation-delay:.18s; }
+@keyframes backupArchiveReveal { from { opacity:0;transform:translateY(7px); } to { opacity:1;transform:translateY(0); } }
+.backup-archive-row.is-collapsed { display:none; }
+.backup-show-all { display:flex;justify-content:center;padding:8px;border-top:1px solid var(--bg3); }
+.backup-show-all .btn { min-height:34px; }
+html.light .backup-status.is-ok .backup-status-mark { color:#166534; }
+/* Caption: panel jadwal memberi satu baris ringkas per jenis dengan warna kategori yang tetap. */
+.backup-scheduler { overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 42%,var(--bg3));border-radius:10px;background:var(--bg2); }
+.backup-scheduler-head { display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:12px 14px;border-bottom:1px solid var(--bg3);background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 10%,var(--bg2)),var(--bg2) 62%); }
+.backup-scheduler-head h4 { margin:0;font-size:.9rem; }
+.backup-scheduler-head p { margin:4px 0 0;color:var(--text2);font-size:.7rem;line-height:1.45; }
+.backup-scheduler-check { flex:0 0 auto;padding:4px 8px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--bg3));border-radius:999px;color:var(--accent);font-size:.66rem;font-weight:750;white-space:nowrap; }
+.backup-scheduler-list { display:grid; }
+.backup-scheduler-row { --backup-schedule-color:var(--accent);display:grid;grid-template-columns:minmax(250px,1fr) minmax(160px,210px);align-items:center;gap:14px;min-height:66px;padding:9px 14px;border-bottom:1px solid var(--bg3);border-left:4px solid var(--backup-schedule-color);animation:backupScheduleReveal .34s cubic-bezier(.22,.8,.3,1) both; }
+.backup-scheduler-row:nth-child(2) { animation-delay:.045s; }
+.backup-scheduler-row:nth-child(3) { animation-delay:.09s; }
+.backup-scheduler-row:nth-child(4) { animation-delay:.135s; }
+.backup-scheduler-row:nth-child(5) { animation-delay:.18s; }
+.backup-scheduler-row--sql { --backup-schedule-color:#06b6d4; }
+.backup-scheduler-row--config { --backup-schedule-color:#94a3b8; }
+.backup-scheduler-row--source { --backup-schedule-color:#eab308; }
+.backup-scheduler-row--integrations { --backup-schedule-color:#8b5cf6; }
+.backup-scheduler-row--media { --backup-schedule-color:#22c55e; }
+.backup-scheduler-row:last-child { border-bottom:0; }
+.backup-scheduler-copy { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;min-width:0; }
+.backup-scheduler-copy p { margin:1px 0 0;color:var(--text2);font-size:.69rem;line-height:1.4; }
+.backup-scheduler-last { display:block;margin-top:3px;color:var(--text3);font-size:.63rem; }
+.backup-scheduler-row select { width:100%;min-height:38px;border-color:color-mix(in srgb,var(--backup-schedule-color) 48%,var(--bg3));background:var(--bg)!important;color:var(--text)!important;-webkit-text-fill-color:var(--text);color-scheme:dark;font-weight:700; }
+.backup-scheduler-row select option { background:var(--bg2);color:var(--text); }
+html.light .backup-scheduler-row select { color-scheme:light; }
+.backup-scheduler-foot { display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;border-top:1px solid var(--bg3);background:var(--bg); }
+.backup-scheduler-foot span { color:var(--text2);font-size:.68rem;line-height:1.4; }
+.backup-scheduler-save { flex:0 0 auto;min-height:38px;background:#2563eb!important;color:#fff!important; }
+@keyframes backupScheduleReveal { from { opacity:0;transform:translateX(-8px); } to { opacity:1;transform:translateX(0); } }
+/* Caption: salinan USB tetap menjadi tindakan recovery terpisah, bukan bagian dari jadwal server. */
+.backup-usb { border:1px solid var(--bg3);border-radius:10px;background:var(--bg2);overflow:hidden; }
+.backup-usb-head { display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border-bottom:1px solid var(--bg3); }
+.backup-usb-head h4 { margin:0;font-size:.84rem; }
+.backup-usb-head p { margin:3px 0 0;color:var(--text2);font-size:.7rem;line-height:1.4; }
+.backup-usb-head .btn { flex:0 0 auto;min-height:38px; }
+.backup-usb-body { min-height:42px;padding:11px 14px;color:var(--text2);font-size:.7rem;line-height:1.45; }
+.backup-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+.backup-grid .form-group { min-width:0; }
+.backup-hint { display:block;margin-top:5px;color:var(--text2);font-size:.68rem;line-height:1.45; }
+@media (prefers-reduced-motion:reduce) {
+  .backup-archive-row,.backup-scheduler-row { animation:none; }
+  .backup-actions .btn { transition:none; }
+  .backup-actions .btn:hover { transform:none; }
+}
+@media (max-width:700px) {
+  .backup-toolbar { align-items:stretch; }
+  .backup-manual > summary { min-height:44px; }
+  .backup-status { grid-template-columns:36px minmax(0,1fr); }
+  .backup-status-time { grid-column:2;text-align:left;white-space:normal; }
+  .backup-route { grid-template-columns:minmax(0,1fr); }
+  .backup-route li { border-right:0;border-bottom:1px solid var(--bg3); }
+  .backup-route li:last-child { border-bottom:0; }
+  .backup-scope-grid,.backup-grid { grid-template-columns:minmax(0,1fr); }
+  .backup-table thead { display:none; }
+  .backup-table,.backup-table tbody { display:block; }
+  .backup-table tr { display:grid;grid-template-columns:minmax(0,1fr) auto;padding:9px 10px;border-bottom:1px solid var(--bg3); }
+  .backup-table td { display:block;padding:2px 0;border:0; }
+  .backup-table td::before { content:attr(data-label);margin-right:6px;color:var(--text2);font-size:.66rem; }
+  .backup-table .backup-file { grid-column:1/-1;padding-bottom:5px; }
+  .backup-table .backup-file::before,.backup-table .backup-actions::before { content:none; }
+  .backup-table .backup-actions { grid-column:1/-1;justify-content:flex-start;margin-top:7px; }
+  .backup-actions .btn { min-height:44px;padding:8px 10px; }
+  .backup-scheduler-row { grid-template-columns:minmax(0,1fr);gap:8px;padding:11px 12px; }
+  .backup-scheduler-row select { min-height:44px; }
+  .backup-scheduler-foot { align-items:stretch;flex-direction:column; }
+  .backup-scheduler-save { width:100%;min-height:44px;justify-content:center; }
+  .backup-usb-head { align-items:stretch;flex-direction:column; }
+  .backup-usb-head .btn { width:100%;min-height:44px;justify-content:center; }
+}
+@media (max-width:440px) {
+  .backup-toolbar { flex-direction:column; }
+  .backup-manual { width:100%; }
+  .backup-manual > summary { justify-content:center;width:100%; }
+  .backup-manual-menu { position:static;width:100%;margin-top:6px;box-shadow:none; }
+}
 /* Caption: kartu alarm menjaga jam, hari, kalimat, dan pengulangan terbaca sebagai satu unit troubleshooting. */
 .announcement-toolbar { display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px; }
 .announcement-toolbar h3 { margin:0 0 4px;font-size:1rem; }
@@ -582,17 +763,20 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
   background: linear-gradient(180deg, rgba(59,130,246,.10), rgba(6,182,212,.045));
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.035), 0 10px 26px rgba(0,0,0,.18);
 }
-.job-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.job-action-row { --job-action-columns: 2; display: grid; grid-template-columns: repeat(var(--job-action-columns), minmax(0, 1fr)); gap: 8px; width: 100%; }
 .job-action-row .btn { width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.job-action-row-design { order: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.job-action-row-status { order: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.job-action-row-send { order: 3; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.job-action-row-edit { order: 4; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.job-action-row-design { order: 1; }
+.job-action-row-status { order: 2; }
+.job-action-row-send { --job-action-columns: 3; order: 3; }
+.job-action-row-edit { --job-action-columns: 3; order: 4; }
+.job-action-slot:empty { display: none; }
+.job-action-slot { min-width: 0; }
+.job-action-row[data-action-count="1"] .job-status-left,
+.job-action-row[data-action-count="1"] .job-status-right { grid-column: 1 / -1; }
 .job-action-full { grid-column: 1 / -1; }
 .job-status-left { grid-column: 1; order: 1; }
 .job-status-right { grid-column: 2; order: 1; }
 .job-status-extra { grid-column: 1 / -1; order: 2; }
-.job-action-row-dp-manage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .job-action-row-dp-manage .btn-soft-violet { grid-column: 1 / -1; }
 .job-detail-modal-produksi .job-detail-actions {
   flex-direction: row;
@@ -791,6 +975,10 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
 .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; }
 .toast { padding: 12px 20px; border-radius: 10px; font-size: .85rem; font-weight: 500; color: #fff; animation: toastIn .3s; box-shadow: var(--shadow); }
 .toast-success { background: #16a34a; } .toast-error { background: #dc2626; } .toast-info { background: var(--accent2); }
+.toast-warning { background: #b45309; }
+/* Caption akses pembayaran: fokus dan target sentuh tetap terlihat pada modal pembayaran. */
+.btn:focus-visible,.modal-close:focus-visible,.payment-proof-preview-button:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.payment-entry-modal .form-group input,.payment-entry-modal .form-group select,.payment-entry-modal .modal-footer .btn,.payment-entry-modal .modal-close { min-height:44px; }
 /* Caption kartu cetak: hanya browser pengirim melihat tahap spooler dalam panel kecil yang tidak menutup pekerjaan utama. */
 .print-progress-stack { position:fixed;top:68px;right:16px;width:min(320px,calc(100vw - 24px));z-index:1900;display:grid;gap:8px;pointer-events:none; }
 .print-progress-substack { display:grid;gap:8px; }
@@ -1038,10 +1226,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
   .modal-footer { padding: 10px 14px !important; flex-wrap: wrap; gap: 6px; }
   .job-detail-actions { margin: 10px 8px 12px; padding: 10px; }
   .job-action-row { gap: 6px; }
-  .job-action-row-status,
-  .job-action-row-dp-manage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .job-action-row-send,
-  .job-action-row-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .job-action-row .btn { min-height: 44px; }
   .job-action-row-send .btn,
   .job-action-row-edit .btn { padding-left: 4px; padding-right: 4px; font-size: .66rem; }
   /* Pastikan items-table-wrap tidak meluber */
@@ -1654,7 +1839,14 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 	    transform: translateX(-130%) !important;
 	  }
 	}
-	</style>
+</style>
+<!-- Caption tampilan: polish bersama menambah kedalaman dan motion tanpa mengubah alur dashboard. -->
+<link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+<!-- Caption Galeri: hasil pemilik dan state pencarian dipakai konsisten di dua portal. -->
+<link rel="stylesheet" href="/assets/css/gallery-order-search.css?v=1.0.0">
+<script src="/assets/js/gallery-order-search.js?v=1.0.0"></script>
+<!-- Caption pointer: efek desktop dimuat bersama tanpa memblokir fungsi dashboard. -->
+<script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 
@@ -1674,7 +1866,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 <header class="header">
   <div class="logo">
     <img id="headerLogo" src="https://lh3.googleusercontent.com/d/1DdwZMUnDLBb9i18te9QU7ol0aIOi-tMI" alt="Logo" style="height:44px;width:auto;border-radius:8px;object-fit:contain;">
-    <h1>DASHBOARD <span>LASER CUTTING</span></h1>
+    <h1>DASHBOARD <span class="ui-gradient-text">LASER CUTTING</span></h1>
   </div>
   <div id="headerClock">--:--:--</div>
   <div class="header-actions" id="headerActions">
@@ -1686,7 +1878,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
     <button class="btn btn-ghost btn-sm" id="btnPrintQueue" onclick="showPrintQueueModal()" style="display:none">🖨 Printer <span id="printQueueCount" style="display:none;margin-left:4px;padding:1px 6px;border-radius:9px;background:var(--orange);color:#111;font-size:.68rem;font-weight:800"></span></button>
     <span id="waBadge" style="display:none;font-size:.75rem;font-weight:600;padding:0 10px;border-radius:8px;cursor:pointer;white-space:nowrap;height:30px;line-height:30px;box-sizing:border-box" title="Status WhatsApp"></span>
     <button class="btn btn-ghost btn-sm" id="btnWaPending" onclick="showPendingModal()" style="display:none;color:var(--text3)">
-      Antrian WA <span id="waPendingCount" style="display:none;align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--orange);color:#111;font-size:.68rem;font-weight:800;line-height:18px"></span>
+      Antrean WA <span id="waPendingCount" style="display:none;align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--orange);color:#111;font-size:.68rem;font-weight:800;line-height:18px"></span>
     </button>
     <button class="btn btn-ghost btn-sm" id="btnShopAdmin" onclick="window.open('/shop/','_blank')" style="display:none;color:var(--green)">Shop</button>
     <div class="settings-dropdown" id="viewAsDropdown" style="display:none">
@@ -1712,6 +1904,8 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <button id="btnVoiceRecord" onclick="openVoiceModal();closeSettingsMenu()" style="display:none;color:var(--yellow)">🎤 Rekam Suara</button>
         <button id="btnTikTokQc" onclick="openTikTokQcModal();closeSettingsMenu()" style="display:none;color:#38bdf8">🎬 TikTok QC</button>
         <button id="btnReviewVouchers" onclick="showReviewVouchers();closeSettingsMenu()" style="display:none;color:#facc15">⭐ Voucher Ulasan</button>
+        <!-- Caption rekonsiliasi: admin dan sales membuka monitor keuangan tanpa memuatnya saat startup Dashboard. -->
+        <button id="btnPaymentReconciliation" onclick="window.open('/payment-reconciliation/','_blank');closeSettingsMenu()" style="display:none;color:#38bdf8">Rekonsiliasi BRImo</button>
         <button id="btnBufferPublish" onclick="openSettings('buffer');closeSettingsMenu()" style="display:none;color:#22c55e">Buffer Publish</button>
         <button onclick="openSettings();closeSettingsMenu()">⚙ Pengaturan</button>
         <button id="btnChangelog" onclick="showChangelog();closeSettingsMenu()" style="display:none">📋 Log Pembaruan</button>
@@ -1767,6 +1961,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px">
           <button class="btn btn-ghost btn-xs" id="calPrev" onclick="calNav(-1)">&#9664;</button>
           <h3 id="calTitle" style="margin:0;font-size:.85rem;color:var(--text2);flex:1;text-align:center"></h3>
+          <span id="calLoadStatus" class="cal-load-status" role="status" aria-live="polite"></span>
           <button class="btn btn-ghost btn-xs" id="calAgendaBtn" onclick="openCalendarAgendaForm()" style="display:none;color:var(--yellow);white-space:nowrap">+ Agenda</button>
           <button class="btn btn-ghost btn-xs" id="calNext" onclick="calNav(1)">&#9654;</button>
         </div>
@@ -2056,6 +2251,8 @@ let calendarAgendaSettings = { non_admin_create_enabled: true };
 let _lastStatsOverdueBase = 0;
 let _lastStatsNearDeadlineBase = 0;
 let _calendarJobBreakdown = [];
+const _calendarMonthCache = new Map();
+const CALENDAR_MONTH_CACHE_MS = 60_000;
 const _jobSliceCache = new Map();
 const JOB_SLICE_CACHE_MS = 30_000;
 const _jobDetailCache = new Map();
@@ -2105,6 +2302,10 @@ const SQ_STATUSES = [
   { id: 'SQ_EXPIRED',   dbId: 'EXPIRED',   label: 'Expired',    color: '#6b7280', icon: '\u{23F0}' },
 ];
 let sqList = [];
+const _sqStatusCache = new Map();
+const SQ_STATUS_CACHE_MS = 30_000;
+let _statsLoadRevision = 0;
+let _sqSummaryState = { rangeKey: '', values: {}, pending: [], errors: [] };
 let customerRequests = [];
 let assistantJobRequests = [];
 let externalJobRequests = [];
@@ -2467,11 +2668,19 @@ async function apiFetch(url, opts = {}) {
         handleInternetBlocked();
         throw new Error('internet_blocked');
       }
-      throw new Error(data.error || data.message || 'Forbidden');
+      const error = new Error(data.error || data.message || 'Forbidden');
+      error.status = res.status;
+      error.payload = data;
+      throw error;
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(err.error || err.message || 'Request failed');
+      // Caption troubleshooting: status HTTP dipertahankan agar konflik bisnis
+      // dapat tampil sebagai peringatan tanpa menyamarkan kegagalan server.
+      const error = new Error(err.error || err.message || 'Request failed');
+      error.status = res.status;
+      error.payload = err;
+      throw error;
     }
     return res.json();
   })();
@@ -2530,6 +2739,7 @@ function dlFile(url) {
 }
 function toast(msg, type = 'success', duration = 3000) { const el = document.createElement('div'); el.className = `toast toast-${type}`; el.textContent = msg; document.getElementById('toasts').appendChild(el); setTimeout(() => el.remove(), duration); }
 let _gallerySearchTimer = null;
+let _gallerySearchRun = 0;
 let _gallerySize = localStorage.getItem('gallerySize') === 'std' ? 'std' : 'xl';
 let _galleryPreloadRun = 0;
 const GALLERY_MUSIC_FALLBACK = '/audio/vidssave.com%20FUNKOT%20PALEMBANG%20-%20DIMANA%20HATIMU%20NEW%202026%20BY%20DJ%20ALMIRA%20BERTO%20LOW.mp3';
@@ -2548,12 +2758,16 @@ async function openGalleryModal() {
   openModal(`<div class="modal gallery-modal">
     <div class="modal-header"><h2>Galeri Desain Disetujui</h2><div class="gallery-header-actions"><button id="galleryMusicBtn" class="gallery-music-btn" type="button" onclick="toggleGalleryMusic(event)"></button><button class="modal-close" onclick="closeModal()">&times;</button></div></div>
     <div class="gallery-toolbar">
-      <input id="gallerySearch" class="gallery-search" type="search" placeholder="Cari nama pelanggan, alamat, no JO..." autocomplete="off" oninput="scheduleGallerySearch()">
+      <div class="gallery-search-field">
+        <label for="gallerySearch">Nomor order atau pelanggan</label>
+        <input id="gallerySearch" class="gallery-search" type="search" placeholder="Contoh: JO-20260417-003" autocomplete="off" spellcheck="false" oninput="scheduleGallerySearch()">
+      </div>
       ${gallerySizeToggleHtml()}
       <button class="btn btn-ghost btn-sm" onclick="loadGalleryItems()">Refresh</button>
     </div>
+    <div id="galleryOwnerResult" class="gallery-owner-result" role="status" aria-live="polite" hidden></div>
     <div class="modal-body" style="padding:0;max-height:70vh">
-      <div id="galleryResults" class="gallery-empty">Memuat galeri...</div>
+      <div id="galleryResults" class="gallery-empty" role="status" aria-live="polite">Memuat galeri...</div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Tutup</button></div>
   </div>`, true);
@@ -2698,25 +2912,38 @@ function applyGallerySize() {
 async function loadGalleryItems() {
   const box = document.getElementById('galleryResults');
   const input = document.getElementById('gallerySearch');
+  const ownerBox = document.getElementById('galleryOwnerResult');
   if (!box) return;
-  const q = input?.value?.trim() || '';
+  // Caption sinkronisasi: respons lama tidak boleh menimpa hasil ketikan terbaru.
+  const run = ++_gallerySearchRun;
+  const rawQuery = input?.value?.trim() || '';
+  const q = GalleryOrderSearch.normalizeQuery(rawQuery);
+  GalleryOrderSearch.renderOwnerLookup(ownerBox, null);
   box.className = 'gallery-empty';
   box.textContent = 'Memuat galeri...';
+  box.setAttribute('aria-busy', 'true');
   try {
     const data = await apiFetch(`${API_GALLERY}?limit=300&q=${encodeURIComponent(q)}`);
-    renderGalleryItems(data.items || [], q);
+    if (run !== _gallerySearchRun || box !== document.getElementById('galleryResults')) return;
+    box.setAttribute('aria-busy', 'false');
+    GalleryOrderSearch.renderOwnerLookup(ownerBox, data.order_lookup);
+    renderGalleryItems(data.items || [], q, data.order_lookup);
   } catch (e) {
+    if (run !== _gallerySearchRun || box !== document.getElementById('galleryResults')) return;
+    box.setAttribute('aria-busy', 'false');
     box.className = 'gallery-empty';
     box.textContent = 'Gagal memuat galeri: ' + e.message;
   }
 }
-function renderGalleryItems(items, q) {
+function renderGalleryItems(items, q, orderLookup = null) {
   const box = document.getElementById('galleryResults');
   if (!box) return;
   _galleryPreloadRun++;
   if (!items.length) {
     box.className = 'gallery-empty';
-    box.textContent = q ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada desain yang disetujui konsumen.';
+    box.textContent = orderLookup?.found === false
+      ? 'Belum ada desain Galeri untuk nomor order tersebut.'
+      : q ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada desain yang disetujui konsumen.';
     return;
   }
   box.className = 'gallery-grid';
@@ -2731,7 +2958,9 @@ function renderGalleryItems(items, q) {
     const thumb = it.thumb_url || full;
     const eager = idx < eagerCount;
     return `<div class="gallery-card">
-      <img class="gallery-thumb" src="${attrEsc(thumb)}" data-full="${attrEsc(full)}" data-fallback="${attrEsc(full)}" alt="${attrEsc(name)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${idx < 4 ? 'high' : 'auto'}" onclick="openLightbox(this.dataset.full)" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity=.35}">
+      <button class="gallery-thumb-action" type="button" aria-label="Buka desain ${attrEsc(it.order_number || '')} milik ${attrEsc(name)}" data-full="${attrEsc(full)}" onclick="openLightbox(this.dataset.full)">
+        <img class="gallery-thumb" src="${attrEsc(thumb)}" data-fallback="${attrEsc(full)}" alt="Desain ${attrEsc(it.order_number || '')} milik ${attrEsc(name)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${idx < 4 ? 'high' : 'auto'}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity=.35}">
+      </button>
       <div class="gallery-info">
         <div class="gallery-customer" title="${attrEsc(title)}">${esc(title)}</div>
         <div class="gallery-order" title="${attrEsc(meta)}">${esc(meta)}</div>
@@ -2869,80 +3098,267 @@ function updateWaPendingButton(data) {
   countEl.style.display = count > 0 ? 'inline-flex' : 'none';
   btn.style.color = count > 0 ? 'var(--orange)' : 'var(--text3)';
   btn.style.borderColor = count > 0 ? 'var(--orange)' : '';
-  btn.title = count > 0 ? `${count} pesan WA tertunda` : 'Antrian WA kosong';
+  btn.title = count > 0 ? `${count} pesan WA tertunda` : 'Antrean WA kosong';
 }
 
-async function showPendingModal() {
-  if (!_waHealthData) await checkWaHealth();
-  if (!_waHealthData) { toast('Gagal memuat antrian WA', 'error'); return; }
-  const items = _waHealthData.pending || [];
-  const rows = items.length ? items.map(m => {
-    const dt = new Date(m.created_at.replace(' ', 'T') + '+07:00');
-    const timeStr = dt.toLocaleString('id-ID', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bg3)">
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:.82rem">${esc(m.context || m.endpoint)}</div>
-        <div style="font-size:.72rem;color:var(--text3)">${timeStr} · Percobaan: ${m.attempts}</div>
-        ${m.last_error ? `<div style="font-size:.7rem;color:#e74c3c;margin-top:2px">${esc(m.last_error)}</div>` : ''}
+function waPendingDateLabel(value) {
+  if (!value) return 'Waktu antre tidak tersedia';
+  const source = String(value).replace(' ', 'T');
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(source);
+  const date = new Date(hasZone ? source : `${source}+07:00`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return `Masuk antrean ${date.toLocaleString('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  })}`;
+}
+
+function waPendingDestinationLabel(value) {
+  const destination = String(value || '').trim();
+  if (!destination) return 'Tujuan tidak terbaca';
+  if (destination.endsWith('@g.us')) return `Grup WA · ${destination}`;
+  return destination;
+}
+
+function waPendingSessionMap(data) {
+  return new Map((data?.waHealth?.sessions || []).map(session => [
+    String(session.sessionId || ''),
+    String(session.label || session.sessionId || '')
+  ]));
+}
+
+function waPendingSessionLabel(message, sessions) {
+  const sessionId = String(message.preferred_session || '');
+  if (!sessionId) return 'Otomatis sesuai aturan';
+  const label = sessions.get(sessionId) || sessionId;
+  return message.strict_session ? `${label} · dikunci` : label;
+}
+
+function waPendingHealthHtml(data) {
+  const sessions = data?.waHealth?.sessions || [];
+  if (!sessions.length) {
+    return '<span class="wa-pending-health-label">Status sesi</span><span class="wa-pending-session-empty">Belum tersedia. Kiriman tetap aman di antrean.</span>';
+  }
+  return `<span class="wa-pending-health-label">Status sesi</span>${sessions.map(session => {
+    const ready = Boolean(session.isReady);
+    const label = session.label || session.sessionId || 'Sesi WA';
+    return `<span class="wa-pending-session" data-ready="${ready}"><span>${esc(label)}</span><span class="wa-pending-session-state">${ready ? 'Siap' : 'Offline'}</span></span>`;
+  }).join('')}`;
+}
+
+function waPendingCopyHtml(label, text) {
+  if (!text) return '';
+  return `<section class="wa-pending-copy">
+    <div class="wa-pending-copy-label">${esc(label)}</div>
+    <div class="wa-pending-copy-text">${esc(text)}</div>
+  </section>`;
+}
+
+function waPendingCardHtml(message, data) {
+  const sessions = waPendingSessionMap(data);
+  const attempts = Number(message.attempts || 0);
+  const title = message.context || message.kind_label || 'Kiriman WhatsApp';
+  const status = attempts > 0 ? `Belum terkirim · ${attempts} percobaan` : 'Menunggu sesi aktif';
+  const attachment = message.media_name ? `<section class="wa-pending-attachment">
+    <span class="wa-pending-attachment-mark">${message.kind === 'document' ? 'DOC' : 'MEDIA'}</span>
+    <span><strong>${esc(message.media_name)}</strong><span>Lampiran yang akan dikirim</span></span>
+  </section>` : '';
+  const content = [
+    waPendingCopyHtml('Pesan yang akan dikirim', message.message),
+    waPendingCopyHtml('Caption yang akan dikirim', message.caption),
+    attachment
+  ].filter(Boolean).join('') || `<section class="wa-pending-copy"><div class="wa-pending-copy-text">Kiriman ini tidak memiliki teks atau nama lampiran yang dapat ditampilkan.</div></section>`;
+  const error = message.last_error ? `<section class="wa-pending-error" role="status">
+    <div class="wa-pending-error-label">Alasan tertahan terakhir</div>
+    <p>${esc(message.last_error)}</p>
+  </section>` : '';
+
+  return `<article class="wa-pending-card" data-pending-id="${Number(message.id)}">
+    <header class="wa-pending-card-head">
+      <div class="wa-pending-card-title">
+        <h3>${esc(title)}</h3>
+        <div class="wa-pending-time">${esc(waPendingDateLabel(message.created_at))}</div>
       </div>
-      <button onclick="retryPending(${m.id},this)" style="background:#27ae60;color:#fff;border:none;padding:4px 10px;border-radius:6px;font-size:.72rem;cursor:pointer">Kirim</button>
-      <button onclick="deletePending(${m.id},this)" style="background:#555;color:#fff;border:none;padding:4px 10px;border-radius:6px;font-size:.72rem;cursor:pointer">Hapus</button>
+      <span class="wa-pending-state">${esc(status)}</span>
+    </header>
+    <dl class="wa-pending-facts">
+      <div class="wa-pending-fact"><dt>Tujuan kiriman</dt><dd>${esc(waPendingDestinationLabel(message.destination))}</dd></div>
+      <div class="wa-pending-fact"><dt>Jenis konten</dt><dd>${esc(message.kind_label || 'Pesan WhatsApp')}</dd></div>
+      <div class="wa-pending-fact"><dt>Sesi pemilik</dt><dd>${esc(waPendingSessionLabel(message, sessions))}</dd></div>
+    </dl>
+    <div class="wa-pending-content">
+      ${content}
+      ${error}
+      <details class="wa-pending-technical">
+        <summary>Detail troubleshooting</summary>
+        <p>ID ${Number(message.id)} · ${esc(message.endpoint || 'endpoint tidak tersedia')}</p>
+      </details>
+    </div>
+    <footer class="wa-pending-card-actions">
+      <button type="button" class="btn btn-ghost" onclick="deletePending(${Number(message.id)},this)">Hapus dari antrean</button>
+      <button type="button" class="btn wa-pending-action-primary" onclick="retryPending(${Number(message.id)},this)">Kirim ulang</button>
+    </footer>
+  </article>`;
+}
+
+function waPendingFooterHtml(hasItems) {
+  return `${hasItems ? '<button type="button" class="btn wa-pending-action-primary" onclick="retryAllPending(this)">Kirim semua yang siap</button>' : ''}
+    <button type="button" class="btn btn-ghost" onclick="refreshPendingModal()">Muat ulang</button>
+    <button type="button" class="btn btn-ghost" onclick="closePendingModal()">Tutup</button>`;
+}
+
+function renderPendingModal(data) {
+  const modal = document.getElementById('waPendingModal');
+  if (!modal) return;
+  const items = data?.pending || [];
+  const body = modal.querySelector('[data-wa-pending-body]');
+  modal.querySelector('[data-wa-pending-health]').innerHTML = waPendingHealthHtml(data);
+  modal.querySelector('[data-wa-pending-footer]').innerHTML = waPendingFooterHtml(items.length > 0);
+  if (!items.length) {
+    body.innerHTML = `<div class="wa-pending-state-panel" role="status">
+      <strong>Antrean WhatsApp kosong</strong>
+      <p>Kiriman baru akan muncul di sini saat sesi yang berhak mengirim sedang tidak tersedia.</p>
     </div>`;
-  }).join('') : '<div style="padding:20px;text-align:center;color:var(--text3)">Tidak ada pesan tertunda</div>';
-
-  // WA sessions status
-  const sessions = (_waHealthData.waHealth?.sessions || []);
-  const sessHtml = sessions.map(s => {
-    const color = s.isReady ? '#27ae60' : '#e74c3c';
-    const icon = s.isReady ? '🟢' : '🔴';
-    return `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;background:var(--bg3);border-radius:6px;font-size:.75rem">${icon} ${esc(s.label || s.sessionId)}</span>`;
-  }).join(' ');
-
-  openModal(`<div class="modal" style="max-width:500px">
-    <div class="modal-header">
-      <h2>📨 Pesan WA Tertunda</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
-    </div>
-    <div style="padding:8px 20px;display:flex;gap:6px;flex-wrap:wrap">${sessHtml}</div>
-    <div class="modal-body" style="max-height:60vh;overflow-y:auto;padding:0 20px">${rows}</div>
-    <div class="modal-footer" style="display:flex;gap:8px">
-      ${items.length ? '<button class="btn" onclick="retryAllPending()" style="background:#27ae60;color:#fff">Kirim Semua</button>' : ''}
-      <button class="btn btn-ghost" onclick="closeModal()">Tutup</button>
-    </div>
-  </div>`);
+    return;
+  }
+  body.innerHTML = `<div class="wa-pending-summary" role="status"><span><strong>${items.length} kiriman</strong> menunggu diproses</span><span>Isi di bawah adalah data yang akan dikirim</span></div>
+    <div class="wa-pending-list">${items.map(item => waPendingCardHtml(item, data)).join('')}</div>`;
 }
 
-async function retryPending(id, btn) {
-  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+function renderPendingModalError(error) {
+  const modal = document.getElementById('waPendingModal');
+  if (!modal) return;
+  modal.querySelector('[data-wa-pending-health]').innerHTML = waPendingHealthHtml(null);
+  modal.querySelector('[data-wa-pending-body]').innerHTML = `<div class="wa-pending-state-panel is-error" role="alert">
+    <strong>Antrean belum dapat dimuat</strong>
+    <p>${esc(error?.message || 'Server belum memberikan respons. Kiriman yang sudah tersimpan tidak dihapus.')}</p>
+    <button type="button" class="btn wa-pending-action-primary" onclick="refreshPendingModal()">Coba lagi</button>
+  </div>`;
+  modal.querySelector('[data-wa-pending-footer]').innerHTML = waPendingFooterHtml(false);
+}
+
+async function refreshPendingModal(showLoading = true) {
+  const modal = document.getElementById('waPendingModal');
+  if (!modal) return;
+  if (showLoading) {
+    modal.querySelector('[data-wa-pending-body]').innerHTML = `<div class="wa-pending-state-panel" role="status" aria-live="polite">
+      <span class="wa-pending-loader" aria-hidden="true"></span>
+      <strong>Memuat isi antrean</strong>
+      <p>Memeriksa kiriman tertunda dan status sesi WhatsApp.</p>
+    </div>`;
+  }
   try {
-    const r = await apiFetch('/japi/wa-pending.php?action=retry', { method: 'POST', body: JSON.stringify({ id }) });
-    if (r.ok) {
-      toast('Pesan berhasil dikirim!');
-      if (btn) btn.closest('div[style]').remove();
+    const data = await apiFetch('/japi/wa-pending.php');
+    _waHealthData = data;
+    renderWaBanner(data);
+    renderPendingModal(data);
+  } catch (error) {
+    updateWaPendingButton(null);
+    renderPendingModalError(error);
+  }
+}
+
+function showPendingModal() {
+  openModal(`<section id="waPendingModal" class="modal wa-pending-modal" role="dialog" aria-modal="true" aria-labelledby="waPendingTitle" aria-describedby="waPendingDescription" onkeydown="waPendingTrapFocus(event)">
+    <header class="modal-header">
+      <div class="wa-pending-heading">
+        <h2 id="waPendingTitle">Antrean WhatsApp</h2>
+        <p id="waPendingDescription">Periksa tujuan, pesan, caption, dan lampiran sebelum mencoba kirim ulang.</p>
+      </div>
+      <button type="button" class="modal-close" data-wa-pending-close onclick="closePendingModal()" aria-label="Tutup antrean WhatsApp">&times;</button>
+    </header>
+    <div class="wa-pending-health" data-wa-pending-health aria-label="Status sesi WhatsApp">${waPendingHealthHtml(_waHealthData)}</div>
+    <div class="modal-body" data-wa-pending-body></div>
+    <footer class="modal-footer" data-wa-pending-footer>${waPendingFooterHtml(false)}</footer>
+  </section>`, true);
+  requestAnimationFrame(() => document.querySelector('#waPendingModal [data-wa-pending-close]')?.focus());
+  refreshPendingModal();
+}
+
+function closePendingModal() {
+  closeModal();
+  requestAnimationFrame(() => document.getElementById('btnWaPending')?.focus());
+}
+
+/** Caption aksesibilitas: fokus keyboard tetap berada pada modal antrean hingga modal ditutup. */
+function waPendingTrapFocus(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closePendingModal();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const modal = document.getElementById('waPendingModal');
+  const controls = [...(modal?.querySelectorAll('button:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])') || [])]
+    .filter(control => control.offsetParent !== null);
+  if (!controls.length) return;
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function waPendingSetButtonBusy(button, busyText) {
+  if (!button) return () => {};
+  const label = button.textContent;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = busyText;
+  return () => {
+    if (!button.isConnected) return;
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    button.textContent = label;
+  };
+}
+
+async function retryPending(id, button) {
+  const restore = waPendingSetButtonBusy(button, 'Mengirim...');
+  try {
+    const result = await apiFetch('/japi/wa-pending.php?action=retry', { method: 'POST', body: JSON.stringify({ id }) });
+    if (result.ok) {
+      toast(result.skipped ? 'Kiriman dibatalkan sesuai kebijakan pelanggan.' : 'Kiriman berhasil diproses.', 'success');
     } else {
-      toast(r.error || 'Masih gagal — session offline', 'error');
-      if (btn) { btn.disabled = false; btn.textContent = 'Kirim'; }
+      toast(result.error || 'Kiriman masih tertahan karena sesi belum siap.', 'error', 5000);
     }
-    checkWaHealth();
-  } catch(e) { toast('Error: ' + e.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Kirim'; } }
+    await refreshPendingModal(false);
+  } catch (error) {
+    restore();
+    toast('Gagal memproses antrean: ' + error.message, 'error', 5000);
+  }
 }
 
-async function retryAllPending() {
-  if (!confirm('Kirim semua antrian WA, termasuk antrian lama?')) return;
+async function retryAllPending(button) {
+  if (!confirm('Kirim ulang semua antrean yang dapat diproses sekarang?')) return;
+  const restore = waPendingSetButtonBusy(button, 'Memproses...');
   try {
-    const r = await apiFetch('/japi/wa-pending.php?action=retry-all', { method: 'POST' });
-    toast(`Terkirim: ${r.sent || 0}, Gagal: ${r.failed || 0}`, r.failed ? 'warning' : 'success');
-    checkWaHealth();
-    closeModal();
-  } catch(e) { toast('Error: ' + e.message, 'error'); }
+    const result = await apiFetch('/japi/wa-pending.php?action=retry-all', { method: 'POST' });
+    toast(`Terkirim: ${result.sent || 0}, masih tertahan: ${result.failed || 0}`, result.failed ? 'warning' : 'success', 5000);
+    await refreshPendingModal(false);
+  } catch (error) {
+    restore();
+    toast('Gagal memproses antrean: ' + error.message, 'error', 5000);
+  }
 }
 
-async function deletePending(id, btn) {
+async function deletePending(id, button) {
+  const item = (_waHealthData?.pending || []).find(message => Number(message.id) === Number(id));
+  const label = item?.context || `kiriman #${id}`;
+  if (!confirm(`Hapus ${label} dari antrean? Kiriman ini tidak akan dikirim otomatis.`)) return;
+  const restore = waPendingSetButtonBusy(button, 'Menghapus...');
   try {
     await apiFetch('/japi/wa-pending.php', { method: 'DELETE', body: JSON.stringify({ id }) });
-    if (btn) btn.closest('div[style]').remove();
-    checkWaHealth();
-  } catch(e) { toast('Error: ' + e.message, 'error'); }
+    toast('Kiriman dihapus dari antrean.', 'success');
+    await refreshPendingModal(false);
+  } catch (error) {
+    restore();
+    toast('Gagal menghapus antrean: ' + error.message, 'error', 5000);
+  }
 }
 
 function showLightbox(src) {
@@ -3016,14 +3432,22 @@ function drawDonut(breakdown, total) {
   if (showSQ) {
     legendHtml += '<div class="legend-sq-group">';
     SQ_STATUSES.forEach(s => {
-      const count = breakdown[s.id] || 0;
-      if (s.id === 'SQ_JOB_REQUEST' && count === 0) return;
+      const hasKnownCount = Object.prototype.hasOwnProperty.call(breakdown, s.id);
+      const count = hasKnownCount ? (Number(breakdown[s.id]) || 0) : 0;
+      const isPending = !hasKnownCount && _sqSummaryState.pending.includes(s.id);
+      const hasError = !hasKnownCount && _sqSummaryState.errors.includes(s.id);
+      if (s.id === 'SQ_JOB_REQUEST' && (!hasKnownCount || count === 0)) return;
+      const countText = hasKnownCount ? String(count) : (isPending ? '&hellip;' : (hasError ? '!' : '0'));
+      const stateTitle = isPending
+        ? `Sedang memuat jumlah ${s.label}`
+        : (hasError ? `Jumlah ${s.label} gagal dimuat` : '');
+      const keyboardAction = `role="button" tabindex="0" aria-label="Buka ${s.label}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showJobsByStatus('${s.id}')}"`;
       if (count === 0) {
-        legendHtml += `<div class="legend-item" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color};opacity:.3"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:var(--text3)">0</span></div>`;
+        legendHtml += `<div class="legend-item" data-status="${s.id}" ${keyboardAction} onclick="showJobsByStatus('${s.id}')"${stateTitle ? ` title="${stateTitle}"` : ''}><div class="legend-dot" style="background:${s.color};opacity:.3"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:${hasError ? 'var(--red)' : 'var(--text3)'}"${isPending ? ' role="status" aria-label="Sedang memuat"' : ''}>${countText}</span></div>`;
         return;
       }
       drawSeg(s.color, count);
-      legendHtml += `<div class="legend-item" data-status="${s.id}" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:var(--text)">${count}</span></div>`;
+      legendHtml += `<div class="legend-item" data-status="${s.id}" ${keyboardAction} onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:var(--text)">${count}</span></div>`;
     });
     legendHtml += '</div>';
     legendHtml += '<div class="legend-divider" style="border-top:1px solid var(--bg3);margin:4px 0"></div>';
@@ -4449,11 +4873,22 @@ async function loadAdminRange() {
 // ===== LOAD DATA =====
 async function loadStats() {
   try {
+    const loadRevision = ++_statsLoadRevision;
     const fromParam = getRangeFrom(currentRange);
     const role = getJobRole();
     const requestedRange = currentRange;
-    const s = await apiFetch(`${API}/stats${fromParam ? '?from=' + encodeURIComponent(fromParam) : ''}`);
+    // Caption kalender: statistik tetap mengikuti filter dashboard, sedangkan
+    // titik memakai batas bulan yang sedang dibuka agar histori tidak terpotong.
+    const calendarWindow = getCalendarMonthWindow(calYear, calMonth);
+    const statsQuery = new URLSearchParams({
+      calendar_from: calendarWindow.from,
+      calendar_to: calendarWindow.to,
+    });
+    if (fromParam) statsQuery.set('from', fromParam);
+    const s = await apiFetch(`${API}/stats?${statsQuery.toString()}`);
+    if (loadRevision !== _statsLoadRevision) return;
     _calendarJobBreakdown = Array.isArray(s.calendarBreakdown) ? s.calendarBreakdown : [];
+    _calendarMonthCache.set(calendarWindow.key, { savedAt: Date.now(), rows: _calendarJobBreakdown });
     _lastStatsNearDeadlineBase = parseInt(s.nearDeadline || 0, 10) || 0;
     const isAdmin = role === 'job_admin';
     const isProduksi = role === 'job_produksi';
@@ -4498,8 +4933,20 @@ async function loadStats() {
     // Produksi (TV): sembunyikan kotak statistik, info deadline tampil di bawah kalender
     sr.style.display = isProduksi ? 'none' : '';
 
-    // Gambar donut sekarang — sebelum SQ fetch agar tidak delay saat range berubah
-    let totalWithSQ = s.total;
+    // Caption angka SQ: nilai terakhir tetap terlihat saat refresh; nilai yang belum pernah datang ditandai memuat.
+    const summaryRangeKey = fromParam || 'all';
+    const previousSummaryValues = _sqSummaryState.rangeKey === summaryRangeKey
+      ? { ..._sqSummaryState.values }
+      : {};
+    _sqSummaryState = {
+      rangeKey: summaryRangeKey,
+      values: previousSummaryValues,
+      pending: SQ_STATUSES.map(status => status.id),
+      errors: [],
+    };
+    Object.assign(s.statusBreakdown, previousSummaryValues);
+    let totalWithSQ = Number(s.total || 0)
+      + Object.values(previousSummaryValues).reduce((sum, value) => sum + (Number(value) || 0), 0);
     drawDonut(s.statusBreakdown, totalWithSQ);
     renderMiniCalendar();
 
@@ -4509,26 +4956,37 @@ async function loadStats() {
       Promise.allSettled([
         apiFetch(`${API_SQ}?stats=1${fromParam ? '&from=' + encodeURIComponent(fromParam) : ''}`),
         apiFetch(`${API_JOB_REQUESTS}?stats=1`),
-        apiFetch(`${API_CUSTOMER_REQUESTS}?stats=1${fromParam ? '&from=' + encodeURIComponent(fromParam) : ''}`),
+        // Caption inbox aktif: Form Pelanggan yang belum diproses tetap dihitung walau melewati rentang histori.
+        apiFetch(`${API_CUSTOMER_REQUESTS}?stats=1`),
       ]).then(results => {
-        if (currentRange !== requestedRange) return;
+        if (loadRevision !== _statsLoadRevision || currentRange !== requestedRange) return;
         const sqStats = results[0].status === 'fulfilled' ? results[0].value : null;
         const requestStats = results[1].status === 'fulfilled' ? results[1].value : null;
         const customerStats = results[2].status === 'fulfilled' ? results[2].value : null;
+        const summaryValues = { ...previousSummaryValues };
+        const summaryErrors = [];
         if (sqStats?.breakdown) {
           SQ_STATUSES.forEach(sq => {
             if (!sq.dbId) return;
-            s.statusBreakdown[sq.id] = sqStats.breakdown[sq.dbId] || 0;
-            totalWithSQ += sqStats.breakdown[sq.dbId] || 0;
+            summaryValues[sq.id] = Number(sqStats.breakdown[sq.dbId] || 0);
           });
+        } else {
+          summaryErrors.push('SQ_PENAWARAN', 'SQ_EXPIRED');
         }
-        const reqCount = parseInt(requestStats?.count || 0, 10) || 0;
-        s.statusBreakdown.SQ_JOB_REQUEST = reqCount;
-        totalWithSQ += reqCount;
-        // Caption: badge formulir hanya menghitung kiriman baru milik akun yang sedang login.
-        const customerCount = parseInt(customerStats?.count || 0, 10) || 0;
-        s.statusBreakdown.SQ_CUSTOMER_REQUEST = customerCount;
-        totalWithSQ += customerCount;
+        if (requestStats) summaryValues.SQ_JOB_REQUEST = parseInt(requestStats.count || 0, 10) || 0;
+        else summaryErrors.push('SQ_JOB_REQUEST');
+        // Caption badge formulir: kegagalan request tidak boleh disamarkan menjadi angka nol.
+        if (customerStats) summaryValues.SQ_CUSTOMER_REQUEST = parseInt(customerStats.count || 0, 10) || 0;
+        else summaryErrors.push('SQ_CUSTOMER_REQUEST');
+        _sqSummaryState = {
+          rangeKey: summaryRangeKey,
+          values: summaryValues,
+          pending: [],
+          errors: summaryErrors,
+        };
+        Object.assign(s.statusBreakdown, summaryValues);
+        totalWithSQ = Number(s.total || 0)
+          + Object.values(summaryValues).reduce((sum, value) => sum + (Number(value) || 0), 0);
         drawDonut(s.statusBreakdown, totalWithSQ);
       }).catch(() => {});
     }
@@ -4539,23 +4997,60 @@ async function loadClients() {
   try { const res = await apiFetch(API_CLIENTS); clients = Array.isArray(res) ? res : (res.data || []); } catch (e) { clients = []; }
 }
 
-async function loadSQList() {
+/** Caption cache SQ: perubahan data membuang snapshot status tanpa menghapus kartu dari layar. */
+function invalidateSQStatusCache() {
+  _sqStatusCache.clear();
+}
+
+/** Caption gabung SQ: kartu ringkas disimpan per ID, sedangkan detail tetap diminta langsung saat dibuka. */
+function mergeSQListRows(rows) {
+  const byId = new Map(sqList.map(sq => [Number(sq.id), sq]));
+  (Array.isArray(rows) ? rows : []).forEach(sq => {
+    if (sq?.id) byId.set(Number(sq.id), { ...(byId.get(Number(sq.id)) || {}), ...sq });
+  });
+  sqList = Array.from(byId.values());
+}
+
+/** Caption lazy-load SQ: dashboard hanya meminta status dan rentang yang sedang dibuka. */
+async function loadSQStatusList(sqStatusId, options = {}) {
   const role = getJobRole();
-  if (role !== 'job_admin' && role !== 'job_finance') { sqList = []; return; }
-  try {
-    const res = await apiFetch(API_SQ);
-    sqList = res.data || [];
-  } catch (e) { sqList = []; }
+  if (role !== 'job_admin' && role !== 'job_finance') return [];
+  const sqStatus = SQ_STATUSES.find(status => status.id === sqStatusId && status.dbId);
+  if (!sqStatus) return [];
+  const fromParam = getRangeFrom(currentRange);
+  const cacheKey = `${sqStatus.dbId}:${fromParam || 'all'}`;
+  const cached = _sqStatusCache.get(cacheKey);
+  if (!options.force && cached && Date.now() - cached.savedAt < SQ_STATUS_CACHE_MS) return cached.rows;
+
+  const query = new URLSearchParams({ status: sqStatus.dbId, view: 'list', limit: '200' });
+  if (fromParam) query.set('from', fromParam);
+  const response = await apiFetch(`${API_SQ}?${query.toString()}`);
+  const rows = Array.isArray(response?.data) ? response.data : [];
+  _sqStatusCache.set(cacheKey, { savedAt: Date.now(), rows });
+  mergeSQListRows(rows);
+  return rows;
+}
+
+/** Caption kompatibilitas refresh: mutasi SQ hanya merevalidasi panel yang sedang terbuka. */
+async function loadSQList() {
+  invalidateSQStatusCache();
+  const statusId = activeJobListContext?.type === 'sq-status'
+    ? activeJobListContext.statusId
+    : '';
+  return statusId ? loadSQStatusList(statusId, { force: true }) : [];
 }
 
 /** Caption: inbox form dimuat terpisah dari SQ karena kiriman belum memiliki harga. */
-async function loadCustomerRequests(status = 'SUBMITTED') {
+async function loadCustomerRequests(status = 'SUBMITTED', options = {}) {
   const role = getJobRole();
   if (role !== 'job_admin' && role !== 'job_finance') { customerRequests = []; return []; }
   try {
     const res = await apiFetch(`${API_CUSTOMER_REQUESTS}?status=${encodeURIComponent(status)}`);
     customerRequests = res.data || [];
-  } catch (e) { customerRequests = []; }
+  } catch (e) {
+    if (options.throwOnError) throw e;
+    customerRequests = [];
+  }
   return customerRequests;
 }
 
@@ -4747,7 +5242,9 @@ function mergeDashboardJobRows(rows) {
 function dashboardJobQuery(filters = {}, view = 'list') {
   const query = new URLSearchParams({ limit: String(filters.limit || 500), view });
   const fromParam = getRangeFrom(currentRange);
-  if (fromParam) query.set('from', fromParam);
+  // Caption detail kalender: tanggal yang dipilih sudah menjadi batas sempit,
+  // sehingga filter periode dashboard tidak boleh menyembunyikan Nota selesai.
+  if (fromParam && !filters.deadline) query.set('from', fromParam);
   if (filters.status) query.set('status', filters.status);
   if (filters.deadline) query.set('deadline', filters.deadline);
   if (filters.scope) query.set('scope', filters.scope);
@@ -5420,6 +5917,9 @@ function renderHeader() {
   // Caption: daftar voucher tersedia untuk admin dan sales, dengan filter kepemilikan di server.
   const _btnReviewVouchers = document.getElementById('btnReviewVouchers');
   if (_btnReviewVouchers) _btnReviewVouchers.style.display = (isAdmin || isSales) ? '' : 'none';
+  // Caption monitor pembayaran: data sensitif hanya dibuka oleh admin dan sales.
+  const _btnPaymentReconciliation = document.getElementById('btnPaymentReconciliation');
+  if (_btnPaymentReconciliation) _btnPaymentReconciliation.style.display = (isAdmin || isSales) ? '' : 'none';
   // Buffer Publish: admin only
   const _btnBF = document.getElementById('btnBufferPublish');
   if (_btnBF) _btnBF.style.display = isAdmin ? '' : 'none';
@@ -5549,7 +6049,7 @@ async function init() {
     updateDeadlineStatCounts();
   }), 500);
   scheduleDashboardBackgroundTask(() => Promise
-    .allSettled([loadSQList(), loadCustomerRequests(), loadAssistantJobRequests()])
+    .allSettled([loadCustomerRequests(), loadAssistantJobRequests()])
     .then(() => showInitialAssistantJobRequestModal()), 650);
   if (getJobRole() === 'job_admin' || getJobRole() === 'job_finance') {
     scheduleDashboardBackgroundTask(() => scanHelmiJobs({ silent: true }).then(result => {
@@ -6252,6 +6752,65 @@ function calNav(dir) {
   if (calMonth < 0) { calMonth = 11; calYear--; }
   if (calMonth > 11) { calMonth = 0; calYear++; }
   renderMiniCalendar();
+  loadCalendarMonthBreakdown().catch(error => console.warn('Titik kalender gagal dimuat:', error));
+}
+
+/** Caption rentang bulan: format lokal menghindari pergeseran tanggal oleh UTC. */
+function getCalendarMonthWindow(year, month) {
+  const from = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const to = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  return { key: from.slice(0, 7), from, to };
+}
+
+/** Caption status kalender: progres dan kegagalan tetap terlihat tanpa menutup kisi lama. */
+function setCalendarMonthLoadState(state = '', message = '') {
+  const calendar = document.getElementById('calendarMini');
+  const status = document.getElementById('calLoadStatus');
+  if (calendar) calendar.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+  if (!status) return;
+  status.className = `cal-load-status${state ? ' is-' + state : ''}`;
+  status.textContent = message;
+}
+
+/**
+ * Caption lazy-load kalender: navigasi hanya meminta agregat bulan, bukan seluruh
+ * Nota. Cache singkat menjaga klik bolak-balik tetap cepat dan request tetap ringan.
+ */
+async function loadCalendarMonthBreakdown(options = {}) {
+  const calendarWindow = getCalendarMonthWindow(calYear, calMonth);
+  const cached = _calendarMonthCache.get(calendarWindow.key);
+  if (!options.force && cached && Date.now() - cached.savedAt < CALENDAR_MONTH_CACHE_MS) {
+    _calendarJobBreakdown = cached.rows;
+    setCalendarMonthLoadState();
+    renderMiniCalendar();
+    return cached.rows;
+  }
+  const query = new URLSearchParams({
+    calendar_only: '1',
+    calendar_from: calendarWindow.from,
+    calendar_to: calendarWindow.to,
+  });
+  setCalendarMonthLoadState('loading', 'Memuat titik...');
+  try {
+    const response = await apiFetch(`${API}/stats?${query.toString()}`);
+    const rows = Array.isArray(response?.calendarBreakdown) ? response.calendarBreakdown : [];
+    _calendarMonthCache.set(calendarWindow.key, { savedAt: Date.now(), rows });
+    const activeWindow = getCalendarMonthWindow(calYear, calMonth);
+    if (activeWindow.key === calendarWindow.key) {
+      _calendarJobBreakdown = rows;
+      setCalendarMonthLoadState();
+      renderMiniCalendar();
+    }
+    return rows;
+  } catch (error) {
+    const activeWindow = getCalendarMonthWindow(calYear, calMonth);
+    if (activeWindow.key === calendarWindow.key) {
+      setCalendarMonthLoadState('error', 'Gagal memuat');
+      toast('Titik kalender gagal dimuat. Pindah bulan untuk mencoba lagi.', 'error');
+    }
+    throw error;
+  }
 }
 
 function renderMiniCalendar() {
@@ -6280,7 +6839,9 @@ function renderMiniCalendar() {
   // Caption kalender ringkas: titik dibentuk dari agregat tanggal/status milik
   // endpoint stats; detail Nota baru diambil ketika tanggal diklik.
   const jobsByDate = {};
-  _calendarJobBreakdown.forEach(item => {
+  const calendarWindow = getCalendarMonthWindow(calYear, calMonth);
+  const calendarRows = _calendarMonthCache.get(calendarWindow.key)?.rows || _calendarJobBreakdown;
+  calendarRows.forEach(item => {
     if (!item.deadline) return;
     if (!jobsByDate[item.deadline]) jobsByDate[item.deadline] = [];
     const count = Math.max(0, parseInt(item.count || 0, 10) || 0);
@@ -6332,9 +6893,15 @@ function renderMiniCalendar() {
     const isHoliday = !!holidayMap[dateStr];
     const holidayName = holidayMap[dateStr] || '';
     const hasContent = hasJobs || isHoliday;
+    const dayLabel = new Date(calYear, calMonth, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    // Caption akses kalender: tanggal bertitik dapat dibuka dengan mouse, sentuh,
+    // Enter, atau Spasi tanpa mengubah kepadatan kisi operasional.
+    const dayAction = hasContent
+      ? `role="button" tabindex="0" aria-label="Buka rincian ${dayLabel}" onclick="toggleCalBubble(event,'${dateStr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCalBubble(event,'${dateStr}')}"`
+      : '';
     let dayBg = dow === 5 ? 'background:rgba(34,197,94,.1)' : dow === 0 ? 'background:rgba(239,68,68,.1)' : '';
     if (isHoliday) dayBg = 'background:rgba(239,68,68,.15)';
-    html += `<div class="cal-day${isToday ? ' today' : ''}${hasContent ? ' has-jobs' : ''}${isHoliday ? ' cal-holiday' : ''}" style="${dayBg};position:relative" ${hasContent ? `onclick="toggleCalBubble(event,'${dateStr}')"` : ''}>
+    html += `<div class="cal-day${isToday ? ' today' : ''}${hasContent ? ' has-jobs' : ''}${isHoliday ? ' cal-holiday' : ''}" style="${dayBg};position:relative" ${dayAction}>
       <div class="day-num" style="${isHoliday || dow === 0 ? 'color:var(--red)' : dow === 5 ? 'color:var(--green)' : ''}">${d}</div>`;
     if (isHoliday) {
       html += `<div class="cal-holiday-label">${holidayName.length > 8 ? holidayName.slice(0,7) + '..' : holidayName}</div>`;
@@ -6381,7 +6948,9 @@ async function toggleCalBubble(e, dateStr) {
 
   // Caption lookup kalender: judul job tidak ikut payload startup; ambil daftar
   // ringkas tanggal ini saat operator benar-benar membuka harinya.
-  const expectedJobs = _calendarJobBreakdown
+  const calendarWindow = getCalendarMonthWindow(dateObj.getFullYear(), dateObj.getMonth());
+  const calendarRows = _calendarMonthCache.get(calendarWindow.key)?.rows || _calendarJobBreakdown;
+  const expectedJobs = calendarRows
     .filter(item => item.deadline === dateStr)
     .reduce((sum, item) => sum + (parseInt(item.count || 0, 10) || 0), 0);
   let dateJobs = jobs.filter(j => j.deadline === dateStr);
@@ -6481,7 +7050,7 @@ async function showJobsByStatus(statusId, filterMine) {
   document.querySelectorAll('.legend-item').forEach(el => el.classList.toggle('active', el.dataset.status === statusId));
 
   if (statusId === 'SQ_CUSTOMER_REQUEST') {
-    showCustomerRequests();
+    await showCustomerRequests();
     return;
   }
   if (statusId === 'SQ_JOB_REQUEST') {
@@ -6495,7 +7064,7 @@ async function showJobsByStatus(statusId, filterMine) {
 
   // SQ status handling
   if (statusId.startsWith('SQ_')) {
-    showSQByStatus(statusId);
+    await showSQByStatus(statusId);
     return;
   }
   await renderStatusJobList(statusId, !!filterMine);
@@ -6527,7 +7096,7 @@ function renderJobListLoading(title, color) {
   if (!panel) return;
   panel.innerHTML = `<div class="job-list-panel">
     <div class="job-list-header"><h3 style="color:${color}">${title}</h3><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div>
-    <div class="job-list-body" style="padding:28px;text-align:center;color:var(--text3)">Memuat daftar ringkas…</div>
+    <div class="job-list-body job-list-state" role="status" aria-live="polite">Memuat daftar ringkas…</div>
   </div>`;
 }
 
@@ -6557,7 +7126,7 @@ async function renderStatusJobList(statusId, filterMine = false, opts = {}) {
     renderedLocal = true;
   } catch (error) {
     const panel = document.getElementById('jobListPanel');
-    if (panel) panel.innerHTML = `<div class="job-list-panel"><div class="job-list-header"><h3 style="color:${st.color}">${title}</h3><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div><div class="job-list-body" style="padding:28px;text-align:center;color:var(--red)">Gagal memuat daftar: ${esc(error.message)}</div></div>`;
+    if (panel) panel.innerHTML = `<div class="job-list-panel"><div class="job-list-header"><h3 style="color:${st.color}">${title}</h3><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div><div class="job-list-body job-list-state is-error" role="alert">Gagal memuat daftar: ${esc(error.message)}</div></div>`;
   }
 }
 
@@ -7538,6 +8107,8 @@ function stairPrintSummary(item) {
 function polygonPrintSummary(item) {
   if (!isPolygonItem(item) || !window.VectorDesign) return '';
   const profile = VectorDesign.polygonMetrics(item);
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
+  if (!measurement.complete) return `Polygon ${profile.rawPointsCm.length} titik belum selesai diukur`;
   return profile.valid
     ? `Polygon ${profile.rawPointsCm.length} titik (${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm)`
     : 'Polygon belum lengkap';
@@ -7546,6 +8117,43 @@ function polygonPrintSummary(item) {
 /** Caption: ambil baris utama berdasarkan indeks data tanpa bergantung pada urutan visual tabel. */
 function mainItemTableRow(tbodyId, itemIndex) {
   return document.querySelector(`#${tbodyId} > tr[data-item-index="${itemIndex}"]`);
+}
+
+/** Caption: nomor tetap menjadi identitas baris sekaligus pegangan urut untuk mouse, sentuh, dan keyboard. */
+function itemRowOrderButton(formType, itemIndex) {
+  const number = itemIndex + 1;
+  return `<button type="button" class="item-row-reorder-handle" data-row-reorder-handle data-item-index="${itemIndex}" aria-label="Pindahkan baris ${number}" aria-keyshortcuts="ArrowUp ArrowDown Home End" title="Klik untuk mengetik tujuan, atau tahan lalu geser baris ${number}"><span class="item-row-reorder-number">${number}</span></button>`;
+}
+
+/** Caption: input nomor tujuan menjadi alternatif drag untuk pengguna sentuh, keyboard, atau motorik terbatas. */
+function askItemRowDestination({ fromIndex, count, move }) {
+  const answer = window.prompt(`Pindahkan baris ${fromIndex + 1} ke nomor berapa? (1 sampai ${count})`, String(fromIndex + 1));
+  if (answer === null) return;
+  const destination = Number.parseInt(String(answer).trim(), 10);
+  if (!Number.isInteger(destination) || destination < 1 || destination > count) {
+    toast(`Nomor tujuan harus antara 1 dan ${count}.`, 'error');
+    return;
+  }
+  move(destination - 1);
+}
+
+/** Caption: editor Nota dan SQ memakai controller urut yang sama agar cara pakai dan hasil simpan konsisten. */
+function initItemRowReorder(tbody, formType) {
+  if (!tbody || !window.BcmItemRowReorder) return;
+  const isSq = formType === 'sq';
+  window.BcmItemRowReorder.init({
+    tbody,
+    getItems: () => isSq ? qtItems : formItems,
+    beforeMove: () => syncMainItemPriceInputs(formType),
+    render: () => isSq ? renderQtRows() : renderItemRows(),
+    requestDestination: askItemRowDestination,
+    onMove: ({ fromIndex, toIndex }) => {
+      const message = `Baris ${fromIndex + 1} dipindahkan ke nomor ${toIndex + 1}.`;
+      const status = document.getElementById(isSq ? 'qtRowReorderStatus' : 'itemRowReorderStatus');
+      if (status) status.textContent = message;
+      toast(message, 'success', 1800);
+    },
+  });
 }
 
 /** Caption: sumber bahan menentukan bidang harga, sedangkan geometri produksi tetap utuh. */
@@ -7588,6 +8196,14 @@ function syncStairProfileTotals(item, materialSource = 'perusahaan') {
 function syncPolygonTotals(item) {
   if (!isPolygonItem(item) || !window.VectorDesign) return null;
   const profile = VectorDesign.polygonMetrics(item);
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
+  if (measurement.required && !measurement.complete) {
+    item.panjang = '';
+    item.lebar = '';
+    item.harga_pcs = 0;
+    item.total = 0;
+    return { ...profile, measurement };
+  }
   if (profile.valid) {
     // Caption: panjang dan tinggi adalah angka tagihan/dokumen, sehingga cukup satu desimal; koordinat Polygon tetap presisi empat desimal.
     item.panjang = Math.round(profile.widthCm * 10) / 10;
@@ -7603,7 +8219,7 @@ function syncPolygonTotals(item) {
     item.harga_pcs = 0;
     item.total = 0;
   }
-  return profile;
+  return { ...profile, measurement };
 }
 
 /** Caption: semua bentuk khusus disinkronkan dari satu pintu sebelum tabel, validasi, atau payload dibuat. */
@@ -7627,9 +8243,16 @@ function stairProfileValidationError(items) {
 
 /** Caption: Polygon menyilang atau kurang dari tiga titik tidak boleh diteruskan menjadi file potong. */
 function polygonValidationError(items) {
-  const index = (items || []).findIndex(item => isPolygonItem(item) && !VectorDesign.polygonMetrics(item).valid);
+  const index = (items || []).findIndex(item => isPolygonItem(item) && (
+    !VectorDesign.polygonMetrics(item).valid
+    || !VectorDesign.polygonMeasurementProgress(item).complete
+  ));
   if (index < 0) return '';
   const profile = VectorDesign.polygonMetrics(items[index]);
+  const measurement = VectorDesign.polygonMeasurementProgress(items[index]);
+  if (!measurement.complete) {
+    return `Polygon baris ${index + 1}: ukur ${measurement.missingSideCount} rusuk dan ${measurement.missingDiagonalCount} diagonal lagi.`;
+  }
   return `Polygon baris ${index + 1}: ${profile.errors[0] || 'atur minimal tiga titik sampai membentuk bidang tertutup.'}`;
 }
 
@@ -7643,7 +8266,9 @@ function stairDetailButton(formType, index, item) {
 /** Caption: ikon Polygon membuka kanvas titik tanpa menambah kolom baru pada tabel ukuran. */
 function polygonDetailButton(formType, index, item) {
   if (!isPolygonItem(item)) return '';
-  const valid = window.VectorDesign && VectorDesign.polygonMetrics(item).valid;
+  const valid = window.VectorDesign
+    && VectorDesign.polygonMetrics(item).valid
+    && VectorDesign.polygonMeasurementProgress(item).complete;
   return `<button type="button" class="btn-stair-detail btn-polygon-detail ${valid ? 'is-ready' : ''}" onclick="openPolygonDetailEditor('${formType}',${index})" title="${valid ? 'Edit' : 'Lengkapi'} Polygon"><span aria-hidden="true">⬡</span><span class="btn-stair-label">${valid ? 'Edit' : 'Detail'} Polygon</span></button>`;
 }
 
@@ -7829,6 +8454,7 @@ function openPolygonDetailViewer(index) {
 /** Caption: kanvas Polygon menaruh ukuran pada sisi dan hanya menyisakan kontrol titik di bawahnya. */
 function polygonDetailEditorHtml(item) {
   const profile = VectorDesign.polygonMetrics(item);
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
   const selectedPoint = Math.max(0, Math.min(profile.rawPointsCm.length - 1, Number(_polygonDetailDraft?.selectedPoint) || 0));
   const selectedSide = Number.isInteger(_polygonDetailDraft?.selectedSide) ? _polygonDetailDraft.selectedSide : -1;
   const distanceMode = Boolean(_polygonDetailDraft?.distanceMode);
@@ -7854,15 +8480,19 @@ function polygonDetailEditorHtml(item) {
     : [];
   const orientationIndex = Math.max(0, Math.min(orientationSuggestions.length - 1, Number(_polygonDetailDraft?.orientationIndex) || 0));
   const orientationSuggestion = orientationSuggestions[orientationIndex] || null;
-  const status = profile.valid
+  const status = measurement.required && !measurement.complete
+    ? `${measurement.calibrated ? 'Setiap ukuran berikutnya menggeser garis dan foto sambil mempertahankan ukuran yang sudah terkunci.' : 'Ukuran pertama mengatur skala seluruh garis dan foto secara proporsional satu kali.'} Terukur ${measurement.lockedSideCount}/${measurement.pointCount} rusuk dan ${measurement.lockedDiagonalCount}/${measurement.requiredDiagonalCount} diagonal.`
+    : measurement.required
+    ? `Sketsa foto siap produksi. Garis dan foto mengikuti seluruh ${measurement.pointCount} rusuk serta ${measurement.requiredDiagonalCount} diagonal terukur.`
+    : profile.valid
     ? `Kebutuhan bahan ${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm · luas bentuk ${VectorDesign.stairDisplayValue(profile.areaCm2 / 10000)} m² · ${profile.lockedConstraints.length} jarak terkunci · ${profile.axisConstraints.length} arah terkunci${profile.distanceConstraintsCm.length || profile.axisConstraints.length >= 2 ? '' : ' · ukur dua titik/diagonal atau kunci dua sisi untuk menetapkan sudut'}`
     : (profile.errors[0] || 'Atur minimal tiga titik sampai membentuk bidang tertutup.');
   return `<div class="polygon-detail-layout">
-    <div class="polygon-design-preview" id="polygonDetailPreview">${VectorDesign.polygonPreviewSvg(item, { editable: true, inputHandler: 'editPolygonSideLength', distanceInputHandler: 'editPolygonDistanceLength', pointHandler: 'beginPolygonPointDrag', sideHandler: 'selectPolygonSide', selectedPoint, selectedSide, selectedPoints, layout: 'wide' })}</div>
+    <div class="polygon-design-preview" id="polygonDetailPreview">${VectorDesign.polygonPreviewSvg(item, { editable: true, inputHandler: 'editPolygonSideLength', liveInputHandler: 'previewPolygonSideLength', distanceInputHandler: 'editPolygonDistanceLength', distanceLiveInputHandler: 'previewPolygonDistanceLength', pointHandler: 'beginPolygonPointDrag', pointKeyboardHandler: 'movePolygonPointWithKeyboard', sideHandler: 'selectPolygonSide', selectedPoint, selectedSide, selectedPoints, layout: 'wide' })}</div>
     <div class="polygon-toolbar">
       <button type="button" class="btn btn-ghost btn-sm" onclick="addPolygonVertex()">+ Titik</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="removeSelectedPolygonVertex()" ${profile.rawPointsCm.length <= VectorDesign.POLYGON_MIN_POINTS ? 'disabled' : ''}>− Titik Terpilih</button>
-      <button type="button" class="btn btn-ghost btn-sm polygon-distance-mode ${distanceMode ? 'is-active' : ''}" onclick="togglePolygonDistanceMode()">${distanceMode ? 'Selesai Pilih Titik' : 'Ukur 2 Titik'}</button>
+      <button type="button" class="btn btn-ghost btn-sm polygon-distance-mode ${distanceMode ? 'is-active' : ''}" onclick="togglePolygonDistanceMode()">${distanceMode ? 'Selesai Pilih Titik' : 'Ukur Diagonal'}</button>
       ${selectedSideLocked && !distanceMode ? `<button type="button" class="btn btn-ghost btn-sm polygon-unlock" onclick="releasePolygonSelectedSide()">Lepas ${VectorDesign.polygonPointLabel(selectedSide)}${VectorDesign.polygonPointLabel((selectedSide + 1) % profile.rawPointsCm.length)}</button>` : ''}
       <span class="polygon-count">${distanceMode ? (selectedPoints.length < 2 ? `Pilih ${selectedPoints.length ? 'titik kedua' : 'dua titik'} pada gambar` : `Isi ukuran pada garis ${pairLabel}`) : `Klik garis untuk isi panjang · seret titik untuk mengikuti sketsa`} · ${profile.rawPointsCm.length}/${VectorDesign.POLYGON_MAX_POINTS} titik</span>
     </div>
@@ -7878,7 +8508,7 @@ function polygonDetailEditorHtml(item) {
         ? `<strong>${pairConstraint ? 'TERKUNCI' : 'GARIS MERAH'} ${pairLabel}</strong><span>${pairConstraint ? `${esc(VectorDesign.stairDisplayValue(pairConstraint.length))} cm menentukan sudut bentuk.` : 'Ketik ukuran ujung-ke-ujung pada kotak di garis, lalu tekan Enter.'}</span>${pairConstraint ? `<button type="button" class="btn btn-ghost btn-sm polygon-unlock" onclick="releasePolygonSelectedDistance()">Lepas Kunci</button>` : ''}`
         : `<span>Klik titik pertama lalu titik kedua. Garis bantu akan muncul dan jaraknya bisa dimasukkan.</span>`}
     </div>` : ''}
-    <div id="polygonDetailStatus" class="polygon-status ${profile.valid ? 'is-valid' : ''}">${esc(status)}</div>
+    <div id="polygonDetailStatus" class="polygon-status ${profile.valid && measurement.complete ? 'is-valid' : ''}">${esc(status)}</div>
   </div>`;
 }
 
@@ -7902,18 +8532,22 @@ function openPolygonDetailEditor(formType, index) {
   if (VectorDesign.polygonRawPoints(item).length < VectorDesign.POLYGON_MIN_POINTS) {
     VectorDesign.persistPolygonPoints(item, VectorDesign.defaultPolygonPoints());
   }
-  _polygonDetailDraft = { formType, index, item, selectedPoint: 0, selectedSide: -1, distanceMode: false, selectedPoints: [], orientationSuggestions: [], orientationIndex: -1, orientationBasePoints: null, viewport: { zoom: 1 }, viewportController: null, cancelPointDrag: null };
+  _polygonDetailDraft = { formType, index, item, selectedPoint: 0, selectedSide: -1, distanceMode: false, selectedPoints: [], orientationSuggestions: [], orientationIndex: -1, orientationBasePoints: null, viewport: { zoom: 1 }, viewportController: null, cancelPointDrag: null, liveMeasurementTimer: null };
   document.getElementById('polygonDetailOverlay')?.remove();
   const overlay = document.createElement('div');
   overlay.id = 'polygonDetailOverlay';
   overlay.className = 'modal-overlay polygon-detail-overlay';
-  overlay.innerHTML = `<div class="modal polygon-detail-modal"><div class="modal-header"><h2>⬡ Polygon — Baris ${index + 1}</h2><button class="modal-close" onclick="closePolygonDetailEditor()">&times;</button></div><div class="modal-body">${polygonDetailEditorHtml(item)}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" onclick="closePolygonDetailEditor()">Batal</button><button type="button" class="btn btn-primary" onclick="savePolygonDetailEditor()">Simpan Polygon</button></div></div>`;
+  overlay.innerHTML = `<div class="modal polygon-detail-modal" role="dialog" aria-modal="true" aria-labelledby="polygonDetailTitle"><div class="modal-header"><h2 id="polygonDetailTitle">⬡ Polygon: Baris ${index + 1}</h2><button class="modal-close" onclick="closePolygonDetailEditor()" aria-label="Tutup editor Polygon">&times;</button></div><div class="modal-body">${polygonDetailEditorHtml(item)}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" onclick="closePolygonDetailEditor()">Batal</button><button type="button" class="btn btn-primary" onclick="savePolygonDetailEditor()">Simpan Polygon</button></div></div>`;
   document.body.appendChild(overlay);
-  requestAnimationFrame(installPolygonViewportInteractions);
+  requestAnimationFrame(() => {
+    installPolygonViewportInteractions();
+    overlay.querySelector('.modal-close')?.focus();
+  });
 }
 
 function closePolygonDetailEditor() {
   _polygonDetailDraft?.cancelPointDrag?.();
+  clearTimeout(_polygonDetailDraft?.liveMeasurementTimer);
   document.getElementById('polygonDetailOverlay')?.remove();
   _polygonDetailDraft = null;
 }
@@ -7993,12 +8627,35 @@ function stepPolygonOrientation(direction) {
 /** Caption: perubahan angka sisi menjalankan constraint solver lalu memindahkan fokus pilihan ke titik ujung. */
 function editPolygonSideLength(sideIndex, value) {
   if (!_polygonDetailDraft?.item) return;
+  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
   clearPolygonOrientationSuggestions();
   const result = VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, sideIndex, value);
   _polygonDetailDraft.selectedPoint = (Number(sideIndex) + 1) % VectorDesign.polygonRawPoints(_polygonDetailDraft.item).length;
   _polygonDetailDraft.selectedSide = Number(sideIndex) || 0;
   refreshPolygonDetailEditor();
   if (result.constraintError) toast(result.constraintError, 'error', 6500);
+}
+
+/** Caption: jeda singkat menjaga ketikan tetap lancar sambil memperbarui garis dan tekstur foto sebelum input selesai. */
+function previewPolygonSideLength(sideIndex, value) {
+  if (!_polygonDetailDraft?.item) return;
+  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
+  const target = Number(String(value).replace(',', '.'));
+  if (!(target > VectorDesign.POLYGON_TOLERANCE_CM)) return;
+  _polygonDetailDraft.liveMeasurementTimer = setTimeout(() => {
+    if (!_polygonDetailDraft?.item) return;
+    clearPolygonOrientationSuggestions();
+    const result = VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, sideIndex, target);
+    _polygonDetailDraft.selectedPoint = (Number(sideIndex) + 1) % VectorDesign.polygonRawPoints(_polygonDetailDraft.item).length;
+    _polygonDetailDraft.selectedSide = Number(sideIndex) || 0;
+    refreshPolygonDetailEditor();
+    if (result.constraintError) toast(result.constraintError, 'error', 6500);
+    requestAnimationFrame(() => {
+      const input = document.querySelector(`#polygonDetailOverlay [data-polygon-side-input="${Number(sideIndex) || 0}"]`);
+      input?.focus();
+      input?.setSelectionRange?.(input.value.length, input.value.length);
+    });
+  }, 180);
 }
 
 /** Caption: klik garis membuka satu angka saja; nilai pada sisi sebelumnya disimpan sebelum fokus berpindah. */
@@ -8052,12 +8709,33 @@ function selectPolygonDistancePoint(pointIndex) {
 /** Caption: angka pada garis merah langsung mengunci jarak ujung-ke-ujung dan menentukan sudut Polygon. */
 function editPolygonDistanceLength(firstIndex, secondIndex, rawValue) {
   if (!_polygonDetailDraft?.item) return;
+  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
   const value = Number(String(rawValue).replace(',', '.'));
   if (!(value > VectorDesign.POLYGON_TOLERANCE_CM)) return toast('Masukkan jarak lebih dari 0 cm.', 'error');
   clearPolygonOrientationSuggestions();
   const result = VectorDesign.applyPolygonDistanceConstraint(_polygonDetailDraft.item, firstIndex, secondIndex, value);
   refreshPolygonDetailEditor();
   if (result.constraintError) toast(result.constraintError, 'error', 6500);
+}
+
+/** Caption: diagonal memperbarui perspektif setelah jeda ketik tanpa menutup keyboard atau membuang pasangan titik aktif. */
+function previewPolygonDistanceLength(firstIndex, secondIndex, rawValue) {
+  if (!_polygonDetailDraft?.item) return;
+  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
+  const value = Number(String(rawValue).replace(',', '.'));
+  if (!(value > VectorDesign.POLYGON_TOLERANCE_CM)) return;
+  _polygonDetailDraft.liveMeasurementTimer = setTimeout(() => {
+    if (!_polygonDetailDraft?.item) return;
+    clearPolygonOrientationSuggestions();
+    const result = VectorDesign.applyPolygonDistanceConstraint(_polygonDetailDraft.item, firstIndex, secondIndex, value);
+    refreshPolygonDetailEditor();
+    if (result.constraintError) toast(result.constraintError, 'error', 6500);
+    requestAnimationFrame(() => {
+      const input = document.querySelector(`#polygonDetailOverlay [data-polygon-distance-input="${Number(firstIndex) || 0}:${Number(secondIndex) || 0}"]`);
+      input?.focus();
+      input?.setSelectionRange?.(input.value.length, input.value.length);
+    });
+  }, 180);
 }
 
 /** Caption: kunci dua titik hanya dapat dilepas lewat tombol agar ukuran tidak berubah tanpa sengaja. */
@@ -8174,10 +8852,40 @@ function beginPolygonPointDrag(event, pointIndex) {
   window.addEventListener('pointercancel', stop);
 }
 
+/** Caption: tombol panah memberi alternatif presisi untuk drag; Enter memilih titik saat mode diagonal aktif. */
+function movePolygonPointWithKeyboard(event, pointIndex) {
+  if (!_polygonDetailDraft?.item) return;
+  const index = Number(pointIndex) || 0;
+  if (_polygonDetailDraft.distanceMode && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    selectPolygonDistancePoint(index);
+    return;
+  }
+  const movement = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] }[event.key];
+  if (!movement) return;
+  event.preventDefault();
+  clearPolygonOrientationSuggestions();
+  const points = VectorDesign.polygonRawPoints(_polygonDetailDraft.item);
+  const point = points[index];
+  if (!point) return;
+  const step = event.shiftKey ? 1 : .1;
+  VectorDesign.applyPolygonPoint(_polygonDetailDraft.item,index,point[0]+(movement[0]*step),point[1]+(movement[1]*step));
+  _polygonDetailDraft.selectedPoint=index;
+  _polygonDetailDraft.selectedSide=-1;
+  refreshPolygonDetailEditor();
+  requestAnimationFrame(()=>document.querySelectorAll('#polygonDetailOverlay .polygon-point-hit')[index]?.focus());
+}
+
 /** Caption: Simpan menjadi satu-satunya commit koordinat draft ke baris Nota atau Penawaran. */
 function savePolygonDetailEditor() {
   if (!_polygonDetailDraft?.item) return;
   const { formType, index, item } = _polygonDetailDraft;
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
+  if (!measurement.complete) {
+    refreshPolygonDetailEditor();
+    return toast(`Lengkapi ${measurement.missingSideCount} rusuk dan ${measurement.missingDiagonalCount} diagonal lagi.`, 'error', 6500);
+  }
+  item.polygon_measurement_pending = false;
   const profile = syncPolygonTotals(item);
   if (!profile?.valid) {
     refreshPolygonDetailEditor();
@@ -8271,18 +8979,19 @@ function formHtml(j = {}) {
         <label style="font-weight:700">Detail Ukuran & Harga</label>
         <button type="button" class="btn btn-ghost btn-xs" onclick="openPriceModal()">Daftar Harga /m\u00B2</button>
       </div>
-      <div class="items-table-wrap">
-      <table class="items-table">
+      <div class="items-table-wrap item-order-table-wrap" tabindex="0" role="region" aria-label="Tabel ukuran dan harga, geser ke samping untuk melihat semua kolom">
+      <table class="items-table item-order-table">
         <thead><tr></tr></thead>
         <tbody id="itemRows"></tbody>
       </table>
       </div>
+      <p id="itemRowReorderStatus" class="item-row-reorder-status" role="status" aria-live="polite"></p>
       <div class="form-actions-line" style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:6px">
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" onclick="addItemRow()">+ Tambah Baris</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addStairItem('nota')" style="color:var(--cyan)" title="Tambah desain tangga bertingkat">+ Tambah Tangga</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addPolygonItem('nota')" style="color:#c084fc" title="Tambah bentuk bebas minimal tiga titik">+ Polygon</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="openPerspectiveReference('nota')" style="color:var(--cyan)" title="Buat mal dari foto dan ratakan menjadi tampak atas">+ Mal</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-mal" onclick="openPerspectiveReference('nota')" style="color:var(--cyan)" title="Buat mal persegi atau bentuk bebas dari foto">+ Mal</button>
           <input type="file" id="ocrCamera" accept="image/*" capture="environment" onchange="scanUkuran(this)" style="display:none">
           <input type="file" id="ocrGaleri" accept="image/*" onchange="scanUkuran(this)" style="display:none">
           <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrCamera').click()" style="color:var(--cyan)" title="Ambil foto langsung">&#128247; Kamera AI</button>
@@ -8532,10 +9241,12 @@ function itemNoteButton(formType, i, item) {
   </button>`;
 }
 
-/** Caption: ikon scanner menautkan baris ukuran dengan foto top view hasil koreksi perspektif. */
+/** Caption: ikon mal menautkan baris ukuran dengan top view atau foto acuan Polygon. */
 function perspectiveReferenceButton(formType, index, item) {
   if (!item?.perspective_reference_url) return '';
-  return `<button type="button" class="btn-note perspective-row-reference" onclick="openPerspectiveItemReference('${formType}',${index})" title="Buka gambar referensi top view" aria-label="Buka gambar referensi top view">▱</button>`;
+  const customShape = String(item.reference_transform || '').startsWith('photo-polygon-');
+  const label = customShape ? 'Buka foto acuan bentuk bebas' : 'Buka gambar referensi top view';
+  return `<button type="button" class="btn-note perspective-row-reference" onclick="openPerspectiveItemReference('${formType}',${index})" title="${label}" aria-label="${label}">▱</button>`;
 }
 
 function openPerspectiveItemReference(formType, index) {
@@ -8603,7 +9314,7 @@ function renderItemRows() {
     const hP = mob ? 'P' : 'Panjang';
     const hT = mob ? 'T' : 'Tinggi';
     const hTbl = mob ? 'Tbl' : 'Tebal';
-    thead.innerHTML = `<th class="col-fixed">No</th><th data-col="panjang">${hP}</th><th data-col="tinggi">${hT}</th><th>${hTbl}</th><th class="col-qty">Qty</th>${showOpsi ? '<th class="col-opsi">Opsi</th>' : ''}<th class="col-fixed th-pcs">Harga/pcs</th><th>Total</th><th class="col-m2">/m\u00B2</th><th class="col-fixed"></th>`;
+    thead.innerHTML = `<th class="col-order">No</th><th class="col-length" data-col="panjang">${hP}</th><th class="col-height" data-col="tinggi">${hT}</th><th class="col-thickness">${hTbl}</th><th class="col-qty">Qty</th>${showOpsi ? '<th class="col-opsi">Opsi</th>' : ''}<th class="col-fixed th-pcs">Harga/pcs</th><th class="col-total">Total</th><th class="col-m2">/m\u00B2</th><th class="col-fixed col-actions"></th>`;
   }
 
   tbody.innerHTML = formItems.map((item, i) => {
@@ -8631,22 +9342,23 @@ function renderItemRows() {
     const shapeHeightDisplay = shapeUsesEditor ? VectorDesign.stairDisplayValue(item.lebar) : (item.lebar || '');
     const shapeLengthTitle = polygon ? 'Kebutuhan bahan mengikuti bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AB' : 'Kebutuhan bahan mengikuti garis putus-putus');
     return `<tr data-item-index="${i}" data-item-type="${polygon ? 'polygon' : (stair ? 'tangga' : 'kotak')}">
-      <td class="col-fixed" style="text-align:center;color:var(--text3);font-size:.72rem">${i+1}</td>
-      <td class="${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
-      <td class="${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
-      <td class="${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateItemLive(${i},'tebal',this.value)" onblur="updateItem(${i},'tebal',this.value);autoPrice(${i});handleTebalApplyAll(${i},this.value,'nota')" placeholder="mm"></td>
+      <td class="col-order">${itemRowOrderButton('nota', i)}</td>
+      <td class="col-length ${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
+      <td class="col-height ${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
+      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateItemLive(${i},'tebal',this.value)" onblur="updateItem(${i},'tebal',this.value);autoPrice(${i});handleTebalApplyAll(${i},this.value,'nota')" placeholder="mm"></td>
       <td class="col-qty"><input type="number" value="${item.qty || 1}" min="1" oninput="updateItemLive(${i},'qty',this.value)" onblur="updateItem(${i},'qty',this.value)"></td>
       ${showOpsi ? `<td class="col-opsi"><select onchange="updateItem(${i},'opsi',this.value);autoPrice(${i})"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
       <td class="col-fixed col-pcs" style="text-align:right;padding:2px 3px;font-size:.73rem">${formatCurrency(pcsPrice)}</td>
-      <td class="row-total">${formatCurrency(item.total || 0)}</td>
+      <td class="col-total row-total">${formatCurrency(item.total || 0)}</td>
       <td class="col-m2"><input type="text" inputmode="numeric" value="${defPrice ? formatM2Display(defPrice) : ''}" data-price="${Number(defPrice) || 0}" onfocus="_m2Focus(this)" oninput="_m2Input(this)" onblur="_m2Blur(this,${i},'nota')" style="text-align:right;font-size:.7rem;color:${_m2Color}" placeholder="/m²" oncontextmenu="_m2ColorPick(event,this)"></td>
-      <td class="col-fixed"><div class="row-actions">${stairDetailButton('nota', i, item)}${polygonDetailButton('nota', i, item)}${perspectiveReferenceButton('nota', i, item)}${itemNoteButton('nota', i, item)}<button type="button" class="btn-rm" onclick="removeItemRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
+      <td class="col-fixed col-actions"><div class="row-actions">${stairDetailButton('nota', i, item)}${polygonDetailButton('nota', i, item)}${perspectiveReferenceButton('nota', i, item)}${itemNoteButton('nota', i, item)}<button type="button" class="btn-rm" onclick="removeItemRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
     </tr>`;
   }).join('');
   calcGrandTotal();
   attachHeaderFillEvents(tbody.closest('table'), 'nota');
   initSwapDrag();
-  // Auto-scale table to fit on mobile
+  initItemRowReorder(tbody, 'nota');
+  // Caption: HP mempertahankan target sentuh 44 px; tabel tetap tertahan di dalam wrapper yang dapat digulir.
   requestAnimationFrame(() => {
     const wrap = tbody.closest('.items-table-wrap');
     if (!wrap) return;
@@ -8656,7 +9368,7 @@ function renderItemRows() {
     wrap.style.setProperty('--tbl-scale', '1');
     const containerW = wrap.parentElement?.clientWidth || wrap.clientWidth;
     const tableW = tbl.scrollWidth;
-    if (tableW > containerW && containerW > 0) {
+    if (!mob && tableW > containerW && containerW > 0) {
       const scale = Math.max(0.5, containerW / tableW);
       wrap.style.setProperty('--tbl-scale', scale.toFixed(3));
     } else {
@@ -9174,6 +9886,34 @@ async function ocrDPWithOpenRouter(dataUrl) {
   return parseInt(data.nominal || 0, 10) || 0;
 }
 
+/** Caption pembayaran: satu pembaca nominal dipakai oleh DP awal dan pembayaran
+ * berikutnya agar urutan Tesseract serta fallback AI tidak berbeda. */
+async function readPaymentNominalFromImage(dataUrl, statusElementId = 'dpStatus') {
+  const statusElement = () => document.getElementById(statusElementId);
+  let nominal = 0;
+
+  try {
+    if (statusElement()) statusElement().textContent = 'Membaca dengan Tesseract.js...';
+    const text = await ocrWithTesseract(dataUrl);
+    console.log('[Pembayaran Tesseract raw]', text);
+    nominal = extractNominal(text);
+  } catch (error) {
+    console.warn('OCR pembayaran Tesseract gagal:', error);
+  }
+
+  if (nominal === 0) {
+    if (statusElement()) statusElement().textContent = 'Tesseract belum membaca nominal, mencoba AI...';
+    try {
+      nominal = await ocrDPWithOpenRouter(dataUrl);
+    } catch (error) {
+      if (error.message === 'SALDO_HABIS') throw error;
+      console.warn('OCR pembayaran AI gagal:', error);
+    }
+  }
+
+  return nominal;
+}
+
 function applyOcrSizesToTarget(target, sizes) {
   sizes = normalizeOcrSizeRows(sizes);
   if (!sizes.length) return 0;
@@ -9424,29 +10164,7 @@ async function scanDP(input, metode) {
   document.body.appendChild(ov);
 
   try {
-    let nominal = 0;
-
-    // Step 1: Tesseract.js (utama — bukti TF teks cetak)
-    try {
-      document.getElementById('dpStatus').textContent = 'Membaca dengan Tesseract.js...';
-      const text = await ocrWithTesseract(dataUrl);
-      console.log('[DP Tesseract raw]', text);
-      nominal = extractNominal(text);
-    } catch (e) { console.warn('DP Tesseract error:', e); }
-
-    // Step 2: Fallback GPT-4o Mini
-    if (nominal === 0) {
-      document.getElementById('dpStatus').textContent = 'Tesseract gagal, mencoba GPT-4o Mini...';
-      try {
-        nominal = await ocrDPWithOpenRouter(dataUrl);
-      } catch (e) {
-        if (e.message === 'SALDO_HABIS') {
-          toast('Saldo AI habis. Isi saldo AI dahulu', 'error', 5000);
-          return;
-        }
-        console.warn('DP OpenRouter error:', e);
-      }
-    }
+    const nominal = await readPaymentNominalFromImage(dataUrl, 'dpStatus');
 
     if (nominal > 0) {
       saveDPProof(dataUrl, 'transfer', nominal);
@@ -9455,7 +10173,9 @@ async function scanDP(input, metode) {
     }
   } catch (e) {
     console.error('DP scan error:', e);
-    toast('Error saat proses scan: ' + e.message, 'error');
+    toast(e.message === 'SALDO_HABIS'
+      ? 'Saldo AI habis. Isi saldo AI dahulu'
+      : 'Error saat proses scan: ' + e.message, 'error', 5000);
   } finally {
     document.getElementById('dpOverlay')?.remove();
   }
@@ -9578,8 +10298,8 @@ function onMaterialChange() {
 }
 
 // ===== IMAGE HANDLING =====
-/** Caption: hasil top view masuk ke gambar referensi sekaligus mengisi satu baris kotak dengan ukuran media nyata. */
-function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url) {
+/** Caption: hasil foto mengisi baris kotak lama atau Polygon tanpa membuat format ukuran baru. */
+function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url, geometry = {}) {
   const items = target === 'sq' ? qtItems : formItems;
   const width = PerspectiveCorrector.referenceDimension(widthCm);
   const height = PerspectiveCorrector.referenceDimension(heightCm);
@@ -9589,12 +10309,35 @@ function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url) {
     index = items.length - 1;
   }
   const item = items[index];
-  item.panjang = width;
-  item.lebar = height;
+  const customShape = geometry.shapeMode === 'polygon' && Array.isArray(geometry.polygonPointsCm);
+  if (customShape) {
+    item.jenis = 'polygon';
+    item.polygon_points = geometry.polygonPointsCm;
+    item.polygon_side_lengths = geometry.polygonPointsCm.map(() => null);
+    item.polygon_distance_constraints = [];
+    item.polygon_axis_constraints = [];
+    item.polygon_photo_reference_points = Array.isArray(geometry.referencePointsNormalized)
+      ? geometry.referencePointsNormalized.map(point => [Number(point?.[0]) || 0, Number(point?.[1]) || 0])
+      : [];
+    item.polygon_measurement_mode = 'photo-diagonal';
+    item.polygon_measurement_pending = true;
+    item.panjang = '';
+    item.lebar = '';
+    item.harga_pcs = 0;
+    item.total = 0;
+  } else {
+    item.panjang = width;
+    item.lebar = height;
+  }
   item.perspective_reference_url = url;
-  item.perspective_reference_width_cm = width;
-  item.perspective_reference_height_cm = height;
-  item.reference_transform = 'perspective-v1';
+  if (customShape) {
+    delete item.perspective_reference_width_cm;
+    delete item.perspective_reference_height_cm;
+  } else {
+    item.perspective_reference_width_cm = width;
+    item.perspective_reference_height_cm = height;
+  }
+  item.reference_transform = customShape ? 'photo-polygon-v3' : 'perspective-v1';
   if (target === 'sq') {
     if (parseFloat(item.tebal) > 0) autoQtPrice(index);
     else renderQtRows();
@@ -9606,12 +10349,14 @@ function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url) {
 }
 
 /** Caption: unggahan memakai endpoint referensi yang sudah diautentikasi dan tidak menyimpan blob sementara di Nota. */
-async function uploadPerspectiveReference(target, blob, widthCm, heightCm) {
+async function uploadPerspectiveReference(target, blob, widthCm, heightCm, shapeMode = 'rectangle') {
   const images = target === 'sq' ? _sqRefImages : formImages;
   if (images.length >= 5) throw new Error('Maksimal 5 gambar referensi. Hapus satu gambar terlebih dahulu.');
   const fieldName = target === 'sq' ? 'image' : 'file';
   const endpoint = target === 'sq' ? '/japi/upload-sq-ref' : '/upload-design-ref.php';
-  const safeSize = `${widthCm}x${heightCm}`.replace(/[^0-9x]+/g, '-');
+  const safeSize = shapeMode === 'polygon'
+    ? 'bentuk-bebas'
+    : `${widthCm}x${heightCm}`.replace(/[^0-9x]+/g, '-');
   const payload = new FormData();
   payload.append(fieldName, blob, `mal-top-view-${safeSize}.jpg`);
   const response = await fetch(endpoint, {
@@ -9621,26 +10366,31 @@ async function uploadPerspectiveReference(target, blob, widthCm, heightCm) {
   });
   let data = {};
   try { data = await response.json(); } catch (_) {}
-  if (!response.ok || data.error || data.success === false) throw new Error(data.error || 'Upload gambar top view gagal.');
+  if (!response.ok || data.error || data.success === false) throw new Error(data.error || 'Upload gambar mal gagal.');
   const url = target === 'sq' ? data.path : data.url;
-  if (!url) throw new Error('Server tidak mengembalikan URL gambar top view.');
+  if (!url) throw new Error('Server tidak mengembalikan URL gambar mal.');
   images.push(url);
   if (target === 'sq') renderQtRefImages();
   else renderImagePreviews();
   return url;
 }
 
-/** Caption: editor empat sudut dapat dipanggil dari Nota maupun Penawaran dengan hasil data yang sama. */
+/** Caption: satu editor melayani mal persegi dan bentuk bebas pada Nota maupun Penawaran. */
 function openPerspectiveReference(target = 'nota') {
   if (!window.PerspectiveCorrector) return toast('Modul koreksi perspektif belum termuat.', 'error');
   const images = target === 'sq' ? _sqRefImages : formImages;
   if (images.length >= 5) return toast('Maksimal 5 gambar referensi. Hapus satu gambar terlebih dahulu.', 'error');
   PerspectiveCorrector.openEditor({
-    title: target === 'sq' ? 'Koreksi Perspektif Referensi Penawaran' : 'Koreksi Perspektif Referensi Nota',
-    onComplete: async ({ blob, widthCm, heightCm }) => {
-      const url = await uploadPerspectiveReference(target, blob, widthCm, heightCm);
-      const index = applyPerspectiveReferenceToRow(target, widthCm, heightCm, url);
-      toast(`Top view tersimpan · ukuran ${widthCm} × ${heightCm} cm masuk Baris ${index + 1}.`, 'success', 5000);
+    title: target === 'sq' ? 'Mal dari Foto untuk Penawaran' : 'Mal dari Foto untuk Nota',
+    onComplete: async ({ blob, widthCm, heightCm, ...geometry }) => {
+      const url = await uploadPerspectiveReference(target, blob, widthCm, heightCm, geometry.shapeMode);
+      const index = applyPerspectiveReferenceToRow(target, widthCm, heightCm, url, geometry);
+      if (geometry.shapeMode === 'polygon') {
+        toast(`Sketsa ${geometry.polygonPointsCm.length} titik masuk Baris ${index + 1}. Ukur seluruh rusuk dan diagonal pengunci.`, 'success', 6000);
+        setTimeout(() => openPolygonDetailEditor(target, index), 0);
+      } else {
+        toast(`Top view tersimpan · ukuran ${widthCm} × ${heightCm} cm masuk Baris ${index + 1}.`, 'success', 5000);
+      }
     },
   });
 }
@@ -11797,7 +12547,10 @@ function hydrateDetailVoucherAction(job) {
   apiFetch(`${API_REVIEW_VOUCHERS}?job_id=${encodeURIComponent(job.id)}`)
     .then(context => {
       const target = document.getElementById(`detailVoucherAction_${job.id}`);
-      if (target && currentDetailJobId === job.id) target.innerHTML = reviewVoucherActionButton(job, context);
+      if (target && currentDetailJobId === job.id) {
+        target.innerHTML = reviewVoucherActionButton(job, context);
+        window.BcmJobActionLayout?.syncRow(target.closest('.job-action-row'));
+      }
     })
     .catch(error => console.warn('State voucher gagal dimuat:', error));
 }
@@ -12217,7 +12970,7 @@ async function openDetail(id) {
         return btns.length ? `<div class="job-action-row job-action-row-send">${btns.join('')}</div>` : '';
       })()}
       <div class="job-action-row job-action-row-edit">
-        <span id="detailVoucherAction_${j.id}"></span>
+        <span class="job-action-slot" id="detailVoucherAction_${j.id}"></span>
         ${canSeeFinance() && isMyJob(j) && j.status !== 'SELESAI' ? `<button class="btn btn-ghost btn-sm" onclick="closeModal();openExtraChargeModal(${j.id})">+ Biaya Tambahan</button>` : ''}
         ${canEditJob(j) && getJobRole() !== 'job_produksi' && getJobRole() !== 'job_finishing' ? `<button class="btn btn-primary" onclick="closeModal();openEdit(${j.id})">Edit</button>` : ''}
         <button class="btn btn-soft-red" onclick="closeModal()">Keluar</button>
@@ -12227,6 +12980,7 @@ async function openDetail(id) {
   // Caption penggantian atomik: bila operator sudah menutup loading, detail tidak boleh muncul kembali sendiri.
   if (!detailOverlay?.isConnected) return;
   detailOverlay.innerHTML = detailHtml;
+  window.BcmJobActionLayout?.sync(detailOverlay);
 
   // Caption hidrasi bertahap: komponen opsional boleh lambat/gagal tanpa
   // mengembalikan kartu utama ke keadaan loading.
@@ -12489,7 +13243,10 @@ async function loadSubmissionsPanel(jobId, jobStatus) {
       }
     });
     const designRow = document.getElementById('designActionRow_' + jobId);
-    if (designRow && hasDesignAction) designRow.style.display = 'grid';
+    if (designRow && hasDesignAction) {
+      designRow.style.display = 'grid';
+      window.BcmJobActionLayout?.syncRow(designRow);
+    }
 
     el.innerHTML = subs.map(s => {
       const dt = new Date(s.submitted_at);
@@ -13059,26 +13816,38 @@ async function saveExtraCharges(jobId, sourceButton = null) {
 }
 
 let _paymentProofInputId = '';
+let _paymentProofPreviewUrl = '';
 function setPaymentProof(input) {
   const file = input?.files?.[0];
-  if (!file) return;
+  if (!file) return null;
   _paymentProofInputId = input.id;
   const otherId = input.id === 'payProofCamera' ? 'payProofGallery' : 'payProofCamera';
   const other = document.getElementById(otherId);
   if (other) other.value = '';
   const nameEl = document.getElementById('payProofName');
   if (nameEl) nameEl.textContent = file.name || 'Foto dipilih';
+  if (_paymentProofPreviewUrl) URL.revokeObjectURL(_paymentProofPreviewUrl);
+  _paymentProofPreviewUrl = URL.createObjectURL(file);
+  const preview = document.getElementById('payProofPreview');
+  if (preview) {
+    preview.innerHTML = `<button type="button" class="payment-proof-preview-button" aria-label="Perbesar bukti pembayaran" onclick="openLightbox(this.querySelector('img').src)" style="display:block;padding:0;border:0;background:none;cursor:pointer"><img src="${attrEsc(_paymentProofPreviewUrl)}" alt="Pratinjau bukti pembayaran" style="display:block;width:58px;height:58px;object-fit:cover;border-radius:6px;border:1px solid var(--bg3)"></button>`;
+  }
   const clearBtn = document.getElementById('payProofClear');
   if (clearBtn) clearBtn.style.display = 'inline-flex';
+  return file;
 }
 function clearPaymentProof() {
   _paymentProofInputId = '';
+  if (_paymentProofPreviewUrl) URL.revokeObjectURL(_paymentProofPreviewUrl);
+  _paymentProofPreviewUrl = '';
   ['payProofGallery', 'payProofCamera'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
   const nameEl = document.getElementById('payProofName');
   if (nameEl) nameEl.textContent = 'Belum ada file';
+  const preview = document.getElementById('payProofPreview');
+  if (preview) preview.innerHTML = '';
   const clearBtn = document.getElementById('payProofClear');
   if (clearBtn) clearBtn.style.display = 'none';
 }
@@ -13090,14 +13859,57 @@ function getPaymentProofFile() {
     || null;
 }
 
+/** Caption pembayaran lanjutan: bukti transfer langsung dibaca seperti DP
+ * awal, sedangkan bukti tunai tetap memakai nominal manual yang dapat dikoreksi. */
+async function scanAdditionalPayment(input) {
+  const file = setPaymentProof(input);
+  if (!file) return;
+  const method = document.getElementById('payMethod')?.value || 'transfer';
+  const amountInput = document.getElementById('payAmount');
+  if (method !== 'transfer') {
+    toast('Foto tunai siap. Isi atau periksa nominal pembayaran.', 'info');
+    amountInput?.focus();
+    return;
+  }
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'additionalPaymentOcrOverlay';
+  overlay.innerHTML = `<div role="status" aria-live="polite" style="background:var(--bg2);border-radius:var(--radius);padding:32px 40px;text-align:center;margin-top:20vh">
+    <div class="spinner" style="margin:0 auto 16px"></div>
+    <div id="additionalPaymentOcrStatus" style="color:var(--text2);font-size:.9rem">Membaca bukti transfer...</div>
+  </div>`;
+  document.body.appendChild(overlay);
+
+  try {
+    const dataUrl = await resizeForOCR(file);
+    const nominal = await readPaymentNominalFromImage(dataUrl, 'additionalPaymentOcrStatus');
+    if (nominal > 0) {
+      if (amountInput) amountInput.value = nominal.toLocaleString('id-ID');
+      toast(`Nominal terbaca: ${formatCurrency(nominal)}. Periksa sebelum simpan.`, 'success', 5000);
+    } else {
+      toast('Nominal belum terbaca. Foto tetap dipilih, isi nominal secara manual.', 'warning', 6000);
+      amountInput?.focus();
+    }
+  } catch (error) {
+    const message = error.message === 'SALDO_HABIS'
+      ? 'Saldo AI habis. Foto tetap dipilih, isi nominal secara manual.'
+      : 'Nominal belum terbaca. Foto tetap dipilih, isi nominal secara manual.';
+    toast(message, 'warning', 6000);
+    amountInput?.focus();
+  } finally {
+    overlay.remove();
+  }
+}
+
 function openAddPaymentModal(jobId) {
-  _paymentProofInputId = '';
+  clearPaymentProof();
   paymentMutationKey = mutationIdempotencyKey(`payment-create-${jobId}`);
   const j = jobs.find(x => x.id === jobId);
   const grand = (parseFloat(j?.total_price)||0) - (parseFloat(j?.diskon)||0);
   const sisa = Math.max(0, grand - (parseFloat(j?.dp_amount)||0));
-  openModal(`<div class="modal" style="max-width:420px">
-    <div class="modal-header"><h2>+ Tambah Pembayaran</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+  openModal(`<div class="modal payment-entry-modal" style="max-width:420px">
+    <div class="modal-header"><h2>+ Tambah Pembayaran</h2><button class="modal-close" onclick="clearPaymentProof();closeModal()">&times;</button></div>
     <div class="modal-body">
       <div style="font-size:.82rem;color:var(--text2);margin-bottom:12px"><strong>${esc(j?.order_number||'')}</strong> — ${esc(j?.customer_name||'')}
         <div style="font-size:.75rem;color:var(--text3);margin-top:4px">Sisa: <strong style="color:var(--red)">${formatCurrency(sisa)}</strong></div>
@@ -13106,19 +13918,22 @@ function openAddPaymentModal(jobId) {
       <div class="form-group"><label>Metode</label><select id="payMethod"><option value="transfer">Transfer</option><option value="tunai">Tunai</option></select></div>
       <div class="form-group">
         <label>Bukti (foto opsional)</label>
-        <input id="payProofGallery" type="file" accept="image/*" onchange="setPaymentProof(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
-        <input id="payProofCamera" type="file" accept="image/*" capture="environment" onchange="setPaymentProof(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+        <input id="payProofGallery" type="file" accept="image/*" tabindex="-1" aria-describedby="payProofHelp" onchange="scanAdditionalPayment(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+        <input id="payProofCamera" type="file" accept="image/*" capture="environment" tabindex="-1" aria-describedby="payProofHelp" onchange="scanAdditionalPayment(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <label for="payProofGallery" class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer">🖼 Galeri</label>
-          <label for="payProofCamera" class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer">📷 Kamera</label>
-          <button type="button" class="btn btn-ghost btn-sm" id="payProofClear" onclick="clearPaymentProof()" style="display:none">Hapus</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('payProofGallery').click()" style="min-height:44px">🖼 Galeri</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('payProofCamera').click()" style="min-height:44px">📷 Kamera</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="payProofClear" onclick="clearPaymentProof()" style="display:none;min-height:44px">Hapus</button>
         </div>
-        <div id="payProofName" style="font-size:.72rem;color:var(--text3);margin-top:6px">Belum ada file</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <div id="payProofPreview" style="flex:0 0 auto"></div>
+          <div><div id="payProofName" style="font-size:.72rem;color:var(--text2)">Belum ada file</div><div id="payProofHelp" style="font-size:.68rem;color:var(--text2);margin-top:2px">Transfer dibaca otomatis. Nominal tetap dapat dikoreksi.</div></div>
+        </div>
       </div>
       <div class="form-group"><label>Catatan (opsional)</label><input id="payNotes" type="text" placeholder="Misal: DP ke-2"></div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" onclick="closeModal()">Batal</button>
+      <button class="btn btn-ghost" onclick="clearPaymentProof();closeModal()">Batal</button>
       <button class="btn btn-primary" onclick="submitPayment(${jobId},this)">Simpan</button>
     </div>
   </div>`, true);
@@ -13152,6 +13967,7 @@ async function submitPayment(jobId, sourceButton = null) {
     }).then(r => r.json());
     if (res.error) throw new Error(res.error);
     closeModal();
+    clearPaymentProof();
     paymentMutationKey = '';
     clearMutationRetryKey(lockKey);
     const allocs = res.allocation?.allocations || [];
@@ -14706,7 +15522,8 @@ async function _loadApprovedDesign(job) {
 }
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.getElementById('stairDetailOverlay')) closeStairDetailEditor();
+  if (e.key === 'Escape' && document.getElementById('polygonDetailOverlay')) closePolygonDetailEditor();
+  else if (e.key === 'Escape' && document.getElementById('stairDetailOverlay')) closeStairDetailEditor();
   else if (e.key === 'Escape' && !closeLightbox()) closeModal();
   if (e.key === 'n' && e.ctrlKey) { e.preventDefault(); openAddModal(); }
 });
@@ -15049,14 +15866,24 @@ async function showCustomerRequests(opts = {}) {
   activeStatusFilter = 'SQ_CUSTOMER_REQUEST';
   activeJobListContext = { type: 'customer-requests' };
   document.querySelectorAll('.legend-item').forEach(element => element.classList.toggle('active', element.dataset.status === 'SQ_CUSTOMER_REQUEST'));
-  const rows = await loadCustomerRequests('SUBMITTED');
-  panel.innerHTML = `<div class="job-list-panel">
-    <div class="job-list-header"><h3 style="color:#38bdf8">📨 Form Pelanggan <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${rows.length})</span></h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="openCustomerCameraViewer()">📷 Lihat Kamera</button><button class="btn btn-ghost btn-sm" onclick="openCustomerFormLinkModal()">Salin Link</button><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div></div>
-    <div class="job-list-body">${rows.length ? rows.map(customerRequestCard).join('') : '<div style="padding:24px;text-align:center;color:var(--text3)">Belum ada formulir pelanggan yang menunggu harga.</div>'}</div>
-  </div>`;
-  if (opts.preserveScroll) {
-    const list = panel.querySelector('.job-list-body'); if (list) list.scrollTop = previousScroll;
-  } else scrollToJobList();
+  if (!opts.preserveScroll) renderJobListLoading('📨 Form Pelanggan', '#38bdf8');
+  try {
+    const rows = await loadCustomerRequests('SUBMITTED', { throwOnError: true });
+    if (activeJobListContext?.type !== 'customer-requests') return;
+    panel.innerHTML = `<div class="job-list-panel">
+      <div class="job-list-header"><h3 style="color:#38bdf8">📨 Form Pelanggan <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${rows.length})</span></h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="openCustomerCameraViewer()">📷 Lihat Kamera</button><button class="btn btn-ghost btn-sm" onclick="openCustomerFormLinkModal()">Salin Link</button><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div></div>
+      <div class="job-list-body">${rows.length ? rows.map(customerRequestCard).join('') : '<div class="job-list-state">Belum ada formulir pelanggan yang menunggu harga.</div>'}</div>
+    </div>`;
+    if (opts.preserveScroll) {
+      const list = panel.querySelector('.job-list-body'); if (list) list.scrollTop = previousScroll;
+    } else scrollToJobList();
+  } catch (error) {
+    if (activeJobListContext?.type !== 'customer-requests') return;
+    panel.innerHTML = `<div class="job-list-panel">
+      <div class="job-list-header"><h3 style="color:#38bdf8">📨 Form Pelanggan</h3><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div>
+      <div class="job-list-body job-list-state is-error" role="alert">Gagal memuat Form Pelanggan. ${esc(error.message)}<br><button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="showCustomerRequests()">Coba lagi</button></div>
+    </div>`;
+  }
 }
 
 /** Caption: tabel detail hanya menunjukkan ukuran mentah pelanggan, tanpa kolom nominal. */
@@ -15219,12 +16046,13 @@ function openQuotationModal(sq, options = {}) {
               <button type="button" class="btn btn-ghost btn-xs" onclick="openPriceModal()">Daftar Harga /m\u00B2</button>
             </div>
           </div>
-          <div class="items-table-wrap">
-          <table class="items-table">
+          <div class="items-table-wrap item-order-table-wrap" tabindex="0" role="region" aria-label="Tabel ukuran dan harga, geser ke samping untuk melihat semua kolom">
+          <table class="items-table item-order-table">
             <thead><tr></tr></thead>
             <tbody id="qtRows"></tbody>
           </table>
           </div>
+          <p id="qtRowReorderStatus" class="item-row-reorder-status" role="status" aria-live="polite"></p>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:6px">
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
               <details id="qtSizeMenu" style="position:relative">
@@ -15233,7 +16061,7 @@ function openQuotationModal(sq, options = {}) {
                   <button type="button" class="btn btn-ghost btn-sm" onclick="addQtRow();this.closest('details').removeAttribute('open')" style="justify-content:flex-start">+ Kotak</button>
                   <button type="button" class="btn btn-ghost btn-sm" onclick="addStairItem('sq');this.closest('details').removeAttribute('open')" style="justify-content:flex-start;color:var(--cyan)" title="Tambah desain tangga bertingkat">+ Tangga</button>
                   <button type="button" class="btn btn-ghost btn-sm" onclick="addPolygonItem('sq');this.closest('details').removeAttribute('open')" style="justify-content:flex-start;color:#c084fc" title="Tambah bentuk bebas minimal tiga titik">+ Polygon</button>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="openPerspectiveReference('sq');this.closest('details').removeAttribute('open')" style="justify-content:flex-start;color:var(--cyan)" title="Buat mal dari foto dan ratakan menjadi tampak atas">+ Mal</button>
+                  <button type="button" class="btn btn-ghost btn-sm btn-mal" onclick="openPerspectiveReference('sq');this.closest('details').removeAttribute('open')" style="justify-content:flex-start;color:var(--cyan)" title="Buat mal persegi atau bentuk bebas dari foto">+ Mal</button>
                 </div>
               </details>
               <button type="button" class="btn btn-ghost btn-sm" onclick="showExtraChargesPanel('sq')" title="Tambah ongkir, bending, atau biaya lain">+ Biaya Tambahan</button>
@@ -15364,7 +16192,7 @@ function renderQtRows() {
   const thead = tbody.closest('table')?.querySelector('thead tr');
   if (thead) {
     const hP = mob ? 'P' : 'Panjang'; const hT = mob ? 'T' : 'Tinggi'; const hTbl = mob ? 'Tbl' : 'Tebal';
-    thead.innerHTML = `<th class="col-fixed">No</th><th data-col="panjang">${hP}</th><th data-col="tinggi">${hT}</th><th>${hTbl}</th><th class="col-qty">Qty</th>${showOpsi ? '<th class="col-opsi">Opsi</th>' : ''}<th class="col-fixed th-pcs">Harga/pcs</th><th>Total</th><th class="col-m2">/m\u00B2</th><th class="col-fixed"></th>`;
+    thead.innerHTML = `<th class="col-order">No</th><th class="col-length" data-col="panjang">${hP}</th><th class="col-height" data-col="tinggi">${hT}</th><th class="col-thickness">${hTbl}</th><th class="col-qty">Qty</th>${showOpsi ? '<th class="col-opsi">Opsi</th>' : ''}<th class="col-fixed th-pcs">Harga/pcs</th><th class="col-total">Total</th><th class="col-m2">/m\u00B2</th><th class="col-fixed col-actions"></th>`;
   }
 
   tbody.innerHTML = qtItems.map((item, i) => {
@@ -15392,21 +16220,22 @@ function renderQtRows() {
     const shapeHeightDisplay = shapeUsesEditor ? VectorDesign.stairDisplayValue(item.lebar) : (item.lebar || '');
     const shapeLengthTitle = polygon ? 'Kebutuhan bahan mengikuti bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AB' : 'Kebutuhan bahan mengikuti garis putus-putus');
     return `<tr data-item-index="${i}" data-item-type="${polygon ? 'polygon' : (stair ? 'tangga' : 'kotak')}">
-      <td class="col-fixed" style="text-align:center;color:var(--text3);font-size:.72rem">${i+1}</td>
-      <td class="${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
-      <td class="${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
-      <td class="${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateQtLive(${i},'tebal',this.value)" onblur="updateQtItem(${i},'tebal',this.value);autoQtPrice(${i});handleTebalApplyAll(${i},this.value,'sq')" placeholder="mm"></td>
+      <td class="col-order">${itemRowOrderButton('sq', i)}</td>
+      <td class="col-length ${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
+      <td class="col-height ${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
+      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateQtLive(${i},'tebal',this.value)" onblur="updateQtItem(${i},'tebal',this.value);autoQtPrice(${i});handleTebalApplyAll(${i},this.value,'sq')" placeholder="mm"></td>
       <td class="col-qty"><input type="number" value="${item.qty || 1}" min="1" oninput="updateQtLive(${i},'qty',this.value)" onblur="updateQtItem(${i},'qty',this.value)"></td>
       ${showOpsi ? `<td class="col-opsi"><select onchange="updateQtItem(${i},'opsi',this.value);autoQtPrice(${i})"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
       <td class="col-fixed col-pcs" style="text-align:right;padding:2px 3px;font-size:.73rem">${formatCurrency(pcsPrice)}</td>
-      <td class="row-total">${formatCurrency(item.total || 0)}</td>
+      <td class="col-total row-total">${formatCurrency(item.total || 0)}</td>
       <td class="col-m2"><input type="text" inputmode="numeric" value="${defPrice ? formatM2Display(defPrice) : ''}" data-price="${Number(defPrice) || 0}" onfocus="_m2Focus(this)" oninput="_m2Input(this)" onblur="_m2Blur(this,${i},'sq')" style="text-align:right;font-size:.7rem;color:${_m2Color}" placeholder="/m²" oncontextmenu="_m2ColorPick(event,this)"></td>
-      <td class="col-fixed"><div class="row-actions">${stairDetailButton('sq', i, item)}${polygonDetailButton('sq', i, item)}${perspectiveReferenceButton('sq', i, item)}${itemNoteButton('sq', i, item)}<button type="button" class="btn-rm" onclick="removeQtRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
+      <td class="col-fixed col-actions"><div class="row-actions">${stairDetailButton('sq', i, item)}${polygonDetailButton('sq', i, item)}${perspectiveReferenceButton('sq', i, item)}${itemNoteButton('sq', i, item)}<button type="button" class="btn-rm" onclick="removeQtRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
     </tr>`;
   }).join('');
   calcQtTotal();
   attachHeaderFillEvents(tbody.closest('table'), 'sq');
   initSwapDrag();
+  initItemRowReorder(tbody, 'sq');
   requestAnimationFrame(() => {
     const wrap = tbody.closest('.items-table-wrap');
     if (!wrap) return;
@@ -15415,7 +16244,7 @@ function renderQtRows() {
     wrap.style.setProperty('--tbl-scale', '1');
     const containerW = wrap.parentElement?.clientWidth || wrap.clientWidth;
     const tableW = tbl.scrollWidth;
-    if (tableW > containerW && containerW > 0) {
+    if (!mob && tableW > containerW && containerW > 0) {
       wrap.style.setProperty('--tbl-scale', Math.max(0.5, containerW / tableW).toFixed(3));
     } else { wrap.style.setProperty('--tbl-scale', '1'); }
   });
@@ -15540,22 +16369,29 @@ function autoQtPrice(i) {
   const price = lookupPrice(mat, parseFloat(it.tebal), tipe, getMotifLevel());
   if (price) { it.harga_m2 = price; updateQtItem(i, 'harga_m2', price); }
 }
-function syncQtPriceInputs() {
-  const rows = document.querySelectorAll('#qtRows > tr[data-item-index]');
+/** Caption: harga yang sedang diketik disalin ke model sebelum urutan baris atau dokumen disimpan. */
+function syncMainItemPriceInputs(formType) {
+  const isSq = formType === 'sq';
+  const items = isSq ? qtItems : formItems;
+  const tbodyId = isSq ? 'qtRows' : 'itemRows';
+  const rows = document.querySelectorAll(`#${tbodyId} > tr[data-item-index]`);
   if (rows.length) {
     rows.forEach(row => {
       const i = Number(row.dataset.itemIndex);
-      if (!Number.isInteger(i) || !qtItems[i]) return;
+      if (!Number.isInteger(i) || !items[i]) return;
       const input = row.querySelector('.col-m2 input');
       // Caption: simpan memakai nominal asli dari model/data-price, bukan teks singkat yang mungkin tampak di layar.
-      const currentPrice = parseFloat(qtItems[i].harga_m2) || itemM2Price(qtItems[i]);
+      const currentPrice = parseFloat(items[i].harga_m2) || itemM2Price(items[i]);
       const m2 = readM2InputPrice(input, currentPrice);
-      if (m2 > 0) qtItems[i].harga_m2 = m2;
-      qtItems[i].harga_pcs = Math.round(itemAreaM2(qtItems[i]) * m2);
-      qtItems[i].total = Math.round((qtItems[i].harga_pcs || 0) * itemQty(qtItems[i]));
+      if (m2 > 0) items[i].harga_m2 = m2;
+      items[i].harga_pcs = Math.round(itemAreaM2(items[i]) * m2);
+      items[i].total = Math.round((items[i].harga_pcs || 0) * itemQty(items[i]));
     });
   }
 }
+
+/** Caption: nama lama dipertahankan agar alur simpan SQ tetap kompatibel. */
+function syncQtPriceInputs() { syncMainItemPriceInputs('sq'); }
 function calcQtTotal() {
   const subTotal = itemSubtotal(qtItems);
   const total = orderSubtotal(qtItems, qtExtraCharges);
@@ -15683,40 +16519,26 @@ async function saveSQ() {
   }
 }
 
-function showSQByStatus(sqStatusId, opts = {}) {
-  if (sqStatusId === 'SQ_JOB_REQUEST') {
-    showAssistantJobRequests(opts);
-    return;
-  }
-  if (sqStatusId === 'SQ_EXTERNAL_JOB') {
-    showExternalJobRequests(opts);
-    return;
-  }
-  const sqSt = SQ_STATUSES.find(s => s.id === sqStatusId);
-  if (!sqSt) return;
+/** Caption renderer SQ: status kosong hanya ditampilkan setelah request status selesai dengan sukses. */
+function renderSQStatusList(sqSt, rows, opts = {}) {
   const panel = document.getElementById('jobListPanel');
   const prevScrollTop = panel?.querySelector('.job-list-body')?.scrollTop || 0;
-  activeStatusFilter = sqStatusId;
-  activeJobListContext = { type: 'sq-status', statusId: sqStatusId };
-  document.querySelectorAll('.legend-item').forEach(el => el.classList.toggle('active', el.dataset.status === sqStatusId));
-  const dbStatus = sqSt.dbId;
-  const matched = sqList.filter(sq => sq.status === dbStatus);
+  const rangeLabel = RANGES.find(range => range.id === currentRange)?.label || 'rentang aktif';
   let html = `<div class="job-list-panel">
     <div class="job-list-header">
-      <h3 style="color:${sqSt.color}">${sqSt.icon} ${sqSt.label} <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${matched.length})</span></h3>
+      <h3 style="color:${sqSt.color}">${sqSt.icon} ${sqSt.label} <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${rows.length})</span></h3>
       <button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button>
     </div><div class="job-list-body">`;
-  if (matched.length === 0) {
-    html += '<div style="padding:24px;text-align:center;color:var(--text3)">Tidak ada quotation di status ini</div>';
+  if (rows.length === 0) {
+    html += `<div class="job-list-state">Tidak ada ${sqSt.label} pada rentang ${rangeLabel}.</div>`;
   }
-	  matched.forEach(sq => {
-	    const total = parseFloat(sq.total_price) || 0;
-	    const diskon = parseFloat(sq.diskon) || 0;
-	    const netTotal = netAfterDiscount(total, diskon);
-        const extraCharges = parseExtraCharges(sq.extra_charges || []);
-	    const rawDate = (sq.createdAt || '').split(' ')[0];
-	    const date = rawDate ? formatDate(rawDate) : '-';
-        const salesInfo = sq.assist_for_sales ? `${sq.sales_name || sq.assistant_name || '-'} \u2192 ${sq.assist_for_sales}` : (sq.sales_name || '');
+  rows.forEach(sq => {
+    const total = parseFloat(sq.total_price) || 0;
+    const diskon = parseFloat(sq.diskon) || 0;
+    const netTotal = netAfterDiscount(total, diskon);
+    const rawDate = (sq.createdAt || '').split(' ')[0];
+    const date = rawDate ? formatDate(rawDate) : '-';
+    const salesInfo = sq.assist_for_sales ? `${sq.sales_name || sq.assistant_name || '-'} \u2192 ${sq.assist_for_sales}` : (sq.sales_name || '');
     html += `<div class="job-item" onclick="openSQDetail(${sq.id})">
       <div class="ji-color" style="background:${sqSt.color}"></div>
       <div class="ji-main">
@@ -15726,9 +16548,9 @@ function showSQByStatus(sqStatusId, opts = {}) {
       <div class="ji-right">
         <div>
           <div style="font-size:.75rem;color:var(--text3)">${date}</div>
-	          ${netTotal > 0 ? `<div style="font-size:.8rem;font-weight:600;color:var(--yellow)">${formatCurrency(netTotal)}</div>` : ''}
-	          ${diskon > 0 ? `<div style="font-size:.68rem;color:var(--green)">Diskon ${formatCurrency(diskon)}</div>` : ''}
-	        </div>
+          ${netTotal > 0 ? `<div style="font-size:.8rem;font-weight:600;color:var(--yellow)">${formatCurrency(netTotal)}</div>` : ''}
+          ${diskon > 0 ? `<div style="font-size:.68rem;color:var(--green)">Diskon ${formatCurrency(diskon)}</div>` : ''}
+        </div>
       </div>
     </div>`;
   });
@@ -15739,6 +16561,37 @@ function showSQByStatus(sqStatusId, opts = {}) {
     if (body) body.scrollTop = prevScrollTop;
   } else {
     scrollToJobList();
+  }
+}
+
+/** Caption state SQ: klik selalu mendapat loading, hasil, atau error yang dapat dicoba ulang. */
+async function showSQByStatus(sqStatusId, opts = {}) {
+  if (sqStatusId === 'SQ_JOB_REQUEST') {
+    return showAssistantJobRequests(opts);
+  }
+  if (sqStatusId === 'SQ_EXTERNAL_JOB') {
+    return showExternalJobRequests(opts);
+  }
+  const sqSt = SQ_STATUSES.find(s => s.id === sqStatusId);
+  if (!sqSt) return;
+  const panel = document.getElementById('jobListPanel');
+  activeStatusFilter = sqStatusId;
+  activeJobListContext = { type: 'sq-status', statusId: sqStatusId };
+  document.querySelectorAll('.legend-item').forEach(el => el.classList.toggle('active', el.dataset.status === sqStatusId));
+  if (!opts.preserveScroll) renderJobListLoading(`${sqSt.icon} ${sqSt.label}`, sqSt.color);
+  try {
+    const rows = await loadSQStatusList(sqStatusId, { force: !!opts.force });
+    if (activeJobListContext?.type !== 'sq-status' || activeJobListContext.statusId !== sqStatusId) return;
+    renderSQStatusList(sqSt, rows, opts);
+  } catch (error) {
+    if (activeJobListContext?.type !== 'sq-status' || activeJobListContext.statusId !== sqStatusId) return;
+    panel.innerHTML = `<div class="job-list-panel">
+      <div class="job-list-header"><h3 style="color:${sqSt.color}">${sqSt.icon} ${sqSt.label}</h3><button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div>
+      <div class="job-list-body job-list-state is-error" role="alert">
+        Gagal memuat daftar ${sqSt.label}. ${esc(error.message)}<br>
+        <button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="showSQByStatus('${sqStatusId}', { force: true })">Coba lagi</button>
+      </div>
+    </div>`;
   }
 }
 
@@ -15815,7 +16668,13 @@ async function approveAssistantJobRequest(id, targetSales) {
     refreshOpenJobList();
     if (document.querySelector('.modal-overlay')) closeModal();
   } catch (e) {
-    toast('Gagal ACC: ' + e.message, 'error');
+    const isStateConflict = e.status === 409 || e.status === 422;
+    toast((isStateConflict ? 'Pengajuan tidak dapat diproses: ' : 'Gagal ACC: ') + e.message,
+      isStateConflict ? 'warning' : 'error', isStateConflict ? 6500 : 4000);
+    if (isStateConflict) {
+      await Promise.all([loadAssistantJobRequests(), loadStats(), loadSQList()]);
+      refreshOpenJobList();
+    }
   } finally {
     releaseActionLock(lockKey);
   }
@@ -16519,7 +17378,8 @@ async function editSQ(id) {
 }
 
 async function convertSQtoNota(id) {
-  const sq = sqList.find(s => s.id === id) || await apiFetch(`${API_SQ}/${id}`);
+  // Caption detail SQ: konversi selalu membaca dokumen penuh karena kartu status hanya membawa data ringkas.
+  const sq = await apiFetch(`${API_SQ}/${id}`);
   if (!sq) { toast('Quotation tidak ditemukan', 'error'); return; }
 
   editingJobId = 0;
@@ -16568,7 +17428,8 @@ async function saveNewFromSQ(sqId, sourceButton = null) {
   if (!claimActionLock(lockKey, 'Nota dari SQ ini sedang dibuat...', sourceButton, 'Menyimpan...')) return;
   const data = getFormData(false);
   try {
-    const sourceSQ = sqList.find(s => s.id === sqId) || await apiFetch(`${API_SQ}/${sqId}`);
+    // Caption sumber Nota: payload ukuran dan gambar wajib berasal dari detail SQ terbaru.
+    const sourceSQ = await apiFetch(`${API_SQ}/${sqId}`);
     if (sourceSQ?.assist_for_sales) data.sales_name = sourceSQ.assist_for_sales;
     else if (!data.sales_name && sourceSQ?.sales_name) data.sales_name = sourceSQ.sales_name;
     if (sourceSQ?.assistant_name) data.assistant_name = sourceSQ.assistant_name;
@@ -16598,8 +17459,8 @@ async function deleteSQ(id, sourceButton = null) {
   const lockKey = `sq-delete:${id}`;
   if (!claimActionLock(lockKey, 'Quotation sedang dihapus...', sourceButton, 'Menghapus...')) return;
   try {
-    const res = await fetch(`${API_SQ}/${id}`, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + TOKEN } });
-    if (!res.ok) throw new Error('Gagal menghapus');
+    // Caption perlindungan DP: pesan konflik dari server ditampilkan utuh kepada pengguna.
+    await apiFetch(`${API_SQ}/${id}`, { method: 'DELETE' });
     closeModal(); toast('Quotation dihapus', 'info');
     await Promise.all([loadSQList(), loadStats()]);
     refreshOpenJobList();
@@ -17547,6 +18408,9 @@ async function showChangelog() {
 
 function openSettings(initialTab = 'profile') {
   const isAdmin = currentUser && currentUser.role === 'ADMIN';
+  const jobRole = getJobRole();
+  // Caption akses SOP: Admin melihat semua, sedangkan role operasional melihat tugasnya sendiri.
+  const canSeeSop = ['job_admin', 'job_finance', 'job_produksi', 'job_finishing'].includes(jobRole);
   openModal(`<div class="modal settings-modal">
     <div class="modal-header">
       <h2>&#9881; Pengaturan</h2>
@@ -17554,6 +18418,7 @@ function openSettings(initialTab = 'profile') {
     </div>
     <div class="settings-tabs" role="tablist" aria-label="Menu pengaturan">
       <button class="btn btn-ghost settab" id="tabProfile" onclick="switchSettingsTab('profile')" style="border-radius:0;border-bottom:2px solid var(--accent);color:var(--accent)">Profil Saya</button>
+      ${canSeeSop ? '<button class="btn btn-ghost settab" id="tabSop" onclick="switchSettingsTab(\'sop\')" style="border-radius:0;border-bottom:2px solid transparent">SOP</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabUsers" onclick="switchSettingsTab(\'users\')" style="border-radius:0;border-bottom:2px solid transparent">Kelola User</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBackup" onclick="switchSettingsTab(\'backup\')" style="border-radius:0;border-bottom:2px solid transparent">Backup & Cloud</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWhatsapp" onclick="switchSettingsTab(\'whatsapp\')" style="border-radius:0;border-bottom:2px solid transparent">&#128241; WhatsApp</button>' : ''}
@@ -17596,6 +18461,7 @@ function switchSettingsTab(tab) {
     btn.style.color = isActive ? 'var(--accent)' : 'var(--text2)';
   });
   if (tab === 'profile') renderProfileTab();
+  else if (tab === 'sop') renderSopTab();
   else if (tab === 'users') loadUserList();
   else if (tab === 'backup') renderBackupTab();
   else if (tab === 'whatsapp') renderWaSettingsTab();
@@ -17612,21 +18478,72 @@ function switchSettingsTab(tab) {
   else if (tab === 'trash') renderTrashTab();
 }
 
+/** Caption renderer SOP: kegagalan memuat modul terlihat jelas dan tidak membuat tab kosong. */
+function renderSopTab() {
+  const el = document.getElementById('settingsContent');
+  if (!el) return;
+  const role = getJobRole();
+  const isAdmin = role === 'job_admin';
+  if (!window.BcmSopSettings) {
+    el.innerHTML = '<div class="sop-access-error" role="alert"><strong>Modul SOP gagal dimuat.</strong><span>Muat ulang Dashboard. Jika tetap gagal, hubungi Admin.</span></div>';
+    return;
+  }
+  window.BcmSopSettings.render({
+    container: el,
+    role,
+    isAdmin,
+    canPrint: isAdmin && !_isViewAsMode,
+    scope: 'all',
+  });
+}
+
 async function renderTrashTab() {
   const el = document.getElementById('settingsContent');
   if (!el) return;
   el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat Trash...</p>';
   try {
-    const res = await apiFetch(`${API}?status=DELETE&limit=500`);
-    const rows = res.data || [];
+    // Caption Trash terpadu: Nota dan SQ dimuat bersama agar DP pada pengajuan tidak tersembunyi.
+    const [jobResponse, sqResponse] = await Promise.all([
+      apiFetch(`${API}?status=DELETE&limit=500`),
+      apiFetch(`${API_SQ}?status=DELETE&limit=500`),
+    ]);
+    const rows = jobResponse.data || [];
+    const sqRows = sqResponse.data || [];
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
         <div>
-          <h3 style="font-size:1rem;margin-bottom:4px">Trash Job</h3>
-          <p style="font-size:.82rem;color:var(--text3);margin:0">Job yang dihapus masih disimpan di sini dan bisa dipulihkan.</p>
+          <h3 style="font-size:1rem;margin-bottom:4px">Trash Nota &amp; SQ</h3>
+          <p style="font-size:.82rem;color:var(--text3);margin:0">Data yang dihapus tetap disimpan dan bisa dipulihkan oleh admin.</p>
         </div>
         <button class="btn btn-ghost btn-sm" onclick="renderTrashTab()">Refresh</button>
       </div>
+      <h4 style="font-size:.88rem;margin:16px 0 8px;color:var(--text2)">Surat Penawaran (SQ)</h4>
+      ${sqRows.length ? `
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:.82rem">
+            <thead><tr style="background:var(--bg3)">
+              <th style="padding:8px;text-align:left">SQ</th>
+              <th style="padding:8px;text-align:left">Pelanggan</th>
+              <th style="padding:8px;text-align:left">Total</th>
+              <th style="padding:8px;text-align:left">DP Pengajuan</th>
+              <th style="padding:8px;text-align:left">Dihapus</th>
+              <th style="padding:8px;text-align:right">Aksi</th>
+            </tr></thead>
+            <tbody>${sqRows.map(sq => `
+              <tr>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3);font-weight:700">${esc(sq.quote_number || ('SQ #' + sq.id))}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3)">${esc(sq.customer_name || '-')}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3);white-space:nowrap">${formatCurrency(Number(sq.total_price || 0) - Number(sq.diskon || 0))}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3);white-space:nowrap">${sq.assistant_request_id ? `${formatCurrency(Number(sq.request_dp_amount || 0))}<div style="font-size:.72rem;color:var(--text3)">${esc(sq.request_payment_method || '-')} · ${esc(sq.request_status || '-')}</div>` : '-'}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3);white-space:nowrap">${formatDateTime(sq.updatedAt || sq.updated_at)}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--bg3);text-align:right;white-space:nowrap">
+                  <button class="btn btn-ghost btn-xs" onclick="openSQDetail(${sq.id})">Lihat</button>
+                  <button class="btn btn-primary btn-xs" onclick="restoreTrashSQ(${sq.id},this)">Pulihkan</button>
+                </td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>` : '<div style="padding:24px;text-align:center;color:var(--text3);border:1px dashed var(--bg3);border-radius:8px">Tidak ada SQ di Trash.</div>'}
+      <h4 style="font-size:.88rem;margin:20px 0 8px;color:var(--text2)">Nota / Job</h4>
       ${rows.length ? `
         <div style="overflow-x:auto">
           <table style="width:100%;border-collapse:collapse;font-size:.82rem">
@@ -17656,10 +18573,27 @@ async function renderTrashTab() {
               `).join('')}
             </tbody>
           </table>
-        </div>` : '<div style="padding:32px;text-align:center;color:var(--text3);border:1px dashed var(--bg3);border-radius:8px">Trash kosong.</div>'}
+        </div>` : '<div style="padding:24px;text-align:center;color:var(--text3);border:1px dashed var(--bg3);border-radius:8px">Tidak ada Nota di Trash.</div>'}
     `;
   } catch (e) {
     el.innerHTML = `<p style="color:var(--red);padding:16px">Gagal memuat Trash: ${esc(e.message)}</p>`;
+  }
+}
+
+async function restoreTrashSQ(id, sourceButton = null) {
+  if (!confirm('Pulihkan SQ ini ke Penawaran? Data pengajuan DP yang masih tersimpan akan tetap dipertahankan.')) return;
+  const lockKey = `restore-sq:${id}`;
+  if (!claimActionLock(lockKey, 'SQ sedang dipulihkan...', sourceButton, 'Memulihkan...')) return;
+  try {
+    await apiFetch(`${API_SQ}/${id}?action=restore`, { method: 'PUT', body: '{}' });
+    toast('SQ berhasil dipulihkan; data pengajuan DP tetap tersimpan');
+    await Promise.all([loadSQList(), loadStats(), loadAssistantJobRequests('PENDING')]);
+    renderTrashTab();
+    refreshOpenJobList();
+  } catch (e) {
+    toast('Gagal memulihkan SQ: ' + e.message, 'error');
+  } finally {
+    releaseActionLock(lockKey);
   }
 }
 
@@ -19675,199 +20609,175 @@ async function fetchBackupJson(url, label) {
 
 async function renderBackupTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3)">Memuat pengaturan backup...</p>';
+  el.innerHTML = '<div class="backup-loading" role="status">Memuat status backup...</div>';
   try {
-    const [backups, gdrive, oauthCfg, sched, dxfSched, syncSt] = await Promise.all([
+    const [backups, gdrive, scheduleData] = await Promise.all([
       fetchBackupJson(API_BACKUP, 'Daftar backup'),
       fetchBackupJson(API_BACKUP + '?gdrive=settings', 'Status Google Drive'),
-      fetchBackupJson(API_BACKUP + '?gdrive=oauth-config', 'Konfigurasi OAuth'),
-      fetchBackupJson(API_BACKUP + '?schedule=1', 'Jadwal backup'),
-      fetchBackupJson(API_BACKUP + '?dxf-schedule=1', 'Jadwal DXF'),
-      fetchBackupJson(API_BACKUP + '?gdrive=sync-status', 'Status sinkronisasi')
+      fetchBackupJson(API_BACKUP + '?backup-schedules=1', 'Jadwal per jenis')
     ]);
-    gdrive.hasOAuth = oauthCfg.hasCredentials || false;
-    // Caption: nomor proyek dari Client ID ditampilkan agar operator tidak mengubah Audience pada proyek Google Cloud yang salah.
-    const oauthProjectNumber = String(oauthCfg.client_id || '').split('-')[0] || 'belum tersedia';
-    gdrive._syncing = (syncSt.status === 'running');
-    // Handle OAuth callback redirect params
-    const _gp = new URLSearchParams(window.location.search);
-    if (_gp.get('gdrive_ok')) { toast(_gp.get('gdrive_ok'), 'success', 6000); history.replaceState(null, '', '/'); }
-    if (_gp.get('gdrive_err')) { toast(_gp.get('gdrive_err'), 'error', 8000); history.replaceState(null, '', '/'); }
-    // Auto-start polling jika sync sedang berjalan
-    if (gdrive._syncing && !_gdSyncPollTimer) pollGDriveSync();
-    const schedOpts = [
-      { val: 'daily_midnight', label: 'Harian (00:00)' },
-      { val: 'daily_6am', label: 'Harian (06:00)' },
-      { val: 'every_12h', label: 'Setiap 12 Jam' },
-      { val: 'weekly', label: 'Mingguan (Minggu 00:00)' }
-    ];
-    const curSched = sched.schedule || 'daily_midnight';
-
-    const dxfSchedOpts = [
-      { val: 'disabled', label: 'Nonaktif' },
-      { val: 'daily', label: 'Harian (02:00)' },
-      { val: 'weekly', label: 'Mingguan (Minggu 02:00)' },
-      { val: 'monthly', label: 'Bulanan (Tgl 1, 02:00)' }
-    ];
-    const curDxfSched = dxfSched.schedule || 'disabled';
-    const dxfInfo = backups.dxfInfo || {};
 
     const typeLabels = { sql: 'SQL', media: 'Media', integrations: 'Integrasi', source: 'Source', config: 'Config', 'pre-restore': 'Pre-Restore' };
-    const typeColors = { sql: 'var(--cyan)', media: 'var(--green)', integrations: '#a78bfa', source: 'var(--yellow)', config: 'var(--text3)', 'pre-restore': 'var(--red)' };
+    const localBackups = Array.isArray(backups.backups) ? backups.backups : [];
 
-    let backupRows = (backups.backups || []).map(b => {
-      const tl = typeLabels[b.type] || 'SQL';
-      const tc = typeColors[b.type] || 'var(--cyan)';
+    // Caption: ringkasan selalu mendahulukan arsip terbaru per kategori; duplikat dan pre-restore masuk histori.
+    const latestBackupTypes = ['config', 'sql', 'source', 'integrations', 'media'];
+    const latestBackups = latestBackupTypes
+      .map(type => localBackups.find(backup => backup.type === type))
+      .filter(Boolean);
+    const latestBackupNames = new Set(latestBackups.map(backup => backup.name));
+    const historyBackups = localBackups.filter(backup => !latestBackupNames.has(backup.name));
+    const orderedBackups = [...latestBackups, ...historyBackups];
+    let backupRows = orderedBackups.map((b, index) => {
+      const typeKey = Object.prototype.hasOwnProperty.call(typeLabels, b.type) ? b.type : 'sql';
+      const tl = typeLabels[typeKey];
+      const isLatest = index < latestBackups.length;
       const isRestorable = b.type === 'sql' || b.type === 'pre-restore' || b.type === 'media' || b.type === 'source' || b.type === 'config';
-      return `<tr style="border-bottom:1px solid var(--bg3)">
-      <td style="padding:6px;font-size:.8rem"><span style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:.7rem;background:${tc};color:#000;margin-right:4px">${tl}</span>${esc(b.name)}</td>
-      <td style="padding:6px;font-size:.8rem">${b.sizeFormatted}</td>
-      <td style="padding:6px;font-size:.8rem">${new Date(b.created).toLocaleString('id-ID')}</td>
-      <td style="padding:6px;text-align:center;white-space:nowrap"><button class="btn btn-primary btn-xs" onclick="downloadBackup('${esc(b.name)}')">Download</button>${isRestorable ? ` <button class="btn btn-ghost btn-xs" onclick="restoreBackup('${esc(b.name)}')" style="color:var(--yellow)">Restore</button>` : ''} <button class="btn btn-danger btn-xs" onclick="deleteBackup('${esc(b.name)}')">Hapus</button></td>
+      return `<tr class="backup-archive-row ${isLatest ? 'is-latest' : 'is-history is-collapsed'}" data-backup-type="${typeKey}">
+      <td class="backup-file" data-label="File"><span class="backup-type backup-type--${typeKey}">${tl}</span><span class="backup-file-name">${esc(b.name)}</span></td>
+      <td data-label="Ukuran">${esc(b.sizeFormatted || '')}</td>
+      <td data-label="Dibuat">${new Date(b.created).toLocaleString('id-ID')}</td>
+      <td class="backup-actions"><button class="btn backup-download" onclick="downloadBackup('${esc(b.name)}')" aria-label="Unduh ${esc(b.name)}">Unduh</button>${isRestorable ? ` <button class="btn backup-restore" onclick="restoreBackup('${esc(b.name)}')" aria-label="Pulihkan ${esc(b.name)}">Pulihkan</button>` : ''} <button class="btn backup-delete" onclick="deleteBackup('${esc(b.name)}')" aria-label="Hapus ${esc(b.name)}">Hapus</button></td>
     </tr>`;
     }).join('');
-    if (!backupRows) backupRows = '<tr><td colspan="4" style="padding:12px;text-align:center;color:var(--text3)">Belum ada backup</td></tr>';
+    if (!backupRows) backupRows = '<tr><td colspan="4" class="backup-loading">Belum ada arsip lokal. Jalankan backup untuk membuat arsip pertama.</td></tr>';
 
-    const _gdMethod = 'Google Drive API';
-    const gdriveStatus = gdrive.connected
-      ? `<span style="color:var(--green);font-size:.8rem">&#10003; Backup aktif via ${_gdMethod}</span>`
-      : '<span style="color:var(--yellow);font-size:.8rem">&#9888; Belum terhubung</span>';
-    const gdriveErrorInfo = !gdrive.connected && gdrive.error
-      ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--yellow);border-radius:6px;background:rgba(234,179,8,.08);color:var(--yellow);font-size:.78rem">${esc(gdrive.error)}</div>`
-      : '';
+    // Caption: jadwal memakai definisi server agar pilihan UI dan batas aman scheduler selalu sama.
+    const scheduleOrder = ['sql', 'config', 'source', 'integrations', 'media'];
+    const scheduleDefinitions = scheduleData.definitions || {};
+    const scheduleValues = scheduleData.schedules || {};
+    const frequencyLabels = scheduleData.frequencyLabels || {};
+    const scheduleRows = scheduleOrder.map(type => {
+      const definition = scheduleDefinitions[type] || {};
+      const latest = localBackups.find(backup => backup.type === type);
+      const latestLabel = latest?.created ? new Date(latest.created).toLocaleString('id-ID') : 'belum ada arsip';
+      const options = (definition.allowed || []).map(frequency => `<option value="${esc(frequency)}" ${scheduleValues[type] === frequency ? 'selected' : ''}>${esc(frequencyLabels[frequency] || frequency)}</option>`).join('');
+      return `<div class="backup-scheduler-row backup-scheduler-row--${type}">
+        <div class="backup-scheduler-copy">
+          <span class="backup-type backup-type--${type}">${esc(definition.label || type)}</span>
+          <div><p>${esc(definition.description || '')}</p><span class="backup-scheduler-last">Terakhir: ${esc(latestLabel)}</span></div>
+        </div>
+        <select id="backupSchedule-${type}" data-backup-schedule="${type}" aria-label="Jadwal backup ${esc(definition.label || type)}">${options}</select>
+      </div>`;
+    }).join('');
+
     // Caption: health berasal dari job systemd terakhir, bukan sekadar status timer aktif.
     const backupHealth = gdrive.health || {};
+    const deliveryMode = backupHealth.delivery?.mode || '';
+    const usesOfficeGateway = deliveryMode === 'office-gateway';
     const healthOk = backupHealth.status === 'ok';
     const healthKnown = backupHealth.status && backupHealth.status !== 'unknown';
-    const healthColor = healthOk ? 'var(--green)' : healthKnown ? 'var(--red)' : 'var(--yellow)';
-    const healthTime = backupHealth.finishedAt ? new Date(backupHealth.finishedAt).toLocaleString('id-ID') : 'belum tersedia';
-    const healthText = healthOk ? 'Backup terakhir aman' : healthKnown ? 'Backup terakhir bermasalah' : 'Health backup belum tercatat';
+    const healthRunning = backupHealth.status === 'running';
+    const healthError = healthKnown && !healthOk && !healthRunning;
+    const healthTimeValue = backupHealth.finishedAt || backupHealth.startedAt || '';
+    const healthTime = healthTimeValue ? new Date(healthTimeValue).toLocaleString('id-ID') : 'Belum ada waktu';
+    const healthTone = healthError ? 'error' : (healthOk && !usesOfficeGateway ? 'ok' : 'pending');
+    const healthMark = healthError ? '!' : healthRunning ? '&hellip;' : (healthOk && !usesOfficeGateway ? '&#10003;' : '&rarr;');
+    const healthText = healthError
+      ? 'Backup terakhir bermasalah'
+      : healthRunning
+        ? 'Backup sedang dibuat'
+        : healthOk && usesOfficeGateway
+          ? 'Arsip lokal siap diambil PC kantor'
+          : healthOk
+            ? 'Backup cloud terverifikasi'
+            : 'Status backup belum tersedia';
+    const healthMessage = backupHealth.message || 'Jalankan backup untuk membuat status pertama.';
 
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h3 style="font-size:.95rem">Backup & Restore</h3>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
-          <button class="btn btn-primary btn-sm" onclick="triggerBackup('sql')">&#128190; Backup SQL</button>
-          <button class="btn btn-ghost btn-sm" onclick="triggerBackup('media')" style="color:var(--green)">Backup Media</button>
-          <button class="btn btn-ghost btn-sm" onclick="triggerBackup('integrations')" style="color:#a78bfa">Backup Integrasi</button>
-          <button class="btn btn-ghost btn-sm" onclick="triggerBackup('source')" style="color:var(--yellow)">Backup Source</button>
-          <button class="btn btn-ghost btn-sm" onclick="triggerBackup('config')">Backup Config</button>
-        </div>
-      </div>
-
-      <div style="background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:12px;margin-bottom:16px;font-size:.8rem;color:var(--text2)">
-        <strong style="color:var(--text)">Backup otomatis mencakup:</strong>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
-          <span style="padding:2px 8px;border-radius:4px;background:var(--cyan);color:#000">SQL</span> Database Job, Toko, Mitra
-          <span style="padding:2px 8px;border-radius:4px;background:var(--green);color:#000;margin-left:8px">Media</span> Foto, bukti TF, SVG, audio
-          <span style="padding:2px 8px;border-radius:4px;background:#a78bfa;color:#000;margin-left:8px">Integrasi</span> Cashflow, Mitra, WA
-          <span style="padding:2px 8px;border-radius:4px;background:var(--yellow);color:#000;margin-left:8px">Source</span> Kode sumber
-          <span style="padding:2px 8px;border-radius:4px;background:var(--text3);color:#000;margin-left:8px">Config</span> Konfigurasi
-        </div>
-        <div style="margin-top:6px;color:var(--text3)">Struktur Google Drive: <code>SQL/</code> <code>Media/</code> <code>Media/FIBER/</code> <code>Integrations/</code> <code>Source/</code> <code>Config/</code></div>
-        <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bg3);color:${healthColor}">
-          <strong>${healthText}</strong> &middot; ${healthTime}<br>
-          <span style="font-size:.72rem">${esc(backupHealth.message || 'Jalankan backup penuh untuk membuat status pertama.')}</span>
-        </div>
-      </div>
-
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
-        <div class="form-group" style="flex:1;min-width:200px">
-          <label>Jadwal Backup Otomatis (SQL+Media+Source+Config)</label>
-          <div style="display:flex;gap:8px;align-items:center">
-            <select id="backupSchedule" style="flex:1">${schedOpts.map(o => `<option value="${o.val}" ${curSched === o.val ? 'selected' : ''}>${o.label}</option>`).join('')}</select>
-            <button class="btn btn-ghost btn-sm" onclick="saveBackupSchedule()">Simpan</button>
+      <div class="backup-panel">
+        <div class="backup-toolbar">
+          <div>
+            <h3>Status pencadangan</h3>
+            <p>Arsip dibuat di server, diambil PC kantor, lalu diteruskan oleh Google Drive Desktop.</p>
           </div>
-        </div>
-        <div class="form-group" style="flex:1;min-width:200px">
-          <label>Jadwal Backup DXF (${dxfInfo.count || 0} file, ${dxfInfo.sizeFormatted || '0 B'})</label>
-          <div style="display:flex;gap:8px;align-items:center">
-            <select id="dxfSchedule" style="flex:1">${dxfSchedOpts.map(o => `<option value="${o.val}" ${curDxfSched === o.val ? 'selected' : ''}>${o.label}</option>`).join('')}</select>
-            <button class="btn btn-ghost btn-sm" onclick="saveDxfSchedule()">Simpan</button>
-          </div>
-          <span style="font-size:.7rem;color:var(--text3)">DXF dicopy incremental; file cloud tidak ikut terhapus saat file lokal dihapus.</span>
-        </div>
-      </div>
-
-      <div style="overflow-x:auto;margin-bottom:20px">
-        <table style="width:100%;border-collapse:collapse;font-size:.85rem">
-          <thead><tr style="border-bottom:1px solid var(--bg3)"><th style="padding:6px;text-align:left">File</th><th style="padding:6px">Ukuran</th><th style="padding:6px">Tanggal</th><th style="padding:6px;text-align:center">Aksi</th></tr></thead>
-          <tbody>${backupRows}</tbody>
-        </table>
-      </div>
-
-      <div style="border-top:1px solid var(--bg3);padding-top:16px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-          <h3 style="font-size:.95rem">&#9729; Google Drive Sync</h3>
-          ${gdriveStatus}
-        </div>
-        ${gdriveErrorInfo}
-        <div class="form-group">
-          <label><input type="checkbox" id="gdriveEnabled" ${gdrive.enabled ? 'checked' : ''} style="margin-right:6px"> Auto upload backup ke Google Drive</label>
+          <details class="backup-manual">
+            <summary class="btn btn-primary btn-sm">Backup manual</summary>
+            <div class="backup-manual-menu">
+              <button class="btn btn-ghost" onclick="triggerBackup('sql')">Database SQL</button>
+              <button class="btn btn-ghost" onclick="triggerBackup('config')">Konfigurasi</button>
+              <button class="btn btn-ghost" onclick="triggerBackup('media')">Media Job</button>
+              <button class="btn btn-ghost" onclick="triggerBackup('integrations')">Integrasi</button>
+              <button class="btn btn-ghost" onclick="triggerBackup('source')">Source aplikasi</button>
+            </div>
+          </details>
         </div>
 
-        ${gdrive.connected ? `
-          <div class="form-group" style="margin-top:8px">
-            <label>Folder tujuan (opsional)</label>
-            <input id="gdriveFolderId" value="${esc(gdrive.folderId || '')}" placeholder="Kosongkan = upload ke folder Dashboard Barokah CNC Madura">
-            <span style="font-size:.7rem;color:var(--text3)">Ambil ID dari URL: drive.google.com/drive/folders/<strong>ID_FOLDER</strong></span>
+        <div class="backup-status is-${healthTone}" role="status">
+          <div class="backup-status-mark" aria-hidden="true">${healthMark}</div>
+          <div class="backup-status-copy">
+            <strong>${healthText}</strong>
+            <span>${esc(healthMessage)}</span>
           </div>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" onclick="testGDrive()">&#128268; Test Koneksi</button>
-            <button class="btn btn-ghost btn-sm" onclick="syncAllGDrive()" style="color:var(--cyan)" ${gdrive._syncing ? 'disabled' : ''}>${gdrive._syncing ? '&#9203; Syncing...' : '&#9729; Sync Semua ke Cloud'}</button>
-            <button class="btn btn-primary btn-sm" onclick="saveGDriveSettings()">Simpan</button>
-            <button class="btn btn-ghost btn-sm" onclick="disconnectGDrive()" style="color:var(--red);margin-left:auto">Putuskan</button>
-          </div>
-          <div id="gdriveTestResult" style="margin-top:8px;font-size:.8rem"></div>
-        ` : `
-          <!-- Caption: koneksi cloud hanya memakai OAuth Google Drive API langsung. -->
-          <div style="background:var(--bg);border:1px solid var(--bg3);border-radius:8px;padding:16px;margin-top:12px">
-            ${gdrive.hasOAuth ? `
-              <p style="font-size:.85rem;margin-bottom:12px;color:var(--text)">Credentials tersimpan. Login ulang untuk membuat token privat baru:</p>
-              <div style="padding:8px 10px;margin-bottom:12px;border:1px solid var(--yellow);border-radius:6px;background:rgba(234,179,8,.08);font-size:.75rem;color:var(--yellow)">
-                Pastikan Audience OAuth berstatus <strong>In production</strong>. Aplikasi hanya meminta scope minimum <code>drive.file</code> dan mengupload langsung melalui Google Drive API.
-                <div style="margin-top:6px;color:var(--text2)">Client aktif diawali <code>${esc(oauthProjectNumber)}</code>. Nomor awal di Google Cloud wajib sama.</div>
-              </div>
-              <div class="form-group">
-                <label>Folder tujuan (opsional)</label>
-                <input id="gdriveFolderIdB" value="${esc(gdrive.folderId || '')}" placeholder="Kosongkan = folder Dashboard Barokah CNC Madura">
-              </div>
-              <button class="btn btn-sm" onclick="startGDriveOAuth()" style="background:#4285f4;color:#fff;border:none;padding:10px 24px;margin-top:8px">Login dengan Google</button>
-              <details style="margin-top:12px">
-                <summary style="font-size:.72rem;color:var(--text3);cursor:pointer">Ubah credentials OAuth</summary>
-                <div style="margin-top:8px">
-                  <div class="form-group"><label>Client ID</label><input id="gdriveClientId" value="${esc(oauthCfg.client_id||'')}" placeholder="xxxx.apps.googleusercontent.com"></div>
-                  <div class="form-group" style="margin-top:4px"><label>Client Secret</label><input id="gdriveClientSecret" type="password" placeholder="GOCSPX-xxxx"></div>
-                  <button class="btn btn-ghost btn-sm" onclick="saveGDriveOAuthConfig()" style="margin-top:4px">Update Credentials</button>
-                </div>
-              </details>
-            ` : `
-              <p style="font-size:.85rem;margin-bottom:8px;color:var(--text)"><strong>Setup Google Drive API sekali:</strong></p>
-              <ol style="font-size:.78rem;color:var(--text2);padding-left:18px;line-height:2;margin:0 0 12px">
-                <li>Aktifkan Google Drive API pada Google Cloud project.</li>
-                <li>Tambahkan scope <code>https://www.googleapis.com/auth/drive.file</code>.</li>
-                <li>Set Audience menjadi <strong>In production</strong>.</li>
-                <li>Tambahkan redirect URI <code>https://job.barokahcncmadura.my.id/gdrive-callback.php</code>.</li>
-                <li>Simpan Client ID dan Client Secret di bawah.</li>
-              </ol>
-              <div class="form-group"><label>Client ID</label><input id="gdriveClientId" placeholder="xxxx.apps.googleusercontent.com"></div>
-              <div class="form-group" style="margin-top:6px"><label>Client Secret</label><input id="gdriveClientSecret" type="password" placeholder="GOCSPX-xxxx"></div>
-              <button class="btn btn-primary btn-sm" onclick="saveGDriveOAuthConfig()" style="margin-top:8px">Simpan &amp; Aktifkan Login Google</button>
-            `}
-            <div id="gdriveTestResult" style="margin-top:12px;font-size:.8rem"></div>
-          </div>
-        `}
-      </div>
-
-      <div style="border-top:1px solid var(--bg3);padding-top:16px;margin-top:16px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-          <h3 style="font-size:.95rem">&#128190; USB Flashdisk</h3>
-          <button class="btn btn-ghost btn-sm" onclick="detectUSB()">&#128260; Deteksi USB</button>
+          <div class="backup-status-time">Backup terakhir<br><strong>${healthTime}</strong></div>
         </div>
-        <div id="usbArea" style="font-size:.85rem;color:var(--text2)">Klik "Deteksi USB" untuk mencari flashdisk yang terhubung.</div>
+
+        <ol class="backup-route" aria-label="Jalur backup aktif">
+          <li class="${healthError ? 'is-error' : healthOk ? 'is-ok' : ''}"><strong>Server</strong><span>Membuat dan memverifikasi arsip</span></li>
+          <li class="${usesOfficeGateway && healthOk ? 'is-pending' : ''}"><strong>${usesOfficeGateway ? 'PC kantor' : 'Pengiriman cloud'}</strong><span>${usesOfficeGateway ? 'Mengambil arsip terverifikasi' : 'Memakai API langsung'}</span></li>
+          <li class="${!usesOfficeGateway && gdrive.connected && healthOk ? 'is-ok' : ''}"><strong>Google Drive</strong><span>${usesOfficeGateway ? 'Disinkronkan Drive Desktop' : 'Diverifikasi oleh aplikasi'}</span></li>
+        </ol>
+
+        <details class="backup-disclosure">
+          <summary>Cakupan backup dan folder tujuan</summary>
+          <div class="backup-disclosure-body">
+            <div class="backup-scope-grid">
+              <div class="backup-scope-item"><strong>Database</strong><span>Dashboard, Shop, Mitra, antrean, Cashflow, WA ke <code>SQL/</code></span></div>
+              <div class="backup-scope-item"><strong>Media Job</strong><span>Desain, bukti transfer, audio, voice note ke <code>Media/Job/</code></span></div>
+              <div class="backup-scope-item"><strong>Media operasional</strong><span>DXF, Cashflow, dan Mitra disalin incremental ke <code>Media/</code></span></div>
+              <div class="backup-scope-item"><strong>Aplikasi</strong><span>Integrasi, source, config, dan manifest ke folder masing-masing</span></div>
+            </div>
+          </div>
+        </details>
+
+        <section class="backup-section" aria-labelledby="backupArchiveTitle">
+          <div class="backup-section-head">
+            <h4 id="backupArchiveTitle">Arsip lokal</h4>
+            <span>Terbaru per jenis &middot; ${localBackups.length} file</span>
+          </div>
+          <div class="backup-table-wrap">
+            <table class="backup-table">
+              <thead><tr><th style="text-align:left">File</th><th style="text-align:left">Ukuran</th><th style="text-align:left">Dibuat</th><th style="text-align:right">Aksi</th></tr></thead>
+              <tbody>${backupRows}</tbody>
+            </table>
+          </div>
+          ${historyBackups.length > 0 ? `<div class="backup-show-all"><button class="btn btn-ghost btn-sm" onclick="toggleBackupArchiveRows(this)" aria-expanded="false">Tampilkan semua ${localBackups.length} arsip</button></div>` : ''}
+        </section>
+
+        <section class="backup-scheduler" aria-labelledby="backupSchedulerTitle">
+          <div class="backup-scheduler-head">
+            <div><h4 id="backupSchedulerTitle">Jadwal backup</h4><p>Tentukan interval tiap jenis. Scheduler memakai umur arsip terakhir, jadi restart server tidak membuat backup ganda.</p></div>
+            <span class="backup-scheduler-check">Dicek tiap jam</span>
+          </div>
+          <div class="backup-scheduler-list">${scheduleRows}</div>
+          <div class="backup-scheduler-foot">
+            <span>Perubahan berlaku pada pemeriksaan berikutnya; jalur PC kantor tetap dipakai.</span>
+            <button class="btn backup-scheduler-save" type="button" onclick="saveBackupTypeSchedules(this)">Simpan jadwal</button>
+          </div>
+        </section>
+
+        <section class="backup-usb" aria-labelledby="backupUsbTitle">
+          <div class="backup-usb-head">
+            <div><h4 id="backupUsbTitle">Salinan USB</h4><p>Cadangan manual tambahan untuk pemulihan offline.</p></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="detectUSB()">Deteksi USB</button>
+          </div>
+          <div id="usbArea" class="backup-usb-body">Hubungkan flashdisk, lalu pilih Deteksi USB.</div>
+        </section>
       </div>
     `;
-  } catch (e) { el.innerHTML = `<p style="color:var(--red)">Gagal memuat: ${esc(e.message || 'error tidak diketahui')}</p>`; }
+  } catch (e) {
+    el.innerHTML = `<div class="backup-load-error" role="alert">Gagal memuat status backup: ${esc(e.message || 'error tidak diketahui')}<br><button class="btn btn-ghost btn-sm" onclick="renderBackupTab()">Coba lagi</button></div>`;
+  }
+}
+
+/** Caption: histori arsip lama dibuka atas permintaan agar daftar awal tetap ringkas. */
+function toggleBackupArchiveRows(button) {
+  const panel = button.closest('.backup-section');
+  const historyRows = panel ? panel.querySelectorAll('.backup-archive-row.is-history') : [];
+  const expanded = button.getAttribute('aria-expanded') === 'true';
+  historyRows.forEach(row => row.classList.toggle('is-collapsed', expanded));
+  button.setAttribute('aria-expanded', String(!expanded));
+  button.textContent = expanded ? `Tampilkan semua ${panel.querySelectorAll('.backup-archive-row').length} arsip` : 'Ringkas ke terbaru per jenis';
 }
 
 
@@ -19905,14 +20815,14 @@ async function startGDriveOAuth() {
 }
 
 async function disconnectGDrive() {
-  if (!confirm('Putuskan koneksi Google Drive? Backup otomatis akan berhenti.')) return;
+  if (!confirm('Putuskan koneksi Google Drive API langsung? Backup melalui API akan berhenti.')) return;
   try {
     const res = await fetch(API_BACKUP + '?gdrive=disconnect', {
       method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN }
     });
     const d = await res.json();
     if (!d.success) throw new Error(d.error);
-    toast('Google Drive diputuskan', 'info');
+    toast('Koneksi Google Drive API diputuskan', 'info');
     renderBackupTab();
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
@@ -19967,36 +20877,31 @@ async function restoreBackup(filename) {
     if (!data.success) throw new Error(data.error || data.message);
     let msg = data.message || 'Restore berhasil!';
     if (data.safetyBackup) msg += '\nSafety backup: ' + data.safetyBackup;
-    if (data.needRestart) msg += '\n⚠️ Restart PM2 diperlukan!';
+    if (data.needRestart) msg += '\nRestart PM2 diperlukan!';
     toast(msg, 'success', 8000);
     renderBackupTab();
   } catch (e) { toast('Restore gagal: ' + e.message, 'error'); }
 }
 
-async function saveBackupSchedule() {
-  const schedule = document.getElementById('backupSchedule').value;
+/** Caption: kelima interval dikirim sekaligus agar konfigurasi tidak pernah tersimpan separuh. */
+async function saveBackupTypeSchedules(button) {
+  const schedules = {};
+  document.querySelectorAll('[data-backup-schedule]').forEach(select => { schedules[select.dataset.backupSchedule] = select.value; });
+  const originalText = button?.textContent || 'Simpan jadwal';
+  if (button) { button.disabled = true; button.textContent = 'Menyimpan...'; }
   try {
-    const res = await fetch(API_BACKUP + '?schedule=1', {
+    const res = await fetch(API_BACKUP + '?backup-schedules=1', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
-      body: JSON.stringify({ schedule })
+      body: JSON.stringify({ schedules })
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || data.message);
-    toast('Jadwal backup diperbarui');
-  } catch (e) { toast(e.message, 'error'); }
-}
-
-async function saveDxfSchedule() {
-  const schedule = document.getElementById('dxfSchedule').value;
-  try {
-    const res = await fetch(API_BACKUP + '?dxf-schedule=1', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
-      body: JSON.stringify({ schedule })
-    });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || data.message);
-    toast('Jadwal backup DXF diperbarui' + (schedule === 'disabled' ? ' (nonaktif)' : ''), 'success');
-  } catch (e) { toast(e.message, 'error'); }
+    toast('Jadwal SQL, Config, Source, Integrasi, dan Media disimpan', 'success');
+    await renderBackupTab();
+  } catch (e) {
+    toast('Jadwal gagal disimpan: ' + e.message, 'error');
+    if (button) { button.disabled = false; button.textContent = originalText; }
+  }
 }
 
 async function saveGDriveSettings() {
@@ -20009,7 +20914,7 @@ async function saveGDriveSettings() {
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || data.message);
-    toast('Pengaturan disimpan');
+    toast('Pengaturan Google Drive API disimpan');
   } catch (e) { toast(e.message, 'error'); }
 }
 
@@ -20023,11 +20928,11 @@ async function testGDrive() {
     });
     const data = await res.json();
     if (data.success) {
-      el.innerHTML = `<span style="color:var(--green)">&#10003; Terhubung! ${data.total ? 'Total: ' + data.total + ' | Terpakai: ' + data.used + ' | Sisa: ' + data.free : ''}</span>`;
+      el.innerHTML = `<span style="color:var(--green)">Terhubung. ${data.total ? 'Total: ' + data.total + ' | Terpakai: ' + data.used + ' | Sisa: ' + data.free : ''}</span>`;
     } else {
-      el.innerHTML = `<span style="color:var(--red)">&#10007; ${esc(data.error)}</span>`;
+      el.innerHTML = `<span style="color:var(--red)">Gagal: ${esc(data.error)}</span>`;
     }
-  } catch (e) { el.innerHTML = `<span style="color:var(--red)">&#10007; ${e.message}</span>`; }
+  } catch (e) { el.innerHTML = `<span style="color:var(--red)">Gagal: ${e.message}</span>`; }
 }
 
 async function syncAllGDrive() {
@@ -20053,7 +20958,7 @@ let _gdSyncPollTimer = null;
 function pollGDriveSync() {
   if (_gdSyncPollTimer) clearInterval(_gdSyncPollTimer);
   const btn = document.querySelector('[onclick="syncAllGDrive()"]');
-  if (btn) { btn.disabled = true; btn.innerHTML = '&#9203; Syncing...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Sedang sinkron...'; }
   _gdSyncPollTimer = setInterval(async () => {
     try {
       const res = await fetch(API_BACKUP + '?gdrive=sync-status', {
@@ -20063,13 +20968,13 @@ function pollGDriveSync() {
       if (st.status === 'done' || st.status === 'idle') {
         clearInterval(_gdSyncPollTimer);
         _gdSyncPollTimer = null;
-        if (btn) { btn.disabled = false; btn.innerHTML = '&#9729; Sync Semua ke Cloud'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Sinkronkan arsip lokal'; }
         toast(`Sync selesai! ${st.total || 0} file telah diupload ke Google Drive.`, 'success');
         renderBackupTab();
       } else if (st.status === 'error') {
         clearInterval(_gdSyncPollTimer);
         _gdSyncPollTimer = null;
-        if (btn) { btn.disabled = false; btn.innerHTML = '&#9729; Sync Semua ke Cloud'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Sinkronkan arsip lokal'; }
         toast('Sync Google Drive gagal: ' + (st.message || 'cek koneksi Google Drive'), 'error', 8000);
         renderBackupTab();
       }
@@ -20091,7 +20996,7 @@ async function detectUSB() {
       return;
     }
     area.innerHTML = '<table style="width:100%;font-size:.85rem"><thead><tr><th style="text-align:left">Nama</th><th style="text-align:left">Path</th><th></th></tr></thead><tbody>' +
-      data.drives.map(d => `<tr><td>${esc(d.name)}</td><td style="color:var(--text2);font-size:.8rem">${esc(d.path)}</td><td style="text-align:right"><button class="btn btn-success btn-sm" onclick="copyToUSB('${esc(d.path)}')">&#128190; Copy Backup</button></td></tr>`).join('') +
+      data.drives.map(d => `<tr><td>${esc(d.name)}</td><td style="color:var(--text2);font-size:.8rem">${esc(d.path)}</td><td style="text-align:right"><button class="btn btn-success btn-sm" onclick="copyToUSB('${esc(d.path)}')">Salin backup</button></td></tr>`).join('') +
       '</tbody></table>';
   } catch (e) { area.innerHTML = `<span style="color:var(--red)">Gagal: ${e.message}</span>`; }
 }

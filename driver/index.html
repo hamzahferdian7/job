@@ -12,11 +12,15 @@
     /* Caption: warning QC tampil dekat tombol hanya setelah driver mencoba menaikkan plat yang belum lolos. */
     .load-alert{margin-top:7px;padding:7px 8px;border:1px solid #a87b12;border-radius:7px;background:#352b0b;color:#ffe28a;font-size:10px;line-height:1.35}
   </style>
+  <!-- Caption tampilan: polish bersama memberi respons sentuh dan motion tanpa mengubah GPS atau pengantaran. -->
+  <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+  <!-- Caption pointer: efek desktop dimuat bersama dan otomatis mati pada perangkat sentuh. -->
+  <script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
   <main class="wrap">
     <section id="loginPanel" class="card login hidden">
-      <h1>🚚 Masuk Aplikasi Driver</h1>
+      <h1>🚚 <span class="ui-gradient-text">Masuk Aplikasi Driver</span></h1>
       <label class="field"><span>Username</span><input id="username" autocomplete="username"></label>
       <label class="field"><span>Password</span><input id="password" type="password" autocomplete="current-password"></label>
       <button class="btn" style="width:100%" onclick="loginDriver()">Masuk</button>
@@ -24,7 +28,7 @@
     </section>
 
     <section id="appPanel" class="hidden">
-      <header><div><h1>🚚 Daftar Pengantaran</h1><small id="driverName"></small></div><button class="btn ghost" onclick="logoutDriver()">Keluar</button></header>
+      <header><div><h1>🚚 <span class="ui-gradient-text">Daftar Pengantaran</span></h1><small id="driverName"></small></div><button class="btn ghost" onclick="logoutDriver()">Keluar</button></header>
       <div id="systemNotice"></div>
       <div id="deliveryList"><div class="empty">Memuat pengantaran…</div></div>
     </section>

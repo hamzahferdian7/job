@@ -1,0 +1,12 @@
+[Unit]
+# Caption: pemeriksaan per jam memakai umur arsip, bukan membuat semua jenis setiap jam.
+Description=Check Dashboard BCM per-type backup schedules hourly
+
+[Timer]
+# Caption: menit 10 menghindari tabrakan dengan pekerjaan tepat pada pergantian jam.
+OnCalendar=*-*-* *:10:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

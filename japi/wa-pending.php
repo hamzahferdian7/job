@@ -8,6 +8,7 @@
  * DELETE /japi/wa-pending.php              → delete one (body: {id})
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/WhatsApp/PendingMessagePresenter.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -58,7 +59,7 @@ function waPendingCanAccess(array $row, bool $isAdmin, ?string $salesSession): b
     return $isAdmin || ($salesSession !== null && hash_equals($salesSession, waPendingPayloadSession($row)));
 }
 
-/** Caption query aman: payload ikut dibaca hanya untuk memverifikasi kepemilikan sesi, lalu tidak dikirim ke browser. */
+/** Caption query aman: payload dibaca untuk kepemilikan dan presenter, tetapi payload mentah tidak pernah dikirim ke browser. */
 function waPendingRowsForActor(PDO $pdo, bool $isAdmin, ?string $salesSession): array {
     $rows = $pdo->query(
         "SELECT id, endpoint, payload, context, attempts, last_error, created_at
@@ -80,9 +81,14 @@ function waPendingRequireOwned(PDO $pdo, int $id, bool $isAdmin, ?string $salesS
 if ($method === 'GET') {
     // Pending messages
     $rows = waPendingRowsForActor($pdo, $isAdmin, $salesSession);
-    $publicRows = array_map(static function(array $row): array {
-        unset($row['payload']);
-        return $row;
+    $publicRows = array_map(static function(array $row) use ($pdo): array {
+        $payload = json_decode((string)($row['payload'] ?? ''), true);
+        $payload = is_array($payload) ? $payload : [];
+        // Caption: pratinjau jadwal dinamis memakai perakit yang sama dengan proses retry.
+        $displayPayload = isset($payload['_ready_pickup_job_id'])
+            ? readyPickupPrepareWaPayload($pdo, $payload)
+            : $payload;
+        return waPendingPresentRow($row, $displayPayload);
     }, $rows);
 
     // WA health check

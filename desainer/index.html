@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.4">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.5">
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
 <script src="/assets/js/designer-image-quality.js?v=2.29.1"></script>
 <meta name="theme-color" content="#0f172a">
@@ -303,6 +303,13 @@ body::after{display:none!important}
   .job-card:hover::before,.gallery-card:hover::before{transform:translateX(-130%)!important}
 }
 </style>
+<!-- Caption tampilan: polish bersama menjaga portal Desainer selaras dengan dashboard utama. -->
+<link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+<!-- Caption Galeri: hasil pemilik dan state pencarian dipakai konsisten di dua portal. -->
+<link rel="stylesheet" href="/assets/css/gallery-order-search.css?v=1.0.0">
+<script src="/assets/js/gallery-order-search.js?v=1.0.0"></script>
+<!-- Caption pointer: efek desktop dimuat bersama tanpa memblokir fungsi desainer. -->
+<script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 
@@ -314,7 +321,7 @@ body::after{display:none!important}
   <div class="topbar">
     <div class="topbar-left">
       <div>
-        <div class="logo">🎨 Portal Desainer</div>
+        <div class="logo">🎨 <span class="ui-gradient-text">Portal Desainer</span></div>
         <div class="sub">Barokah CNC Madura</div>
       </div>
     </div>
@@ -349,7 +356,7 @@ body::after{display:none!important}
   </div>
 </div>
 
-<script src="/assets/js/vector-design.js?v=2.30.4"></script>
+<script src="/assets/js/vector-design.js?v=2.30.6"></script>
 <script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
 <script>
 const API = '';
@@ -698,6 +705,8 @@ async function downloadRequestedDesignerSizeDxf() {
 
 let galleryDesignerPassword = '';
 let gallerySearchTimer = null;
+let gallerySearchRun = 0;
+let galleryModalKeydown = null;
 let gallerySize = localStorage.getItem('gallerySize') === 'std' ? 'std' : 'xl';
 let galleryPreloadRun = 0;
 const GALLERY_MUSIC_FALLBACK = '/audio/vidssave.com%20FUNKOT%20PALEMBANG%20-%20DIMANA%20HATIMU%20NEW%202026%20BY%20DJ%20ALMIRA%20BERTO%20LOW.mp3';
@@ -714,6 +723,14 @@ async function requestGalleryPassword(force = false) {
   galleryDesignerPassword = pw;
   return pw;
 }
+/** Caption keyboard: Escape menutup Galeri, tetapi memberi prioritas pada pratinjau gambar. */
+function bindGalleryModalKeyboard() {
+  if (galleryModalKeydown) document.removeEventListener('keydown', galleryModalKeydown);
+  galleryModalKeydown = event => {
+    if (event.key === 'Escape' && !document.querySelector('.gallery-image-lightbox')) closeModal();
+  };
+  document.addEventListener('keydown', galleryModalKeydown);
+}
 async function openGalleryModal() {
   const pw = await requestGalleryPassword();
   if (pw === null) return;
@@ -723,16 +740,21 @@ async function openGalleryModal() {
   if (musicBtn) musicBtn.style.display = '';
   document.getElementById('modalBody').innerHTML = `
     <div class="gallery-toolbar">
-      <input id="gallerySearch" class="gallery-search" type="search" placeholder="Cari nama pelanggan, alamat, no JO..." autocomplete="off" oninput="scheduleGallerySearch()">
+      <div class="gallery-search-field">
+        <label for="gallerySearch">Nomor order atau pelanggan</label>
+        <input id="gallerySearch" class="gallery-search" type="search" placeholder="Contoh: JO-20260417-003" autocomplete="off" spellcheck="false" oninput="scheduleGallerySearch()">
+      </div>
       ${gallerySizeToggleHtml()}
       <button class="btn btn-ghost btn-sm" onclick="loadDesignerGallery()">Refresh</button>
     </div>
-    <div id="galleryResults" class="gallery-empty">Memuat galeri...</div>
+    <div id="galleryOwnerResult" class="gallery-owner-result" role="status" aria-live="polite" hidden></div>
+    <div id="galleryResults" class="gallery-empty" role="status" aria-live="polite">Memuat galeri...</div>
   `;
   const submitBtn = document.getElementById('submitBtn');
   if (submitBtn) submitBtn.style.display = 'none';
   clearDesignerVectorInlineButtons();
   document.getElementById('modalOverlay').classList.add('open');
+  bindGalleryModalKeyboard();
   updateGalleryMusicButton();
   startGalleryMusic();
   requestAnimationFrame(() => document.getElementById('gallerySearch')?.focus());
@@ -874,14 +896,20 @@ function applyGallerySize() {
 async function loadDesignerGallery() {
   const box = document.getElementById('galleryResults');
   const input = document.getElementById('gallerySearch');
+  const ownerBox = document.getElementById('galleryOwnerResult');
   if (!box) return;
   if (!isAdminMode && !galleryDesignerPassword) {
     const pw = await requestGalleryPassword(true);
     if (pw === null) return;
   }
+  // Caption sinkronisasi: respons lama tidak boleh menimpa hasil ketikan terbaru.
+  const run = ++gallerySearchRun;
+  const rawQuery = input?.value?.trim() || '';
+  const q = GalleryOrderSearch.normalizeQuery(rawQuery);
+  GalleryOrderSearch.renderOwnerLookup(ownerBox, null);
   box.className = 'gallery-empty';
   box.textContent = 'Memuat galeri...';
-  const q = input?.value?.trim() || '';
+  box.setAttribute('aria-busy', 'true');
   try {
     const headers = { 'Authorization': 'Bearer ' + token };
     if (!isAdminMode) headers['X-Designer-Password'] = galleryDesignerPassword;
@@ -890,20 +918,27 @@ async function loadDesignerGallery() {
     if (r.status === 401) { doLogout(); return; }
     if (r.status === 403 && d.error === 'internet_blocked') { showWifiBlock(); return; }
     if (!r.ok) throw new Error(d.error || 'Gagal memuat galeri');
-    renderGalleryItems(d.items || [], q);
+    if (run !== gallerySearchRun || box !== document.getElementById('galleryResults')) return;
+    box.setAttribute('aria-busy', 'false');
+    GalleryOrderSearch.renderOwnerLookup(ownerBox, d.order_lookup);
+    renderGalleryItems(d.items || [], q, d.order_lookup);
   } catch(e) {
+    if (run !== gallerySearchRun || box !== document.getElementById('galleryResults')) return;
     if (/password/i.test(e.message)) galleryDesignerPassword = '';
+    box.setAttribute('aria-busy', 'false');
     box.className = 'gallery-empty';
-    box.textContent = e.message;
+    box.textContent = 'Gagal memuat galeri: ' + e.message;
   }
 }
-function renderGalleryItems(items, q) {
+function renderGalleryItems(items, q, orderLookup = null) {
   const box = document.getElementById('galleryResults');
   if (!box) return;
   galleryPreloadRun++;
   if (!items.length) {
     box.className = 'gallery-empty';
-    box.textContent = q ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada desain yang disetujui konsumen.';
+    box.textContent = orderLookup?.found === false
+      ? 'Belum ada desain Galeri untuk nomor order tersebut.'
+      : q ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada desain yang disetujui konsumen.';
     return;
   }
   box.className = 'gallery-grid';
@@ -918,7 +953,9 @@ function renderGalleryItems(items, q) {
     const thumb = it.thumb_url || full;
     const eager = idx < eagerCount;
     return `<div class="gallery-card">
-      <img class="gallery-thumb" src="${attrEsc(thumb)}" data-full="${attrEsc(full)}" data-fallback="${attrEsc(full)}" alt="${attrEsc(name)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${idx < 4 ? 'high' : 'auto'}" onclick="openGalleryImage(this.dataset.full)" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity=.35}">
+      <button class="gallery-thumb-action" type="button" aria-label="Buka desain ${attrEsc(it.order_number || '')} milik ${attrEsc(name)}" data-full="${attrEsc(full)}" onclick="openGalleryImage(this.dataset.full)">
+        <img class="gallery-thumb" src="${attrEsc(thumb)}" data-fallback="${attrEsc(full)}" alt="Desain ${attrEsc(it.order_number || '')} milik ${attrEsc(name)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${idx < 4 ? 'high' : 'auto'}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity=.35}">
+      </button>
       <div class="gallery-info">
         <div class="gallery-customer" title="${attrEsc(title)}">${esc(title)}</div>
         <div class="gallery-order" title="${attrEsc(meta)}">${esc(meta)}</div>
@@ -947,10 +984,27 @@ function preloadGalleryThumbs(items, startIndex = 0) {
 function openGalleryImage(url) {
   if (!url) return;
   const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px';
-  ov.innerHTML = `<img src="${attrEsc(url)}" style="max-width:90vw;max-height:88vh;object-fit:contain;border-radius:10px;background:#000">`;
-  ov.onclick = () => ov.remove();
+  ov.className = 'gallery-image-lightbox';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-label', 'Pratinjau desain Galeri');
+  ov.innerHTML = `<button class="gallery-image-lightbox-close" type="button" aria-label="Tutup pratinjau">&times;</button>
+    <img src="${attrEsc(url)}" alt="Pratinjau desain Galeri">`;
+  // Caption keyboard: listener dilepas bersama dialog agar tidak menumpuk setiap gambar dibuka.
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    ov.remove();
+  };
+  const onKeydown = event => {
+    if (event.key === 'Escape') close();
+  };
+  ov.addEventListener('click', event => {
+    if (event.target === ov) close();
+  });
+  ov.querySelector('.gallery-image-lightbox-close').addEventListener('click', close);
+  document.addEventListener('keydown', onKeydown);
   document.body.appendChild(ov);
+  ov.querySelector('.gallery-image-lightbox-close').focus();
 }
 function fmtDate(d) {
   if (!d) return '-';
@@ -1261,6 +1315,10 @@ async function openModal(jobId) {
 
 function closeModal() {
   stopGalleryMusic();
+  if (galleryModalKeydown) {
+    document.removeEventListener('keydown', galleryModalKeydown);
+    galleryModalKeydown = null;
+  }
   document.getElementById('modalOverlay').classList.remove('open');
   document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
   const musicBtn = document.getElementById('galleryMusicBtn');

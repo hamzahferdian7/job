@@ -10,6 +10,7 @@ install -d -m 0755 "$repo_dir/app" "$repo_dir/app/Backup"
 chmod 0755 "$repo_dir/app" "$repo_dir/app/Backup"
 chmod 0644 \
   "$repo_dir/app/Backup/BackupCatalog.php" \
+  "$repo_dir/app/Backup/BackupSchedule.php" \
   "$repo_dir/app/Backup/BackupService.php" \
   "$repo_dir/app/Backup/GoogleDriveClient.php" \
   "$repo_dir/app/Backup/GoogleDriveOAuth.php"
@@ -20,11 +21,17 @@ for unit in "$repo_dir"/systemd/dashboard-backup*.service "$repo_dir"/systemd/da
 done
 
 systemctl --user daemon-reload
-systemctl --user enable --now dashboard-backup.timer dashboard-backup-dxf.timer dashboard-backup-health.timer
+# Caption: media Fiber kini ditangani gateway incremental; timer API lama dipertahankan sebagai fallback manual saja.
+systemctl --user disable --now dashboard-backup-dxf.timer >/dev/null 2>&1 || true
+# Caption: scheduler per jenis diaktifkan sebelum timer tetap lama dihentikan agar tidak ada celah pencadangan.
+systemctl --user enable --now dashboard-backup-scheduler.timer dashboard-backup-health.timer
+systemctl --user is-enabled dashboard-backup-scheduler.timer dashboard-backup-health.timer
+systemctl --user is-active dashboard-backup-scheduler.timer dashboard-backup-health.timer
+systemctl --user disable --now dashboard-backup.timer dashboard-backup-light.timer >/dev/null 2>&1 || true
 
 # Caption: perintah is-enabled/is-active menjadi verifikasi akhir yang fail-closed.
-systemctl --user is-enabled dashboard-backup.timer dashboard-backup-dxf.timer dashboard-backup-health.timer
-systemctl --user is-active dashboard-backup.timer dashboard-backup-dxf.timer dashboard-backup-health.timer
+systemctl --user is-enabled dashboard-backup-scheduler.timer dashboard-backup-health.timer
+systemctl --user is-active dashboard-backup-scheduler.timer dashboard-backup-health.timer
 
 # Caption: linger wajib aktif agar timer user tetap hidup setelah reboot walau belum ada login interaktif.
 if ! loginctl show-user barokah -p Linger --value | grep -qx yes; then

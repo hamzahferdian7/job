@@ -1,7 +1,7 @@
 /**
- * Korektor perspektif foto mal berbasis empat sudut.
- * Caption: modul mandiri ini meratakan foto media kerja menjadi tampak atas
- * tanpa mengurangi ketelitian ukuran referensi yang dicatat pada Nota.
+ * Korektor foto mal untuk bidang persegi panjang dan bentuk bebas.
+ * Caption: mode persegi meratakan perspektif, sedangkan mode bebas memakai
+ * foto sebagai sketsa Polygon sebelum rusuk dan diagonal diukur di editor.
  */
 (function perspectiveCorrectorFactory(root, factory) {
   const api = factory();
@@ -14,6 +14,8 @@
   const DEFAULT_MAX_SOURCE_PIXELS = 5000000;
   const DEFAULT_MAX_OUTPUT_EDGE = 1800;
   const DEFAULT_MAX_OUTPUT_PIXELS = 2400000;
+  const POLYGON_MIN_POINTS = 3;
+  const POLYGON_MAX_POINTS = 24;
 
   function finiteNumber(value) {
     const parsed = Number(String(value ?? '').replace(',', '.'));
@@ -49,6 +51,151 @@
     return {
       x,
       y,
+    };
+  }
+
+  function polygonSignedArea(points) {
+    return points.reduce((sum, point, index) => {
+      const next = points[(index + 1) % points.length];
+      return sum + (point.x * next.y) - (next.x * point.y);
+    }, 0) / 2;
+  }
+
+  function polygonOrientation(first, second, third) {
+    return ((second.x - first.x) * (third.y - first.y)) - ((second.y - first.y) * (third.x - first.x));
+  }
+
+  function pointOnSegment(first, second, point, tolerance = 1e-7) {
+    return Math.abs(polygonOrientation(first, second, point)) <= tolerance
+      && point.x >= Math.min(first.x, second.x) - tolerance
+      && point.x <= Math.max(first.x, second.x) + tolerance
+      && point.y >= Math.min(first.y, second.y) - tolerance
+      && point.y <= Math.max(first.y, second.y) + tolerance;
+  }
+
+  function polygonSegmentsIntersect(firstA, firstB, secondA, secondB) {
+    const abA = polygonOrientation(firstA, firstB, secondA);
+    const abB = polygonOrientation(firstA, firstB, secondB);
+    const cdA = polygonOrientation(secondA, secondB, firstA);
+    const cdB = polygonOrientation(secondA, secondB, firstB);
+    if (((abA > 1e-7 && abB < -1e-7) || (abA < -1e-7 && abB > 1e-7))
+      && ((cdA > 1e-7 && cdB < -1e-7) || (cdA < -1e-7 && cdB > 1e-7))) return true;
+    return pointOnSegment(firstA, firstB, secondA)
+      || pointOnSegment(firstA, firstB, secondB)
+      || pointOnSegment(secondA, secondB, firstA)
+      || pointOnSegment(secondA, secondB, firstB);
+  }
+
+  /** Caption: bentuk cekung diterima, tetapi garis silang dan titik berhimpit dihentikan sebelum menjadi Polygon. */
+  function validatePolygon(points) {
+    if (!Array.isArray(points) || points.length < POLYGON_MIN_POINTS) {
+      return { valid: false, error: 'Bentuk bebas membutuhkan minimal tiga titik.' };
+    }
+    if (points.length > POLYGON_MAX_POINTS) {
+      return { valid: false, error: `Bentuk bebas maksimal ${POLYGON_MAX_POINTS} titik.` };
+    }
+    const polygon = points.map(normalizedPoint);
+    if (polygon.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
+      return { valid: false, error: 'Koordinat titik foto tidak valid.' };
+    }
+    for (let index = 0; index < polygon.length; index += 1) {
+      const next = polygon[(index + 1) % polygon.length];
+      if (Math.hypot(next.x - polygon[index].x, next.y - polygon[index].y) <= 1e-5) {
+        return { valid: false, error: 'Dua titik berdekatan masih berhimpit.' };
+      }
+    }
+    for (let first = 0; first < polygon.length; first += 1) {
+      const firstNext = (first + 1) % polygon.length;
+      for (let second = first + 1; second < polygon.length; second += 1) {
+        const secondNext = (second + 1) % polygon.length;
+        const adjacent = first === second || firstNext === second || secondNext === first;
+        if (!adjacent && polygonSegmentsIntersect(polygon[first], polygon[firstNext], polygon[second], polygon[secondNext])) {
+          return { valid: false, error: 'Garis bentuk bebas tidak boleh saling menyilang.' };
+        }
+      }
+    }
+    const area = Math.abs(polygonSignedArea(polygon));
+    if (area < 1e-5) return { valid: false, error: 'Titik bentuk bebas masih segaris.' };
+    return { valid: true, points: polygon, area };
+  }
+
+  /** Caption: bingkai crop dan titik tekstur dihitung sama untuk file gambar dan editor ukuran Polygon. */
+  function polygonReferenceFrame(points, sourceWidth, sourceHeight, options = {}) {
+    const checked = validatePolygon(points);
+    if (!checked.valid) throw new Error(checked.error);
+    const width = Math.max(2, finiteNumber(sourceWidth));
+    const height = Math.max(2, finiteNumber(sourceHeight));
+    const pixels = checked.points.map(point => ({
+      x: point.x * (width - 1),
+      y: point.y * (height - 1),
+    }));
+    const spanX = Math.max(...pixels.map(point => point.x)) - Math.min(...pixels.map(point => point.x));
+    const spanY = Math.max(...pixels.map(point => point.y)) - Math.min(...pixels.map(point => point.y));
+    const padding = Math.max(16, Math.round(Math.max(spanX, spanY) * 0.06));
+    const left = Math.max(0, Math.floor(Math.min(...pixels.map(point => point.x)) - padding));
+    const top = Math.max(0, Math.floor(Math.min(...pixels.map(point => point.y)) - padding));
+    const right = Math.min(width, Math.ceil(Math.max(...pixels.map(point => point.x)) + padding));
+    const bottom = Math.min(height, Math.ceil(Math.max(...pixels.map(point => point.y)) + padding));
+    const cropWidth = Math.max(2, right - left);
+    const cropHeight = Math.max(2, bottom - top);
+    const maxEdge = Math.max(640, finiteNumber(options.maxEdge) || DEFAULT_MAX_OUTPUT_EDGE);
+    const scale = Math.min(1, maxEdge / Math.max(cropWidth, cropHeight));
+    return {
+      pixels,
+      left,
+      top,
+      cropWidth,
+      cropHeight,
+      scale,
+      outputWidth: Math.max(2, Math.round(cropWidth * scale)),
+      outputHeight: Math.max(2, Math.round(cropHeight * scale)),
+      referencePointsNormalized: pixels.map(point => [
+        Number(((point.x - left) / cropWidth).toFixed(8)),
+        Number(((point.y - top) / cropHeight).toFixed(8)),
+      ]),
+    };
+  }
+
+  /** Caption: skala 100 cm hanya menjaga proporsi foto; tidak pernah dianggap sebagai ukuran produksi. */
+  function polygonGeometryFromPhoto(points, sourceWidth, sourceHeight, options = {}) {
+    const checked = validatePolygon(points);
+    if (!checked.valid) throw new Error(checked.error);
+    const width = Math.max(2, finiteNumber(sourceWidth));
+    const height = Math.max(2, finiteNumber(sourceHeight));
+    const pixels = checked.points.map(point => ({
+      x: point.x * (width - 1),
+      y: point.y * (height - 1),
+    }));
+    const minPixelX = Math.min(...pixels.map(point => point.x));
+    const minPixelY = Math.min(...pixels.map(point => point.y));
+    const spanX = Math.max(...pixels.map(point => point.x)) - minPixelX;
+    const spanY = Math.max(...pixels.map(point => point.y)) - minPixelY;
+    const longestSpan = Math.max(spanX, spanY);
+    if (!(longestSpan > 1)) throw new Error('Bentang titik bentuk bebas terlalu kecil.');
+    const draftEdgeCm = Math.max(10, finiteNumber(options.draftEdgeCm) || 100);
+    const scale = draftEdgeCm / longestSpan;
+    const scaled = pixels.map(point => [point.x * scale, point.y * scale]);
+    const minX = Math.min(...scaled.map(point => point[0]));
+    const minY = Math.min(...scaled.map(point => point[1]));
+    const polygonPointsCm = scaled.map(point => [
+      Number((point[0] - minX).toFixed(4)),
+      Number((point[1] - minY).toFixed(4)),
+    ]);
+    const maxX = Math.max(...polygonPointsCm.map(point => point[0]));
+    const maxY = Math.max(...polygonPointsCm.map(point => point[1]));
+    const sideLengthsCm = polygonPointsCm.map((point, index) => {
+      const next = polygonPointsCm[(index + 1) % polygonPointsCm.length];
+      return Number(Math.hypot(next[0] - point[0], next[1] - point[1]).toFixed(4));
+    });
+    const referenceFrame = polygonReferenceFrame(checked.points, width, height, options);
+    return {
+      polygonPointsCm,
+      sideLengthsCm,
+      widthCm: Number(maxX.toFixed(4)),
+      heightCm: Number(maxY.toFixed(4)),
+      sourcePoints: pixels,
+      referencePointsNormalized: referenceFrame.referencePointsNormalized,
+      measurementMode: 'photo-diagonal',
     };
   }
 
@@ -268,6 +415,44 @@
     return outputCanvas;
   }
 
+  /** Caption: foto bentuk bebas dipotong secukupnya dan diberi garis titik agar mudah dicocokkan saat produksi. */
+  function polygonReferenceCanvas(sourceCanvas, points, options = {}) {
+    if (!sourceCanvas?.width || !sourceCanvas?.height) throw new Error('Foto sumber belum tersedia.');
+    const frame = polygonReferenceFrame(points, sourceCanvas.width, sourceCanvas.height, options);
+    const { pixels, left, top, cropWidth, cropHeight, scale } = frame;
+    const output = document.createElement('canvas');
+    output.width = frame.outputWidth;
+    output.height = frame.outputHeight;
+    const context = output.getContext('2d', { alpha: false });
+    context.drawImage(sourceCanvas, left, top, cropWidth, cropHeight, 0, 0, output.width, output.height);
+    const mapped = pixels.map(point => ({ x: (point.x - left) * scale, y: (point.y - top) * scale }));
+    context.save();
+    context.beginPath();
+    mapped.forEach((point, index) => index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y));
+    context.closePath();
+    context.strokeStyle = '#facc15';
+    context.lineWidth = Math.max(2, 3 * scale);
+    context.setLineDash([10 * scale, 6 * scale]);
+    context.stroke();
+    context.setLineDash([]);
+    mapped.forEach((point, index) => {
+      context.beginPath();
+      context.arc(point.x, point.y, Math.max(8, 11 * scale), 0, Math.PI * 2);
+      context.fillStyle = '#b91c1c';
+      context.fill();
+      context.strokeStyle = '#fff';
+      context.lineWidth = Math.max(2, 2 * scale);
+      context.stroke();
+      context.fillStyle = '#fff';
+      context.font = `700 ${Math.max(11, 12 * scale)}px sans-serif`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(String.fromCharCode(65 + index), point.x, point.y);
+    });
+    context.restore();
+    return output;
+  }
+
   function canvasToBlob(canvas, type = 'image/jpeg', quality = 0.92) {
     return new Promise((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Hasil foto tidak dapat dibuat.')), type, quality);
@@ -284,9 +469,11 @@
       sourceCanvas: null,
       resultCanvas: null,
       resultBlob: null,
+      resultPayload: null,
       points: [{ x: .08, y: .08 }, { x: .92, y: .08 }, { x: .92, y: .92 }, { x: .08, y: .92 }],
       dragIndex: -1,
       activePoint: 0,
+      shapeMode: 'rectangle',
       mode: 'calibrate',
       busy: false,
       magnifierTimer: null,
@@ -296,17 +483,18 @@
     const previousOverflow = document.body.style.overflow;
     const overlay = document.createElement('div');
     overlay.className = 'perspective-editor-overlay';
-    overlay.innerHTML = `<section class="perspective-editor" role="dialog" aria-modal="true" aria-label="Koreksi perspektif foto mal">
-      <header class="perspective-editor-head"><div><strong>Koreksi Perspektif Foto Mal</strong><span>Ubah foto miring menjadi tampak atas seperti hasil scanner.</span></div><button type="button" class="perspective-editor-close" aria-label="Tutup">&times;</button></header>
+    overlay.innerHTML = `<section class="perspective-editor" role="dialog" aria-modal="true" aria-label="Buat mal dari foto">
+      <header class="perspective-editor-head"><div><strong>Mal dari Foto</strong><span>Ratakan media persegi atau tandai setiap sudut bentuk bebas.</span></div><button type="button" class="perspective-editor-close" aria-label="Tutup">&times;</button></header>
       <div class="perspective-editor-body">
+        <div class="perspective-mode-switch" role="group" aria-label="Jenis bentuk mal"><button type="button" data-shape-mode="rectangle" class="is-active" aria-pressed="true">Persegi Panjang</button><button type="button" data-shape-mode="polygon" aria-pressed="false">Bentuk Bebas</button></div>
         <div class="perspective-reference-fields">
-          <label>Panjang media A–B (cm)<input class="perspective-width" type="text" inputmode="decimal" placeholder="120"></label>
-          <label>Tinggi media A–D (cm)<input class="perspective-height" type="text" inputmode="decimal" placeholder="240"></label>
+          <label class="perspective-width-field"><span class="perspective-width-label">Panjang media A-B (cm)</span><input class="perspective-width" type="text" inputmode="decimal" placeholder="120"></label>
+          <label class="perspective-height-field"><span>Tinggi media A-D (cm)</span><input class="perspective-height" type="text" inputmode="decimal" placeholder="240"></label>
           <div class="perspective-photo-actions"><input class="perspective-camera-input" type="file" accept="image/*" capture="environment"><input class="perspective-gallery-input" type="file" accept="image/*"><button type="button" class="perspective-camera">📷 Kamera</button><button type="button" class="perspective-gallery">▧ Galeri</button></div>
         </div>
-        <div class="perspective-help"><b>Urutan sudut:</b> A kiri atas, B kanan atas, C kanan bawah, D kiri bawah. Magnifier 4× muncul saat titik digeser; gunakan panah untuk koreksi halus 1 piksel.</div>
-        <div class="perspective-stage"><canvas class="perspective-canvas" width="960" height="540" tabindex="0" aria-label="Foto untuk mengatur empat sudut media"></canvas><div class="perspective-empty">Masukkan ukuran media, lalu ambil atau pilih foto.</div><div class="perspective-magnifier" hidden><canvas width="180" height="180"></canvas><span>Titik A · 4×</span></div></div>
-        <div class="perspective-stage-tools"><button type="button" class="perspective-reset" disabled>Atur Ulang 4 Sudut</button><div class="perspective-nudge" hidden><label>Titik <select class="perspective-point-select" aria-label="Pilih titik yang disetel"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label><button type="button" data-dx="-1" data-dy="0" aria-label="Geser titik satu piksel ke kiri">←</button><button type="button" data-dx="0" data-dy="-1" aria-label="Geser titik satu piksel ke atas">↑</button><button type="button" data-dx="0" data-dy="1" aria-label="Geser titik satu piksel ke bawah">↓</button><button type="button" data-dx="1" data-dy="0" aria-label="Geser titik satu piksel ke kanan">→</button><small>1 px</small></div><span class="perspective-status">Belum ada foto.</span></div>
+        <div class="perspective-help"><b>Urutan sudut:</b> A kiri atas, B kanan atas, C kanan bawah, D kiri bawah. Pembesar 4× muncul saat titik digeser; gunakan panah untuk koreksi halus 1 piksel.</div>
+        <div class="perspective-stage"><canvas class="perspective-canvas" width="960" height="540" tabindex="0" aria-label="Foto untuk mengatur titik sudut mal"></canvas><div class="perspective-empty">Isi ukuran acuan, lalu ambil atau pilih foto.</div><div class="perspective-magnifier" hidden><canvas width="180" height="180"></canvas><span>Titik A · 4×</span></div></div>
+        <div class="perspective-stage-tools"><div class="perspective-polygon-tools" hidden><button type="button" class="perspective-add-point">+ Titik</button><button type="button" class="perspective-remove-point">Hapus Titik Aktif</button></div><button type="button" class="perspective-reset" disabled>Atur Ulang Titik</button><div class="perspective-nudge" hidden><label>Titik <select class="perspective-point-select" aria-label="Pilih titik yang disetel"></select></label><button type="button" data-dx="-1" data-dy="0" aria-label="Geser titik satu piksel ke kiri">←</button><button type="button" data-dx="0" data-dy="-1" aria-label="Geser titik satu piksel ke atas">↑</button><button type="button" data-dx="0" data-dy="1" aria-label="Geser titik satu piksel ke bawah">↓</button><button type="button" data-dx="1" data-dy="0" aria-label="Geser titik satu piksel ke kanan">→</button><small>1 px</small></div><span class="perspective-status" role="status" aria-live="polite">Belum ada foto.</span></div>
       </div>
       <footer class="perspective-editor-foot"><button type="button" class="perspective-cancel">Batal</button><button type="button" class="perspective-edit" hidden>Atur Sudut Lagi</button><button type="button" class="perspective-primary" disabled>Lihat Hasil Top View</button></footer>
     </section>`;
@@ -314,6 +502,10 @@
     if (options.title) title.textContent = String(options.title);
     const widthInput = overlay.querySelector('.perspective-width');
     const heightInput = overlay.querySelector('.perspective-height');
+    const widthField = overlay.querySelector('.perspective-width-field');
+    const heightField = overlay.querySelector('.perspective-height-field');
+    const help = overlay.querySelector('.perspective-help');
+    const polygonTools = overlay.querySelector('.perspective-polygon-tools');
     widthInput.value = referenceDimension(options.initialWidthCm) || '';
     heightInput.value = referenceDimension(options.initialHeightCm) || '';
     const canvas = overlay.querySelector('.perspective-canvas');
@@ -344,7 +536,8 @@
 
     function updatePrimaryState() {
       const size = dimensions();
-      primary.disabled = state.busy || !state.sourceCanvas || !(size.widthCm > 0) || !(size.heightCm > 0);
+      const sizeReady = state.shapeMode === 'polygon' || (size.widthCm > 0 && size.heightCm > 0);
+      primary.disabled = state.busy || !state.sourceCanvas || !sizeReady;
     }
 
     function previewSize(source) {
@@ -355,12 +548,43 @@
     }
 
     function pointLabel(index = state.activePoint) {
-      return String.fromCharCode(65 + Math.max(0, Math.min(3, Number(index) || 0)));
+      return String.fromCharCode(65 + Math.max(0, Math.min(POLYGON_MAX_POINTS - 1, Number(index) || 0)));
     }
 
     function updateActivePoint(index) {
-      state.activePoint = Math.max(0, Math.min(3, Number(index) || 0));
+      state.activePoint = Math.max(0, Math.min(state.points.length - 1, Number(index) || 0));
       pointSelect.value = String(state.activePoint);
+    }
+
+    function refreshPointSelect() {
+      pointSelect.innerHTML = state.points.map((_, index) => `<option value="${index}">${pointLabel(index)}</option>`).join('');
+      pointSelect.value = String(state.activePoint);
+      overlay.querySelector('.perspective-remove-point').disabled = !state.sourceCanvas || state.points.length <= POLYGON_MIN_POINTS;
+      overlay.querySelector('.perspective-add-point').disabled = !state.sourceCanvas || state.points.length >= POLYGON_MAX_POINTS;
+    }
+
+    /** Caption: pergantian mode mengubah aturan ukuran tanpa mencampur hasil persegi dan Polygon. */
+    function setShapeMode(mode) {
+      const nextMode = mode === 'polygon' ? 'polygon' : 'rectangle';
+      if (state.shapeMode === nextMode && overlay.dataset.shapeMode) return;
+      state.shapeMode = nextMode;
+      overlay.dataset.shapeMode = nextMode;
+      overlay.querySelectorAll('[data-shape-mode]').forEach(button => {
+        const active = button.dataset.shapeMode === nextMode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      widthField.hidden = nextMode === 'polygon';
+      heightField.hidden = nextMode === 'polygon';
+      polygonTools.hidden = nextMode !== 'polygon';
+      empty.textContent = nextMode === 'polygon'
+        ? 'Ambil atau pilih foto, lalu tempatkan titik pada setiap pojok plat.'
+        : 'Isi ukuran acuan, lalu ambil atau pilih foto.';
+      help.innerHTML = nextMode === 'polygon'
+        ? '<b>Bentuk bebas:</b> foto sedekat mungkin tegak lurus dan urutkan titik mengikuti tepi plat. Foto hanya menjadi sketsa; ukuran produksi diisi lewat rusuk dan diagonal pada langkah berikutnya.'
+        : '<b>Urutan sudut:</b> A kiri atas, B kanan atas, C kanan bawah, D kiri bawah. Pembesar 4× muncul saat titik digeser; gunakan panah untuk koreksi halus 1 piksel.';
+      resetPoints();
+      updatePrimaryState();
     }
 
     function hideMagnifier(delay = 0) {
@@ -488,12 +712,42 @@
       state.mode = 'calibrate';
       state.resultCanvas = null;
       state.resultBlob = null;
+      state.resultPayload = null;
       updateActivePoint(0);
+      refreshPointSelect();
       edit.hidden = true;
       nudge.hidden = !state.sourceCanvas;
-      primary.textContent = 'Lihat Hasil Top View';
+      primary.textContent = state.shapeMode === 'polygon' ? 'Lanjut Ukur Rusuk & Diagonal' : 'Lihat Hasil Top View';
       drawCalibration();
-      setStatus('Seret titik A–D tepat ke empat sudut media.', 'info');
+      setStatus(state.shapeMode === 'polygon'
+        ? 'Seret titik mengikuti setiap pojok plat. Ukuran diisi setelah sketsa selesai.'
+        : 'Seret titik A-D tepat ke empat sudut media.', 'info');
+    }
+
+    /** Caption: titik baru disisipkan setelah titik aktif agar urutan tepi plat tidak berubah. */
+    function addPolygonPoint() {
+      if (state.shapeMode !== 'polygon' || state.points.length >= POLYGON_MAX_POINTS || state.busy) return;
+      const startIndex = state.activePoint;
+      const endIndex = (startIndex + 1) % state.points.length;
+      const start = state.points[startIndex];
+      const end = state.points[endIndex];
+      const insertedIndex = startIndex + 1;
+      state.points.splice(insertedIndex, 0, { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 });
+      updateActivePoint(insertedIndex);
+      refreshPointSelect();
+      drawCalibration();
+      setStatus(`Titik ${pointLabel()} ditambahkan. Seret ke pojok plat berikutnya.`, 'info');
+    }
+
+    /** Caption: penghapusan hanya berlaku pada titik aktif dan berhenti pada tiga titik minimum. */
+    function removePolygonPoint() {
+      if (state.shapeMode !== 'polygon' || state.points.length <= POLYGON_MIN_POINTS || state.busy) return;
+      const removedLabel = pointLabel();
+      state.points.splice(state.activePoint, 1);
+      updateActivePoint(Math.min(state.activePoint, state.points.length - 1));
+      refreshPointSelect();
+      drawCalibration();
+      setStatus(`Titik ${removedLabel} dihapus. Periksa kembali urutan garis tepi.`, 'info');
     }
 
     async function loadFile(file) {
@@ -521,11 +775,12 @@
       state.mode = 'calibrate';
       state.resultCanvas = null;
       state.resultBlob = null;
+      state.resultPayload = null;
       nudge.hidden = false;
       edit.hidden = true;
-      primary.textContent = 'Lihat Hasil Top View';
+      primary.textContent = state.shapeMode === 'polygon' ? 'Lanjut Ukur Rusuk & Diagonal' : 'Lihat Hasil Top View';
       drawCalibration();
-      setStatus('Perbaiki posisi titik, lalu lihat hasil lagi.', 'info');
+      setStatus('Perbaiki posisi titik, lalu periksa hasil lagi.', 'info');
       updatePrimaryState();
     }
 
@@ -535,6 +790,7 @@
       clearInterval(state.nudgeTimer);
       window.removeEventListener('pointerup', stopNudgeRepeat);
       window.removeEventListener('pointercancel', stopNudgeRepeat);
+      document.removeEventListener('keydown', handleDialogKeydown);
       overlay.remove();
       document.body.style.overflow = previousOverflow;
       if (activeEditor?.overlay === overlay) activeEditor = null;
@@ -556,8 +812,8 @@
     async function handlePrimary() {
       if (state.busy) return;
       const size = dimensions();
-      if (!(size.widthCm > 0) || !(size.heightCm > 0)) {
-        setStatus('Isi panjang A–B dan tinggi A–D terlebih dahulu.', 'error');
+      if (state.shapeMode === 'rectangle' && (!(size.widthCm > 0) || !(size.heightCm > 0))) {
+        setStatus('Isi panjang A-B dan tinggi A-D terlebih dahulu.', 'error');
         return;
       }
       if (state.mode === 'result' && state.resultBlob) {
@@ -566,11 +822,9 @@
         setStatus('Menyimpan gambar referensi…', 'info');
         try {
           const result = await options.onComplete?.({
+            ...state.resultPayload,
             blob: state.resultBlob,
             canvas: state.resultCanvas,
-            widthCm: size.widthCm,
-            heightCm: size.heightCm,
-            points: sourcePoints(),
           });
           if (result !== false) {
             disposeEditor(false);
@@ -583,7 +837,7 @@
         }
         return;
       }
-      const checked = validateQuad(state.points);
+      const checked = state.shapeMode === 'polygon' ? validatePolygon(state.points) : validateQuad(state.points);
       if (!checked.valid) {
         setStatus(checked.error, 'error');
         return;
@@ -592,15 +846,33 @@
       updatePrimaryState();
       reset.disabled = true;
       try {
-        state.resultCanvas = await rectifyCanvas(state.sourceCanvas, sourcePoints(), size.widthCm, size.heightCm, {
-          onProgress: value => setStatus(`Meratakan perspektif… ${Math.round(value * 100)}%`, 'info'),
-        });
+        if (state.shapeMode === 'polygon') {
+          const geometry = polygonGeometryFromPhoto(
+            state.points,
+            state.sourceCanvas.width,
+            state.sourceCanvas.height,
+          );
+          state.resultCanvas = polygonReferenceCanvas(state.sourceCanvas, state.points);
+          state.resultPayload = { ...geometry, shapeMode: 'polygon', points: geometry.sourcePoints };
+        } else {
+          state.resultCanvas = await rectifyCanvas(state.sourceCanvas, sourcePoints(), size.widthCm, size.heightCm, {
+            onProgress: value => setStatus(`Meratakan perspektif… ${Math.round(value * 100)}%`, 'info'),
+          });
+          state.resultPayload = {
+            shapeMode: 'rectangle',
+            widthCm: size.widthCm,
+            heightCm: size.heightCm,
+            points: sourcePoints(),
+          };
+        }
         state.resultBlob = await canvasToBlob(state.resultCanvas);
         state.mode = 'result';
         drawResult();
         edit.hidden = false;
-        primary.textContent = 'Pakai sebagai Referensi';
-        setStatus(`Preview top view ${size.widthCm} × ${size.heightCm} cm siap diperiksa.`, 'success');
+        primary.textContent = state.shapeMode === 'polygon' ? 'Pakai dan Ukur Rusuk & Diagonal' : 'Pakai sebagai Referensi';
+        setStatus(state.shapeMode === 'polygon'
+          ? `Sketsa ${state.points.length} titik siap. Berikutnya, isi seluruh rusuk dan diagonal pengunci pada editor Polygon.`
+          : `Preview top view ${size.widthCm} × ${size.heightCm} cm siap diperiksa.`, 'success');
       } catch (error) {
         setStatus(error.message || 'Foto gagal diratakan.', 'error');
       } finally {
@@ -608,6 +880,12 @@
         reset.disabled = false;
         updatePrimaryState();
       }
+    }
+
+    function handleDialogKeydown(event) {
+      if (event.key !== 'Escape' || state.busy) return;
+      event.preventDefault();
+      close();
     }
 
     function canvasPoint(event) {
@@ -678,6 +956,10 @@
       canvas.releasePointerCapture?.(event.pointerId);
       drawCalibration();
       hideMagnifier(650);
+      const checked = state.shapeMode === 'polygon' ? validatePolygon(state.points) : validateQuad(state.points);
+      setStatus(checked.valid
+        ? (state.shapeMode === 'polygon' ? 'Titik mengikuti sketsa. Lanjutkan atau tambah pojok lain.' : 'Empat sudut siap diperiksa.')
+        : checked.error, checked.valid ? 'info' : 'error');
     };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
@@ -716,6 +998,9 @@
 
     overlay.querySelector('.perspective-camera').addEventListener('click', () => cameraInput.click());
     overlay.querySelector('.perspective-gallery').addEventListener('click', () => galleryInput.click());
+    overlay.querySelectorAll('[data-shape-mode]').forEach(button => button.addEventListener('click', () => setShapeMode(button.dataset.shapeMode)));
+    overlay.querySelector('.perspective-add-point').addEventListener('click', addPolygonPoint);
+    overlay.querySelector('.perspective-remove-point').addEventListener('click', removePolygonPoint);
     cameraInput.addEventListener('change', () => loadFile(cameraInput.files?.[0]));
     galleryInput.addEventListener('change', () => loadFile(galleryInput.files?.[0]));
     reset.addEventListener('click', resetPoints);
@@ -731,21 +1016,30 @@
 
     document.body.appendChild(overlay);
     document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleDialogKeydown);
     activeEditor = { overlay, close, state };
+    overlay.dataset.shapeMode = 'rectangle';
+    refreshPointSelect();
     widthInput.focus();
     return activeEditor;
   }
 
   return {
+    POLYGON_MIN_POINTS,
+    POLYGON_MAX_POINTS,
     referenceDimension,
     referenceOutputSize,
     validateQuad,
+    validatePolygon,
+    polygonGeometryFromPhoto,
+    polygonReferenceFrame,
     unitSquareToQuad,
     mapNormalizedPoint,
     nudgeNormalizedPoint,
     magnifierSourceWindow,
     loadImageFile,
     rectifyCanvas,
+    polygonReferenceCanvas,
     canvasToBlob,
     openEditor,
   };

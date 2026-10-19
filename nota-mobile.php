@@ -14,11 +14,11 @@ $japiBase = $baseUrl . '/japi';
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Buat Nota – Barokah CNC</title>
-<link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.1.0">
-<script src="/assets/js/vector-design.js?v=2.30.4"></script>
-<script src="/assets/js/perspective-corrector.js?v=1.1.0"></script>
+<link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.3.0">
+<script src="/assets/js/vector-design.js?v=2.33.0"></script>
+<script src="/assets/js/perspective-corrector.js?v=2.33.0"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0e17;color:#e2e2ef;min-height:100vh;padding-bottom:60px;font-size:15px}
@@ -56,7 +56,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .btn-add-item{width:100%;padding:10px;background:#2a2540;border:1px dashed #3d3560;color:#a78bfa;border-radius:8px;font-size:.85rem;cursor:pointer;margin-top:4px}
 .btn-add-item:active{background:#3d3560}
 .item-add-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.item-add-actions .btn-add-item{padding:9px 4px;font-size:.73rem}
+.item-add-actions .btn-add-item{min-height:44px;padding:9px 4px;font-size:.73rem}
 .item-card.is-stair{background:rgba(6,182,212,.055);border-color:rgba(6,182,212,.42);box-shadow:inset 3px 0 0 #06b6d4}
 .item-card.is-polygon{background:rgba(168,85,247,.06);border-color:rgba(168,85,247,.42);box-shadow:inset 3px 0 0 #a855f7}
 .mobile-stair-preview{color:#22d3ee;background:#0f0e17;border:1px solid rgba(6,182,212,.3);border-radius:7px;overflow:hidden}
@@ -70,6 +70,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 /* Caption: ukuran Tangga, sisi Polygon, dan diagonal diketik langsung di garis pada kanvas mobile. */
 .stair-inline-editor,.polygon-side-editor,.polygon-distance-editor{box-sizing:border-box;display:flex;align-items:center;gap:2px;width:100%;height:100%;padding:2px 3px;border:1px solid rgba(239,68,68,.72);border-radius:5px;color:#f87171;background:rgba(15,14,23,.96);font:700 8px 'Segoe UI',sans-serif}
 .stair-inline-editor span,.polygon-side-editor span,.polygon-distance-editor span{flex:0 0 auto;color:#22d3ee}.stair-inline-editor input,.polygon-side-editor input,.polygon-distance-editor input{box-sizing:border-box;min-width:0;width:100%;height:22px;padding:1px;border:0;outline:0;color:#f87171;background:transparent;font:700 10px 'Segoe UI',sans-serif;text-align:center}.polygon-side-editor em,.polygon-distance-editor em{color:#94a3b8;font-size:7px;font-style:normal}.polygon-distance-control.is-locked .polygon-distance-editor{border-color:#f59e0b}.stair-inline-control.is-auto .stair-inline-editor{border-color:rgba(148,163,184,.58)}.stair-inline-control.is-auto input{color:#94a3b8}
+.polygon-side-editor:focus-within,.polygon-distance-editor:focus-within{border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.32)}
+.polygon-side-editor input,.polygon-distance-editor input{height:100%;min-height:44px}
 /* Caption: outline input Tangga mobile dipadatkan menjadi satu baris tanpa mengurangi area sentuh diagram. */
 .stair-inline-editor{padding:1px 3px;border-radius:4px}.stair-inline-editor input{height:16px;padding:0 1px;line-height:16px}
 .mobile-stair-controls{display:grid;gap:7px;margin-top:10px}
@@ -91,7 +93,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .mobile-stair-body{padding:10px;overflow-y:auto}.mobile-stair-foot{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;padding:10px;border-top:1px solid #2a2540}.mobile-stair-foot .btn{padding:11px;font-size:.82rem}
 .item-field input[readonly]{color:#22d3ee;background:#121a24}
 /* Caption: Polygon mobile memakai titik sentuh besar dan toolbar minimum tiga titik. */
-.mobile-polygon-preview{position:relative;color:#22d3ee;background:#0f0e17;border:1px solid rgba(168,85,247,.38);border-radius:7px;overflow:hidden;user-select:none}.mobile-polygon-preview .polygon-design-svg{display:block;width:100%;height:auto;min-height:235px;touch-action:none}.mobile-polygon-preview .polygon-design-svg.is-zoomed{cursor:grab}.mobile-polygon-preview .polygon-design-svg.is-panning{cursor:grabbing}.mobile-polygon-preview .polygon-reference-title{fill:#b8b5ca;font:600 12px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-cut-path{fill:rgba(56,189,248,.1);stroke:#22d3ee;stroke-width:2.2;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-billing-box{fill:none;stroke:#ef4444;stroke-width:1.2;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-point-handle{fill:#ef4444;stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-point-handle.is-selected{fill:#facc15;stroke:#ef4444;stroke-width:2.2}.mobile-polygon-preview .polygon-point-label{fill:#f87171;font:700 11px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-side-label{fill:#ef4444;font:700 9px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-side-hit{stroke:transparent;stroke-width:20;vector-effect:non-scaling-stroke;pointer-events:stroke}.mobile-polygon-preview .polygon-side-hit.is-selected{stroke:rgba(250,204,21,.45);stroke-width:6}.mobile-polygon-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.mobile-polygon-count{grid-column:1/-1;color:#9994b3;font-size:.68rem}.mobile-polygon-status{margin-top:7px;padding:8px;border-radius:6px;background:#151827;color:#f87171;font-size:.7rem}.mobile-polygon-status.is-valid{color:#22c55e}
+.mobile-polygon-preview{position:relative;color:#22d3ee;background:#0f0e17;border:1px solid rgba(168,85,247,.38);border-radius:7px;overflow:hidden;user-select:none}.mobile-polygon-preview .polygon-design-svg{display:block;width:100%;height:auto;min-height:235px;touch-action:none}.mobile-polygon-preview .polygon-design-svg.is-zoomed{cursor:grab}.mobile-polygon-preview .polygon-design-svg.is-panning{cursor:grabbing}.mobile-polygon-preview .polygon-reference-title{fill:#b8b5ca;font:600 12px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-photo-reference{opacity:.78;pointer-events:none}.mobile-polygon-preview .polygon-cut-path{fill:rgba(56,189,248,.1);stroke:#22d3ee;stroke-width:2.2;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-billing-box{fill:none;stroke:#ef4444;stroke-width:1.2;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-point-handle{fill:#ef4444;stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}.mobile-polygon-preview .polygon-point-handle.is-selected{fill:#facc15;stroke:#ef4444;stroke-width:2.2}.mobile-polygon-preview .polygon-point-label{fill:#f87171;font:700 11px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-side-label{fill:#ef4444;font:700 9px 'Segoe UI',sans-serif}.mobile-polygon-preview .polygon-side-hit{stroke:transparent;stroke-width:20;vector-effect:non-scaling-stroke;pointer-events:stroke}.mobile-polygon-preview .polygon-side-hit.is-selected{stroke:rgba(250,204,21,.45);stroke-width:6}.mobile-polygon-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.mobile-polygon-count{grid-column:1/-1;color:#9994b3;font-size:.68rem}.mobile-polygon-status{margin-top:7px;padding:8px;border-radius:6px;background:#151827;color:#f87171;font-size:.7rem}.mobile-polygon-status.is-valid{color:#22c55e}
+.mobile-polygon-preview .polygon-point-hit{fill:transparent;stroke:transparent;pointer-events:all}.mobile-polygon-preview .polygon-point-hit:focus-visible{stroke:#facc15;stroke-width:2;outline:none}
+.mobile-polygon-preview .polygon-photo-projective{overflow:visible}.mobile-polygon-preview .polygon-photo-projective-frame{position:relative;overflow:hidden}.mobile-polygon-preview .polygon-photo-projective-image{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;backface-visibility:hidden}
 /* Caption: ungu memilih pasangan titik, sedangkan kuning menunjukkan ukuran Polygon yang sudah dikunci. */
 .mobile-polygon-preview .polygon-point-handle.is-pair-selected{fill:#a855f7;stroke:#facc15;stroke-width:2.6}
 .mobile-polygon-preview .polygon-side-label.is-locked{fill:#facc15;font-weight:700}.mobile-polygon-preview .polygon-locked-side-guide{stroke:#f59e0b;stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:none}
@@ -237,7 +241,7 @@ select option{background:#1a1625}
       <button class="btn-add-item" onclick="addItem()">＋ Baris Ukuran</button>
       <button class="btn-add-item" onclick="addStairItem()" style="color:#22d3ee">＋ Tangga</button>
       <button class="btn-add-item" onclick="addPolygonItem()" style="color:#c084fc">＋ Polygon</button>
-      <button class="btn-add-item" onclick="openMobilePerspectiveReference()" style="color:#22d3ee" title="Buat mal top view dari foto">＋ Mal</button>
+      <button class="btn-add-item" onclick="openMobilePerspectiveReference()" style="color:#22d3ee" title="Buat mal persegi atau bentuk bebas dari foto">＋ Mal</button>
     </div>
     <div class="grand-total" style="margin-top:12px">
       <span class="label">Total Keseluruhan</span>
@@ -520,6 +524,14 @@ function syncMobileStairTotals(item, materialSource = mobileStairMaterialSource(
 function syncMobilePolygonTotals(item) {
   if (item?.jenis !== 'polygon' || !window.VectorDesign) return null;
   const profile = VectorDesign.polygonMetrics(item);
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
+  if (measurement.required && !measurement.complete) {
+    item.panjang = '';
+    item.lebar = '';
+    item.harga_pcs = 0;
+    item.total = 0;
+    return { ...profile, measurement };
+  }
   if (profile.valid) {
     // Caption: ukuran tagihan Polygon mobile disimpan satu desimal; titik pembentuknya tetap presisi untuk produksi.
     item.panjang = Math.round(profile.widthCm * 10) / 10;
@@ -535,7 +547,7 @@ function syncMobilePolygonTotals(item) {
     item.harga_pcs = 0;
     item.total = 0;
   }
-  return profile;
+  return { ...profile, measurement };
 }
 
 /** Caption: satu pintu sinkronisasi menjaga kartu kotak, Tangga, dan Polygon tidak saling tertukar. */
@@ -652,6 +664,7 @@ function saveMobileStairDetail() {
 /** Caption: editor mobile menampilkan input sisi di kanvas dan tombol titik minimum yang mudah disentuh. */
 function mobilePolygonDetailHtml(item) {
   const profile = VectorDesign.polygonMetrics(item);
+  const measurement = VectorDesign.polygonMeasurementProgress(item);
   const selectedPoint = Math.max(0, Math.min(profile.rawPointsCm.length - 1, Number(_mobilePolygonDraft?.selectedPoint) || 0));
   const selectedSide = Number.isInteger(_mobilePolygonDraft?.selectedSide) ? _mobilePolygonDraft.selectedSide : -1;
   const distanceMode = Boolean(_mobilePolygonDraft?.distanceMode);
@@ -668,20 +681,24 @@ function mobilePolygonDetailHtml(item) {
   const orientationSuggestions=Array.isArray(_mobilePolygonDraft?.orientationSuggestions)?_mobilePolygonDraft.orientationSuggestions:[];
   const orientationIndex=Math.max(0,Math.min(orientationSuggestions.length-1,Number(_mobilePolygonDraft?.orientationIndex)||0));
   const orientationSuggestion=orientationSuggestions[orientationIndex]||null;
-  const status = profile.valid
+  const status = measurement.required&&!measurement.complete
+    ? `${measurement.calibrated?'Setiap ukuran berikutnya menggeser garis dan foto sambil mempertahankan ukuran yang sudah terkunci.':'Ukuran pertama mengatur skala seluruh garis dan foto secara proporsional satu kali.'} Terukur ${measurement.lockedSideCount}/${measurement.pointCount} rusuk dan ${measurement.lockedDiagonalCount}/${measurement.requiredDiagonalCount} diagonal.`
+    : measurement.required
+    ? `Sketsa foto siap produksi. Garis dan foto mengikuti seluruh ${measurement.pointCount} rusuk serta ${measurement.requiredDiagonalCount} diagonal terukur.`
+    : profile.valid
     ? `Kebutuhan bahan ${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm · ${profile.lockedConstraints.length} jarak · ${profile.axisConstraints.length} arah terkunci${profile.distanceConstraintsCm.length||profile.axisConstraints.length>=2?'':' · ukur diagonal atau kunci dua sisi untuk menetapkan sudut'}`
     : (profile.errors[0] || 'Atur minimal tiga titik sampai membentuk bidang.');
-  return `<div class="mobile-polygon-preview" id="mobilePolygonPreview">${VectorDesign.polygonPreviewSvg(item, { editable:true, inputHandler:'editMobilePolygonSideLength', distanceInputHandler:'editMobilePolygonDistanceLength', pointHandler:'beginMobilePolygonPointDrag', sideHandler:'selectMobilePolygonSide', selectedPoint, selectedSide, selectedPoints })}</div>
+  return `<div class="mobile-polygon-preview" id="mobilePolygonPreview">${VectorDesign.polygonPreviewSvg(item, { editable:true, inputHandler:'editMobilePolygonSideLength', liveInputHandler:'previewMobilePolygonSideLength', distanceInputHandler:'editMobilePolygonDistanceLength', distanceLiveInputHandler:'previewMobilePolygonDistanceLength', pointHandler:'beginMobilePolygonPointDrag', pointKeyboardHandler:'moveMobilePolygonPointWithKeyboard', sideHandler:'selectMobilePolygonSide', selectedPoint, selectedSide, selectedPoints })}</div>
     <div class="mobile-polygon-toolbar">
       <button class="btn btn-ghost" onclick="addMobilePolygonVertex()">+ Titik</button>
       <button class="btn btn-ghost" onclick="removeMobilePolygonVertex()" ${profile.rawPointsCm.length <= VectorDesign.POLYGON_MIN_POINTS ? 'disabled' : ''}>− Titik</button>
-      <button class="btn btn-ghost mobile-polygon-distance-mode ${distanceMode?'is-active':''}" onclick="toggleMobilePolygonDistanceMode()">${distanceMode?'Selesai Pilih':'Ukur 2 Titik'}</button>
+      <button class="btn btn-ghost mobile-polygon-distance-mode ${distanceMode?'is-active':''}" onclick="toggleMobilePolygonDistanceMode()">${distanceMode?'Selesai Pilih':'Ukur Diagonal'}</button>
       ${selectedSideLocked&&!distanceMode?`<button class="btn btn-ghost mobile-polygon-unlock" onclick="releaseMobilePolygonSelectedSide()">Lepas Sisi</button>`:''}
       <span class="mobile-polygon-count">${distanceMode?(selectedPoints.length<2?`Pilih ${selectedPoints.length?'titik kedua':'dua titik'} pada gambar`:`Isi ukuran pada garis ${pairLabel}`):'Ketuk garis untuk isi panjang · seret titik mengikuti sketsa'} · ${profile.rawPointsCm.length}/${VectorDesign.POLYGON_MAX_POINTS}</span>
     </div>
     <div class="mobile-polygon-orientation"><strong>Orientasi${orientationLabel?` ${orientationLabel}`:''}</strong><button class="btn btn-ghost polygon-axis-toggle ${horizontalLocked?'is-locked':''}" onclick="${horizontalLocked?'releaseMobileSelectedPolygonAxis()':"alignMobileSelectedPolygon('horizontal')"}" ${orientationPair.length===2&&!verticalLocked?'':'disabled'}>${horizontalLocked?'🔓 Lepas Horizontal':'↔ Kunci Horizontal'}</button><button class="btn btn-ghost polygon-axis-toggle ${verticalLocked?'is-locked':''}" onclick="${verticalLocked?'releaseMobileSelectedPolygonAxis()':"alignMobileSelectedPolygon('vertical')"}" ${orientationPair.length===2&&!horizontalLocked?'':'disabled'}>${verticalLocked?'🔓 Lepas Vertikal':'↕ Kunci Vertikal'}</button><button class="btn btn-ghost mobile-polygon-auto ${orientationSuggestion?'is-active':''}" onclick="startMobilePolygonAutoRotate()" ${profile.axisConstraints.length?'disabled title="Lepas semua kunci arah sebelum Auto Rotate"':''}>⟳ Auto Rotate</button>${orientationSuggestion?`<div class="mobile-polygon-orientation-nav"><button class="btn btn-ghost" onclick="stepMobilePolygonOrientation(-1)" aria-label="Kandidat sebelumnya">←</button><span><b>${orientationSuggestion.best?'MINIMUM':'SARAN'} ${orientationIndex+1}/${orientationSuggestions.length}</b>${esc(VectorDesign.stairDisplayValue(orientationSuggestion.widthCm))} × ${esc(VectorDesign.stairDisplayValue(orientationSuggestion.heightCm))} cm</span><button class="btn btn-ghost" onclick="stepMobilePolygonOrientation(1)" aria-label="Kandidat berikutnya">→</button></div>`:`<span class="mobile-polygon-orientation-hint">${selectedAxisConstraint?`${orientationLabel} terkunci ${horizontalLocked?'horizontal':'vertikal'}; tekan Lepas untuk mengubahnya.`:(profile.axisConstraints.length?'Kunci lama tetap aktif. Pilih garis berikutnya untuk membentuk siku.':(orientationLabel?'Kunci arah garis atau cari ukuran bahan minimum.':'Pilih garis untuk dikunci, atau gunakan Auto Rotate.'))}</span>`}</div>
     ${distanceMode?`<div class="mobile-polygon-distance-panel ${selectedPoints.length===2?'is-ready':''}">${selectedPoints.length===2?`<strong>${pairConstraint?'TERKUNCI':'GARIS MERAH'} ${pairLabel}</strong><span>${pairConstraint?`${esc(VectorDesign.stairDisplayValue(pairConstraint.length))} cm menentukan sudut bentuk.`:'Ketik ukuran pada kotak di garis, lalu tekan Enter.'}</span>${pairConstraint?`<button class="btn btn-ghost mobile-polygon-unlock" onclick="releaseMobilePolygonSelectedDistance()">Lepas</button>`:''}`:'<span>Ketuk titik pertama lalu titik kedua.</span>'}</div>`:''}
-    <div id="mobilePolygonDetailStatus" class="mobile-polygon-status ${profile.valid ? 'is-valid' : ''}">${status}</div>`;
+    <div id="mobilePolygonDetailStatus" class="mobile-polygon-status ${profile.valid&&measurement.complete ? 'is-valid' : ''}">${status}</div>`;
 }
 
 /** Caption: controller viewport dipasang lagi setelah render tanpa membuang posisi zoom/pan milik draft. */
@@ -701,22 +718,31 @@ function openMobilePolygonDetail(index) {
   if (!source || source.jenis !== 'polygon' || !window.VectorDesign) return;
   const item = JSON.parse(JSON.stringify(source));
   if (VectorDesign.polygonRawPoints(item).length < VectorDesign.POLYGON_MIN_POINTS) VectorDesign.persistPolygonPoints(item, VectorDesign.defaultPolygonPoints());
-  _mobilePolygonDraft = { index, item, selectedPoint:0, selectedSide:-1, distanceMode:false, selectedPoints:[], orientationSuggestions:[], orientationIndex:-1, orientationBasePoints:null, viewport:{zoom:1}, viewportController:null, cancelPointDrag:null };
+  _mobilePolygonDraft = { index, item, selectedPoint:0, selectedSide:-1, distanceMode:false, selectedPoints:[], orientationSuggestions:[], orientationIndex:-1, orientationBasePoints:null, viewport:{zoom:1}, viewportController:null, cancelPointDrag:null, liveMeasurementTimer:null };
   document.getElementById('mobilePolygonOverlay')?.remove();
   const overlay = document.createElement('div');
   overlay.id = 'mobilePolygonOverlay';
   overlay.className = 'mobile-stair-overlay';
-  overlay.innerHTML = `<div class="mobile-stair-modal"><div class="mobile-stair-head"><h2>⬡ Polygon — Baris ${index + 1}</h2><button class="mobile-stair-close" onclick="closeMobilePolygonDetail()">×</button></div><div class="mobile-stair-body">${mobilePolygonDetailHtml(item)}</div><div class="mobile-stair-foot"><button class="btn btn-ghost" onclick="closeMobilePolygonDetail()">Batal</button><button class="btn btn-primary" onclick="saveMobilePolygonDetail()">Simpan Polygon</button></div></div>`;
+  overlay.innerHTML = `<div class="mobile-stair-modal" role="dialog" aria-modal="true" aria-labelledby="mobilePolygonTitle"><div class="mobile-stair-head"><h2 id="mobilePolygonTitle">⬡ Polygon: Baris ${index + 1}</h2><button class="mobile-stair-close" onclick="closeMobilePolygonDetail()" aria-label="Tutup editor Polygon">×</button></div><div class="mobile-stair-body">${mobilePolygonDetailHtml(item)}</div><div class="mobile-stair-foot"><button class="btn btn-ghost" onclick="closeMobilePolygonDetail()">Batal</button><button class="btn btn-primary" onclick="saveMobilePolygonDetail()">Simpan Polygon</button></div></div>`;
   document.body.appendChild(overlay);
-  requestAnimationFrame(installMobilePolygonViewportInteractions);
+  requestAnimationFrame(()=>{
+    installMobilePolygonViewportInteractions();
+    overlay.querySelector('.mobile-stair-close')?.focus();
+  });
 }
 
 /** Caption: penutupan modal membuang draft Polygon yang belum disimpan. */
 function closeMobilePolygonDetail() {
   _mobilePolygonDraft?.cancelPointDrag?.();
+  clearTimeout(_mobilePolygonDraft?.liveMeasurementTimer);
   document.getElementById('mobilePolygonOverlay')?.remove();
   _mobilePolygonDraft = null;
 }
+
+/** Caption: keyboard fisik dapat menutup editor bentuk mobile tanpa membuang data Nota yang sudah tersimpan. */
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&document.getElementById('mobilePolygonOverlay'))closeMobilePolygonDetail();
+});
 
 /** Caption: render ulang dilakukan setelah gestur selesai agar input sisi mengikuti posisi terbaru. */
 function refreshMobilePolygonDetail() {
@@ -799,12 +825,35 @@ function showMobilePolygonConstraintError(message) {
 /** Caption: input sisi mobile mengunci angka lalu menyelesaikan ulang titik lain yang terkait. */
 function editMobilePolygonSideLength(sideIndex, value) {
   if (!_mobilePolygonDraft?.item) return;
+  clearTimeout(_mobilePolygonDraft.liveMeasurementTimer);
   clearMobilePolygonOrientationSuggestions();
   const result=VectorDesign.applyPolygonSideLength(_mobilePolygonDraft.item, sideIndex, value);
   _mobilePolygonDraft.selectedPoint = (Number(sideIndex) + 1) % VectorDesign.polygonRawPoints(_mobilePolygonDraft.item).length;
   _mobilePolygonDraft.selectedSide = Number(sideIndex) || 0;
   refreshMobilePolygonDetail();
   showMobilePolygonConstraintError(result.constraintError);
+}
+
+/** Caption: debounce mobile menggerakkan foto saat mengetik tanpa memutus keyboard layar sentuh. */
+function previewMobilePolygonSideLength(sideIndex,value) {
+  if(!_mobilePolygonDraft?.item)return;
+  clearTimeout(_mobilePolygonDraft.liveMeasurementTimer);
+  const target=Number(String(value).replace(',','.'));
+  if(!(target>VectorDesign.POLYGON_TOLERANCE_CM))return;
+  _mobilePolygonDraft.liveMeasurementTimer=setTimeout(()=>{
+    if(!_mobilePolygonDraft?.item)return;
+    clearMobilePolygonOrientationSuggestions();
+    const result=VectorDesign.applyPolygonSideLength(_mobilePolygonDraft.item,sideIndex,target);
+    _mobilePolygonDraft.selectedPoint=(Number(sideIndex)+1)%VectorDesign.polygonRawPoints(_mobilePolygonDraft.item).length;
+    _mobilePolygonDraft.selectedSide=Number(sideIndex)||0;
+    refreshMobilePolygonDetail();
+    showMobilePolygonConstraintError(result.constraintError);
+    requestAnimationFrame(()=>{
+      const input=document.querySelector(`#mobilePolygonOverlay [data-polygon-side-input="${Number(sideIndex)||0}"]`);
+      input?.focus();
+      input?.setSelectionRange?.(input.value.length,input.value.length);
+    });
+  },180);
 }
 
 /** Caption: sentuhan garis mobile menampilkan hanya satu input supaya angka tidak menutupi bidang. */
@@ -859,12 +908,33 @@ function selectMobilePolygonDistancePoint(pointIndex) {
 /** Caption: angka diagonal mobile langsung mengunci jarak ujung-ke-ujung untuk mempertahankan sudut lapangan. */
 function editMobilePolygonDistanceLength(firstIndex,secondIndex,rawValue) {
   if(!_mobilePolygonDraft?.item)return;
+  clearTimeout(_mobilePolygonDraft.liveMeasurementTimer);
   const value=Number(String(rawValue).replace(',','.'));
   if(!(value>VectorDesign.POLYGON_TOLERANCE_CM)){showMobilePolygonConstraintError('Masukkan jarak lebih dari 0 cm.');return;}
   clearMobilePolygonOrientationSuggestions();
   const result=VectorDesign.applyPolygonDistanceConstraint(_mobilePolygonDraft.item,firstIndex,secondIndex,value);
   refreshMobilePolygonDetail();
   showMobilePolygonConstraintError(result.constraintError);
+}
+
+/** Caption: koreksi diagonal mobile memperbarui tekstur foto sesaat setelah operator berhenti mengetik. */
+function previewMobilePolygonDistanceLength(firstIndex,secondIndex,rawValue) {
+  if(!_mobilePolygonDraft?.item)return;
+  clearTimeout(_mobilePolygonDraft.liveMeasurementTimer);
+  const value=Number(String(rawValue).replace(',','.'));
+  if(!(value>VectorDesign.POLYGON_TOLERANCE_CM))return;
+  _mobilePolygonDraft.liveMeasurementTimer=setTimeout(()=>{
+    if(!_mobilePolygonDraft?.item)return;
+    clearMobilePolygonOrientationSuggestions();
+    const result=VectorDesign.applyPolygonDistanceConstraint(_mobilePolygonDraft.item,firstIndex,secondIndex,value);
+    refreshMobilePolygonDetail();
+    showMobilePolygonConstraintError(result.constraintError);
+    requestAnimationFrame(()=>{
+      const input=document.querySelector(`#mobilePolygonOverlay [data-polygon-distance-input="${Number(firstIndex)||0}:${Number(secondIndex)||0}"]`);
+      input?.focus();
+      input?.setSelectionRange?.(input.value.length,input.value.length);
+    });
+  },180);
 }
 
 /** Caption: kunci pasangan mobile dilepas hanya melalui tombol eksplisit. */
@@ -966,10 +1036,41 @@ function beginMobilePolygonPointDrag(event, pointIndex) {
   window.addEventListener('pointermove',move); window.addEventListener('pointerup',stop); window.addEventListener('pointercancel',stop);
 }
 
+/** Caption: keyboard eksternal di HP atau tablet dapat menggeser titik tanpa bergantung pada drag sentuh. */
+function moveMobilePolygonPointWithKeyboard(event,pointIndex) {
+  if(!_mobilePolygonDraft?.item)return;
+  const index=Number(pointIndex)||0;
+  if(_mobilePolygonDraft.distanceMode&&(event.key==='Enter'||event.key===' ')){
+    event.preventDefault();
+    selectMobilePolygonDistancePoint(index);
+    return;
+  }
+  const movement={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  if(!movement)return;
+  event.preventDefault();
+  clearMobilePolygonOrientationSuggestions();
+  const points=VectorDesign.polygonRawPoints(_mobilePolygonDraft.item);
+  const point=points[index];
+  if(!point)return;
+  const step=event.shiftKey?1:.1;
+  VectorDesign.applyPolygonPoint(_mobilePolygonDraft.item,index,point[0]+(movement[0]*step),point[1]+(movement[1]*step));
+  _mobilePolygonDraft.selectedPoint=index;
+  _mobilePolygonDraft.selectedSide=-1;
+  refreshMobilePolygonDetail();
+  requestAnimationFrame(()=>document.querySelectorAll('#mobilePolygonOverlay .polygon-point-hit')[index]?.focus());
+}
+
 /** Caption: koordinat draft dan hasil harga baru masuk mItems setelah Polygon lolos validasi. */
 function saveMobilePolygonDetail() {
   if (!_mobilePolygonDraft?.item) return;
   const { index, item } = _mobilePolygonDraft;
+  const measurement=VectorDesign.polygonMeasurementProgress(item);
+  if(!measurement.complete){
+    refreshMobilePolygonDetail();
+    showMobilePolygonConstraintError(`Lengkapi ${measurement.missingSideCount} rusuk dan ${measurement.missingDiagonalCount} diagonal lagi.`);
+    return;
+  }
+  item.polygon_measurement_pending=false;
   const profile = syncMobilePolygonTotals(item);
   if (!profile?.valid) return refreshMobilePolygonDetail();
   mItems[index] = item;
@@ -1013,6 +1114,7 @@ function renderItems() {
     const profile = stair && window.VectorDesign ? VectorDesign.stairProfileMetrics(it) : null;
     const billing = stair && profile ? VectorDesign.stairBillingMetrics(it, materialSource, profile) : null;
     const polygonProfile = polygon && window.VectorDesign ? VectorDesign.polygonMetrics(it) : null;
+    const polygonReady = polygonProfile?.valid && VectorDesign.polygonMeasurementProgress(it).complete;
     const sizeReadonly = shape ? 'readonly aria-readonly="true"' : '';
     const lengthEvents = shape ? '' : `onchange="updateItem(${i},'panjang',this.value)" oninput="liveItem(${i},'panjang',this.value)"`;
     const heightEvents = shape ? '' : `onchange="updateItem(${i},'lebar',this.value)" oninput="liveItem(${i},'lebar',this.value)"`;
@@ -1046,8 +1148,8 @@ function renderItems() {
         </div>
       </div>
       ${stair ? `<button type="button" class="mobile-stair-open ${profile?.valid ? 'is-ready' : ''}" onclick="openMobileStairDetail(${i})">📐 ${profile?.valid ? 'Edit' : 'Lengkapi'} Detail Tangga</button>` : ''}
-      ${polygon ? `<button type="button" class="mobile-polygon-open ${polygonProfile?.valid ? 'is-ready' : ''}" onclick="openMobilePolygonDetail(${i})">⬡ ${polygonProfile?.valid ? 'Edit' : 'Lengkapi'} Polygon</button>` : ''}
-      ${it.perspective_reference_url ? `<button type="button" class="mobile-stair-open is-ready" onclick="openMobilePerspectiveItemReference(${i})">▱ Buka Referensi Top View</button>` : ''}
+      ${polygon ? `<button type="button" class="mobile-polygon-open ${polygonReady ? 'is-ready' : ''}" onclick="openMobilePolygonDetail(${i})">⬡ ${polygonReady ? 'Edit' : 'Lengkapi'} Polygon</button>` : ''}
+      ${it.perspective_reference_url ? `<button type="button" class="mobile-stair-open is-ready" onclick="openMobilePerspectiveItemReference(${i})">▱ ${String(it.reference_transform||'').startsWith('photo-polygon-') ? 'Buka Foto Acuan Mal' : 'Buka Referensi Top View'}</button>` : ''}
       <div class="item-total">${it.total > 0 ? '= ' + dispRp(it.total) : ''}</div>
     </div>`;
   }).join('');
@@ -1154,13 +1256,14 @@ function renderImgs() {
   grid.innerHTML = thumbs + addBtn;
 }
 
-/** Caption: Nota mobile mengunggah hasil scanner dan memasangkan ukuran media ke baris kosong pertama. */
-async function saveMobilePerspectiveReference(blob, widthCm, heightCm) {
+/** Caption: Nota mobile menyimpan hasil persegi atau bentuk bebas ke baris kosong pertama. */
+async function saveMobilePerspectiveReference(blob, widthCm, heightCm, geometry = {}) {
   if (mImages.length >= 5) throw new Error('Maksimal 5 gambar referensi.');
   const width = PerspectiveCorrector.referenceDimension(widthCm);
   const height = PerspectiveCorrector.referenceDimension(heightCm);
   const payload = new FormData();
-  payload.append('file', blob, `mal-top-view-${width}x${height}.jpg`);
+  const customShape = geometry.shapeMode === 'polygon' && Array.isArray(geometry.polygonPointsCm);
+  payload.append('file', blob, customShape ? 'mal-bentuk-bebas.jpg' : `mal-top-view-${width}x${height}.jpg`);
   const response = await fetch('/upload-design-ref.php', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + TOKEN },
@@ -1168,29 +1271,55 @@ async function saveMobilePerspectiveReference(blob, widthCm, heightCm) {
   });
   let data = {};
   try { data = await response.json(); } catch (_) {}
-  if (!response.ok || !data.success || !data.url) throw new Error(data.error || 'Upload gambar top view gagal.');
+  if (!response.ok || !data.success || !data.url) throw new Error(data.error || 'Upload gambar mal gagal.');
   mImages.push(data.url);
   let index = mItems.findIndex(item => item?.jenis !== 'tangga' && item?.jenis !== 'polygon' && !(parseFloat(item.panjang) > 0) && !(parseFloat(item.lebar) > 0));
   if (index < 0) {
     mItems.push(newItem());
     index = mItems.length - 1;
   }
-  Object.assign(mItems[index], {
-    panjang: width,
-    lebar: height,
-    perspective_reference_url: data.url,
-    perspective_reference_width_cm: width,
-    perspective_reference_height_cm: height,
-    reference_transform: 'perspective-v1',
-  });
+  const item = mItems[index];
+  if (customShape) {
+    Object.assign(item, {
+      jenis: 'polygon',
+      polygon_points: geometry.polygonPointsCm,
+      polygon_side_lengths: geometry.polygonPointsCm.map(() => null),
+      polygon_distance_constraints: [],
+      polygon_axis_constraints: [],
+      polygon_photo_reference_points: Array.isArray(geometry.referencePointsNormalized)
+        ? geometry.referencePointsNormalized.map(point=>[Number(point?.[0])||0,Number(point?.[1])||0])
+        : [],
+      polygon_measurement_mode: 'photo-diagonal',
+      polygon_measurement_pending: true,
+      panjang: '',
+      lebar: '',
+      harga_pcs: 0,
+      total: 0,
+    });
+  } else {
+    item.panjang = width;
+    item.lebar = height;
+  }
+  item.perspective_reference_url=data.url;
+  item.reference_transform=customShape?'photo-polygon-v3':'perspective-v1';
+  if(customShape){
+    delete item.perspective_reference_width_cm;
+    delete item.perspective_reference_height_cm;
+  }else{
+    item.perspective_reference_width_cm=width;
+    item.perspective_reference_height_cm=height;
+  }
   calcItemTotal(index);
   renderItems();
   renderImgs();
   const result = document.getElementById('mobilePerspectiveResult');
   if (result) {
     result.style.display = 'block';
-    result.textContent = `Top view tersimpan. Ukuran ${width} × ${height} cm masuk Baris ${index + 1}.`;
+    result.textContent = customShape
+      ? `Sketsa ${geometry.polygonPointsCm.length} titik masuk Baris ${index + 1}. Ukur seluruh rusuk dan diagonal pengunci.`
+      : `Top view tersimpan. Ukuran ${width} × ${height} cm masuk Baris ${index + 1}.`;
   }
+  if (customShape) setTimeout(() => openMobilePolygonDetail(index), 0);
 }
 
 /** Caption: editor yang sama dapat langsung memakai kamera HP tanpa memindahkan foto ke desktop. */
@@ -1198,8 +1327,8 @@ function openMobilePerspectiveReference() {
   if (!window.PerspectiveCorrector) return window.alert('Modul koreksi perspektif belum termuat.');
   if (mImages.length >= 5) return window.alert('Maksimal 5 gambar referensi. Hapus satu gambar terlebih dahulu.');
   PerspectiveCorrector.openEditor({
-    title: 'Koreksi Perspektif Foto Mal',
-    onComplete: ({ blob, widthCm, heightCm }) => saveMobilePerspectiveReference(blob, widthCm, heightCm),
+    title: 'Mal dari Foto',
+    onComplete: ({ blob, widthCm, heightCm, ...geometry }) => saveMobilePerspectiveReference(blob, widthCm, heightCm, geometry),
   });
 }
 
@@ -1250,10 +1379,17 @@ async function doSubmit() {
     return;
   }
   // Caption: Polygon yang menyilang atau kehilangan bidang dihentikan sebelum menjadi instruksi potong.
-  const invalidPolygonIndex = mItems.findIndex(item => item?.jenis === 'polygon' && !VectorDesign.polygonMetrics(item).valid);
+  const invalidPolygonIndex = mItems.findIndex(item => item?.jenis === 'polygon' && (
+    !VectorDesign.polygonMetrics(item).valid
+    || !VectorDesign.polygonMeasurementProgress(item).complete
+  ));
   if (invalidPolygonIndex >= 0) {
     const profile = VectorDesign.polygonMetrics(mItems[invalidPolygonIndex]);
-    showErr(errEl, `Polygon baris ${invalidPolygonIndex + 1}: ${profile.errors[0] || 'atur minimal tiga titik sampai membentuk bidang.'}`);
+    const measurement = VectorDesign.polygonMeasurementProgress(mItems[invalidPolygonIndex]);
+    const detail = !measurement.complete
+      ? `ukur ${measurement.missingSideCount} rusuk dan ${measurement.missingDiagonalCount} diagonal lagi.`
+      : (profile.errors[0] || 'atur minimal tiga titik sampai membentuk bidang.');
+    showErr(errEl, `Polygon baris ${invalidPolygonIndex + 1}: ${detail}`);
     document.getElementById('itemsList')?.scrollIntoView({behavior:'smooth'});
     return;
   }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/BackupCatalog.php';
+require_once __DIR__ . '/BackupSchedule.php';
 require_once __DIR__ . '/GoogleDriveClient.php';
 
 /**
@@ -11,6 +12,7 @@ require_once __DIR__ . '/GoogleDriveClient.php';
 final class BcmBackupService
 {
     private const STATUS_FILE = '.backup-health.json';
+    private const LIGHT_STATUS_FILE = '.backup-light-health.json';
     private const LOCK_FILE = '.backup.lock';
 
     private $logger;
@@ -89,6 +91,45 @@ final class BcmBackupService
     /** Caption: backup penuh gagal keras bila satu artefak atau upload cloud gagal. */
     public function runFullBackup(): int
     {
+        return $this->runBackupProfile(
+            'daily',
+            ['sql', 'media', 'integrations', 'source', 'config'],
+            self::STATUS_FILE,
+            'manifest_'
+        );
+    }
+
+    /** Caption: SQL dan config dibuat tiap enam jam tanpa mengulang arsip media berukuran besar. */
+    public function runLightBackup(): int
+    {
+        return $this->runBackupProfile(
+            'light',
+            ['sql', 'config'],
+            self::LIGHT_STATUS_FILE,
+            'light_manifest_'
+        );
+    }
+
+    /** Caption: scheduler menggabungkan semua jenis yang jatuh tempo agar tidak berebut lock. */
+    public function runScheduledBackup(array $types): int
+    {
+        $knownTypes = array_keys(BcmBackupSchedule::definitions());
+        if (!$types || count($types) !== count(array_unique($types)) || array_diff($types, $knownTypes)) {
+            $this->log('FAILED: jenis backup terjadwal tidak valid.');
+            return 1;
+        }
+        $orderedTypes = array_values(array_intersect($knownTypes, $types));
+        return $this->runBackupProfile(
+            'scheduled',
+            $orderedTypes,
+            self::STATUS_FILE,
+            'scheduled_manifest_'
+        );
+    }
+
+    /** Caption: satu runner menjaga lock, status, manifest, dan kegagalan cloud konsisten untuk tiap profil. */
+    private function runBackupProfile(string $profile, array $types, string $statusFile, string $manifestPrefix): int
+    {
         $lockHandle = fopen(BACKUP_ROOT . '/' . self::LOCK_FILE, 'c');
         if (!$lockHandle || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
             $this->log('FAILED: proses backup lain masih berjalan.');
@@ -96,11 +137,17 @@ final class BcmBackupService
         }
 
         $startedAt = date('c');
-        $status = ['status' => 'running', 'startedAt' => $startedAt, 'artifacts' => []];
-        $this->writeStatus($status);
+        $status = ['status' => 'running', 'profile' => $profile, 'startedAt' => $startedAt, 'artifacts' => []];
+        $this->writeStatus($status, $statusFile);
         $failed = false;
         $timestamp = date('Y-m-d_His');
-        $this->log('Memulai backup penuh yang terverifikasi...');
+        $profileLabel = match ($profile) {
+            'light' => 'ringan enam jam',
+            'daily' => 'harian penuh',
+            'scheduled' => 'terjadwal (' . implode(', ', $types) . ')',
+            default => $profile,
+        };
+        $this->log('Memulai backup ' . $profileLabel . ' yang terverifikasi...');
 
         $cloudEnabled = self::gdriveBase() !== null;
         $gatewayEnabled = self::officeGatewayEnabled();
@@ -113,7 +160,7 @@ final class BcmBackupService
             $this->log('OFFICE GATEWAY: aktif - PC kantor akan menarik artefak lokal terverifikasi.');
         }
 
-        foreach (['sql', 'media', 'integrations', 'source', 'config'] as $type) {
+        foreach ($types as $type) {
             try {
                 $result = $this->create($type, $timestamp, true);
                 $status['artifacts'][$type] = $this->publicResult($result);
@@ -140,13 +187,15 @@ final class BcmBackupService
         $status['finishedAt'] = date('c');
         $status['message'] = match (true) {
             $failed => 'Backup belum aman: lihat artefak yang gagal.',
+            $profile === 'scheduled' && $gatewayEnabled && !$cloudEnabled => 'Semua jenis yang jatuh tempo valid; menunggu PC kantor mengambil arsip.',
+            $profile === 'scheduled' && $cloudEnabled => 'Semua jenis yang jatuh tempo selesai dan tujuan cloud terverifikasi.',
             $gatewayEnabled && !$cloudEnabled => 'Semua artefak lokal valid; menunggu PC kantor mengambil set backup.',
             $cloudEnabled => 'Semua artefak backup selesai dan tujuan cloud terverifikasi.',
             default => 'Semua artefak lokal valid; tujuan remote tidak diaktifkan.',
         };
-        $manifestPath = $this->writeManifest($timestamp, $status);
+        $manifestPath = $this->writeManifest($timestamp, $status, $manifestPrefix);
         $status['manifest'] = basename($manifestPath);
-        $this->writeStatus($status);
+        $this->writeStatus($status, $statusFile);
 
         if ($cloudEnabled) {
             $manifestUpload = $this->uploadFile($manifestPath, 'Manifests');
@@ -155,7 +204,7 @@ final class BcmBackupService
                 $status['status'] = 'error';
                 $status['message'] = 'Artefak selesai, tetapi manifest cloud gagal diverifikasi.';
                 $status['manifestError'] = $manifestUpload['error'];
-                $this->writeStatus($status);
+                $this->writeStatus($status, $statusFile);
             }
         }
 
@@ -471,17 +520,20 @@ final class BcmBackupService
         }
     }
 
-    private function writeManifest(string $timestamp, array $status): string
+    private function writeManifest(string $timestamp, array $status, string $prefix = 'manifest_'): string
     {
-        $path = BACKUP_ROOT . "/manifest_{$timestamp}.json";
+        if (!preg_match('/^[a-z_]+$/', $prefix)) {
+            throw new InvalidArgumentException('Prefix manifest tidak valid.');
+        }
+        $path = BACKUP_ROOT . "/{$prefix}{$timestamp}.json";
         file_put_contents($path, json_encode($status, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-        $this->cleanup(BACKUP_ROOT . '/manifest_*.json', BcmBackupCatalog::normalRetention()['manifest']);
+        $this->cleanup(BACKUP_ROOT . "/{$prefix}*.json", BcmBackupCatalog::normalRetention()['manifest']);
         return $path;
     }
 
-    private function writeStatus(array $status): void
+    private function writeStatus(array $status, string $filename = self::STATUS_FILE): void
     {
-        $this->writeJsonAtomic(BACKUP_ROOT . '/' . self::STATUS_FILE, $status);
+        $this->writeJsonAtomic(BACKUP_ROOT . '/' . $filename, $status);
     }
 
     private function writeSyncStatus(array $status): void

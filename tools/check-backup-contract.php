@@ -13,6 +13,7 @@ if (!defined('GDRIVE_CONF')) define('GDRIVE_CONF', JOB_DIR . '/gdrive-config.jso
 if (!defined('OAUTH_CONF')) define('OAUTH_CONF', JOB_DIR . '/gdrive-oauth.json');
 if (!defined('SYSTEMD_DIR')) define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
 require_once JOB_DIR . '/app/Backup/BackupCatalog.php';
+require_once JOB_DIR . '/app/Backup/BackupSchedule.php';
 
 $failures = [];
 $expectContains = static function (array $actual, array $required, string $caption) use (&$failures): void {
@@ -32,7 +33,9 @@ $expectContains(BcmBackupCatalog::integrationArchivePaths(), [
     'home/barokah/cashflow', 'home/barokah/mitra', 'home/barokah/whatsapp',
 ], 'Integrasi');
 $expectContains(BcmBackupCatalog::integrationArchiveExcludes(), [
+    'home/barokah/cashflow/attachments', 'home/barokah/mitra/[0-9]*',
     'home/barokah/whatsapp/auth_*', 'home/barokah/whatsapp/media',
+    'home/barokah/whatsapp/session-backups',
 ], 'Cache integrasi');
 $expectContains(BcmBackupCatalog::sourceExcludes(), [
     'backups', 'designs', 'payment', 'config.local.php', 'wa-config.json',
@@ -49,7 +52,7 @@ if (in_array('rclone.conf', $configNames, true)) {
 }
 
 $backupApi = (string)file_get_contents(JOB_DIR . '/japi/backup.php');
-foreach (['runFullBackup()', 'copyExternalMedia()', '--sync-existing', "exit(\$backupService->runFullBackup())", "'integrations'"] as $needle) {
+foreach (['runFullBackup()', 'runLightBackup()', 'runScheduledBackup(', 'copyExternalMedia()', '--cron-light', '--cron-scheduled', '--sync-existing', "exit(\$backupService->runFullBackup())", "'integrations'"] as $needle) {
     if (!str_contains($backupApi, $needle)) $failures[] = 'CLI backup tidak fail-closed: ' . $needle;
 }
 if (substr_count($backupApi, "if (php_sapi_name() === 'cli')") !== 1) {
@@ -64,10 +67,34 @@ foreach (['uploadDirectory', 'uploadFile', "return \$failed ? 1 : 0", 'verifyChe
     if (!str_contains($service, $needle)) $failures[] = 'Verifikasi service hilang: ' . $needle;
 }
 
-// Caption: timer produksi harus memilih gateway secara eksplisit agar local-only tidak aktif tanpa pengawasan.
+// Caption: scheduler produksi harus memilih gateway dan menjalankan semua interval dari Settings secara fail-closed.
 $backupUnit = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup.service');
 if (!str_contains($backupUnit, 'BACKUP_REMOTE_MODE=office-gateway')) {
     $failures[] = 'Timer backup belum diarahkan ke office gateway.';
+}
+$schedulerUnit = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup-scheduler.service');
+$schedulerTimer = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup-scheduler.timer');
+if (!str_contains($schedulerUnit, 'BACKUP_REMOTE_MODE=office-gateway')
+    || !str_contains($schedulerUnit, '--cron-scheduled')
+    || !str_contains($schedulerTimer, '*-*-* *:10:00')
+) {
+    $failures[] = 'Scheduler backup per jenis belum dikonfigurasi secara fail-closed.';
+}
+$serviceInstaller = (string)file_get_contents(JOB_DIR . '/scripts/install-backup-services.sh');
+if (!str_contains($serviceInstaller, 'disable --now dashboard-backup-dxf.timer')
+    || !str_contains($serviceInstaller, 'enable --now dashboard-backup-scheduler.timer')
+    || !str_contains($serviceInstaller, 'disable --now dashboard-backup.timer dashboard-backup-light.timer')
+) {
+    $failures[] = 'Installer service belum memigrasikan timer tetap ke scheduler per jenis.';
+}
+
+// Caption: SQL tidak boleh dijadwalkan mingguan dan semua jenis wajib memiliki nilai baku.
+$scheduleDefinitions = BcmBackupSchedule::definitions();
+$expectContains(array_keys($scheduleDefinitions), ['sql', 'config', 'source', 'integrations', 'media'], 'Jenis jadwal backup');
+if (in_array('weekly', $scheduleDefinitions['sql']['allowed'] ?? [], true)
+    || (BcmBackupSchedule::normalize([])['sql'] ?? '') !== 'every_6h'
+) {
+    $failures[] = 'Batas aman jadwal SQL berubah.';
 }
 
 // Caption: client native wajib mendukung file besar, checksum cloud, dan tidak boleh mengirim operasi delete.
@@ -86,21 +113,35 @@ foreach ([$service, $backupApi, (string)file_get_contents(JOB_DIR . '/gdrive-cal
     }
 }
 
-foreach (['fetchBackupJson', 'server mengirim respons kosong', 'Status Google Drive'] as $needle) {
+// Caption: dashboard wajib menampilkan gateway PC kantor, arsip terbaru, dan jadwal nyata per jenis.
+foreach ([
+    'fetchBackupJson', 'server mengirim respons kosong', 'Status Google Drive',
+    "backupHealth.delivery?.mode", "deliveryMode === 'office-gateway'",
+    'Arsip lokal siap diambil PC kantor', 'Jadwal backup',
+    'backup-schedules=1', 'saveBackupTypeSchedules', 'Salinan USB', 'detectUSB()', 'toggleBackupArchiveRows',
+    "['config', 'sql', 'source', 'integrations', 'media']",
+    'backup-type--', 'backupArchiveReveal', 'prefers-reduced-motion:reduce',
+] as $needle) {
     if (!str_contains($dashboard, $needle)) $failures[] = 'Diagnostik tab Backup & Cloud hilang: ' . $needle;
 }
 
 foreach ([
     JOB_DIR . '/docs/BACKUP-RECOVERY.md',
     JOB_DIR . '/app/Backup/GoogleDriveOAuth.php',
+    JOB_DIR . '/app/Backup/BackupSchedule.php',
     JOB_DIR . '/app/Backup/GoogleDriveClient.php',
     JOB_DIR . '/oauth-app.html',
     JOB_DIR . '/privacy-policy.html',
     JOB_DIR . '/terms-of-service.html',
     JOB_DIR . '/systemd/dashboard-backup.service',
     JOB_DIR . '/systemd/dashboard-backup.timer',
+    JOB_DIR . '/systemd/dashboard-backup-light.service',
+    JOB_DIR . '/systemd/dashboard-backup-light.timer',
+    JOB_DIR . '/systemd/dashboard-backup-scheduler.service',
+    JOB_DIR . '/systemd/dashboard-backup-scheduler.timer',
     JOB_DIR . '/githooks/pre-commit',
     JOB_DIR . '/tools/verify-backup-set.php',
+    JOB_DIR . '/tools/verify-media-index.php',
 ] as $requiredFile) {
     if (!is_file($requiredFile)) $failures[] = 'File guardrail wajib hilang: ' . $requiredFile;
 }
@@ -134,6 +175,7 @@ foreach ([JOB_DIR . '/app', JOB_DIR . '/app/Backup'] as $webDirectory) {
 }
 foreach ([
     JOB_DIR . '/app/Backup/BackupCatalog.php',
+    JOB_DIR . '/app/Backup/BackupSchedule.php',
     JOB_DIR . '/app/Backup/BackupService.php',
     JOB_DIR . '/app/Backup/GoogleDriveOAuth.php',
     JOB_DIR . '/app/Backup/GoogleDriveClient.php',

@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101827">
   <title>Form Permintaan Pelanggan — Barokah CNC Madura</title>
-  <link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.4">
+  <link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.5">
   <style>
     /* Caption: tampilan mandiri dibuat ringan agar formulir nyaman dipakai dari ponsel pelanggan. */
     :root{--ink:#182235;--muted:#677489;--line:#dce3ec;--panel:#fff;--bg:#eef2f7;--navy:#101827;--brand:#ef3d34;--ok:#14804a;--warn:#b7791f;--shadow:0 18px 52px rgba(15,23,42,.12);--bg2:#fbfcfe;--bg3:#dce3ec;--text:#182235;--text2:#526176;--text3:#7b8798;--cyan:#1685a7;--accent:#294b78;--green:#14804a;--red:#c63830;--yellow:#b7791f}
@@ -34,6 +34,10 @@
     @media(max-width:430px){.review-location{align-items:flex-start;flex-wrap:wrap}.review-location .btn{width:100%}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
   </style>
+  <!-- Caption tampilan: polish bersama memperhalus wizard tanpa mengubah validasi atau urutan langkah. -->
+  <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+  <!-- Caption pointer: efek desktop dimuat bersama dan bidang formulir tetap memakai kursor native. -->
+  <script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -41,7 +45,7 @@
     <header class="hero">
       <img class="logo" src="/icons/icon-192.png?v=2" alt="Logo Barokah CNC Madura">
       <div>
-        <h1>Form Permintaan Pelanggan</h1>
+        <h1 class="ui-gradient-text">Form Permintaan Pelanggan</h1>
         <p>Isi kebutuhan laser cutting Anda. Tim kami akan meninjau dan menghubungi Anda.</p>
         <span class="owner">Ditangani: <strong id="ownerName" style="margin-left:4px">Memuat...</strong></span>
       </div>
@@ -145,7 +149,7 @@
     <footer class="footer">Barokah CNC Madura · Data harga hanya diberikan setelah peninjauan.</footer>
   </main>
 
-  <script src="/assets/js/vector-design.js?v=2.30.4"></script>
+  <script src="/assets/js/vector-design.js?v=2.30.6"></script>
   <script>
     // Caption: data perangkat disimpan sementara di memori dan tidak dibaca dari kontak atau aplikasi lain.
     const query = new URLSearchParams(location.search);

@@ -1,27 +1,288 @@
-/* Caption: editor perspektif dibuat mandiri agar tampilan dan sentuhan sama di dashboard serta Nota mobile. */
-.perspective-editor-overlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:flex-start;justify-content:center;padding:18px;background:rgba(2,6,23,.86);backdrop-filter:blur(5px);overflow:auto}
-.perspective-editor{width:min(1180px,100%);margin:auto;background:var(--bg2,#1e1e24);color:var(--text,#f1f5f9);border:1px solid var(--bg3,#2d2d38);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.48);overflow:hidden}
-.perspective-editor-head{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--bg3,#2d2d38)}
-.perspective-editor-head>div{display:grid;gap:2px;flex:1}.perspective-editor-head strong{font-size:1rem}.perspective-editor-head span{color:var(--text2,#94a3b8);font-size:.74rem}
-.perspective-editor-close{border:0;background:transparent;color:var(--text2,#94a3b8);font-size:1.7rem;cursor:pointer;padding:2px 8px}
-.perspective-editor-body{display:grid;gap:10px;padding:14px 18px}
-.perspective-reference-fields{display:grid;grid-template-columns:minmax(150px,220px) minmax(150px,220px) 1fr;gap:9px;align-items:end}
-.perspective-reference-fields label{display:grid;gap:4px;color:var(--text2,#94a3b8);font-size:.72rem;font-weight:650}
-.perspective-reference-fields input{width:100%;min-width:0;padding:9px 11px;border:1px solid var(--bg3,#2d2d38);border-radius:8px;background:var(--bg,#131316);color:var(--text,#f1f5f9);font-size:.88rem;outline:none}
-.perspective-reference-fields input:focus{border-color:#06b6d4;box-shadow:0 0 0 2px rgba(6,182,212,.15)}
-.perspective-photo-actions{display:flex;justify-content:flex-end;gap:7px}.perspective-photo-actions input{display:none}
-.perspective-photo-actions button,.perspective-stage-tools button,.perspective-editor-foot button{border:1px solid var(--bg3,#2d2d38);border-radius:8px;background:transparent;color:var(--text2,#94a3b8);font-weight:700;cursor:pointer}
-.perspective-photo-actions button{padding:9px 13px}.perspective-photo-actions button:hover,.perspective-stage-tools button:hover,.perspective-editor-foot button:hover{background:var(--bg3,#2d2d38);color:var(--text,#f1f5f9)}
-.perspective-help{padding:8px 10px;border-left:3px solid #06b6d4;background:rgba(6,182,212,.08);color:var(--text2,#94a3b8);font-size:.72rem;line-height:1.45}
-.perspective-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:330px;max-height:66vh;overflow:auto;border:1px solid rgba(6,182,212,.35);border-radius:10px;background:#0b0c10}
-.perspective-canvas{display:block;max-width:100%;max-height:64vh;width:auto;height:auto;touch-action:none;user-select:none}
-.perspective-canvas:focus-visible{outline:2px solid #22d3ee;outline-offset:-2px}
-.perspective-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:#64748b;font-size:.84rem;text-align:center;pointer-events:none}.perspective-empty[hidden]{display:none}
-.perspective-magnifier{position:absolute;z-index:5;top:12px;width:146px;padding-bottom:23px;pointer-events:none;filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}.perspective-magnifier[hidden]{display:none}.perspective-magnifier.is-left{left:12px}.perspective-magnifier.is-right{right:12px}.perspective-magnifier canvas{display:block;width:140px;height:140px;border:3px solid #facc15;border-radius:50%;background:#05070b}.perspective-magnifier span{position:absolute;left:9px;right:9px;bottom:0;padding:4px 6px;border-radius:9px;background:#111827;color:#facc15;font-size:.68rem;font-weight:800;text-align:center;white-space:nowrap}
-.perspective-stage-tools{display:flex;align-items:center;gap:10px;min-height:39px;flex-wrap:wrap}.perspective-stage-tools button{padding:6px 10px;font-size:.7rem}.perspective-stage-tools button:disabled{opacity:.42;cursor:not-allowed}
-.perspective-nudge{display:flex;align-items:center;gap:4px;padding:3px 5px;border:1px solid rgba(34,211,238,.25);border-radius:9px;background:rgba(6,182,212,.06)}.perspective-nudge[hidden]{display:none}.perspective-nudge label{display:flex;align-items:center;gap:3px;padding:0 3px;color:#22d3ee;font-size:.68rem;font-weight:800;white-space:nowrap}.perspective-point-select{width:34px;height:30px;padding:2px;border:1px solid rgba(34,211,238,.4);border-radius:6px;background:#0f172a;color:#facc15;font-weight:800;text-align:center}.perspective-nudge button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:30px;padding:0;border-color:rgba(34,211,238,.38);color:#e2e8f0;font-size:1rem;touch-action:manipulation}.perspective-nudge button:active{background:#0891b2;color:#fff}.perspective-nudge small{padding:0 3px;color:#64748b;font-size:.62rem;white-space:nowrap}
-.perspective-status{flex:1;color:var(--text3,#64748b);font-size:.72rem;text-align:right}.perspective-status[data-kind="error"]{color:#f87171}.perspective-status[data-kind="success"]{color:#22c55e}.perspective-status[data-kind="info"]{color:#22d3ee}
-.perspective-editor-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--bg3,#2d2d38)}
-.perspective-editor-foot button{padding:9px 15px}.perspective-editor-foot .perspective-primary{border-color:#0891b2;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff}.perspective-editor-foot .perspective-primary:disabled{opacity:.4;cursor:not-allowed}.perspective-editor-foot .perspective-edit{color:#facc15}
-.items-table .btn-note.perspective-row-reference{color:#22d3ee;border-color:rgba(34,211,238,.55);background:rgba(6,182,212,.09);font-size:.92rem;font-weight:800}
-@media(max-width:650px){.perspective-editor-overlay{padding:0;align-items:flex-end}.perspective-editor{margin:0;border-radius:14px 14px 0 0;max-height:100vh}.perspective-editor-head{padding:11px 13px}.perspective-editor-body{padding:10px;gap:8px}.perspective-reference-fields{grid-template-columns:1fr 1fr}.perspective-photo-actions{grid-column:1/-1}.perspective-photo-actions button{flex:1}.perspective-stage{min-height:245px;max-height:50vh}.perspective-canvas{max-height:48vh}.perspective-magnifier{top:8px;width:132px}.perspective-magnifier.is-left{left:8px}.perspective-magnifier.is-right{right:8px}.perspective-magnifier canvas{width:126px;height:126px}.perspective-stage-tools{align-items:center;gap:6px}.perspective-stage-tools>.perspective-reset{order:2}.perspective-nudge{order:1;flex:1;justify-content:center}.perspective-nudge button{width:36px;height:34px}.perspective-status{order:3;flex-basis:100%;text-align:left}.perspective-editor-foot{padding:10px;display:grid;grid-template-columns:1fr 1fr}.perspective-editor-foot .perspective-primary{grid-column:1/-1;grid-row:1}.perspective-editor-foot .perspective-edit[hidden]+.perspective-primary{grid-column:1/-1}.perspective-help{font-size:.68rem}}
+/* Caption: editor foto mal berbagi bahasa visual dashboard dan tetap nyaman disentuh di HP. */
+.perspective-editor-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 18px;
+  overflow: auto;
+  background: rgba(2, 6, 23, .86);
+  backdrop-filter: blur(5px);
+}
+.perspective-editor {
+  width: min(1180px, 100%);
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid #64748b;
+  border-radius: 14px;
+  background: var(--bg2, #1e1e24);
+  color: var(--text, #f1f5f9);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .48);
+  animation: perspectiveEditorIn .2s ease-out both;
+}
+/* Caption: transisi sekali menegaskan bahwa editor mal berada di atas form Nota. */
+@keyframes perspectiveEditorIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.perspective-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--bg3, #2d2d38);
+}
+.perspective-editor-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.perspective-editor-head strong { font-size: 1rem; }
+.perspective-editor-head span { color: var(--text2, #94a3b8); font-size: .74rem; }
+.perspective-editor-close {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text2, #94a3b8);
+  font-size: 1.7rem;
+  cursor: pointer;
+}
+.perspective-editor-body { display: grid; gap: 10px; padding: 14px 18px; }
+
+/* Caption: pemilih mode menjadi keputusan utama karena menentukan data kotak atau Polygon. */
+.perspective-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #64748b;
+  border-radius: 10px;
+  background: var(--bg, #131316);
+}
+.perspective-mode-switch button {
+  min-height: 44px;
+  border: 1px solid #64748b;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text2, #94a3b8);
+  font-weight: 750;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.perspective-mode-switch button.is-active {
+  border-color: #0891b2;
+  background: #0e7490;
+  color: #fff;
+}
+.perspective-reference-fields {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(150px, 220px) 1fr;
+  align-items: end;
+  gap: 9px;
+}
+.perspective-editor-overlay[data-shape-mode="polygon"] .perspective-reference-fields { grid-template-columns: 1fr; }
+.perspective-editor-overlay[data-shape-mode="polygon"] .perspective-photo-actions { justify-content: stretch; }
+.perspective-editor-overlay[data-shape-mode="polygon"] .perspective-photo-actions button { flex: 1; }
+.perspective-reference-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--text2, #94a3b8);
+  font-size: .72rem;
+  font-weight: 650;
+}
+.perspective-reference-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #64748b;
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg, #131316);
+  color: var(--text, #f1f5f9);
+  font-size: .88rem;
+}
+.perspective-reference-fields input:focus-visible { border-color: #0891b2; box-shadow: 0 0 0 2px rgba(8, 145, 178, .2); }
+.perspective-photo-actions { display: flex; justify-content: flex-end; gap: 7px; }
+.perspective-photo-actions input { display: none; }
+.perspective-photo-actions button,
+.perspective-stage-tools button,
+.perspective-editor-foot button {
+  min-height: 44px;
+  border: 1px solid #64748b;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2, #94a3b8);
+  font-weight: 700;
+  cursor: pointer;
+}
+.perspective-photo-actions button { padding: 9px 13px; }
+.perspective-photo-actions button:hover,
+.perspective-stage-tools button:hover,
+.perspective-editor-foot button:hover { background: var(--bg3, #2d2d38); color: var(--text, #f1f5f9); }
+.perspective-mode-switch button:focus-visible,
+.perspective-photo-actions button:focus-visible,
+.perspective-stage-tools button:focus-visible,
+.perspective-editor-foot button:focus-visible,
+.perspective-editor-close:focus-visible,
+.perspective-point-select:focus-visible,
+.perspective-canvas:focus-visible { outline: 2px solid #0891b2; outline-offset: 2px; }
+.perspective-help {
+  padding: 8px 10px;
+  border-left: 3px solid #06b6d4;
+  background: rgba(6, 182, 212, .08);
+  color: var(--text2, #94a3b8);
+  font-size: .72rem;
+  line-height: 1.45;
+}
+.perspective-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 330px;
+  max-height: 66vh;
+  overflow: auto;
+  border: 1px solid #0e7490;
+  border-radius: 10px;
+  background: #0b0c10;
+}
+.perspective-canvas {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 64vh;
+  touch-action: none;
+  user-select: none;
+}
+.perspective-canvas:focus-visible { outline-offset: -3px; }
+.perspective-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: #94a3b8;
+  font-size: .84rem;
+  text-align: center;
+  pointer-events: none;
+}
+.perspective-empty[hidden],
+.perspective-width-field[hidden],
+.perspective-height-field[hidden],
+.perspective-polygon-tools[hidden] { display: none; }
+.perspective-magnifier {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  width: 146px;
+  padding-bottom: 23px;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .55));
+  pointer-events: none;
+}
+.perspective-magnifier[hidden] { display: none; }
+.perspective-magnifier.is-left { left: 12px; }
+.perspective-magnifier.is-right { right: 12px; }
+.perspective-magnifier canvas { display: block; width: 140px; height: 140px; border: 3px solid #facc15; border-radius: 50%; background: #05070b; }
+.perspective-magnifier span {
+  position: absolute;
+  right: 9px;
+  bottom: 0;
+  left: 9px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: #111827;
+  color: #fde047;
+  font-size: .68rem;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+.perspective-stage-tools { display: flex; align-items: center; gap: 8px; min-height: 44px; flex-wrap: wrap; }
+.perspective-stage-tools button { padding: 7px 11px; font-size: .72rem; }
+.perspective-stage-tools button:disabled { opacity: .42; cursor: not-allowed; }
+.perspective-polygon-tools { display: flex; gap: 7px; flex-wrap: wrap; }
+.perspective-polygon-tools .perspective-add-point { border-color: #0e7490; color: #67e8f9; }
+.perspective-polygon-tools .perspective-remove-point { border-color: #e11d48; color: #fda4af; }
+.perspective-nudge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border: 1px solid #0891b2;
+  border-radius: 9px;
+  background: rgba(6, 182, 212, .06);
+}
+.perspective-nudge[hidden] { display: none; }
+.perspective-nudge label { display: flex; align-items: center; gap: 3px; padding: 0 3px; color: #67e8f9; font-size: .68rem; font-weight: 800; white-space: nowrap; }
+.perspective-point-select { width: 42px; height: 38px; padding: 2px; border: 1px solid #0891b2; border-radius: 6px; background: #0f172a; color: #fde047; font-weight: 800; text-align: center; }
+.perspective-nudge button { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; padding: 0; border-color: #0891b2; color: #e2e8f0; font-size: 1rem; touch-action: manipulation; }
+.perspective-nudge button:active { background: #0891b2; color: #fff; }
+.perspective-nudge small { padding: 0 3px; color: #94a3b8; font-size: .62rem; white-space: nowrap; }
+.perspective-status { flex: 1; color: var(--text2, #94a3b8); font-size: .72rem; line-height: 1.4; text-align: right; }
+.perspective-status[data-kind="error"] { color: #fca5a5; }
+.perspective-status[data-kind="success"] { color: #86efac; }
+.perspective-status[data-kind="info"] { color: #67e8f9; }
+.perspective-editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--bg3, #2d2d38); }
+.perspective-editor-foot button { padding: 9px 15px; }
+.perspective-editor-foot .perspective-primary { border-color: #0891b2; background: #0e7490; color: #fff; }
+.perspective-editor-foot .perspective-primary:disabled { opacity: .4; cursor: not-allowed; }
+.perspective-editor-foot .perspective-edit { color: #fde047; }
+.items-table .btn-note.perspective-row-reference { border-color: rgba(34, 211, 238, .55); background: rgba(6, 182, 212, .09); color: #22d3ee; font-size: .92rem; font-weight: 800; }
+.btn-mal { min-height: 44px; }
+
+/* Caption: warna status diperdalam pada tema terang agar arti tetap terbaca tanpa mengandalkan warna saja. */
+html.light .perspective-polygon-tools .perspective-add-point,
+html.light .perspective-nudge label,
+html.light .perspective-status[data-kind="info"] { color: #0e7490; }
+html.light .perspective-polygon-tools .perspective-remove-point,
+html.light .perspective-status[data-kind="error"] { color: #b91c1c; }
+html.light .perspective-status[data-kind="success"] { color: #166534; }
+html.light .perspective-nudge button { color: #1e293b; }
+html.light .perspective-editor-foot .perspective-edit { color: #a16207; }
+html.light .items-table .btn-note.perspective-row-reference { border-color: #0e7490; color: #0e7490; }
+
+@media (prefers-reduced-motion: reduce) {
+  .perspective-editor { animation: none; }
+  .perspective-editor * { scroll-behavior: auto !important; transition: none !important; }
+}
+
+@media (max-width: 820px) {
+  .perspective-reference-fields,
+  .perspective-editor-overlay[data-shape-mode="polygon"] .perspective-reference-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perspective-photo-actions { grid-column: 1 / -1; }
+  .perspective-photo-actions button { flex: 1; }
+}
+
+@media (max-width: 650px) {
+  .perspective-editor-overlay { align-items: flex-end; padding: 0; }
+  .perspective-editor { max-height: 100dvh; margin: 0; border-radius: 14px 14px 0 0; }
+  .perspective-editor-head { padding: 10px 12px; }
+  .perspective-editor-body { gap: 8px; padding: 9px 10px; }
+  .perspective-reference-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perspective-photo-actions { grid-column: 1 / -1; }
+  .perspective-photo-actions button { flex: 1; }
+  .perspective-stage { min-height: 235px; max-height: 44dvh; }
+  .perspective-canvas { max-height: 42dvh; }
+  .perspective-magnifier { top: 8px; width: 132px; }
+  .perspective-magnifier.is-left { left: 8px; }
+  .perspective-magnifier.is-right { right: 8px; }
+  .perspective-magnifier canvas { width: 126px; height: 126px; }
+  .perspective-stage-tools { align-items: stretch; gap: 6px; }
+  .perspective-polygon-tools { width: 100%; }
+  .perspective-polygon-tools button { flex: 1; }
+  .perspective-stage-tools > .perspective-reset { order: 2; flex: 1; }
+  .perspective-nudge { order: 1; width: 100%; justify-content: center; overflow-x: auto; }
+  .perspective-status { order: 3; flex-basis: 100%; text-align: left; }
+  .perspective-editor-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px; }
+  .perspective-editor-foot .perspective-primary { grid-column: 1 / -1; grid-row: 1; }
+  .perspective-editor-foot .perspective-edit[hidden] + .perspective-primary { grid-column: 1 / -1; }
+  .perspective-help { font-size: .68rem; }
+}
+
+@media (max-width: 390px) {
+  .perspective-editor-head span { display: none; }
+  .perspective-reference-fields,
+  .perspective-editor-overlay[data-shape-mode="polygon"] .perspective-reference-fields { grid-template-columns: minmax(0, 1fr); }
+  .perspective-photo-actions { grid-column: auto; }
+  .perspective-nudge small { display: none; }
+}

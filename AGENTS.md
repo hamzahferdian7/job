@@ -23,3 +23,17 @@ Dokumen ini berlaku untuk manusia maupun AI/vibe coding.
 19. Startup Dashboard hanya boleh menahan splash untuk state rentang DB dan data ringkasan. Dilarang memuat seluruh detail Nota pada startup, polling, atau event SSE. Daftar wajib lazy-load per status/tanggal/scope dan detail lengkap hanya per ID. Filter waktu hanya boleh memangkas histori `SELESAI`; seluruh job aktif wajib tetap terlihat walau lebih tua dari rentang. Query status/rentang wajib memakai indeks dan perubahan kontrak ini wajib menjalankan `tests/dashboard-lazy-loading-contract.test.js`.
 
 Jika aturan ini bertentangan dengan permintaan perubahan biasa, keselamatan data keuangan menang dan perubahan harus dihentikan untuk dikonfirmasi.
+
+<!-- antislop:start -->
+## antislop
+
+Untuk pekerjaan UI, teks, aksesibilitas, layout mobile, atau komentar kode, baca skill global `antislop` sebagai aturan inti lalu skill yang sesuai:
+
+- UI/visual: `antislop-ui`
+- Teks/copy: `antislop-copywriting`
+- Aksesibilitas: `antislop-human`
+- Layout mobile: `antislop-layoutmobile`
+- Komentar kode: `antislop-code`
+
+Sebelum mulai, ikuti bagian "Two Usage Modes" pada skill inti. Urutan penentuan mode: instruksi sesi, preferensi global, lalu tanyakan pengguna. Umumkan mode beserta sumbernya sebelum edit pertama. Jalankan Delivery Gate sebelum handoff.
+<!-- antislop:end -->

@@ -1,0 +1,430 @@
+/* Caption: panel operasional memperlihatkan isi kiriman tanpa membuka payload teknis. */
+.wa-pending-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-width: 920px;
+  max-height: calc(100vh - 80px);
+  max-height: calc(100dvh - 80px);
+  overflow: hidden;
+}
+
+.wa-pending-modal .modal-header {
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.wa-pending-heading {
+  min-width: 0;
+}
+
+.wa-pending-heading h2 {
+  margin: 0;
+}
+
+.wa-pending-heading p {
+  margin-top: 4px;
+  color: var(--text2);
+  font-size: .78rem;
+  line-height: 1.45;
+}
+
+.wa-pending-modal .modal-close,
+.wa-pending-modal .btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.wa-pending-modal .modal-close {
+  flex: 0 0 44px;
+  border-radius: 8px;
+}
+
+.wa-pending-modal .modal-close:focus-visible,
+.wa-pending-modal button:focus-visible,
+.wa-pending-modal summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.wa-pending-health {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--bg3);
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+
+.wa-pending-health-label {
+  flex: 0 0 auto;
+  color: var(--text2);
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.wa-pending-session {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--bg3);
+  border-radius: 8px;
+  background: var(--bg2);
+  color: var(--text);
+  font-size: .74rem;
+  font-weight: 650;
+}
+
+.wa-pending-session::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  content: '';
+}
+
+.wa-pending-session[data-ready="true"]::before {
+  background: var(--green);
+}
+
+.wa-pending-session-state {
+  color: var(--text2);
+  font-weight: 500;
+}
+
+.wa-pending-session-empty {
+  padding-left: 8px;
+  border-left: 3px solid var(--red);
+  color: var(--text);
+  font-size: .76rem;
+  line-height: 1.4;
+}
+
+.wa-pending-modal .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 18px 24px 24px;
+  overscroll-behavior: contain;
+}
+
+.wa-pending-modal .modal-body > *:first-child {
+  margin-top: 0;
+}
+
+.wa-pending-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--text2);
+  font-size: .78rem;
+}
+
+.wa-pending-summary strong {
+  color: var(--text);
+}
+
+.wa-pending-list {
+  display: grid;
+  gap: 12px;
+}
+
+.wa-pending-card {
+  border: 1px solid var(--bg3);
+  border-left: 4px solid var(--orange);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+  animation: waPendingEnter .2s ease both;
+}
+
+@keyframes waPendingEnter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.wa-pending-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--bg3);
+}
+
+.wa-pending-card-title {
+  min-width: 0;
+}
+
+.wa-pending-card-title h3 {
+  overflow-wrap: anywhere;
+  font-size: .92rem;
+  line-height: 1.35;
+}
+
+.wa-pending-time {
+  margin-top: 3px;
+  color: var(--text2);
+  font-size: .72rem;
+  line-height: 1.4;
+}
+
+.wa-pending-state {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--orange);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: .7rem;
+  font-weight: 750;
+}
+
+.wa-pending-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1px;
+  border-bottom: 1px solid var(--bg3);
+  background: var(--bg3);
+}
+
+.wa-pending-fact {
+  min-width: 0;
+  padding: 11px 14px;
+  background: var(--bg2);
+}
+
+.wa-pending-fact dt,
+.wa-pending-copy-label,
+.wa-pending-error-label {
+  margin-bottom: 4px;
+  color: var(--text2);
+  font-size: .68rem;
+  font-weight: 750;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.wa-pending-fact dd {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: .8rem;
+  line-height: 1.4;
+}
+
+.wa-pending-content {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.wa-pending-copy,
+.wa-pending-attachment,
+.wa-pending-error {
+  padding: 11px 12px;
+  border: 1px solid var(--bg3);
+  border-radius: 8px;
+  background: var(--bg2);
+}
+
+.wa-pending-copy-text {
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: inherit;
+  font-size: .8rem;
+  line-height: 1.55;
+  user-select: text;
+}
+
+.wa-pending-attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wa-pending-attachment-mark {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--cyan);
+  border-radius: 8px;
+  color: var(--cyan);
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+.wa-pending-attachment strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: .8rem;
+}
+
+.wa-pending-attachment span:last-child {
+  color: var(--text2);
+  font-size: .7rem;
+}
+
+.wa-pending-error {
+  border-color: color-mix(in srgb, var(--red) 48%, var(--bg3));
+  background: color-mix(in srgb, var(--red-bg) 62%, var(--bg2));
+}
+
+.wa-pending-error-label {
+  color: var(--text);
+}
+
+.wa-pending-error p {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+
+.wa-pending-technical {
+  color: var(--text2);
+  font-size: .72rem;
+}
+
+.wa-pending-technical summary {
+  width: fit-content;
+  min-height: 32px;
+  padding: 6px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.wa-pending-technical p {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg2);
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.wa-pending-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--bg3);
+}
+
+.wa-pending-card-actions .btn {
+  justify-content: center;
+}
+
+.wa-pending-action-primary {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.wa-pending-action-primary:hover {
+  border-color: #2563eb;
+  background: #2563eb;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.34);
+}
+
+.wa-pending-state-panel {
+  display: grid;
+  min-height: 230px;
+  padding: 28px;
+  place-content: center;
+  justify-items: center;
+  color: var(--text2);
+  text-align: center;
+}
+
+.wa-pending-state-panel strong {
+  color: var(--text);
+}
+
+.wa-pending-state-panel p {
+  max-width: 480px;
+  margin-top: 7px;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.wa-pending-state-panel.is-error {
+  border: 1px solid var(--red);
+  border-radius: 10px;
+}
+
+.wa-pending-state-panel.is-error strong {
+  color: var(--text);
+}
+
+.wa-pending-state-panel .btn {
+  margin-top: 14px;
+}
+
+.wa-pending-loader {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 12px;
+  border: 3px solid var(--bg3);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: waPendingSpin .7s linear infinite;
+}
+
+@keyframes waPendingSpin { to { transform: rotate(360deg); } }
+
+.wa-pending-modal .modal-footer {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 700px) {
+  .wa-pending-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .wa-pending-modal .modal-header,
+  .wa-pending-health {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .wa-pending-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .wa-pending-card-head,
+  .wa-pending-card-actions {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .wa-pending-card-actions,
+  .wa-pending-modal .modal-footer {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .wa-pending-card-actions .btn,
+  .wa-pending-modal .modal-footer .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-pending-card,
+  .wa-pending-loader {
+    animation: none;
+  }
+}

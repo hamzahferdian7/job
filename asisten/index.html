@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/assets/css/sop-settings.css?v=20261012-r2">
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,7 +18,7 @@
   --bg:#0f1117;--bg2:#1a1d27;--bg3:#252836;--bg4:#2e3245;
   --text:#e8eaf0;--text2:#9ca3c0;--text3:#636880;
   --accent:#8b5cf6;--accent2:#7c3aed;
-  --green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--orange:#f97316;
+  --green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--red-bg:#451a1a;--orange:#f97316;
   --radius:10px;--shadow:0 2px 12px rgba(0,0,0,.4);
 }
 body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;font-size:.9rem;min-height:100vh}
@@ -26,6 +27,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 body.light{
   --bg:#f0f2f7;--bg2:#ffffff;--bg3:#e2e6ef;--bg4:#d0d6e8;
   --text:#1a1d27;--text2:#4a5170;--text3:#8892b0;
+  --red-bg:#fee2e2;
   --shadow:0 2px 12px rgba(0,0,0,.1);
 }
 
@@ -142,11 +144,17 @@ body.light .toast.error{background:#fee2e2;color:#991b1b;border-color:#fecaca}
 /* ── Responsive ── */
 @media(max-width:600px){
   .topbar{padding:0 12px;flex-wrap:wrap;height:auto;padding:8px 12px}
-  .topbar-right{gap:8px}
+  .topbar-right{width:100%;gap:8px;flex-wrap:wrap}
+  .topbar-right .btn,.topbar-right .btn-theme{min-height:44px}
   .detail-grid{grid-template-columns:1fr}
   .modal-body{padding:14px}
   .items-tbl{font-size:.75rem}
 }
+
+/* Caption akses SOP: tombol tutup dan tombol pembuka tetap terbaca serta mudah disentuh. */
+.sop-modal-close{min-width:44px;min-height:44px;border-radius:7px}
+.topbar .btn:focus-visible,.topbar .btn-theme:focus-visible,.sop-modal-close:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+body.light .topbar .btn:focus-visible,body.light .topbar .btn-theme:focus-visible,body.light .sop-modal-close:focus-visible{outline-color:#1d4ed8}
 
 /* ── Visual polish: portal motion layer ── */
 :root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(139,92,246,.30);--laser-cyan:rgba(6,182,212,.24);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(139,92,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.055)}
@@ -210,6 +218,10 @@ body::after{display:none!important}
   .sq-card:hover::before{transform:translateX(-130%)!important}
 }
 </style>
+<!-- Caption tampilan: polish bersama menjaga portal Asisten konsisten tanpa menyentuh alur penawaran. -->
+<link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+<!-- Caption pointer: efek desktop dimuat bersama tanpa memblokir fungsi asisten. -->
+<script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 
@@ -218,13 +230,14 @@ body::after{display:none!important}
   <div class="topbar">
     <div class="topbar-left">
       <div>
-        <div class="logo">📋 Asisten Sales</div>
+        <div class="logo">📋 <span class="ui-gradient-text">Asisten Sales</span></div>
         <div class="sub">Barokah CNC Madura</div>
       </div>
     </div>
     <div class="topbar-right">
       <div class="user-badge">Halo, <span id="userName">—</span></div>
       <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema">☀️</button>
+      <button class="btn btn-ghost btn-sm" onclick="showSop()">SOP</button>
       <button class="btn btn-ghost btn-sm" onclick="showProfile()">Profil</button>
       <button class="btn btn-ghost btn-sm" onclick="doLogout()" style="color:var(--red);border-color:rgba(239,68,68,.35)">Keluar</button>
     </div>
@@ -255,6 +268,8 @@ body::after{display:none!important}
 
 <!-- Caption aset: mesin total dan RAB dipisah agar bisa diuji serta dipakai ulang tanpa menyalin logika modal. -->
 <script src="/assets/js/assistant-quotation.js?v=20260930-extra-print"></script>
+<!-- Caption aset SOP: portal memakai sumber isi yang sama dengan Dashboard Admin. -->
+<script src="/assets/js/sop-settings.js?v=20261012-r2"></script>
 <script>
 /**
  * Portal Asisten Sales — Barokah CNC
@@ -710,8 +725,16 @@ function openModal(html) {
 }
 /** Tutup modal */
 function closeModal() {
-  document.getElementById('modalOverlay').classList.remove('open');
+  const overlay = document.getElementById('modalOverlay');
+  if (overlay._sopEscapeHandler) {
+    overlay.removeEventListener('keydown', overlay._sopEscapeHandler);
+    overlay._sopEscapeHandler = null;
+  }
+  const returnFocus = overlay._sopReturnFocus;
+  overlay._sopReturnFocus = null;
+  overlay.classList.remove('open');
   document.getElementById('modalContent').innerHTML = '';
+  if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
 }
 
 // ── Load SQ List ───────────────────────────────────────────────────────────
@@ -976,7 +999,8 @@ async function openSQDetail(id) {
       <div class="modal-footer">
         <button class="btn btn-ghost btn-sm" onclick="closeModal()">Tutup</button>
         <button class="btn btn-ghost btn-sm" onclick="printSQ(${sq.id})">&#128424; Cetak RAB</button>
-        ${isPenawaran && !isAdminMode ? `<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSQ(${sq.id})">Hapus</button>` : ''}
+        ${isPenawaran && !isAdminMode && !request ? `<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSQ(${sq.id})">Hapus</button>` : ''}
+        ${isPenawaran && !isAdminMode && request?.status === 'PENDING' ? '<span style="color:var(--yellow);font-size:.76rem">SQ terkunci karena sudah ada pengajuan DP</span>' : ''}
         ${isPenawaran && !isAdminMode ? `<button class="btn btn-ghost btn-sm" onclick="editSQ(${sq.id})">Edit</button>` : ''}
         ${isPenawaran && !isAdminMode && !request ? `<button class="btn btn-primary btn-sm" onclick="openJobRequestForm(${sq.id})">Ajukan Job</button>` : ''}
         ${isPenawaran && !isAdminMode && request?.status === 'PENDING' ? `<button class="btn btn-ghost btn-sm" disabled>Menunggu ACC ${esc(request.target_sales_name)}</button>` : ''}
@@ -1526,6 +1550,36 @@ async function printSQ(id) {
 }
 
 // ── Profile Modal ──────────────────────────────────────────────────────────
+/** Caption SOP role: Asisten membaca tugasnya dari sumber yang sama dengan Admin tanpa mendapat izin cetak. */
+function showSop() {
+  const overlay = document.getElementById('modalOverlay');
+  overlay._sopReturnFocus = document.activeElement;
+  openModal(`
+    <div class="modal-header"><h2>SOP Asisten Sales</h2><button class="modal-close sop-modal-close" onclick="closeModal()" aria-label="Tutup SOP">&times;</button></div>
+    <div class="modal-body" style="max-height:78vh;overflow:auto" id="assistantSopContent">
+      <div class="loading-text">Memuat SOP Asisten Sales...</div>
+    </div>
+  `);
+  const container = document.getElementById('assistantSopContent');
+  // Caption keyboard: modal SOP dapat ditutup dengan Escape dan fokus kembali ke tombol pembuka.
+  overlay._sopEscapeHandler = event => {
+    if (event.key === 'Escape') closeModal();
+  };
+  overlay.addEventListener('keydown', overlay._sopEscapeHandler);
+  requestAnimationFrame(() => document.querySelector('.sop-modal-close')?.focus());
+  if (!window.BcmSopSettings) {
+    container.innerHTML = '<div class="sop-access-error" role="alert"><strong>Modul SOP gagal dimuat.</strong><span>Muat ulang portal. Jika tetap gagal, hubungi Admin.</span></div>';
+    return;
+  }
+  window.BcmSopSettings.render({
+    container,
+    role: 'job_asisten_sales',
+    isAdmin: false,
+    canPrint: false,
+    scope: 'all',
+  });
+}
+
 /** Modal profil: ganti password */
 function showProfile() {
   openModal(`

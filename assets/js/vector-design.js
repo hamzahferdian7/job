@@ -241,6 +241,36 @@
     return constraints;
   }
 
+  /** Caption: sketsa foto baru boleh menjadi ukuran produksi setelah semua rusuk dan diagonal lapangan terukur. */
+  function polygonMeasurementProgress(item) {
+    const pointCount = polygonRawPoints(item).length;
+    const required = String(item?.polygon_measurement_mode || '').toLowerCase() === 'photo-diagonal';
+    const sides = polygonSideConstraints(item, pointCount);
+    const lockedSideCount = sides.filter(length => length > POLYGON_TOLERANCE_CM).length;
+    const lockedDiagonalCount = polygonDistanceConstraints(item, pointCount).length;
+    const requiredDiagonalCount = required ? Math.max(0, pointCount - 3) : 0;
+    const calibrated = required && (
+      item?.polygon_photo_scale_calibrated === true
+      || lockedSideCount > 0
+      || lockedDiagonalCount > 0
+    );
+    return {
+      required,
+      calibrated,
+      complete: !required || (
+        pointCount >= POLYGON_MIN_POINTS
+        && lockedSideCount === pointCount
+        && lockedDiagonalCount >= requiredDiagonalCount
+      ),
+      pointCount,
+      lockedSideCount,
+      missingSideCount: Math.max(0, pointCount - lockedSideCount),
+      lockedDiagonalCount,
+      requiredDiagonalCount,
+      missingDiagonalCount: Math.max(0, requiredDiagonalCount - lockedDiagonalCount),
+    };
+  }
+
   /** Caption: pencarian satu pasangan dipakai UI untuk menampilkan status terkunci tanpa menebak sumber datanya. */
   function polygonConstraintBetween(item, firstIndex, secondIndex) {
     const pointCount = polygonRawPoints(item).length;
@@ -556,11 +586,70 @@
     return polygonMetrics(item);
   }
 
+  /** Caption: titik tekstur foto dibekukan sebelum geometri berubah agar koreksi berikutnya benar-benar mewarping gambar. */
+  function ensurePolygonPhotoReferencePoints(item, points = polygonRawPoints(item)) {
+    if (!item || String(item.polygon_measurement_mode || '').toLowerCase() !== 'photo-diagonal') return [];
+    const existing = Array.isArray(item.polygon_photo_reference_points)
+      ? item.polygon_photo_reference_points.map(point => [numberValue(point?.[0]), numberValue(point?.[1])])
+      : [];
+    if (existing.length === points.length && existing.every(point => Number.isFinite(point[0]) && Number.isFinite(point[1]))) {
+      return existing;
+    }
+    const xValues = points.map(point => numberValue(point?.[0]));
+    const yValues = points.map(point => numberValue(point?.[1]));
+    const minX = xValues.length ? Math.min(...xValues) : 0;
+    const minY = yValues.length ? Math.min(...yValues) : 0;
+    const width = Math.max(POLYGON_TOLERANCE_CM, (xValues.length ? Math.max(...xValues) : 1) - minX);
+    const height = Math.max(POLYGON_TOLERANCE_CM, (yValues.length ? Math.max(...yValues) : 1) - minY);
+    item.polygon_photo_reference_points = points.map(point => [
+      Number(((numberValue(point?.[0]) - minX) / width).toFixed(8)),
+      Number(((numberValue(point?.[1]) - minY) / height).toFixed(8)),
+    ]);
+    return item.polygon_photo_reference_points.map(point => [...point]);
+  }
+
+  /** Caption: ukuran pertama mal foto mengalibrasi seluruh outline dengan satu skala seragam tanpa mengubah sudutnya. */
+  function calibratePhotoPolygonScale(item, points, firstIndex, secondIndex, targetLengthCm) {
+    const pointCount = Array.isArray(points) ? points.length : 0;
+    const previousMeasurements = polygonLockedConstraints(item, pointCount).length;
+    const alreadyCalibrated = item?.polygon_photo_scale_calibrated === true || previousMeasurements > 0;
+    if (String(item?.polygon_measurement_mode || '').toLowerCase() !== 'photo-diagonal' || alreadyCalibrated) {
+      return { points, applied: false };
+    }
+    const first = points[firstIndex];
+    const second = points[secondIndex];
+    const currentLength = first && second ? Math.hypot(second[0] - first[0], second[1] - first[1]) : 0;
+    if (!(currentLength > POLYGON_TOLERANCE_CM)) return { points, applied: false };
+    const scale = targetLengthCm / currentLength;
+    const scaledPoints = points.map(point => [
+      first[0] + ((point[0] - first[0]) * scale),
+      first[1] + ((point[1] - first[1]) * scale),
+    ]);
+    item.polygon_photo_scale_calibrated = true;
+    item.polygon_photo_calibration = {
+      from: firstIndex,
+      to: secondIndex,
+      source_length_cm: Number(currentLength.toFixed(4)),
+      target_length_cm: Number(targetLengthCm.toFixed(4)),
+      scale: Number(scale.toFixed(8)),
+    };
+    return { points: scaledPoints, applied: true };
+  }
+
+  /** Caption: melepas seluruh ukuran mengizinkan operator mengulang kalibrasi bila angka pertama salah ketik. */
+  function resetPhotoPolygonCalibrationWhenEmpty(item, pointCount) {
+    if (String(item?.polygon_measurement_mode || '').toLowerCase() !== 'photo-diagonal') return;
+    if (polygonLockedConstraints(item, pointCount).length) return;
+    delete item.polygon_photo_scale_calibrated;
+    delete item.polygon_photo_calibration;
+  }
+
   /** Caption: drag memproyeksikan titik ke seluruh jarak terkunci; kunci tidak pernah dilepas diam-diam. */
   function applyPolygonPoint(item, pointIndex, xCm, yCm) {
     const points = polygonRawPoints(item);
     const index = Math.floor(numberValue(pointIndex));
     if (!points[index]) return polygonMetrics(item);
+    ensurePolygonPhotoReferencePoints(item, points);
     const previousPoint = [...points[index]];
     points[index] = [numberValue(xCm), numberValue(yCm)];
     const locked = polygonLockedConstraints(item, points.length);
@@ -577,9 +666,9 @@
     return persistPolygonPoints(item, solved);
   }
 
-  /** Caption: input di sisi mempertahankan arah garis lalu menggeser titik ujung ke panjang baru. */
+  /** Caption: ukuran pertama menskalakan foto; setiap koreksi berikutnya menggeser titik tanpa melepas ukuran lama. */
   function applyPolygonSideLength(item, sideIndex, lengthCm) {
-    const points = polygonRawPoints(item);
+    let points = polygonRawPoints(item);
     const index = Math.floor(numberValue(sideIndex));
     const target = roundStairInput(lengthCm);
     if (!points[index] || !(target > POLYGON_TOLERANCE_CM)) return polygonMetrics(item);
@@ -588,13 +677,18 @@
     const previousDistances = polygonDistanceConstraints(item, points.length);
     const previousAxes = polygonAxisConstraints(item, points.length);
     const nextIndex = (index + 1) % points.length;
+    ensurePolygonPhotoReferencePoints(item, points);
+    const photoCalibration = calibratePhotoPolygonScale(item, points, index, nextIndex, target);
+    points = photoCalibration.applied ? photoCalibration.points.map(point => [...point]) : points;
     const start = points[index];
     const end = points[nextIndex];
     const currentLength = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const directionX = currentLength > POLYGON_TOLERANCE_CM ? (end[0] - start[0]) / currentLength : 1;
     const directionY = currentLength > POLYGON_TOLERANCE_CM ? (end[1] - start[1]) / currentLength : 0;
-    if (nextIndex === 0) points[index] = [end[0] - (directionX * target), end[1] - (directionY * target)];
-    else points[nextIndex] = [start[0] + (directionX * target), start[1] + (directionY * target)];
+    if (!photoCalibration.applied) {
+      if (nextIndex === 0) points[index] = [end[0] - (directionX * target), end[1] - (directionY * target)];
+      else points[nextIndex] = [start[0] + (directionX * target), start[1] + (directionY * target)];
+    }
     const constraints = polygonSideConstraints(item, points.length);
     constraints[index] = target;
     persistPolygonSideConstraints(item, constraints, points.length);
@@ -608,12 +702,12 @@
         constraintError: `Sisi ${polygonPointLabel(index)}${polygonPointLabel(nextIndex)} tidak dapat dikunci ke ${stairDisplayValue(target)} cm tanpa mengubah ukuran terkunci lain.`,
       };
     }
-    return result;
+    return { ...result, photoScaleApplied: photoCalibration.applied };
   }
 
-  /** Caption: dua titik mana pun dapat diberi jarak; pasangan sisi otomatis memakai penyimpanan sisi lama. */
+  /** Caption: diagonal baru menarik pasangan titik dan solver mempertahankan seluruh rusuk serta diagonal terdahulu. */
   function applyPolygonDistanceConstraint(item, firstIndex, secondIndex, lengthCm) {
-    const points = polygonRawPoints(item);
+    let points = polygonRawPoints(item);
     const first = Math.floor(numberValue(firstIndex));
     const second = Math.floor(numberValue(secondIndex));
     const target = roundStairInput(lengthCm);
@@ -624,6 +718,10 @@
     const previousSides = polygonSideConstraints(item, points.length);
     const previousDistances = polygonDistanceConstraints(item, points.length);
     const previousAxes = polygonAxisConstraints(item, points.length);
+
+    ensurePolygonPhotoReferencePoints(item, points);
+    const photoCalibration = calibratePhotoPolygonScale(item, points, first, second, target);
+    points = photoCalibration.applied ? photoCalibration.points.map(point => [...point]) : points;
 
     const constraints = polygonDistanceConstraints(item, points.length).filter(constraint => !(
       (constraint.from === first && constraint.to === second)
@@ -637,7 +735,7 @@
     const currentLength = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const directionX = currentLength > POLYGON_TOLERANCE_CM ? (end[0] - start[0]) / currentLength : 1;
     const directionY = currentLength > POLYGON_TOLERANCE_CM ? (end[1] - start[1]) / currentLength : 0;
-    points[second] = [start[0] + (directionX * target), start[1] + (directionY * target)];
+    if (!photoCalibration.applied) points[second] = [start[0] + (directionX * target), start[1] + (directionY * target)];
     const locked = polygonLockedConstraints(item, points.length);
     const axisConstraints = polygonAxisConstraints(item, points.length);
     const result = persistPolygonPoints(item, solvePolygonGeometryConstraints(points, locked, axisConstraints, [first]));
@@ -648,7 +746,7 @@
         constraintError: `Jarak ${polygonPointLabel(first)}${polygonPointLabel(second)} tidak dapat dikunci ke ${stairDisplayValue(target)} cm tanpa mengubah ukuran terkunci lain.`,
       };
     }
-    return result;
+    return { ...result, photoScaleApplied: photoCalibration.applied };
   }
 
   /** Caption: pelepasan kunci selalu eksplisit agar operator tahu kapan sisi boleh berubah lagi. */
@@ -662,6 +760,7 @@
       const sideConstraints = polygonSideConstraints(item, points.length);
       sideConstraints[sideIndex] = 0;
       persistPolygonSideConstraints(item, sideConstraints, points.length);
+      resetPhotoPolygonCalibrationWhenEmpty(item, points.length);
       return polygonMetrics(item);
     }
     const constraints = polygonDistanceConstraints(item, points.length).filter(constraint => !(
@@ -669,6 +768,7 @@
       || (constraint.from === second && constraint.to === first)
     ));
     persistPolygonDistanceConstraints(item, constraints, points.length);
+    resetPhotoPolygonCalibrationWhenEmpty(item, points.length);
     return polygonMetrics(item);
   }
 
@@ -3026,6 +3126,188 @@ ${shapes}
     };
   }
 
+  /** Caption: ear clipping membagi bentuk cekung menjadi segitiga tanpa membuat tekstur keluar dari jalur potong. */
+  function polygonTextureTriangles(points) {
+    const source = Array.isArray(points) ? points : [];
+    if (source.length < 3) return [];
+    const orientation = polygonSignedArea(source) >= 0 ? 1 : -1;
+    const remaining = source.map((_, index) => index);
+    const triangles = [];
+    const cross = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1])) - ((b[1] - a[1]) * (c[0] - a[0]));
+    const inside = (point, a, b, c) => {
+      const first = cross(a, b, point) * orientation;
+      const second = cross(b, c, point) * orientation;
+      const third = cross(c, a, point) * orientation;
+      return first >= -1e-9 && second >= -1e-9 && third >= -1e-9;
+    };
+    let guard = source.length * source.length;
+    while (remaining.length > 3 && guard > 0) {
+      guard -= 1;
+      let clipped = false;
+      for (let cursor = 0; cursor < remaining.length; cursor += 1) {
+        const previous = remaining[(cursor - 1 + remaining.length) % remaining.length];
+        const current = remaining[cursor];
+        const next = remaining[(cursor + 1) % remaining.length];
+        if ((cross(source[previous], source[current], source[next]) * orientation) <= 1e-10) continue;
+        const containsPoint = remaining.some(index => (
+          index !== previous && index !== current && index !== next
+          && inside(source[index], source[previous], source[current], source[next])
+        ));
+        if (containsPoint) continue;
+        triangles.push([previous, current, next]);
+        remaining.splice(cursor, 1);
+        clipped = true;
+        break;
+      }
+      if (!clipped) break;
+    }
+    if (remaining.length === 3) triangles.push([...remaining]);
+    return triangles;
+  }
+
+  /** Caption: matriks affine memetakan satu potongan foto ke tiga titik tujuan secara deterministik. */
+  function polygonTriangleAffineMatrix(source, destination) {
+    if (!Array.isArray(source) || !Array.isArray(destination) || source.length !== 3 || destination.length !== 3) return null;
+    const [[x0, y0], [x1, y1], [x2, y2]] = source;
+    const denominator = (x0 * (y1 - y2)) + (x1 * (y2 - y0)) + (x2 * (y0 - y1));
+    if (Math.abs(denominator) <= 1e-12) return null;
+    const coefficient = values => ({
+      x: ((values[0] * (y1 - y2)) + (values[1] * (y2 - y0)) + (values[2] * (y0 - y1))) / denominator,
+      y: ((values[0] * (x2 - x1)) + (values[1] * (x0 - x2)) + (values[2] * (x1 - x0))) / denominator,
+      offset: ((values[0] * ((x1 * y2) - (x2 * y1))) + (values[1] * ((x2 * y0) - (x0 * y2))) + (values[2] * ((x0 * y1) - (x1 * y0)))) / denominator,
+    });
+    const horizontal = coefficient(destination.map(point => point[0]));
+    const vertical = coefficient(destination.map(point => point[1]));
+    return [horizontal.x, vertical.x, horizontal.y, vertical.y, horizontal.offset, vertical.offset];
+  }
+
+  /** Caption: eliminasi Gauss menyelesaikan delapan koefisien homografi tanpa dependency browser tambahan. */
+  function polygonProjectiveMatrix(source, destination) {
+    if (!Array.isArray(source) || !Array.isArray(destination) || source.length !== 4 || destination.length !== 4) return null;
+    const rows = [];
+    for (let index = 0; index < 4; index += 1) {
+      const [x, y] = source[index];
+      const [targetX, targetY] = destination[index];
+      if (![x, y, targetX, targetY].every(Number.isFinite)) return null;
+      rows.push([x, y, 1, 0, 0, 0, -x * targetX, -y * targetX, targetX]);
+      rows.push([0, 0, 0, x, y, 1, -x * targetY, -y * targetY, targetY]);
+    }
+    for (let column = 0; column < 8; column += 1) {
+      let pivot = column;
+      for (let row = column + 1; row < 8; row += 1) {
+        if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+      }
+      if (Math.abs(rows[pivot][column]) <= 1e-12) return null;
+      if (pivot !== column) [rows[pivot], rows[column]] = [rows[column], rows[pivot]];
+      const divisor = rows[column][column];
+      for (let entry = column; entry <= 8; entry += 1) rows[column][entry] /= divisor;
+      for (let row = 0; row < 8; row += 1) {
+        if (row === column) continue;
+        const factor = rows[row][column];
+        for (let entry = column; entry <= 8; entry += 1) rows[row][entry] -= factor * rows[column][entry];
+      }
+    }
+    const solved = rows.map(row => row[8]);
+    return [...solved, 1];
+  }
+
+  /** Caption: proyeksi titik dipakai tes dan diagnostik untuk membuktikan setiap sudut tiba di koordinat tujuan. */
+  function polygonMapProjectivePoint(matrix, point) {
+    if (!Array.isArray(matrix) || matrix.length !== 9 || !Array.isArray(point)) return null;
+    const denominator = (matrix[6] * point[0]) + (matrix[7] * point[1]) + matrix[8];
+    if (Math.abs(denominator) <= 1e-12) return null;
+    return [
+      ((matrix[0] * point[0]) + (matrix[1] * point[1]) + matrix[2]) / denominator,
+      ((matrix[3] * point[0]) + (matrix[4] * point[1]) + matrix[5]) / denominator,
+    ];
+  }
+
+  /** Caption: offset tepi paralel memberi overlap antialias yang merata tanpa mengubah matriks tekstur. */
+  function polygonExpandedClip(points, padding = .8) {
+    const source = Array.isArray(points) ? points : [];
+    if (source.length < 3) return source.map(point => [...point]);
+    const orientation = polygonSignedArea(source) >= 0 ? 1 : -1;
+    const outwardNormal = (first, second) => {
+      const deltaX = second[0] - first[0];
+      const deltaY = second[1] - first[1];
+      const length = Math.hypot(deltaX, deltaY) || 1;
+      return orientation > 0 ? [deltaY / length, -deltaX / length] : [-deltaY / length, deltaX / length];
+    };
+    return source.map((point, index) => {
+      const previous = source[(index - 1 + source.length) % source.length];
+      const next = source[(index + 1) % source.length];
+      const previousNormal = outwardNormal(previous, point);
+      const nextNormal = outwardNormal(point, next);
+      const bisectorX = previousNormal[0] + nextNormal[0];
+      const bisectorY = previousNormal[1] + nextNormal[1];
+      const bisectorLength = Math.hypot(bisectorX, bisectorY) || 1;
+      const unitX = bisectorX / bisectorLength;
+      const unitY = bisectorY / bisectorLength;
+      const projection = Math.max(.15, Math.abs((unitX * nextNormal[0]) + (unitY * nextNormal[1])));
+      const distance = padding / projection;
+      return [point[0] + (unitX * distance), point[1] + (unitY * distance)];
+    });
+  }
+
+  /** Caption: URL gambar SVG dibatasi pada alamat web dan path aplikasi agar atribut href tidak menerima skema asing. */
+  function polygonReferenceImageUrl(item) {
+    const value = String(item?.perspective_reference_url || '').trim();
+    if (/^https?:\/\//i.test(value) || /^\/(?!\/)/.test(value) || /^[A-Za-z0-9_.][A-Za-z0-9_./?=&%#-]*$/.test(value)) return value;
+    return '';
+  }
+
+  let polygonReferenceSequence = 0;
+
+  /** Caption: empat titik memakai satu homografi CSS agar foto mengikuti perspektif tanpa garis sambungan diagonal. */
+  function polygonProjectiveReferenceSvg(imageUrl, referencePoints, layout, textureSize = 1024) {
+    if (referencePoints.length !== 4 || layout.screenPoints.length !== 4) return '';
+    const source = referencePoints.map(point => [point[0] * textureSize, point[1] * textureSize]);
+    const matrix = polygonProjectiveMatrix(source, layout.screenPoints);
+    if (!matrix) return '';
+    const matrix3d = [
+      matrix[0], matrix[3], 0, matrix[6],
+      matrix[1], matrix[4], 0, matrix[7],
+      0, 0, 1, 0,
+      matrix[2], matrix[5], 0, matrix[8],
+    ].map(value => Number(value.toFixed(12))).join(',');
+    const clipPoints = layout.screenPoints.map(point => `${decimal(point[0])}px ${decimal(point[1])}px`).join(',');
+    return `<foreignObject class="polygon-photo-reference polygon-photo-projective" x="0" y="0" width="${layout.viewWidth}" height="${layout.viewHeight}" aria-hidden="true"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-photo-projective-frame" style="width:${layout.viewWidth}px;height:${layout.viewHeight}px;clip-path:polygon(${clipPoints});-webkit-clip-path:polygon(${clipPoints})"><img class="polygon-photo-projective-image" src="${xmlEscape(imageUrl)}" alt="" draggable="false" width="${textureSize}" height="${textureSize}" style="transform:matrix3d(${matrix3d})"/></div></foreignObject>`;
+  }
+
+  /** Caption: potongan tekstur membuat foto bergeser bersama setiap titik, termasuk pada bentuk cekung. */
+  function polygonReferenceWarpSvg(item, layout) {
+    const imageUrl = polygonReferenceImageUrl(item);
+    if (!imageUrl || String(item?.polygon_measurement_mode || '').toLowerCase() !== 'photo-diagonal') return '';
+    const referencePoints = ensurePolygonPhotoReferencePoints(item, layout.rawPointsCm);
+    if (referencePoints.length !== layout.screenPoints.length) return '';
+    const projectiveReference = polygonProjectiveReferenceSvg(imageUrl, referencePoints, layout);
+    if (projectiveReference) return projectiveReference;
+    const triangles = polygonTextureTriangles(referencePoints);
+    if (!triangles.length) return '';
+    polygonReferenceSequence += 1;
+    const prefix = `polygon-photo-${polygonReferenceSequence}`;
+    const clips = [];
+    const images = [];
+    const textureSize = 1024;
+    const outlineClipId = `${prefix}-outline`;
+    clips.push(`<clipPath id="${outlineClipId}" clipPathUnits="userSpaceOnUse"><polygon points="${layout.screenPoints.map(point => `${decimal(point[0])},${decimal(point[1])}`).join(' ')}"/></clipPath>`);
+    triangles.forEach((indices, triangleIndex) => {
+      // Bidang tekstur besar mencegah browser meraster foto menjadi satu piksel sebelum matriks diterapkan.
+      const source = indices.map(index => [referencePoints[index][0] * textureSize, referencePoints[index][1] * textureSize]);
+      const destination = indices.map(index => layout.screenPoints[index]);
+      const matrix = polygonTriangleAffineMatrix(source, destination);
+      if (!matrix) return;
+      const clipId = `${prefix}-${triangleIndex}`;
+      // Sedikit overlap menutup celah antialias antarpotongan; outline utama tetap mencegah tekstur bocor keluar bentuk.
+      const expandedDestination = polygonExpandedClip(destination, .8);
+      clips.push(`<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><polygon points="${expandedDestination.map(point => `${decimal(point[0])},${decimal(point[1])}`).join(' ')}"/></clipPath>`);
+      // Clip berada pada koordinat tujuan; matriks hanya mengubah tekstur di dalamnya agar tidak tertransformasi dua kali.
+      images.push(`<g class="polygon-photo-reference-piece" clip-path="url(#${clipId})"><image class="polygon-photo-reference-image" href="${xmlEscape(imageUrl)}" x="0" y="0" width="${textureSize}" height="${textureSize}" preserveAspectRatio="none" transform="matrix(${matrix.map(decimal).join(' ')})"/></g>`);
+    });
+    if (!images.length) return '';
+    return `<g class="polygon-photo-reference" aria-hidden="true"><defs>${clips.join('')}</defs><g class="polygon-photo-reference-outline" clip-path="url(#${outlineClipId})">${images.join('')}</g></g>`;
+  }
+
   /** Caption: angka sisi hanya dibuka pada garis terpilih agar bidang Polygon tidak tertutup banyak kotak input. */
   function polygonPreviewSvg(item, options = {}) {
     const layout = polygonPreviewLayout(item || {}, options);
@@ -3044,8 +3326,11 @@ ${shapes}
       ? selectedSideCandidate
       : -1;
     const inputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.inputHandler || '')) ? String(options.inputHandler) : '';
+    const liveInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.liveInputHandler || '')) ? String(options.liveInputHandler) : '';
     const distanceInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.distanceInputHandler || '')) ? String(options.distanceInputHandler) : '';
+    const distanceLiveInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.distanceLiveInputHandler || '')) ? String(options.distanceLiveInputHandler) : '';
     const pointHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.pointHandler || '')) ? String(options.pointHandler) : '';
+    const pointKeyboardHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.pointKeyboardHandler || '')) ? String(options.pointKeyboardHandler) : '';
     const sideHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.sideHandler || '')) ? String(options.sideHandler) : '';
     const path = layout.screenPoints.map(([x, y], index) => `${index ? 'L' : 'M'} ${decimal(x)} ${decimal(y)}`).join(' ') + ' Z';
     const center = layout.screenPoints.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0])
@@ -3078,10 +3363,10 @@ ${shapes}
       const label = `${constraint.locked ? 'KUNCI ' : ''}${polygonPointLabel(constraint.from)}${polygonPointLabel(constraint.to)} ${stairDisplayValue(constraint.length)} cm`;
       const showInlineInput = editable && selected && distanceInputHandler;
       const showLabel = !editable || (selected && !showInlineInput);
-      const controlWidth = layout.wide ? 82 : 94;
-      const controlHeight = layout.wide ? 26 : 30;
+      const controlWidth = layout.wide ? 96 : 112;
+      const controlHeight = layout.wide ? 50 : 84;
       const inlineInput = showInlineInput
-        ? `<foreignObject class="polygon-distance-control is-active ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance-control="${constraint.from}:${constraint.to}" x="${decimal(midpoint[0] - (controlWidth / 2))}" y="${decimal(midpoint[1] - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1])})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-distance-editor"><span>${pairLabel}</span><input data-polygon-distance-input="${constraint.from}:${constraint.to}" data-polygon-distance-original="${xmlEscape(stairDisplayValue(constraint.length))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(constraint.length))}" aria-label="Jarak titik ${pairLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${distanceInputHandler}(${constraint.from},${constraint.to},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`
+        ? `<foreignObject class="polygon-distance-control is-active ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance-control="${constraint.from}:${constraint.to}" x="${decimal(midpoint[0] - (controlWidth / 2))}" y="${decimal(midpoint[1] - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1])})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-distance-editor"><span>${pairLabel}</span><input data-polygon-distance-input="${constraint.from}:${constraint.to}" data-polygon-distance-original="${xmlEscape(stairDisplayValue(constraint.length))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(constraint.length))}" aria-label="Jarak titik ${pairLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)${distanceLiveInputHandler ? `;${distanceLiveInputHandler}(${constraint.from},${constraint.to},this.value)` : ''}" onchange="${distanceInputHandler}(${constraint.from},${constraint.to},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`
         : '';
       return `<g class="polygon-distance-constraint ${selected ? 'is-selected' : ''} ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance="${constraint.from}:${constraint.to}"><line class="polygon-distance-guide" x1="${decimal(first[0])}" y1="${decimal(first[1])}" x2="${decimal(second[0])}" y2="${decimal(second[1])}"/>${showLabel ? `<text class="polygon-distance-label" x="${decimal(midpoint[0])}" y="${decimal(midpoint[1] - 7)}" text-anchor="middle" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1] - 7)})">${xmlEscape(label)}</text>` : ''}${inlineInput}</g>`;
     }).join('');
@@ -3110,8 +3395,8 @@ ${shapes}
       let normal = [-deltaY / length, deltaX / length];
       const toCenter = [center[0] - midpoint[0], center[1] - midpoint[1]];
       if ((normal[0] * toCenter[0]) + (normal[1] * toCenter[1]) > 0) normal = [-normal[0], -normal[1]];
-      const controlWidth = layout.wide ? 72 : 88;
-      const controlHeight = layout.wide ? 26 : 30;
+      const controlWidth = layout.wide ? 96 : 112;
+      const controlHeight = layout.wide ? 50 : 84;
       const controlOffset = layout.wide ? 20 : 24;
       const textAngle = readableTextAngle(point, next);
       const angleRadians = textAngle * (Math.PI / 180);
@@ -3126,7 +3411,7 @@ ${shapes}
       const labelY = Math.max(boundaryY, Math.min(layout.viewHeight - boundaryY, midpoint[1] + (normal[1] * controlOffset)));
       const sideLabel = `${polygonPointLabel(index)}${polygonPointLabel(nextIndex)}`;
       const locked = layout.sideConstraintsCm[index] > POLYGON_TOLERANCE_CM;
-      const lengthCm = layout.sideLengthsCm[index] || Math.hypot(
+      const lengthCm = (locked ? layout.sideConstraintsCm[index] : layout.sideLengthsCm[index]) || Math.hypot(
         layout.rawPointsCm[nextIndex][0] - layout.rawPointsCm[index][0],
         layout.rawPointsCm[nextIndex][1] - layout.rawPointsCm[index][1],
       );
@@ -3134,7 +3419,7 @@ ${shapes}
         return `<text class="polygon-side-label${locked ? ' is-locked' : ''}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})">${locked ? 'KUNCI ' : ''}${sideLabel} ${xmlEscape(stairDisplayValue(lengthCm))} cm</text>`;
       }
       if (index !== selectedSide) return '';
-      return `<foreignObject class="polygon-side-control is-active ${locked ? 'is-locked' : ''}" data-polygon-side="${index}" data-polygon-side-locked="${locked ? '1' : '0'}" x="${decimal(labelX - (controlWidth / 2))}" y="${decimal(labelY - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-side-editor"><span>${sideLabel}</span><input data-polygon-side-input="${index}" data-polygon-side-original="${xmlEscape(stairDisplayValue(lengthCm))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(lengthCm))}" aria-label="Panjang sisi ${sideLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}(${index},this.value)"/><em>cm</em></div></foreignObject>`;
+      return `<foreignObject class="polygon-side-control is-active ${locked ? 'is-locked' : ''}" data-polygon-side="${index}" data-polygon-side-locked="${locked ? '1' : '0'}" x="${decimal(labelX - (controlWidth / 2))}" y="${decimal(labelY - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-side-editor"><span>${sideLabel}</span><input data-polygon-side-input="${index}" data-polygon-side-original="${xmlEscape(stairDisplayValue(lengthCm))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(lengthCm))}" aria-label="Panjang sisi ${sideLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)${liveInputHandler ? `;${liveInputHandler}(${index},this.value)` : ''}" onchange="${inputHandler}(${index},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`;
     }).join('');
     const sideHitTargets = editable && sideHandler
       ? layout.screenPoints.map((point, index) => {
@@ -3149,15 +3434,20 @@ ${shapes}
       const distance = Math.hypot(fromCenterX, fromCenterY) || 1;
       const labelX = x + ((fromCenterX / distance) * 15);
       const labelY = y + ((fromCenterY / distance) * 15) + 4;
-      const dragAttributes = editable && pointHandler
-        ? ` role="button" tabindex="0" onpointerdown="${pointHandler}(event,${index})"`
+      const interactionAttributes = editable && pointHandler
+        ? ` role="button" tabindex="0" aria-label="Geser titik ${polygonPointLabel(index)}" onpointerdown="${pointHandler}(event,${index})"${pointKeyboardHandler ? ` onkeydown="${pointKeyboardHandler}(event,${index})"` : ''}`
         : '';
-      return `<circle class="polygon-point-handle ${editable ? 'is-draggable' : ''} ${editable && index === selectedPoint ? 'is-selected' : ''} ${selectedPointSet.has(index) ? 'is-pair-selected' : ''}" data-polygon-point-index="${index}" cx="${decimal(x)}" cy="${decimal(y)}" r="${editable ? 7 : 4}"${dragAttributes}/><text class="polygon-point-label" data-polygon-point-label="${index}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle">${polygonPointLabel(index)}</text>`;
+      const hitTarget = editable && pointHandler
+        ? `<circle class="polygon-point-hit" cx="${decimal(x)}" cy="${decimal(y)}" r="${layout.wide ? 20 : 32}"${interactionAttributes}/>`
+        : '';
+      return `<circle class="polygon-point-handle ${editable ? 'is-draggable' : ''} ${editable && index === selectedPoint ? 'is-selected' : ''} ${selectedPointSet.has(index) ? 'is-pair-selected' : ''}" data-polygon-point-index="${index}" cx="${decimal(x)}" cy="${decimal(y)}" r="${editable ? 7 : 4}" aria-hidden="true"/>${hitTarget}<text class="polygon-point-label" data-polygon-point-label="${index}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle">${polygonPointLabel(index)}</text>`;
     }).join('');
     const billingWidth = (layout.maxX - layout.minX) * layout.scale;
     const billingHeight = (layout.maxY - layout.minY) * layout.scale;
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="polygon-design-svg" viewBox="0 0 ${layout.viewWidth} ${layout.viewHeight}" role="img" aria-label="Polygon ${layout.screenPoints.length} titik" data-polygon-view-width="${layout.viewWidth}" data-polygon-view-height="${layout.viewHeight}" data-polygon-min-x="${decimal(layout.minX)}" data-polygon-min-y="${decimal(layout.minY)}" data-polygon-origin-x="${decimal(layout.originX)}" data-polygon-origin-y="${decimal(layout.originY)}" data-polygon-scale="${decimal(layout.scale)}">
+    const referenceWarp = polygonReferenceWarpSvg(item, layout);
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="polygon-design-svg" viewBox="0 0 ${layout.viewWidth} ${layout.viewHeight}" role="${editable ? 'group' : 'img'}" aria-label="${editable ? 'Editor ' : ''}Polygon ${layout.screenPoints.length} titik" data-polygon-view-width="${layout.viewWidth}" data-polygon-view-height="${layout.viewHeight}" data-polygon-min-x="${decimal(layout.minX)}" data-polygon-min-y="${decimal(layout.minY)}" data-polygon-origin-x="${decimal(layout.originX)}" data-polygon-origin-y="${decimal(layout.originY)}" data-polygon-scale="${decimal(layout.scale)}">
       ${editable ? '' : `<text class="polygon-reference-title" x="${decimal(layout.viewWidth / 2)}" y="20" text-anchor="middle">Polygon bebas • ${layout.screenPoints.length} titik</text>`}
+      ${referenceWarp}
       <rect class="polygon-billing-box" x="${decimal(layout.originX)}" y="${decimal(layout.originY)}" width="${decimal(billingWidth)}" height="${decimal(billingHeight)}"/>
       <path class="polygon-cut-path" data-polygon-cut-path d="${path}"/>
       ${lockedSideGuides}
@@ -3476,6 +3766,7 @@ ${shapes}
     polygonAxisConstraints,
     persistPolygonAxisConstraints,
     polygonLockedConstraints,
+    polygonMeasurementProgress,
     polygonConstraintBetween,
     polygonAxisConstraintBetween,
     solvePolygonDistanceConstraints,
@@ -3485,6 +3776,7 @@ ${shapes}
     polygonPointLabel,
     polygonMetrics,
     persistPolygonPoints,
+    ensurePolygonPhotoReferencePoints,
     applyPolygonPoint,
     applyPolygonSideLength,
     applyPolygonDistanceConstraint,
@@ -3548,6 +3840,10 @@ ${shapes}
     stairPartialPreviewPoints,
     stairPreviewSvg,
     polygonPreviewLayout,
+    polygonTextureTriangles,
+    polygonTriangleAffineMatrix,
+    polygonProjectiveMatrix,
+    polygonMapProjectivePoint,
     polygonPreviewSvg,
     POLYGON_VIEWPORT_MIN_ZOOM,
     POLYGON_VIEWPORT_MAX_ZOOM,

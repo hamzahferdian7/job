@@ -19,6 +19,8 @@ assert.match(outbox, /enqueued_revision = enqueued_revision \+ 1/);
 assert.match(outbox, /processed_revision=GREATEST\(processed_revision, \?\)/);
 assert.match(outbox, /enqueued_revision > processed_revision/);
 assert.match(outbox, /consecutive_failures=consecutive_failures\+1/);
+assert.match(outbox, /information_schema\.tables/);
+assert.match(outbox, /if \(\$this->pdo->inTransaction\(\)\)/);
 
 // Caption kontrak endpoint: request web hanya enqueue, tidak mengeksekusi sinkronisasi berat.
 const allowedDirectExecutors = new Set([

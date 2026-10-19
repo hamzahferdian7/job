@@ -1,0 +1,354 @@
+/*
+ * Caption arah visual: layout mengikuti Dashboard dan memakai warna role sebagai
+ * kode pemindaian, sedangkan merah hanya untuk keputusan berhenti atau bahaya.
+ */
+.sop-settings {
+  --sop-border: color-mix(in srgb, var(--text2) 34%, var(--bg3));
+  display: grid;
+  gap: 18px;
+  max-width: 1040px;
+  margin: 0 auto;
+  color: var(--text);
+}
+.sop-settings,
+.sop-settings > *,
+.sop-settings-head > *,
+.sop-documents,
+.sop-role-sheet,
+.sop-role-head > * { min-width: 0; }
+.sop-settings h1,
+.sop-settings h2,
+.sop-settings h3,
+.sop-settings h4,
+.sop-settings p,
+.sop-settings li { overflow-wrap: anywhere; }
+
+/* Caption hierarki: judul dan tombol cetak dipisahkan dari isi agar tindakan Admin mudah ditemukan. */
+.sop-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 4px 2px 15px;
+  border-bottom: 1px solid var(--sop-border);
+}
+.sop-settings-head h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.12rem, 2vw, 1.45rem);
+  line-height: 1.2;
+}
+.sop-settings-head p {
+  max-width: 720px;
+  margin: 0;
+  color: var(--text2);
+  font-size: .82rem;
+  line-height: 1.55;
+}
+.sop-safety-key {
+  display: grid;
+  flex: 0 0 155px;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red-bg, #7f1d1d) 72%, var(--bg));
+}
+.sop-safety-key strong {
+  color: #fecaca;
+  font-size: .78rem;
+  letter-spacing: .06em;
+}
+.sop-safety-key span {
+  color: var(--text);
+  font-size: .68rem;
+  line-height: 1.35;
+}
+html.light .sop-safety-key strong,
+body.light .sop-safety-key strong { color: #991b1b; }
+
+/* Caption kontrol Admin: filter dan cetak memakai target sentuh 44px serta fokus yang terlihat. */
+.sop-admin-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px;
+  border: 1px solid var(--sop-border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.sop-filter-group,
+.sop-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sop-filter,
+.sop-print-actions .btn {
+  min-height: 44px;
+}
+.sop-filter {
+  padding: 8px 13px;
+  border: 1px solid var(--sop-border);
+  border-radius: 7px;
+  background: var(--bg2);
+  color: var(--text2);
+  font: inherit;
+  font-size: .77rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sop-filter:hover { border-color: var(--accent); color: var(--text); }
+.sop-filter.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  color: var(--text);
+}
+.sop-filter:focus-visible,
+.sop-print-actions .btn:focus-visible,
+.sop-section > summary:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+html.light .sop-filter:focus-visible,
+html.light .sop-print-actions .btn:focus-visible,
+html.light .sop-section > summary:focus-visible,
+body.light .sop-filter:focus-visible,
+body.light .sop-print-actions .btn:focus-visible,
+body.light .sop-section > summary:focus-visible { outline-color: #1d4ed8; }
+
+.sop-documents { display: grid; gap: 24px; }
+.sop-role-sheet {
+  --sop-role-accent: #fb923c;
+  overflow: clip;
+  border: 1px solid var(--sop-border);
+  border-top: 4px solid var(--sop-role-accent);
+  border-radius: 10px;
+  background: var(--bg2);
+  animation: sopSheetArrival .22s ease-out both;
+}
+.sop-role-sheet--admin { --sop-role-accent: #f87171; }
+.sop-role-sheet--sales { --sop-role-accent: #22d3ee; }
+.sop-role-sheet--asisten_sales { --sop-role-accent: #c4b5fd; }
+.sop-role-sheet--finishing { --sop-role-accent: #f472b6; }
+html.light .sop-role-sheet--admin,
+body.light .sop-role-sheet--admin { --sop-role-accent: #991b1b; }
+html.light .sop-role-sheet--sales,
+body.light .sop-role-sheet--sales { --sop-role-accent: #0e7490; }
+html.light .sop-role-sheet--asisten_sales,
+body.light .sop-role-sheet--asisten_sales { --sop-role-accent: #6d28d9; }
+html.light .sop-role-sheet--produksi { --sop-role-accent: #9a3412; }
+html.light .sop-role-sheet--finishing,
+body.light .sop-role-sheet--finishing { --sop-role-accent: #9d174d; }
+body.light .sop-role-sheet--produksi { --sop-role-accent: #9a3412; }
+
+/* Caption identitas role: aksen hanya menandai pemilik SOP, bukan menghias seluruh kartu. */
+.sop-role-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 19px 20px 16px;
+}
+.sop-role-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--sop-role-accent);
+  font-size: .72rem;
+  font-weight: 850;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.sop-role-head h2 {
+  margin: 0 0 6px;
+  font-size: clamp(1.03rem, 2vw, 1.3rem);
+  line-height: 1.25;
+}
+.sop-role-head p {
+  max-width: 720px;
+  margin: 0;
+  color: var(--text2);
+  font-size: .78rem;
+  line-height: 1.55;
+}
+.sop-revision {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 2px;
+  text-align: right;
+}
+.sop-revision span { color: var(--text2); font-size: .65rem; }
+.sop-revision strong { color: var(--text); font-size: .7rem; }
+
+.sop-status-path {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--sop-border);
+  border-bottom: 1px solid var(--sop-border);
+  background: var(--bg);
+}
+.sop-status-path span {
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--sop-role-accent) 55%, var(--sop-border));
+  border-radius: 5px;
+  color: var(--text);
+  font-size: .64rem;
+  font-weight: 800;
+}
+.sop-status-path b { color: var(--text2); font-size: .8rem; }
+
+/* Caption alur cepat: daftar bernomor menjadi fokus awal sebelum rincian SOP dibuka. */
+.sop-quick {
+  margin: 16px 20px;
+  padding: 14px 15px;
+  border: 1px solid color-mix(in srgb, var(--sop-role-accent) 56%, var(--sop-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sop-role-accent) 8%, var(--bg));
+}
+.sop-quick h3 { margin: 0 0 9px; font-size: .84rem; }
+.sop-quick ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.sop-quick li { padding-left: 3px; color: var(--text); font-size: .76rem; line-height: 1.45; }
+.sop-quick li::marker { color: var(--sop-role-accent); font-weight: 850; }
+
+.sop-sections {
+  display: grid;
+  gap: 8px;
+  padding: 0 20px 20px;
+}
+.sop-section {
+  border: 1px solid var(--sop-border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.sop-section--warning { border-left: 4px solid #f59e0b; }
+.sop-section--critical { border-left: 4px solid #ef4444; }
+.sop-section > summary {
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  padding: 12px 42px 12px 14px;
+  position: relative;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.sop-section > summary::-webkit-details-marker { display: none; }
+.sop-section > summary::after {
+  content: '+';
+  position: absolute;
+  top: 11px;
+  right: 14px;
+  color: var(--sop-role-accent);
+  font-size: 1.15rem;
+  font-weight: 700;
+  transition: transform .18s ease;
+}
+.sop-section[open] > summary::after { transform: rotate(45deg); }
+.sop-section > summary:hover { background: color-mix(in srgb, var(--sop-role-accent) 7%, var(--bg)); }
+.sop-section > summary span { color: var(--text); font-size: .82rem; font-weight: 800; }
+.sop-section > summary small { color: var(--text2); font-size: .7rem; line-height: 1.45; }
+.sop-section-body {
+  display: grid;
+  gap: 15px;
+  padding: 14px;
+  border-top: 1px solid var(--sop-border);
+}
+.sop-group h4 { margin: 0 0 8px; color: var(--text); font-size: .76rem; }
+.sop-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 21px;
+}
+.sop-list li { padding-left: 2px; color: var(--text2); font-size: .73rem; line-height: 1.48; }
+.sop-list li::marker { color: var(--sop-role-accent); font-weight: 800; }
+.sop-list--checklist { padding-left: 0; list-style: none; }
+.sop-list--checklist li {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  gap: 8px;
+  padding-left: 0;
+}
+.sop-check {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid var(--sop-role-accent);
+  border-radius: 3px;
+  background: var(--bg2);
+}
+.sop-list--danger li::marker { color: #f87171; }
+
+.sop-note {
+  padding: 11px 12px;
+  border: 1px solid var(--sop-border);
+  border-radius: 7px;
+  background: var(--bg2);
+}
+.sop-note--danger { border-color: #ef4444; background: color-mix(in srgb, var(--red-bg, #7f1d1d) 58%, var(--bg)); }
+.sop-note strong { color: var(--text); font-size: .75rem; }
+.sop-note--danger strong { color: #fecaca; }
+html.light .sop-note--danger strong,
+body.light .sop-note--danger strong { color: #991b1b; }
+.sop-note p { margin: 4px 0 0; color: var(--text2); font-size: .71rem; line-height: 1.48; }
+.sop-role-foot {
+  padding: 14px 20px;
+  border-top: 1px solid var(--sop-border);
+  background: var(--bg);
+}
+.sop-role-foot strong { display: block; margin-bottom: 3px; color: var(--text); font-size: .75rem; }
+.sop-role-foot p { margin: 0; color: var(--text2); font-size: .7rem; line-height: 1.48; }
+
+.sop-access-error {
+  display: grid;
+  gap: 5px;
+  padding: 18px;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red-bg) 60%, var(--bg));
+}
+.sop-access-error strong { color: var(--text); }
+.sop-access-error span { color: var(--text2); font-size: .78rem; }
+
+@keyframes sopSheetArrival {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Caption reflow: tablet menumpuk toolbar, sedangkan HP memakai satu kolom tanpa overflow. */
+@media (max-width: 760px) {
+  .sop-admin-tools { align-items: stretch; flex-direction: column; }
+  .sop-filter-group,
+  .sop-print-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .sop-filter,
+  .sop-print-actions .btn { justify-content: center; min-width: 0; padding-inline: 7px; }
+}
+
+@media (max-width: 560px) {
+  .sop-settings { gap: 13px; }
+  .sop-settings-head { flex-direction: column; gap: 12px; }
+  .sop-safety-key { flex: 0 0 auto; width: 100%; max-width: 100%; }
+  .sop-filter-group,
+  .sop-print-actions { grid-template-columns: minmax(0, 1fr); }
+  .sop-role-head { flex-direction: column; gap: 10px; padding: 15px 14px 13px; }
+  .sop-revision { text-align: left; }
+  .sop-status-path { padding: 9px 14px; }
+  .sop-quick { margin: 13px 14px; padding: 12px; }
+  .sop-sections { padding: 0 14px 14px; }
+  .sop-section > summary { min-height: 52px; padding: 12px 40px 12px 12px; }
+  .sop-section-body { padding: 12px; }
+  .sop-role-foot { padding: 13px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sop-role-sheet { animation: none; }
+  .sop-section > summary::after { transition: none; }
+}

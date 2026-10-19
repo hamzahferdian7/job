@@ -57,6 +57,16 @@ function paymentMethodFrom($value): string {
     return in_array($value, ['transfer', 'tunai', 'qris', 'tempo'], true) ? $value : 'transfer';
 }
 
+/** Caption status SQ: konflik bisnis dijelaskan tanpa menyebutnya sebagai error server. */
+function requestSqConflictMessage(string $status): string {
+    return match ($status) {
+        'DELETE' => 'SQ sudah dihapus. Pengajuan otomatis dibatalkan dan tidak dapat di-ACC.',
+        'EXPIRED' => 'SQ sudah kedaluwarsa. Aktifkan kembali sebagai Penawaran sebelum ACC.',
+        'DEAL' => 'SQ sudah berstatus Deal, tetapi nota terkait belum ditemukan. Hubungi admin untuk pemeriksaan data.',
+        default => 'SQ sudah tidak berstatus Penawaran dan tidak dapat di-ACC.',
+    };
+}
+
 function isFinanceUser(PDO $pdo, string $name): bool {
     if ($name === '') return false;
     $stmt = $pdo->prepare("SELECT permissions FROM DashboardUsers WHERE name = ? OR username = ? LIMIT 1");
@@ -119,6 +129,8 @@ function requestListSql(bool $isAdmin, bool $isFinance, bool $isAssistant, strin
     if ($status) {
         $where[] = 'r.status = ?';
         $vals[] = $status;
+        // Caption antrean: request hanya disebut menunggu bila SQ sumber masih dapat diproses.
+        if ($status === 'PENDING') $where[] = "sq.status = 'PENAWARAN'";
     }
 
     if (!$isAdmin) {
@@ -286,6 +298,10 @@ if ($method === 'PUT') {
     $canApprove = $isAdmin || ($isFinance && $name === $targetSales);
     if (!$canApprove) jsonErr('Akses ditolak: hanya sales tujuan atau admin yang bisa ACC', 403);
 
+    if (($row['sq_status'] ?? '') !== 'PENAWARAN') {
+        jsonErr(requestSqConflictMessage((string)($row['sq_status'] ?? '')), 409);
+    }
+
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
     if ($isAdmin && $name !== $targetSales && empty($body['admin_override'])) {
         jsonErr('Pengajuan ini sebenarnya butuh ACC ' . $targetSales . '. Kirim admin_override=true untuk melanjutkan.', 409);
@@ -342,7 +358,7 @@ if ($method === 'PUT') {
         }
 
         if (($row['sq_status'] ?? '') !== 'PENAWARAN') {
-            throw new RuntimeException('SQ ini sudah tidak berstatus Penawaran');
+            throw new DomainException(requestSqConflictMessage((string)($row['sq_status'] ?? '')), 409);
         }
 
         $orderNum = generateOrderNumber($pdo);
@@ -435,8 +451,11 @@ if ($method === 'PUT') {
 
         $pdo->commit();
         enqueueJobIntegrationSync($pdo, $jobId, false, true);
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($e instanceof DomainException && $e->getCode() === 409) {
+            jsonErr($e->getMessage(), 409);
+        }
         jsonErr('Gagal ACC pengajuan: ' . $e->getMessage(), 500);
     }
 

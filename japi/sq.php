@@ -144,6 +144,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $jwt    = requireAuth();
 $pdo    = getDB();
 $id     = (int)($_GET['id'] ?? 0);
+$action = trim((string)($_GET['action'] ?? ''));
 
 // ── Cek apakah user adalah asisten sales (bukan admin/finance) ──────────────
 $isAsisten = hasPermission($jwt, ['job_asisten_sales']) && !hasPermission($jwt, ['job_admin', 'job_finance']);
@@ -198,17 +199,70 @@ if ($method === 'GET') {
         $sq['bank'] = findSalesBankInfo($pdo, $bankSalesName);
         echo json_encode($sq);
     } else {
+        $statusFilter = trim((string)($_GET['status'] ?? ''));
+        if ($statusFilter !== '' && !in_array($statusFilter, ['PENAWARAN', 'DEAL', 'EXPIRED', 'DELETE'], true)) {
+            jsonErr('Status SQ tidak dikenal', 422);
+        }
+        if ($statusFilter === 'DELETE') {
+            if (!hasPermission($jwt, ['job_admin'])) jsonErr('Akses ditolak: hanya admin yang bisa membuka Trash SQ', 403);
+            $limit = max(1, min((int)($_GET['limit'] ?? 200), 500));
+            // Caption Trash SQ: pembayaran pengajuan terakhir ikut ditampilkan agar data DP tidak terlewat saat pemulihan.
+            $stmt = $pdo->query(
+                "SELECT sq.*,
+                        req.id AS assistant_request_id,
+                        req.dp_amount AS request_dp_amount,
+                        req.method AS request_payment_method,
+                        req.proof_url AS request_proof_url,
+                        req.status AS request_status
+                 FROM SalesQuotations sq
+                 LEFT JOIN (
+                     SELECT r.*
+                     FROM AssistantJobRequests r
+                     INNER JOIN (
+                         SELECT sq_id, MAX(id) AS latest_id
+                         FROM AssistantJobRequests
+                         GROUP BY sq_id
+                     ) latest ON latest.latest_id = r.id
+                 ) req ON req.sq_id = sq.id
+                 WHERE sq.status = 'DELETE'
+                 ORDER BY sq.updatedAt DESC
+                 LIMIT {$limit}"
+            );
+            echo json_encode(['data' => $stmt->fetchAll()]);
+            exit;
+        }
+        $from = trim((string)($_GET['from'] ?? ''));
+        if ($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/', $from)) {
+            jsonErr('Rentang tanggal SQ tidak valid', 422);
+        }
+        $limit = max(1, min((int)($_GET['limit'] ?? 200), 500));
+        $listView = (string)($_GET['view'] ?? '') === 'list';
+        // Caption payload ringkas: daftar dashboard tidak membawa JSON ukuran, foto, atau catatan SQ.
+        $fields = $listView
+            ? 'id, quote_number, customer_name, customer_address, material_type, sales_name, assistant_name, assist_for_sales, total_price, diskon, status, createdAt, updatedAt'
+            : '*';
+        $where = ["status != 'DELETE'"];
+        $values = [];
+        if ($statusFilter !== '') {
+            $where[] = 'status = ?';
+            $values[] = $statusFilter;
+        }
+        if ($from !== '') {
+            $where[] = 'createdAt >= ?';
+            $values[] = $from;
+        }
+        $whereSql = implode(' AND ', $where);
         // Asisten: hanya SQ milik sendiri + shared, HP di-mask
         if ($isAsisten) {
             $myName   = $jwt['name'] ?? $jwt['username'] ?? '';
             $myUname  = $jwt['username'] ?? '';
             $stmt = $pdo->prepare(
-                "SELECT * FROM SalesQuotations
-                 WHERE status != 'DELETE'
+                "SELECT {$fields} FROM SalesQuotations
+                 WHERE {$whereSql}
                  AND (sales_name = ? OR assistant_name = ? OR FIND_IN_SET(?, COALESCE(shared_with,'')))
-                 ORDER BY createdAt DESC LIMIT 200"
+                 ORDER BY createdAt DESC LIMIT {$limit}"
             );
-            $stmt->execute([$myName, $myName, $myUname]);
+            $stmt->execute([...$values, $myName, $myName, $myUname]);
             $rows = $stmt->fetchAll();
             foreach ($rows as &$r) {
                 $ph = $r['customer_phone'] ?? '';
@@ -218,19 +272,25 @@ if ($method === 'GET') {
             echo json_encode(['data' => $rows]);
         } else if (isset($_GET['asisten_only'])) {
             // Admin/sales: hanya SQ yang dibuat oleh user asisten sales
-            $stmt = $pdo->query(
-                "SELECT sq.* FROM SalesQuotations sq
+            $qualifiedFields = $listView
+                ? 'sq.id, sq.quote_number, sq.customer_name, sq.customer_address, sq.material_type, sq.sales_name, sq.assistant_name, sq.assist_for_sales, sq.total_price, sq.diskon, sq.status, sq.createdAt, sq.updatedAt'
+                : 'sq.*';
+            $qualifiedWhere = str_replace(['status', 'createdAt'], ['sq.status', 'sq.createdAt'], $whereSql);
+            $stmt = $pdo->prepare(
+                "SELECT {$qualifiedFields} FROM SalesQuotations sq
                  INNER JOIN DashboardUsers du ON du.name = sq.sales_name
-                 WHERE sq.status != 'DELETE'
+                 WHERE {$qualifiedWhere}
                  AND du.permissions LIKE '%job_asisten_sales%'
-                 ORDER BY sq.createdAt DESC LIMIT 500"
+                 ORDER BY sq.createdAt DESC LIMIT {$limit}"
             );
+            $stmt->execute($values);
             echo json_encode(['data' => $stmt->fetchAll()]);
         } else {
-            $stmt = $pdo->query(
-                "SELECT * FROM SalesQuotations WHERE status != 'DELETE'
-                 ORDER BY createdAt DESC LIMIT 200"
+            $stmt = $pdo->prepare(
+                "SELECT {$fields} FROM SalesQuotations WHERE {$whereSql}
+                 ORDER BY createdAt DESC LIMIT {$limit}"
             );
+            $stmt->execute($values);
             echo json_encode(['data' => $stmt->fetchAll()]);
         }
     }
@@ -358,6 +418,27 @@ if ($method === 'PUT') {
     $sqIsAdmin = hasPermission($jwt, ['job_admin']);
     $sqIsOwner = ($sqMyName !== '' && ((string)($sqRow['sales_name'] ?? '') === $sqMyName || (string)($sqRow['assistant_name'] ?? '') === $sqMyName));
     if (!$sqIsAdmin && !$sqIsOwner) jsonErr('Akses ditolak: bukan admin atau pembuat SQ', 403);
+    if ($action === 'restore') {
+        if (!$sqIsAdmin) jsonErr('Akses ditolak: hanya admin yang bisa memulihkan SQ', 403);
+        if (($sqRow['status'] ?? '') !== 'DELETE') jsonErr('SQ ini tidak sedang berada di Trash', 422);
+        try {
+            $pdo->beginTransaction();
+            // Caption pemulihan: SQ kembali menjadi penawaran tanpa mengubah ledger pengajuan DP yang sudah tersimpan.
+            $pdo->prepare("UPDATE SalesQuotations SET status='PENAWARAN', updatedAt=NOW() WHERE id=? AND status='DELETE'")
+                ->execute([$id]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[sq-restore] ' . $error->getMessage());
+            jsonErr('Gagal memulihkan SQ. Detail teknis sudah dicatat.', 500);
+        }
+        notifySSE('sq_changed', ['action' => 'restored', 'id' => $id]);
+        notifySSE('assistant_job_request_changed', ['action' => 'sq_restored', 'sq_id' => $id]);
+        $restoredStmt = $pdo->prepare("SELECT * FROM SalesQuotations WHERE id = ? LIMIT 1");
+        $restoredStmt->execute([$id]);
+        echo json_encode(['data' => $restoredStmt->fetch()]);
+        exit;
+    }
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
     normalizeSqDelivery($body, false);
     $fullSqStmt = $pdo->prepare("SELECT * FROM SalesQuotations WHERE id = ? LIMIT 1");
@@ -407,19 +488,49 @@ if ($method === 'PUT') {
 // ─── DELETE ───────────────────────────────────────────────────────────────────
 if ($method === 'DELETE') {
     if (!$id) jsonErr('id wajib ada');
-    $dSqStmt = $pdo->prepare("SELECT sales_name, status FROM SalesQuotations WHERE id = ? LIMIT 1");
-    $dSqStmt->execute([$id]);
-    $dSqRow = $dSqStmt->fetch();
-    if (!$dSqRow) jsonErr('SQ tidak ditemukan', 404);
-    $dSqMyName  = $jwt['name'] ?? $jwt['username'] ?? '';
-    $dSqIsAdmin = hasPermission($jwt, ['job_admin']);
-    $dSqIsOwner = ($dSqMyName !== '' && (string)($dSqRow['sales_name'] ?? '') === $dSqMyName);
-    if (!$dSqIsAdmin && !$dSqIsOwner) jsonErr('Akses ditolak: bukan admin atau pembuat SQ', 403);
-    // Asisten tidak boleh hapus SQ yang sudah DEAL
-    if ($isAsisten && ($dSqRow['status'] ?? '') !== 'PENAWARAN') {
-        jsonErr('SQ sudah DEAL/diproses, tidak bisa dihapus', 403);
+    try {
+        $pdo->beginTransaction();
+        // Caption konsistensi: SQ dan pengajuan yang menunggunya dikunci serta ditutup bersama.
+        $dSqStmt = $pdo->prepare("SELECT sales_name, status FROM SalesQuotations WHERE id = ? LIMIT 1 FOR UPDATE");
+        $dSqStmt->execute([$id]);
+        $dSqRow = $dSqStmt->fetch();
+        if (!$dSqRow) {
+            throw new DomainException('SQ tidak ditemukan', 404);
+        }
+        $dSqMyName  = $jwt['name'] ?? $jwt['username'] ?? '';
+        $dSqIsAdmin = hasPermission($jwt, ['job_admin']);
+        $dSqIsOwner = ($dSqMyName !== '' && (string)($dSqRow['sales_name'] ?? '') === $dSqMyName);
+        if (!$dSqIsAdmin && !$dSqIsOwner) {
+            throw new DomainException('Akses ditolak: bukan admin atau pembuat SQ', 403);
+        }
+        // Asisten tidak boleh hapus SQ yang sudah DEAL.
+        if ($isAsisten && ($dSqRow['status'] ?? '') !== 'PENAWARAN') {
+            throw new DomainException('SQ sudah DEAL/diproses, tidak bisa dihapus', 403);
+        }
+        // Caption perlindungan DP: SQ dengan pengajuan pembayaran aktif wajib dipulihkan/diproses, bukan dihapus.
+        $activeRequestStmt = $pdo->prepare(
+            "SELECT id, dp_amount, status
+             FROM AssistantJobRequests
+             WHERE sq_id=? AND status IN ('PENDING','APPROVED')
+             ORDER BY id DESC LIMIT 1 FOR UPDATE"
+        );
+        $activeRequestStmt->execute([$id]);
+        $activeRequest = $activeRequestStmt->fetch();
+        if ($activeRequest) {
+            $dpLabel = 'Rp ' . number_format((float)($activeRequest['dp_amount'] ?? 0), 0, ',', '.');
+            throw new DomainException("SQ memiliki pengajuan DP {$dpLabel}. Selesaikan pengajuan terlebih dahulu; SQ tidak dihapus.", 409);
+        }
+        $pdo->prepare("UPDATE SalesQuotations SET status='DELETE', updatedAt=NOW() WHERE id=?")->execute([$id]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $httpStatus = (int)$error->getCode();
+        if ($error instanceof DomainException && in_array($httpStatus, [403, 404, 409], true)) {
+            jsonErr($error->getMessage(), $httpStatus);
+        }
+        error_log('[sq-delete] ' . $error->getMessage());
+        jsonErr('Gagal menghapus SQ. Detail teknis sudah dicatat.', 500);
     }
-    $pdo->prepare("UPDATE SalesQuotations SET status='DELETE', updatedAt=NOW() WHERE id=?")->execute([$id]);
     notifySSE('sq_changed', ['action' => 'deleted', 'id' => $id]);
     echo json_encode(['success' => true]);
     exit;

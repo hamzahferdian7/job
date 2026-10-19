@@ -343,6 +343,10 @@ button{font:inherit}
   body{background:#fff}.top-shell{padding-bottom:70px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{width:calc(100% - 24px);margin-top:-52px}.panel{box-shadow:none}.detail-button,.shape-dialog{display:none!important}.size-card{break-inside:avoid}.size-card:hover{transform:none;box-shadow:none}.footer{padding-bottom:0}
 }
 </style>
+<!-- Caption tampilan: polish bersama menjaga halaman detail publik selaras tanpa mengubah data Nota. -->
+<link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+<!-- Caption pointer: efek desktop dimuat bersama dan viewer desain tetap memakai kursor native. -->
+<script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 <header class="top-shell">
@@ -351,7 +355,7 @@ button{font:inherit}
       <div class="brand">
         <img src="https://lh3.googleusercontent.com/d/1DdwZMUnDLBb9i18te9QU7ol0aIOi-tMI" onerror="this.style.display='none'" alt="Logo Barokah CNC Madura">
         <div>
-          <div class="brand-title">Barokah CNC Madura</div>
+          <div class="brand-title ui-gradient-text">Barokah CNC Madura</div>
           <div class="brand-subtitle">Jasa Laser Cutting &amp; CNC Router</div>
         </div>
       </div>

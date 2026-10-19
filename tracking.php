@@ -261,14 +261,18 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
             .info-grid { grid-template-columns: 1fr; }
         }
     </style>
+    <!-- Caption tampilan: polish bersama memperjelas status tracking tanpa mengubah data order. -->
+    <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
+    <!-- Caption pointer: efek desktop dimuat bersama tanpa memblokir pencarian tracking. -->
+    <script src="/assets/js/pointer-cursor.js?v=2.31.5" defer></script>
 </head>
 <body>
 
-<div class="header">
+<div class="header ui-header-static">
     <div class="logo-row">
         <span style="font-size:24px;">📦</span>
         <div>
-            <h1>TRACKING ORDER</h1>
+            <h1 class="ui-gradient-text">TRACKING ORDER</h1>
             <p>Barokah CNC Madura</p>
         </div>
     </div>

@@ -1,0 +1,17 @@
+[Unit]
+# Caption: service tunggal menjalankan semua jenis yang jatuh tempo melalui lock bersama.
+Description=Dashboard BCM per-type backup scheduler
+Documentation=file:///home/barokah/job/docs/BACKUP-RECOVERY.md
+
+[Service]
+# Caption: gateway PC kantor tetap menjadi jalur produksi dan kegagalan proses diteruskan ke systemd.
+Type=oneshot
+WorkingDirectory=/home/barokah/job
+Environment=BACKUP_REMOTE_MODE=office-gateway
+ExecStartPre=/usr/bin/php /home/barokah/job/tools/check-backup-contract.php
+ExecStart=/usr/bin/php /home/barokah/job/japi/backup.php --cron-scheduled
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+UMask=0027
+SyslogIdentifier=dashboard-backup-scheduler

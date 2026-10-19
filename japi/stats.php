@@ -2,9 +2,11 @@
 /**
  * GET /japi/joborders/stats?from=YYYY-MM-DD
  * GET /japi/joborders/stats?from=YYYY-MM-DD&breakdown=1
+ * GET /japi/joborders/stats?calendar_only=1&calendar_from=YYYY-MM-DD&calendar_to=YYYY-MM-DD
  * Returns job statistics from Dashboard_BCM; breakdown menambah rincian omzet dan komisi.
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/Order/JobDeadlinePolicy.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -46,10 +48,48 @@ if ($rawFrom) {
 }
 if (empty($from)) $from = date('Y-m-d', strtotime('-90 days'));
 
+// Caption kalender: rentang bulan berdiri sendiri dari filter kartu dashboard,
+// sehingga deadline lama tetap terlihat saat operator membuka bulan sebelumnya.
+$calendarFrom = trim((string)($_GET['calendar_from'] ?? ''));
+$calendarTo = trim((string)($_GET['calendar_to'] ?? ''));
+$hasCalendarWindow = $calendarFrom !== '' || $calendarTo !== '';
+if ($hasCalendarWindow) {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $calendarFrom)
+        || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $calendarTo)
+        || $calendarFrom > $calendarTo) {
+        jsonErr('Rentang bulan kalender tidak valid', 422);
+    }
+}
+
 // Caption performa ringkasan: endpoint GET tidak mengulang pemeriksaan migrasi
 // sehingga angka awal dashboard dapat tampil tanpa menunggu DDL tiap request.
 $pdo  = getDB(false);
 enforceInternetAccess($pdo, $jwtPayload);
+
+/**
+ * Caption payload kalender: hanya tanggal, status, dan jumlah yang dikirim.
+ * Detail Nota tetap lazy-load ketika tanggal benar-benar dibuka.
+ */
+function calendarBreakdownForWindow(PDO $pdo, string $from, string $to): array {
+    $stmt = $pdo->prepare(
+        "SELECT deadline, status, COUNT(*) AS cnt
+         FROM JobDetails
+         WHERE status != 'DELETE' AND deadline BETWEEN ? AND ?
+         GROUP BY deadline, status"
+    );
+    $stmt->execute([$from, $to]);
+    return array_map(static fn(array $row): array => [
+        'deadline' => (string)$row['deadline'],
+        'status' => (string)$row['status'],
+        'count' => (int)$row['cnt'],
+    ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+if (isset($_GET['calendar_only'])) {
+    if (!$hasCalendarWindow) jsonErr('Rentang bulan kalender wajib diisi', 422);
+    echo json_encode(['calendarBreakdown' => calendarBreakdownForWindow($pdo, $calendarFrom, $calendarTo)]);
+    exit;
+}
 
 // Status breakdown. Histori Selesai mengikuti rentang pilihan, sedangkan job
 // aktif selalu dihitung agar pekerjaan lama tidak hilang dari layar produksi.
@@ -64,23 +104,13 @@ while ($row = $stmt->fetch()) {
     $breakdown[$row['status']] = (int)$row['cnt'];
 }
 
-// Overdue: job aktif yang deadline < hari ini (exclude SIAP_JEMPUT yang tepat waktu)
-// SIAP_JEMPUT terlambat = siap_jemput_at > deadline (bukan deadline < hari ini)
-$overdueStmt = $pdo->prepare(
-    "SELECT COUNT(*) FROM JobDetails jd
-     WHERE jd.status NOT IN ('SELESAI','DELETE','SIAP_JEMPUT','DALAM_PENGANTARAN')
-       AND jd.deadline IS NOT NULL AND jd.deadline < CURDATE()"
+// Caption sinkronisasi: satu kebijakan menghitung job proses yang lewat deadline
+// serta job siap/diantar yang pertama kali siap setelah deadline.
+$overdueStmt = $pdo->query(
+    'SELECT COUNT(*) FROM JobDetails jd WHERE '
+    . \App\Order\JobDeadlinePolicy::overdueSql('jd')
 );
-$overdueStmt->execute();
 $overdue = (int)$overdueStmt->fetchColumn();
-// Tambah SIAP_JEMPUT yang terlambat (siap_jemput_at > deadline)
-$sjOverdue = $pdo->prepare(
-    "SELECT COUNT(*) FROM JobDetails jd
-     WHERE jd.status = 'SIAP_JEMPUT' AND jd.deadline IS NOT NULL
-       AND EXISTS (SELECT 1 FROM JobOrderHistories h WHERE h.job_order_id = jd.id AND h.to_status = 'SIAP_JEMPUT' AND h.createdAt > CONCAT(jd.deadline, ' 23:59:59'))"
-);
-$sjOverdue->execute();
-$overdue += (int)$sjOverdue->fetchColumn();
 
 // Siap jemput — sales non-admin: hanya miliknya (sinkron stat card dengan total modal)
 if ($isSalesOnly && $myName) {
@@ -96,21 +126,25 @@ $active = array_sum($breakdown) - ($breakdown['SELESAI'] ?? 0);
 $total  = array_sum($breakdown);
 $done   = $breakdown['SELESAI'] ?? 0;
 
-// Caption ringkasan kalender: browser hanya menerima tanggal/status/jumlah,
-// bukan seluruh isi ratusan Nota pada startup.
-$calendarStmt = $pdo->prepare(
-    "SELECT deadline, status, COUNT(*) AS cnt
-     FROM JobDetails
-     WHERE status != 'DELETE' AND deadline IS NOT NULL
-       AND (createdAt >= ? OR status != 'SELESAI')
-     GROUP BY deadline, status"
-);
-$calendarStmt->execute([$from . ' 00:00:00']);
-$calendarBreakdown = array_map(static fn(array $row): array => [
-    'deadline' => (string)$row['deadline'],
-    'status' => (string)$row['status'],
-    'count' => (int)$row['cnt'],
-], $calendarStmt->fetchAll(PDO::FETCH_ASSOC));
+// Caption ringkasan kalender: bulan yang sedang dibuka tidak mengikuti filter
+// omzet/daftar; fallback lama dipertahankan untuk klien yang belum mengirim bulan.
+if ($hasCalendarWindow) {
+    $calendarBreakdown = calendarBreakdownForWindow($pdo, $calendarFrom, $calendarTo);
+} else {
+    $calendarStmt = $pdo->prepare(
+        "SELECT deadline, status, COUNT(*) AS cnt
+         FROM JobDetails
+         WHERE status != 'DELETE' AND deadline IS NOT NULL
+           AND (createdAt >= ? OR status != 'SELESAI')
+         GROUP BY deadline, status"
+    );
+    $calendarStmt->execute([$from . ' 00:00:00']);
+    $calendarBreakdown = array_map(static fn(array $row): array => [
+        'deadline' => (string)$row['deadline'],
+        'status' => (string)$row['status'],
+        'count' => (int)$row['cnt'],
+    ], $calendarStmt->fetchAll(PDO::FETCH_ASSOC));
+}
 
 $nearDeadlineStmt = $pdo->query(
     "SELECT COUNT(*) FROM JobDetails
