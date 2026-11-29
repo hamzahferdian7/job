@@ -124,12 +124,21 @@ const dashboardPayload = {
     bank_name: 'BRI', bank_account_last4: '1531', parse_method: 'REGEX',
     parse_note: 'Setor tunai pemilik rekening; disimpan di Trash.',
     match_note: 'Dipindahkan otomatis ke Trash; data tetap disimpan untuk audit.',
+  }, {
+    id: 15, transaction_at: '2026-10-19 14:17:07', amount: 0, display_amount: 9914240, status: 'IGNORED',
+    matched_job_id: null,
+    raw_text: 'Judul : BRImo| Isi : 19/10/2026 14:17:07 - Transaksi Pembelian QRIS sebesar Rp9.914.240,00 BERHASIL. | Lengkap : 19/10/2026 14:17:07 - Transaksi Pembelian QRIS sebesar Rp9.914.240,00 BERHASIL.',
+    listener_sales_name: 'Ferdian', bank_name: 'BRI', bank_account_last4: '1531', parse_method: 'REGEX',
+    parse_note: 'Transaksi Pembelian QRIS adalah pengeluaran pemilik rekening.',
   }],
   proofs: [{
     id: 21, message_at: '2026-10-18 08:39:00', sender_phone: '6281234567890',
     provider: 'evolution', ocr_amount: 2000000, status: 'MATCHED', target_id: 8,
     order_number: 'JO-20261018-001', customer_name: 'Asmo Bluto',
     attachment_url: '/designs/bukti-tf/2026/10/test.jpg', target_sales_name: 'Ferdian',
+    current_payment_position: { status: 'DP', net_total: 3000000, paid_total: 2000000, remaining_amount: 1000000, overpayment_amount: 0 },
+    matched_payment_snapshot: { status: 'DP', net_total: 2500000, paid_total: 2000000, remaining_amount: 500000, overpayment_amount: 0 },
+    net_total_change: 500000,
   }, {
     id: 22, message_at: '2026-10-18 08:42:00', sender_phone: '6281234567890',
     provider: 'whatsapp-web-js:main', ocr_amount: 10123, status: 'AMBIGUOUS', target_id: null,
@@ -270,6 +279,9 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.match(elements.get('transactionsBody').innerHTML, /Asmo Bluto/);
   assert.match(elements.get('listenerList').innerHTML, /HP BRImo WA Utama •••877/);
   assert.match(elements.get('listenerList').innerHTML, /M\. Hamzah Ferdian N/);
+  assert.match(elements.get('listenerList').innerHTML, /listener-card owner-ferdian/);
+  assert.match(elements.get('listenerList').innerHTML, /listener-card owner-marnoto/);
+  assert.equal((elements.get('listenerList').innerHTML.match(/listener-card-chip/g) || []).length, 2, 'Setiap rekening harus memiliki chip kartu berbasis CSS.');
   assert.match(elements.get('listenerList').innerHTML, /Nomor utama[\s\S]+WA Utama · WA •••877/);
   assert.match(elements.get('listenerList').innerHTML, /Nomor kedua[\s\S]+Sales 1 · WA •••12285/);
   assert.doesNotMatch(elements.get('listenerList').innerHTML, /Sales 1 · WA •••877/);
@@ -278,7 +290,19 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.match(elements.get('transactionsBody').innerHTML, /Masuk Trash/);
   assert.match(elements.get('transactionsBody').innerHTML, /Pulihkan/);
   assert.match(elements.get('transactionsBody').innerHTML, /owner-ferdian/);
+  assert.match(elements.get('transactionsBody').innerHTML, /owner-ferdian state-matched/);
+  assert.match(elements.get('transactionsBody').innerHTML, /owner-ferdian state-unmatched/);
+  assert.match(elements.get('transactionsBody').innerHTML, /owner-ferdian state-neutral/);
+  assert.match(elements.get('transactionsBody').innerHTML, /owner-marnoto state-unmatched/);
+  assert.match(elements.get('transactionsBody').innerHTML, /account-owner-name[^>]*>Ferdian</);
+  assert.match(elements.get('transactionsBody').innerHTML, /Rp(?:&nbsp;|\s)*9\.914\.240/);
+  assert.equal((elements.get('transactionsBody').innerHTML.match(/Transaksi Pembelian QRIS sebesar/g) || []).length, 1, 'Isi dan Lengkap yang identik tidak boleh tampil ganda.');
   assert.match(elements.get('proofBody').innerHTML, /attachment-thumbnail/);
+  assert.match(elements.get('proofBody').innerHTML, /owner-ferdian state-matched/);
+  assert.match(elements.get('proofBody').innerHTML, /owner-ferdian state-unmatched/);
+  assert.match(elements.get('proofBody').innerHTML, /Sisa sekarang Rp\s+1\.000\.000/);
+  assert.match(elements.get('proofBody').innerHTML, /Saat dicocokkan: DP, sisa Rp\s+500\.000\./);
+  assert.match(elements.get('proofBody').innerHTML, /Total Nota berubah \+Rp\s+500\.000 setelah pembayaran\./);
   assert.doesNotMatch(elements.get('proofBody').innerHTML, />Buka bukti</);
   assert.doesNotMatch(elements.get('proofBody').innerHTML, /Pilih job/);
   assert.match(elements.get('proofBody').innerHTML, /Dikirim 2x/);
@@ -287,6 +311,7 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.match(elements.get('ledgerBody').innerHTML, /Pelunasan/);
   assert.match(elements.get('ledgerBody').innerHTML, /Lebih bayar/);
   assert.match(elements.get('ledgerBody').innerHTML, /Saldo lebih/);
+  assert.match(elements.get('ledgerBody').innerHTML, /owner-ferdian state-matched/);
   assert.match(elements.get('ledgerBody').innerHTML, /attachment-thumbnail/);
   assert.doesNotMatch(elements.get('ledgerBody').innerHTML, /Pratinjau lampiran/);
   assert.equal(renderedRowCount(elements.get('transactionsBody')), 5, 'Arus bank harus diawali lima baris terbaru.');
@@ -299,7 +324,7 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.equal(elements.get('reconcileButton').hidden, false, 'Admin harus melihat rekonsiliasi ulang.');
 
   elements.get('transactionsMoreButton').click();
-  assert.equal(renderedRowCount(elements.get('transactionsBody')), 7, 'Lihat lainnya harus membuka sisa arus bank.');
+  assert.equal(renderedRowCount(elements.get('transactionsBody')), 8, 'Lihat lainnya harus membuka sisa arus bank.');
   assert.equal(elements.get('transactionsMoreButton').textContent, 'Tampilkan 5 terbaru');
   elements.get('proofMoreButton').click();
   assert.equal(renderedRowCount(elements.get('proofBody')), 6, 'Lihat lainnya harus membuka sisa antrean race.');

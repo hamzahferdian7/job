@@ -1,0 +1,14 @@
+{
+    "name": "bcm/dashboard",
+    "description": "Dependensi PHP Dashboard Barokah CNC Madura",
+    "type": "project",
+    "require": {
+        "php": ">=8.2",
+        "lbuchs/webauthn": "2.2.0"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true,
+        "vendor-dir": "../.bcm-dashboard-vendor"
+    }
+}

@@ -73,8 +73,13 @@ try {
         isset($_FILES['proof']) && is_array($_FILES['proof']) ? $_FILES['proof'] : null
     );
     $accepted = (bool)($result['accepted'] ?? false);
-    /** Caption realtime: hanya bukti yang lolos whitelist membangunkan dashboard rekonsiliasi. */
-    if ($accepted && empty($result['duplicate']) && function_exists('notifySSE')) {
+    /** Caption realtime: persetujuan desain sudah mengirim event job sendiri dan tidak boleh menyamar sebagai bukti pembayaran. */
+    if (
+        $accepted
+        && empty($result['duplicate'])
+        && ($result['workflow'] ?? '') !== 'design_approval'
+        && function_exists('notifySSE')
+    ) {
         notifySSE('payment_reconciliation_changed', [
             'source' => 'whatsapp',
             'proof_id' => (int)($result['id'] ?? 0),
@@ -88,6 +93,9 @@ try {
         'status' => $result['status'] ?? 'IGNORED',
         'matched_transaction_id' => isset($result['matched_transaction_id']) ? (int)$result['matched_transaction_id'] : null,
         'duplicate' => (bool)($result['duplicate'] ?? false),
+        'workflow' => $result['workflow'] ?? 'payment_reconciliation',
+        'job_id' => isset($result['job_id']) ? (int)$result['job_id'] : null,
+        'submission_id' => isset($result['submission_id']) ? (int)$result['submission_id'] : null,
         'reason' => $result['reason'] ?? $result['match_note'] ?? $result['last_error'] ?? null,
         'reply_text' => $result['reply_text'] ?? null,
     ], $accepted && empty($result['duplicate']) ? 201 : 202);

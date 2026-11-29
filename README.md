@@ -4,11 +4,11 @@ Repository ini berisi source code dashboard Job Barokah CNC. GitHub dipakai untu
 
 ## Versi Snapshot
 
-- Versi: `2.31.4`
+- Versi snapshot: lihat [`VERSION`](VERSION).
 - Status: pengembangan aktif; paket BCM Print Agent memerlukan instalasi satu kali pada komputer printer kantor.
 - Tag Git terakhir di GitHub tetap menjadi referensi histori source yang sudah dipublikasikan.
 
-File [`VERSION`](VERSION) menjadi penanda ringkas versi snapshot yang dicadangkan ke GitHub.
+Ringkasan tiap snapshot GitHub ada di [Log Pembaruan](CHANGELOG.md). Panduan masuk dan pemulihan admin ada di [docs/LOGIN-PASSKEY.md](docs/LOGIN-PASSKEY.md).
 
 Panduan resmi operasi pencadangan, penyambungan Google Drive, pemeriksaan health, dan disaster recovery ada di [docs/BACKUP-RECOVERY.md](docs/BACKUP-RECOVERY.md). Aturan keras untuk manusia/AI berada di [AGENTS.md](AGENTS.md).
 
@@ -156,9 +156,14 @@ Zona kosong garis memakai cadangan lebar font tambahan supaya garis tidak menyen
 Teks dimensi menyimpan titik center alignment dan titik kiri fallback. Group-code entitas `TEXT`
 ditulis dengan urutan standar DXF R12 supaya Corel dan Aspire membaca pusat serta spasi kiri-kanan
 secara lebih konsisten.
-Frontend Admin, Produksi, dan Desainer hanya menampilkan tombol DXF ukuran; generator SVG tetap
-tersedia sebagai modul internal untuk kompatibilitas data lama, tetapi tidak ditawarkan untuk unduhan.
-Nama file mengikuti pola `ukuran-{nama pelanggan}-{no jo}.dxf` agar mudah dicari tim produksi.
+Frontend Admin, Produksi, dan Desainer menampilkan DXF ukuran serta PDF foto 1:1 ketika item memiliki
+referensi `+ Mal`; generator SVG tetap tersedia sebagai modul internal untuk kompatibilitas data lama.
+Link `Download ukuran` pada WhatsApp memakai capability `/d/{kode}` yang baru menentukan jenis file
+setelah login: keberadaan satu referensi `+ Mal` menghasilkan PDF, sedangkan order tanpa `+ Mal`
+tetap menghasilkan DXF. Kegagalan modul PDF ditampilkan sebagai error dan tidak boleh kembali diam-diam
+ke DXF. Jika konteks penuh beberapa foto melewati batas lembar PDF 5.080 mm, generator mempertahankan
+margin konteks terbesar yang masih muat; outline Mal dan skala 1:1 tidak diperkecil atau dipotong.
+Nama DXF mengikuti pola `ukuran-{nama pelanggan}-{no jo}.dxf` agar mudah dicari tim produksi.
 Admin juga dapat membuka nama/ikon DXF terhubung pada riwayat Nota. File dibaca melalui
 `japi/dxf-viewer-file.php`, lalu `assets/js/dxf-viewer-parser.js` mengubah DXF lokal ke format
 kanvas yang sama dengan viewer File Nyasar tanpa membuka akses ke folder server lain.

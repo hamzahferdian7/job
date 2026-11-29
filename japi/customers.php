@@ -64,11 +64,20 @@ if (isset($_GET['ranking'])) {
     $stmt->execute($params);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // Ambil is_reseller dari Clients
+    /** Caption identitas: ranking memakai nama master tanpa mengubah nama pada histori Nota. */
     foreach ($rows as &$r) {
-        $cStmt = $pdo->prepare("SELECT is_reseller FROM Clients WHERE phone = ? LIMIT 1");
+        $cStmt = $pdo->prepare(
+            "SELECT name, is_reseller
+             FROM Clients
+             WHERE phone = ? AND status = 'ACTIVE'
+             ORDER BY updatedAt DESC, id DESC
+             LIMIT 1"
+        );
         $cStmt->execute([$r['phone']]);
-        $r['is_reseller'] = (int)($cStmt->fetchColumn() ?: 0);
+        $client = $cStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $masterName = trim((string)($client['name'] ?? ''));
+        if ($masterName !== '') $r['name'] = $masterName;
+        $r['is_reseller'] = (int)($client['is_reseller'] ?? 0);
     }
     unset($r);
 

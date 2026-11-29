@@ -14,7 +14,8 @@ assert.match(dashboard, /async function readPaymentNominalFromImage[\s\S]{0,1400
 assert.match(dashboard, /async function scanDP[\s\S]{0,3200}readPaymentNominalFromImage\(dataUrl, 'dpStatus'\)/);
 assert.match(dashboard, /async function scanAdditionalPayment[\s\S]{0,2200}readPaymentNominalFromImage\(dataUrl, 'additionalPaymentOcrStatus'\)/);
 assert.match(dashboard, /const amountInput = document\.getElementById\('payAmount'\)[\s\S]{0,2200}amountInput\.value = nominal\.toLocaleString\('id-ID'\)/);
-assert.match(dashboard, /id="payProofGallery"[\s\S]{0,180}onchange="scanAdditionalPayment\(this\)"/);
+assert.match(dashboard, /id="payProofFile"[^>]*accept="image\/\*,application\/pdf"[^>]*onchange="scanAdditionalPayment\(this\)"/);
+assert.doesNotMatch(dashboard, /id="payProof(?:Gallery|Camera)"/);
 assert.match(dashboard, /Transfer dibaca otomatis\. Nominal tetap dapat dikoreksi\./);
 
 // Caption ledger: hasil OCR hanya mengisi form, sedangkan commit tetap melalui endpoint idempoten.

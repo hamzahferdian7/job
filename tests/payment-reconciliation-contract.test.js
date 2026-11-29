@@ -76,10 +76,17 @@ assert.match(service, /CREATE UNIQUE INDEX uq_payments_transaction ON Payments \
 assert.match(service, /CREATE UNIQUE INDEX uq_payments_proof_inbox ON Payments \(proof_inbox_id\)/);
 assert.match(service, /recordPaymentWithAllocation\([\s\S]{0,700}'Rekonsiliasi BRImo'[\s\S]{0,300}false,[\s\S]{0,80}false/);
 assert.match(service, /private function paymentPosition\([\s\S]{0,1200}'LEBIH_BAYAR'[\s\S]{0,400}'LUNAS'[\s\S]{0,200}'DP'/);
+assert.match(service, /current_net_total[\s\S]{0,700}current_paid_total[\s\S]{0,900}paid_at_match/);
+assert.match(service, /attachProofPaymentPosition/);
+assert.match(service, /paymentSnapshotFromMatchNote/);
+assert.match(dashboardJs, /Sisa sekarang/);
+assert.match(dashboardJs, /Saat dicocokkan:/);
+assert.match(dashboardJs, /Total Nota berubah/);
 assert.match(service, /overpayment_amount/);
 assert.match(service, /Status: Lebih bayar/);
 assert.match(service, /SalesQuotations SET status='DEAL', converted_jo_id=\?/);
 assert.match(service, /'DP_MASUK'/);
+assert.match(service, /QuotationMalReference::filterReferenceGallery\([\s\S]{0,180}\$quote\['referensi_motif'\][\s\S]{0,180}\$quote\['ukuran_items'\]/);
 
 // Caption endpoint: token mesin terpisah dan auth dashboard wajib ada.
 assert.match(brimo, /resolveBrimoListener\(brimoWebhookToken\(\)\)/);
@@ -123,6 +130,17 @@ assert.match(parser, /openRouter/);
 assert.match(parser, /MIN_AI_CONFIDENCE/);
 assert.match(parser, /setor\(\?:an\)\?\\s\+tunai\|cash\\s\+deposit/);
 assert.ok(parser.indexOf('// Caption setor tunai') < parser.indexOf('in_array($providedType, $debitTypes'), 'Setor tunai harus diputuskan sebelum tipe payload kredit/debit.');
+assert.match(parser, /transaksi\\s\+top\\s\*up\\s\+dana/);
+assert.match(parser, /listener_bank_account_last4/);
+assert.match(parser, /isOwnAccountOutgoingTransfer/);
+assert.ok(parser.indexOf('// Caption pengeluaran') < parser.indexOf('in_array($providedType, $creditTypes'), 'Pengeluaran yang dikenal harus diputuskan sebelum payload kredit.');
+assert.match(receiveBrimo, /parserInput\['listener_bank_account_last4'\]/);
+assert.match(service, /private const SCHEMA_VERSION = '9'/);
+assert.match(service, /display_amount/);
+assert.match(service, /WebhookInput::amountFromText/);
+assert.match(service, /LOWER\(raw_text\) LIKE '%top up dana%'/);
+assert.match(service, /CONCAT\('%transfer dari%', bank_account_last4, '%dengan nomor rekening tujuan%'\)/);
+assert.match(service, /matched_payment_id IS NULL[\s\S]{0,80}matched_job_id IS NULL/);
 assert.match(service, /ENUM\('UNMATCHED','MATCHED','AMBIGUOUS','IGNORED','DELETED'\)/);
 assert.match(service, /bt\.status<>'DELETED'/);
 assert.match(service, /Dipindahkan otomatis ke Trash/);
@@ -176,6 +194,22 @@ assert.match(dashboardCss, /:focus-visible/);
 assert.match(dashboardCss, /prefers-reduced-motion/);
 assert.match(dashboardCss, /owner-ferdian/);
 assert.match(dashboardCss, /owner-marnoto/);
+assert.match(dashboardCss, /state-matched/);
+assert.match(dashboardCss, /state-unmatched/);
+assert.match(dashboardCss, /state-neutral/);
+assert.match(dashboardCss, /owner-ferdian > td:first-child/);
+assert.match(dashboardCss, /inset 4px 0 0 var\(--owner-ferdian-line\)/);
+assert.match(dashboardCss, /border-inline-start: 4px solid var\(--owner-marnoto-line\)/);
+assert.match(dashboardCss, /owner-ferdian \.account-owner-name/);
+assert.match(dashboardCss, /\.listener-card\.owner-ferdian/);
+assert.match(dashboardCss, /\.listener-card\.owner-marnoto/);
+assert.match(dashboardCss, /\.listener-card-chip/);
+assert.match(dashboardCss, /\.listener-actions[^}]+margin-top: auto/);
+assert.match(dashboardJs, /listener-card \$\{listenerOwnerClass\}/);
+assert.doesNotMatch(dashboardCss, /tr\.owner-ferdian[^\n{]*,[^\n{]*owner-ferdian > td[^\n{]*\{ background:/);
+assert.match(dashboardJs, /reconciliationRowClass/);
+assert.match(dashboardJs, /compactRawNotification/);
+assert.match(dashboardJs, /row\.display_amount \?\? row\.amount/);
 assert.match(dashboardCss, /attachment-thumbnail/);
 
 // Caption operasional: dokumentasi membawa regex, payload, token, dan troubleshooting tanpa secret asli.
@@ -184,6 +218,8 @@ assert.match(docs, /\(\?i\)\(\?:Rp\|IDR\)/);
 assert.match(docs, /X-Webhook-Token/);
 assert.match(docs, /AMBIGUOUS/);
 assert.match(docs, /Setor Tunai[\s\S]+?Trash/);
+assert.match(docs, /Top Up DANA[\s\S]+?IGNORED/);
+assert.match(docs, /Transfer dari[\s\S]+?rekening listener[\s\S]+?IGNORED/);
 assert.match(docs, /\/japi\/webhooks\/brimo\.php/);
 
 console.log('payment-reconciliation-contract: webhook, race condition, ledger, dan dashboard terlindungi');

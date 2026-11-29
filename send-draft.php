@@ -5,6 +5,16 @@ require_once __DIR__ . '/app/WhatsApp/DraftDesignFormatter.php';
 require_once __DIR__ . '/app/WhatsApp/DraftSizeAccess.php';
 require_once __DIR__ . '/app/WhatsApp/DesignerRecipient.php';
 require_once __DIR__ . '/app/WhatsApp/DesignerDeliveryFallback.php';
+require_once __DIR__ . '/app/WhatsApp/GroupDeliveryFallback.php';
+require_once __DIR__ . '/app/WhatsApp/DraftReferenceMedia.php';
+require_once __DIR__ . '/app/Order/QuotationMalReference.php';
+require_once __DIR__ . '/app/Design/DesignWorkflowException.php';
+require_once __DIR__ . '/app/Design/DesignDraftDeliveryService.php';
+
+use App\Order\QuotationMalReference;
+use App\Design\DesignDraftDeliveryService;
+use App\Design\DesignWorkflowException;
+use App\WhatsApp\DraftReferenceMedia;
 /**
  * Kirim draft desain ke grup desainer atau langsung ke Joko.
  * POST /send-draft.php
@@ -14,8 +24,8 @@ require_once __DIR__ . '/app/WhatsApp/DesignerDeliveryFallback.php';
  * Flow:
  *   1. Validate JWT
  *   2. Fetch job order from MySQL
- *   3. Kirim ringkasan yang sama ke tujuan WhatsApp terpilih
- *   4. Send reference images without crowded captions
+ *   3. Susun satu gambar atau kolase dari seluruh referensi
+ *   4. Kirim media dan rincian order sebagai satu chat WhatsApp
  *   5. Advance status → PROSES_DESAIN
  *   6. Return JSON success
  */
@@ -164,6 +174,23 @@ try {
 }
 enforceInternetAccess($pdo, $payload);
 
+// Caption layanan bersama: kiriman grup manual memakai jalur yang sama dengan rekonsiliasi DP otomatis.
+if ($recipient['mode'] === 'group') {
+    try {
+        $result = (new DesignDraftDeliveryService($pdo, $waConfig))->deliverGroup(
+            $jobOrderId,
+            (string)($payload['name'] ?? $payload['username'] ?? 'system'),
+            'manual'
+        );
+        jsonOk($result);
+    } catch (DesignWorkflowException $error) {
+        jsonErr($error->getMessage(), $error->httpStatus);
+    } catch (Throwable $error) {
+        error_log('[send-draft-group] ' . $error->getMessage());
+        jsonErr('Pengiriman ke grup desain gagal. Detail teknis sudah dicatat.', 500);
+    }
+}
+
 $draftLockName = 'send_draft_job_' . $jobOrderId;
 try {
     $lockStmt = $pdo->prepare("SELECT GET_LOCK(?, 0)");
@@ -193,6 +220,7 @@ $referenceStmt = $pdo->prepare("SELECT desain_referensi FROM JobDetails WHERE id
 $referenceStmt->execute([$jobOrderId]);
 $latestReferenceRaw = $referenceStmt->fetchColumn();
 $designImages = json_decode((string)($latestReferenceRaw ?: '[]'), true) ?: [];
+$designImages = QuotationMalReference::filterReferenceGallery($designImages, $job['ukuran_items'] ?? null);
 $availableReferences = array_values(array_filter($designImages, static fn($image) => is_string($image) && trim($image) !== ''));
 if ($recipient['requires_reference'] && !$availableReferences) {
     jsonErr('Gambar referensi belum dicantumkan.', 422);
@@ -202,8 +230,8 @@ if ($recipient['requires_reference'] && !$availableReferences) {
 $usedSession = 'main';
 $salesName = trim((string)($job['sales_name'] ?? ''));
 $salesLabel = $salesName !== '' ? $salesName : '-';
-// Caption: grup dan Desainer BCM sama-sama dikirim dari sesi milik sales pada
-// nota; findWaSessionForSales juga memetakan pembuat admin ke sesi utama/admin.
+// Caption identitas: Desainer BCM menerima paket dari sesi sales pemilik nota;
+// findWaSessionForSales juga memetakan pembuat admin ke sesi utama/admin.
 $preferredSession = findWaSessionForSales($pdo, $salesName);
 if ($recipient['mode'] === 'joko' && !$preferredSession) {
     jsonErr('Nomor WhatsApp sales/admin pemilik nota belum terhubung ke sesi bot.', 503);
@@ -270,14 +298,41 @@ $outgoingText = draftDesignerMessageForRoute(
     $salesLabel
 );
 
-    // ─── KIRIM PESAN KE TUJUAN TERPILIH ────────────────────────────────────────
-    // Caption: textMsg disusun satu kali sebelum tujuan dipilih, sehingga isi
-    // pesan Joko selalu sama dengan pesan yang biasa dikirim ke grup desain.
-    $r1 = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-message', [
-        'number'      => $deliveryTarget,
-        'message'     => $outgoingText,
+// Caption paket WA: bila referensi tersedia, rincian menjadi caption media;
+// Joko tetap menerima chat teks untuk job lama yang belum memiliki referensi.
+$referenceMedia = null;
+if ($availableReferences) {
+    try {
+        $referenceMedia = DraftReferenceMedia::prepare(
+            $availableReferences,
+            (string)$job['order_number'],
+            __DIR__
+        );
+    } catch (RuntimeException $error) {
+        jsonErr('Gagal menyiapkan media referensi: ' . $error->getMessage(), 500);
+    }
+}
+$sendEndpoint = $referenceMedia ? '/send-media' : '/send-message';
+$messagePayload = $referenceMedia
+    ? [
+        'number' => $deliveryTarget,
+        'mediaUrl' => $referenceMedia['media_url'],
+        'caption' => $outgoingText,
         '_strict_session' => true,
-    ], 'Kirim draft desain ' . $job['order_number'] . ' via ' . $deliveryRoute['mode'], $deliverySession);
+    ]
+    : [
+        'number' => $deliveryTarget,
+        'message' => $outgoingText,
+        '_strict_session' => true,
+    ];
+$r1 = sendWaToGrup(
+    $WA_BOT_URL,
+    $WA_API_KEY,
+    $sendEndpoint,
+    $messagePayload,
+    'Kirim draft desain ' . $job['order_number'] . ' via ' . $deliveryRoute['mode'],
+    $deliverySession
+);
 if (!$r1['ok'] && !($r1['buffered'] ?? false)) {
     $failedTarget = $deliveryRoute['mode'] === 'sales_handoff'
         ? 'sales pemilik nota'
@@ -285,78 +340,9 @@ if (!$r1['ok'] && !($r1['buffered'] ?? false)) {
     jsonErr('Gagal kirim pesan WA ke ' . $failedTarget . ': ' . ($r1['error'] ?? 'sesi tidak siap'), 502);
 }
 $usedSession = $r1['session'];
-$sendSession = $usedSession ?: $deliverySession;
-
-// ─── SAVE & SEND DESIGN IMAGES TO WA ──────────────────────────────────────
-// WA bot harus fetch dari localhost (tidak bisa akses HTTPS publik)
-$BOT_LOCAL = 'http://127.0.0.1:3003';
-
-// Caption: daftar referensi selalu dibaca langsung dari database; setiap gambar
-// yang tersedia dikirim ke tujuan yang sama dengan pesan utama.
-$designDir    = __DIR__ . '/designs/reference';
-if (!is_dir($designDir)) @mkdir($designDir, 0777, true);
-$orderSlug    = preg_replace('/[^A-Za-z0-9\-]/', '-', $job['order_number']);
-$referenceTotal = 0;
-$referenceSent = 0;
-$referenceBuffered = 0;
-$referenceFailures = [];
-
-foreach ($designImages as $n => $imgData) {
-    if (empty($imgData)) continue;
-    $referenceTotal++;
-    $idx      = $n + 1;
-    $mediaUrl = null;
-
-    if (!is_string($imgData)) {
-        $referenceFailures[] = $idx;
-        continue;
-    }
-
-    if (strpos($imgData, 'data:') === 0) {
-        // Decode base64 and save to public path, bot fetches via localhost
-        if (preg_match('/^data:image\/(\w+);base64,(.*)$/s', $imgData, $dm)) {
-            $imgType  = strtolower($dm[1]);
-            $ext      = ($imgType === 'jpeg') ? 'jpg' : $imgType;
-            $filename = $orderSlug . '-' . $idx . '.' . $ext;
-            $filepath = $designDir . '/' . $filename;
-            if (@file_put_contents($filepath, base64_decode($dm[2])) !== false) {
-                @chmod($filepath, 0644);
-                $mediaUrl = $BOT_LOCAL . '/designs/reference/' . $filename;
-            }
-        }
-    } else {
-        // Relative URL (starts with /): bot fetches from localhost
-        if (strpos($imgData, '/') === 0) {
-            $mediaUrl = $BOT_LOCAL . $imgData;
-        } else {
-            $mediaUrl = $imgData; // already a full URL
-        }
-    }
-
-    if ($mediaUrl) {
-        $referenceResult = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
-            'number'      => $deliveryTarget,
-            'mediaUrl'    => $mediaUrl,
-            'caption'     => draftDesignerReferenceCaptionForRoute($deliveryRoute, $idx, (string)$job['order_number']),
-            '_strict_session' => true,
-        ], 'Referensi ' . $job['order_number'] . ' via ' . $deliveryRoute['mode'], $sendSession);
-        if ($referenceResult['ok'] ?? false) {
-            $referenceSent++;
-        } elseif ($referenceResult['buffered'] ?? false) {
-            $referenceBuffered++;
-        } else {
-            $referenceFailures[] = $idx;
-        }
-    } else {
-        $referenceFailures[] = $idx;
-    }
-}
-
-// Caption: status tidak boleh maju diam-diam jika ada gambar referensi yang
-// gagal diproses; operator dapat mencoba ulang setelah penyebabnya diperbaiki.
-if ($referenceFailures) {
-    jsonErr('Pesan utama terkirim, tetapi gambar referensi nomor ' . implode(', ', $referenceFailures) . ' gagal dikirim.', 502);
-}
+$referenceTotal = $referenceMedia ? (int)$referenceMedia['reference_total'] : 0;
+$referenceSent = $referenceMedia && !empty($r1['ok']) ? $referenceTotal : 0;
+$referenceBuffered = $referenceMedia && !empty($r1['buffered']) ? $referenceTotal : 0;
 
 // Caption: PDF draft sengaja tidak dikirim agar percakapan grup desain tetap ringkas.
 $pdfSent = false;

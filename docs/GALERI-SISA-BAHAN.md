@@ -5,6 +5,46 @@ adalah 120 × 240 cm. Metadata tersimpan di database `Dashboard_BCM`, sedangkan
 screenshot tersimpan di `designs/material-remnants/`; keduanya sudah termasuk
 kontrak backup Dashboard BCM.
 
+## Kontrak pencatatan
+
+- **Catat Manual** dipakai untuk stok fisik lama, termasuk plat yang nama
+  pelanggan, No. JO, pemilik bahan, atau jenis materialnya sudah tidak
+  diketahui. Form manual tidak meminta empat identitas tersebut; nilai kosong
+  disimpan sebagai belum diketahui dan tidak boleh diisi dengan tebakan.
+- Sebelum mengisi manual, operator dapat mencari **No. JO**, nama pelanggan,
+  atau alamat. Server membentuk pola regex dari kata pencarian yang sudah
+  di-escape, lalu hanya menampilkan kandidat yang seluruh katanya cocok pada
+  No. JO, nama, atau alamat. Input operator tidak pernah dieksekusi sebagai
+  regex mentah. Memilih kandidat menampilkan ringkasan nama pelanggan, No. JO,
+  pemilik bahan, alamat, serta material di bawah pencarian; operator kemudian
+  memilih kombinasi material dan tebal yang sesuai.
+- Satu JO dapat memiliki beberapa ketebalan. Karena itu, setiap kombinasi
+  material dan tebal dari baris ukuran Nota ditampilkan sebagai pilihan. Sistem
+  tidak mengambil tebal dari baris pertama bila pilihan lebih dari satu.
+- Plat utuh yang biasa dipakai Barokah CNC Madura berukuran **120 × 240 cm**.
+  Catat Manual selalu memakai ukuran ini, sehingga input ukuran plat awal tidak
+  ditampilkan dan tidak dapat diubah dari form.
+- Operator hanya mengisi lebar dan panjang sisa efektif. Persentase area dihitung
+  otomatis dari ukuran tersebut dan ditampilkan di dalam preview plat. Input
+  tepian terkecil tidak digunakan pada alur Catat Manual.
+- Catatan sisa baru selalu masuk sebagai **Tersedia**. Dari galeri, tombol
+  **Tandai terpakai** mengubahnya menjadi terpakai sebagian, lalu tombol
+  **Tandai habis** menyelesaikan status saat plat benar-benar habis. Status
+  cutting tidak diisi dari Catat Manual.
+- Ketebalan wajib mencatat satu lembar plat sisa. Field menerima angka dengan
+  satu pemisah desimal koma atau titik, misalnya `1,2` atau `1.2`.
+- Tombol **Pilih gambar** pada **Ganti/tambah gambar** memakai chooser bawaan
+  Android yang sama dengan tombol **+ Bukti Transaksi** di Cashflow. Dashboard
+  tidak membuat menu Kamera/Galeri sendiri. Hanya satu foto JPG, PNG, atau WebP
+  yang diterima, lalu tampil sebagai thumbnail dan preview sebelum disimpan.
+- Pelacakan otomatis dari DXF hanya memakai **outline terluar bentuk desain**
+  untuk menghitung bidang yang terpakai. Motif dan garis detail di dalam bentuk
+  tidak ikut dihitung. Data otomatis tetap menjadi bahan pemeriksaan operator.
+
+Pelacakan outline DXF belum diaktifkan pada tahap ini. Ketentuan di atas menjadi
+kontrak implementasi agar parser berikutnya tidak memasukkan motif sebagai luas
+desain dan tidak mengarang identitas stok.
+
 ## Cara bahan tercatat
 
 1. `FILE_LOADED` membuat/memilih sesi plat yang belum dipotong.
@@ -12,22 +52,60 @@ kontrak backup Dashboard BCM.
 3. `START`, `PAUSE`, atau `ALARM` berarti sesi sedang/pernah cutting dan perlu
    diperiksa bila proses berhenti.
 4. Hanya `FINISH` yang mengubah status mesin menjadi **Sudah cutting**.
-5. Admin/produksi membuka **Sisa Bahan**, memeriksa screenshot dan fisik plat,
-   lalu melengkapi nama pelanggan, No. JO, bahan dari siapa, material, tebal,
-   serta ukuran efektif.
-6. Status fisik dipilih manual: **Tersedia**, **Terpakai sebagian**,
-   **Terpakai penuh**, atau **Waste**. Tepian 5 cm memunculkan peringatan, tetapi
-   tidak otomatis dibuang karena keputusan tetap mengikuti kondisi fisik.
+5. Admin/produksi membuka **Sisa Bahan**, memakai pencarian JO bila data masih
+   dapat ditelusuri, lalu memeriksa foto dan fisik plat untuk memilih tebal serta
+   mengisi ukuran efektif.
+6. Sisa baru tersimpan sebagai **Tersedia**. Saat digunakan, operator menekan
+   **Tandai terpakai** dari kartu galeri, lalu **Tandai habis** bila plat sudah
+   benar-benar tidak tersisa. Keputusan tetap mengikuti kondisi fisik.
 
 Status mesin dan status fisik sengaja dipisah. Contohnya, plat dapat berstatus
 `CUT` tetapi masih `AVAILABLE`, atau sudah `USED` walau histori cutting tetap ada.
+
+## Tab Dashboard
+
+Modal **Sisa Bahan** selalu membuka tab **Galeri Sisa Bahan** lebih dahulu. Tab
+ini hanya memuat pencarian, filter, ringkasan stok, kartu galeri, dan tombol
+**+ Catat Manual**. Filter terakhir dipertahankan ketika operator berpindah tab.
+
+Tab **Monitor XC3000S** mempertahankan preview mesin, progres cutting, aktivitas
+tombol, No. JO, sumber file, dan status agent. Status monitor baru diminta ketika
+tab tersebut dibuka, sedangkan refresh daftar stok hanya berjalan ketika tab
+galeri aktif. Pemisahan ini menjaga galeri cepat dipindai tanpa menghilangkan
+alat diagnosis mesin.
+
+Tab dapat dipindah dengan klik, Enter, Space, panah kiri/kanan, Home, dan End.
+Escape menutup modal dan fokus kembali ke tombol yang sebelumnya membuka modal.
+Saat editor tambah atau ubah dibuka, tab disembunyikan sementara agar fokus tetap
+pada pencatatan bahan. Tombol **Batal** mengembalikan operator ke galeri.
+
+## Rencana bantuan AI Vision
+
+AI Vision belum diaktifkan pada perubahan tab ini. Alur berikut menjadi sasaran
+tahap penyempurnaan agar hasil ukur tetap dapat diperiksa operator:
+
+1. Operator mengambil satu foto tegak lurus yang memuat sisa bahan dan acuan
+   skala sumbu X serta Y.
+2. Sistem menyimpan foto melalui field gambar yang sama dengan
+   **Ganti/tambah gambar**, lalu Vision mengusulkan kontur, lebar, panjang, luas,
+   dan tingkat keyakinan.
+3. Hasil Vision tampil sebagai usulan, bukan keputusan final. Operator dapat
+   menggeser titik kontur atau mengoreksi ukuran sebelum menyimpan.
+4. Kontur yang disetujui disimpan pada `geometry_json`; foto asli tetap menjadi
+   bukti visual privat dan ikut kontrak backup.
+5. Vision tidak boleh otomatis menetapkan **Waste**, menghapus foto, atau
+   mengganti status stok tanpa konfirmasi operator.
 
 ## Kesiapan nesting
 
 Screenshot berguna untuk pengecekan visual, tetapi nesting otomatis membutuhkan
 kontur vektor. Kolom `geometry_json` sudah disediakan agar WinPy final dapat
 mengirim polygon/available regions tanpa migrasi database baru. Selama kontur
-belum dikirim, kartu menampilkan **Preview/manual — kontur belum tersedia**.
+belum dikirim, kartu menampilkan **Preview/manual, kontur belum tersedia**.
+
+Untuk sumber DXF, bidang terpakai dihitung dari outline terluar tiap bentuk
+desain pada plat standar 120 × 240 cm. Jalur motif, ukiran, dan detail internal
+diabaikan agar tidak menambah atau mengurangi footprint bentuk utama.
 
 Format awal yang disarankan untuk WinPy final:
 
@@ -96,9 +174,9 @@ atau histori cutting palsu. Klik status di dalam donat membuka Galeri Sisa Bahan
 Mode sumber disimpan pada `xc3000s.operator.json`; nilai bawaan memakai
 `pywinauto` dan pengubahan manual hanya diperlukan saat troubleshooting:
 
-1. `pywinauto` — membaca teks Document/Edit langsung dari jendela XC3000S;
-2. `log_file` — membaca AheadLog atau `log.txt` terstruktur sebagai fallback;
-3. `hybrid` — memakai keduanya dengan deduplikasi singkat untuk event sama.
+1. `pywinauto`: membaca teks Document/Edit langsung dari jendela XC3000S;
+2. `log_file`: membaca AheadLog atau `log.txt` terstruktur sebagai fallback;
+3. `hybrid`: memakai keduanya dengan deduplikasi singkat untuk event sama.
 
 ## Fiber sebagai lokasi penitipan/master
 
@@ -173,8 +251,8 @@ Pembacaan tetap read-only dan tidak pernah menekan kontrol mesin.
 
 Relasi mesin ke nota divalidasi terhadap job pada tahap `SVG_TO_DXF`,
 `ANTRI_CUTTING`, `PROSES_CUTTING`, atau `FINISHING`. Urutan pencocokannya ialah
-No. JO eksplisit, No. JO utuh di nama DXF/title bar, lalu—hanya jika tidak
-ambigu—satu-satunya job yang sedang `PROSES_CUTTING`. Bila ada dua job proses
+No. JO eksplisit, No. JO utuh di nama DXF/title bar, kemudian satu-satunya job
+yang sedang `PROSES_CUTTING` bila hasilnya tidak ambigu. Bila ada dua job proses
 cutting dan nama DXF tidak membawa JO, sistem tidak menebak. Detail nota
 menampilkan baris **XC otomatis** di bawah counter cutting manual; data mesin
 tidak menimpa checklist per item karena satu bentuk nesting belum tentu sama

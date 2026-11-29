@@ -580,6 +580,11 @@ try {
             $machineName = isset($_GET['machine_name']) ? (string)$_GET['machine_name'] : null;
             remnantServeMachineCapture($service, $machineName);
         }
+        if (($_GET['action'] ?? '') === 'job-suggestions') {
+            // Caption pencarian: kandidat JO hanya dibuka untuk pengguna Dashboard yang telah lolos JWT.
+            $query = MaterialRemnantService::text($_GET['q'] ?? '', 120);
+            remnantOk(['data' => $service->suggestJobs($query)]);
+        }
         $service->ensureSchema();
         if (($_GET['action'] ?? '') === 'image') {
             $id = (int)($_GET['id'] ?? 0);
@@ -597,6 +602,15 @@ try {
 
     if ($method === 'POST') {
         $service->ensureSchema();
+        if (($_GET['action'] ?? '') === 'stock-status') {
+            // Caption aksi galeri: perubahan pemakaian tidak melewati form sehingga ukuran dan foto kartu tetap utuh.
+            $payload = remnantInput();
+            $id = (int)($payload['id'] ?? 0);
+            if ($id < 1) remnantError('ID sisa bahan wajib ada.', 422);
+            $item = $service->changeStockStatus($id, (string)($payload['stock_status'] ?? ''), $jwt);
+            notifySSE('material_remnant_changed', ['id' => (int)$item['id'], 'event' => 'STOCK_STATUS']);
+            remnantOk(['item' => $item]);
+        }
         $payload = remnantEnrichFromJob($pdo, remnantInput());
         [$previewPath, $previewName] = isset($_FILES['preview'])
             ? remnantStoreUploadedImage($_FILES['preview'])

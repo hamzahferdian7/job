@@ -34,6 +34,11 @@ assert.match(versionApi, /getDB\(false\)/);
 assert.doesNotMatch(versionApi, /md5_file\(/);
 assert.match(designUploadApi, /getDB\(false\)/);
 assert.match(sqUploadApi, /getDB\(false\)/);
+// Caption draft Mal: hanya unggahan + Mal boleh melewati cap waktu; referensi biasa tetap dicap.
+assert.match(source, /payload\.append\('purpose', 'mal-draft'\)/);
+assert.match(mobileNota, /payload\.append\('purpose', 'mal-draft'\)/);
+assert.match(designUploadApi, /\$isMalDraft[\s\S]{0,180}if \(!\$isMalDraft\) jobStampImageTimestamp\(\$dest, 'Referensi Job'\)/);
+assert.match(sqUploadApi, /\$isMalDraft[\s\S]{0,180}if \(!\$isMalDraft\) jobStampImageTimestamp\(\$fpath, 'Referensi SQ'\)/);
 assert.match(reviewVoucher, /SHOW TABLES LIKE 'ReviewVouchers'[\s\S]{0,180}if \(!\$tableExists\)[\s\S]{0,180}CREATE TABLE ReviewVouchers/);
 assert.match(externalApi, /dbHasTable\(\$pdo, 'ExternalJobSources'\)[\s\S]{0,100}CREATE TABLE ExternalJobSources/);
 

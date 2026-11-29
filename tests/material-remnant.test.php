@@ -19,6 +19,32 @@ $default = MaterialRemnantService::normalizeManual([
 remnantAssert($default['sheet_width_cm'] === 120.0, 'Lebar standar plat harus 120 cm.');
 remnantAssert($default['sheet_height_cm'] === 240.0, 'Panjang standar plat harus 240 cm.');
 remnantAssert($default['remaining_area_pct'] === 100.0, 'Plat utuh harus memiliki area 100%.');
+
+/** Caption manual lama: identitas kosong sah dan tidak boleh diganti dengan data rekaan. */
+$unidentified = MaterialRemnantService::normalizeManual([], false);
+remnantAssert($unidentified['customer_name'] === '', 'Nama pelanggan manual boleh belum diketahui.');
+remnantAssert($unidentified['job_order_number'] === '', 'No. JO manual boleh belum diketahui.');
+remnantAssert($unidentified['material_owner'] === '', 'Pemilik bahan manual boleh belum diketahui.');
+remnantAssert($unidentified['material_type'] === '', 'Material manual boleh belum diketahui.');
+remnantAssert($unidentified['sheet_width_cm'] === 120.0 && $unidentified['sheet_height_cm'] === 240.0, 'Catatan manual tanpa identitas tetap memakai plat standar 120×240 cm.');
+
+/** Caption pencarian JO: nama dan alamat dicocokkan sebagai kata aman, bukan regex mentah dari operator. */
+$jobCandidate = [
+    'order_number' => 'JO-240-PMK',
+    'customer_name' => 'Budi Santoso',
+    'customer_address' => 'Jalan Raya Pamekasan',
+    'material_type' => 'Galvanis',
+    'ukuran_items' => json_encode(['items' => [
+        ['tebal' => 1.2, 'qty' => 2],
+        ['tebal' => 2.0, 'qty' => 1],
+    ]]),
+];
+remnantAssert(MaterialRemnantService::jobSearchMatches($jobCandidate, 'Budi Pamekasan'), 'Nama dan alamat yang cocok harus menemukan kandidat JO.');
+remnantAssert(!MaterialRemnantService::jobSearchMatches($jobCandidate, 'Budi Sampang'), 'Alamat berbeda tidak boleh menjadi kandidat JO.');
+$materialOptions = MaterialRemnantService::jobMaterialOptions($jobCandidate);
+remnantAssert(count($materialOptions) === 2, 'Dua ketebalan dalam satu JO harus tetap menjadi dua pilihan.');
+remnantAssert($materialOptions[0]['thickness_mm'] === 1.2 && $materialOptions[1]['thickness_mm'] === 2.0, 'Pilihan tebal JO tidak boleh mengambil satu baris saja.');
+
 remnantAssert(MaterialRemnantService::counter('246') === 246, 'Jumlah object/piercing XC harus menjadi integer aman.');
 remnantAssert(MaterialRemnantService::counter('-5') === 0, 'Counter XC tidak boleh negatif.');
 $controlHistory = MaterialRemnantService::controlHistory([

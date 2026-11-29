@@ -5,7 +5,19 @@ return [
     'DB_PASS' => 'change-me',
     'DB_NAME' => 'Dashboard_BCM',
     'JWT_SECRET' => 'change-me-long-random-secret',
+    // Caption: isi origin HTTPS resmi setelah skema dan dependensi passkey siap.
+    'JOB_PASSKEY_ORIGIN' => '',
+    // Caption: hanya akun dan kotak masuk terpilih ini yang dapat memakai pemulihan email.
+    'JOB_ADMIN_RECOVERY_USERNAME' => '',
+    'JOB_ADMIN_RECOVERY_EMAIL' => '',
+    'JOB_ADMIN_RECOVERY_SMTP_URL' => '',
+    'JOB_ADMIN_RECOVERY_SMTP_USERNAME' => '',
+    'JOB_ADMIN_RECOVERY_SMTP_PASSWORD' => '',
+    'JOB_ADMIN_RECOVERY_SMTP_FROM' => '',
     'SHOP_DB_NAME' => 'shop',
+    // Caption: token ini hanya mengizinkan sinkronisasi kalender Kerjo dari server lokal.
+    'JOB_HOLIDAY_TOKEN' => '',
+    'JOB_HOLIDAY_TOKEN_FILE' => '/home/barokah/.barokah-credentials/izin-cepat-job-holiday.token',
     'CASHFLOW_JOB_SYNC_KEY' => '',
     'WA_API_KEY' => '',
     'MITRA_IMAGE_API_KEY' => '',

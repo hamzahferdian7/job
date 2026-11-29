@@ -336,7 +336,8 @@ function tiktokFallbackCaption(array $job, array $speedMetadata = []): string
 {
     $m2 = number_format(tiktokJobTotalM2($job), 2, ',', '.');
     $material = tiktokMaterialText($job);
-    $speedLead = $speedMetadata ? TikTokProductionSpeed::captionLead($speedMetadata) . "\n\n" : '';
+    $speedLead = $speedMetadata ? TikTokProductionSpeed::captionLead($speedMetadata) : '';
+    if ($speedLead !== '') $speedLead .= "\n\n";
     return $speedLead
         . "Hasil laser cutting luas {$m2} m2, material {$material}.\n"
         . "Butuh cutting custom yang rapi dan presisi? Hubungi Barokah CNC Madura.\n\n"

@@ -42,6 +42,7 @@ enforceInternetAccess($pdo, $payload);
 if (empty($_FILES['file'])) jsonErr('File tidak ada');
 $f = $_FILES['file'];
 if ($f['error'] !== UPLOAD_ERR_OK) jsonErr('Upload error: ' . $f['error']);
+if ((int)($f['size'] ?? 0) <= 0 || (int)$f['size'] > 12 * 1024 * 1024) jsonErr('Ukuran gambar harus antara 1 byte dan 12 MB');
 
 // Validasi tipe file
 $allowedMime = ['image/jpeg','image/png','image/webp','image/gif'];
@@ -49,6 +50,8 @@ $finfo = finfo_open(FILEINFO_MIME_TYPE);
 $mime  = finfo_file($finfo, $f['tmp_name']);
 finfo_close($finfo);
 if (!in_array($mime, $allowedMime)) jsonErr('Tipe file tidak didukung: ' . $mime);
+$dimensions = @getimagesize($f['tmp_name']);
+if ($dimensions === false || (int)$dimensions[0] < 1 || (int)$dimensions[1] < 1 || (int)$dimensions[0] > 12000 || (int)$dimensions[1] > 12000) jsonErr('Dimensi gambar tidak valid');
 
 // Buat nama file unik
 $ext      = ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'][$mime];
@@ -58,6 +61,8 @@ $dest     = UPLOAD_DIR . $basename;
 if (!is_dir(UPLOAD_DIR)) mkdir(UPLOAD_DIR, 0775, true);
 if (!move_uploaded_file($f['tmp_name'], $dest)) jsonErr('Gagal menyimpan file', 500);
 @chmod($dest, 0644);
-jobStampImageTimestamp($dest, 'Referensi Job');
+// Caption draft Mal: hasil ukur disimpan bersih, sedangkan referensi umum tetap bertanggal.
+$isMalDraft = (string)($_POST['purpose'] ?? '') === 'mal-draft';
+if (!$isMalDraft) jobStampImageTimestamp($dest, 'Referensi Job');
 
 jsonOk(['url' => UPLOAD_URL . $basename, 'filename' => $basename]);

@@ -1,6 +1,7 @@
 <?php
 
 require_once dirname(__DIR__) . '/app/WhatsApp/DesignerDeliveryFallback.php';
+require_once dirname(__DIR__) . '/app/WhatsApp/GroupDeliveryFallback.php';
 
 /** Caption: assertion kontrak menampilkan penyebab yang spesifik saat urutan fallback berubah. */
 function fallbackAssert(bool $condition, string $message): void
@@ -28,6 +29,11 @@ fallbackAssert($adminFallback['mode'] === 'main_handoff', 'Admin offline harus m
 
 $groupTarget = draftDesignerNormalizeTarget('120363999999999@g.us');
 fallbackAssert($groupTarget === '120363999999999@g.us', 'ID grup Desainer BCM tidak boleh diubah menjadi nomor pribadi.');
+
+$rifkiGroupSessions = draftGroupSessionCandidates('rifki');
+fallbackAssert($rifkiGroupSessions === ['rifki', 'main'], 'Grup desain harus mencoba Rifki lalu WA Utama saja.');
+fallbackAssert(draftGroupSessionCandidates('main') === ['main'], 'WA Utama tidak boleh muncul dua kali sebagai fallback grup.');
+fallbackAssert(draftGroupSessionCandidates(null) === ['main'], 'Grup desain tanpa sesi sales harus memakai WA Utama.');
 
 $original = "ORDER DESAIN\nDetail ukuran lengkap";
 $handoffMessage = draftDesignerMessageForRoute($original, $toSales, 'JO-2026-001', 'Marnoto');

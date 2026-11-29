@@ -14,6 +14,7 @@ const assistantDashboard = fs.readFileSync(path.join(root, 'asisten', 'index.htm
 assert.match(requestsApi, /if \(\$status === 'PENDING'\) \$where\[\] = "sq\.status = 'PENAWARAN'"/);
 assert.match(requestsApi, /function requestSqConflictMessage[\s\S]{0,900}'DELETE'[\s\S]{0,300}'EXPIRED'[\s\S]{0,300}'DEAL'/);
 assert.match(requestsApi, /requestSqConflictMessage\([\s\S]{0,180}, 409\)/);
+assert.match(requestsApi, /QuotationMalReference::filterReferenceGallery\([\s\S]{0,180}\$row\['referensi_motif'\][\s\S]{0,180}\$row\['ukuran_items'\]/);
 
 // Caption perlindungan DP: penghapusan mengunci dan menolak SQ yang masih memiliki request pembayaran aktif.
 assert.match(quotationsApi, /if \(\$method === 'DELETE'\)[\s\S]{0,700}beginTransaction\(\)[\s\S]{0,600}FOR UPDATE/);

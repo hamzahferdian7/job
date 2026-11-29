@@ -46,7 +46,7 @@ assertDraftFormat(str_contains($message, 'Sales: Marnoto'), 'Sales harus tetap t
 assertDraftFormat(str_contains($message, "Catatan:\nCatatan umum"), 'Isi catatan harus dimulai pada baris di bawah label Catatan.');
 
 $caption = draftDesignReferenceCaption(2, 'JO-20260901-003');
-assertDraftFormat($caption === "Referensi 2 —\nJO-20260901-003", 'Caption referensi harus ringkas.');
+assertDraftFormat($caption === "Referensi 2\nJO-20260901-003", 'Caption referensi harus ringkas.');
 assertDraftFormat(!str_contains($caption, 'Gambar'), 'Kata Gambar harus dihapus dari caption referensi.');
 assertDraftFormat(!str_contains($caption, 'Sales:'), 'Sales harus dihapus dari caption referensi.');
 

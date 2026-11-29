@@ -10,8 +10,12 @@ const jobsApi = fs.readFileSync(path.join(root, 'japi', 'jobs.php'), 'utf8');
 const draftSender = fs.readFileSync(path.join(root, 'send-draft.php'), 'utf8');
 const waSettings = fs.readFileSync(path.join(root, 'wa-settings.php'), 'utf8');
 const fallbackService = fs.readFileSync(path.join(root, 'app', 'WhatsApp', 'DesignerDeliveryFallback.php'), 'utf8');
+const groupFallbackService = fs.readFileSync(path.join(root, 'app', 'WhatsApp', 'GroupDeliveryFallback.php'), 'utf8');
+const groupDeliveryService = fs.readFileSync(path.join(root, 'app', 'Design', 'DesignDraftDeliveryService.php'), 'utf8');
 const fallbackDocs = fs.readFileSync(path.join(root, 'docs', 'WHATSAPP-FALLBACK.md'), 'utf8');
 const agentMemory = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+const submitDesign = fs.readFileSync(path.join(root, 'submit-design.php'), 'utf8');
+const waSender = fs.readFileSync(path.join(root, 'db.php'), 'utf8');
 
 /**
  * Caption: mengambil isi fungsi UI secara terbatas agar tes dapat memastikan
@@ -46,11 +50,20 @@ assert.match(draftSender, /\$preferredSession = findWaSessionForSales\(\$pdo, \$
 assert.match(draftSender, /\$recipient\['mode'\] === 'joko' && !\$preferredSession/);
 assert.match(draftSender, /draftDesignerResolveDelivery\(/);
 assert.match(draftSender, /draftDesignerMessageForRoute\(/);
-assert.match(draftSender, /draftDesignerReferenceCaptionForRoute\(/);
+assert.match(draftSender, /DraftReferenceMedia::prepare\(/);
+assert.match(draftSender, /'caption'\s*=>\s*\$outgoingText/);
 assert.match(fallbackService, /'mode' => 'sales_handoff'[\s\S]{0,160}'session' => 'main'/);
 assert.match(fallbackService, /'mode' => 'main_handoff'[\s\S]{0,160}'target_number' => \$mainPhone/);
 assert.match(fallbackService, /mb_strimwidth\(\$text, 0, 72/);
 assert.match(fallbackService, /wa_main_phone_cached/);
+assert.match(groupFallbackService, /\[trim\(\(string\)\$ownerSession\), 'main'\]/);
+assert.match(groupDeliveryService, /'_session_candidates'\s*=>\s*\$sessionCandidates/);
+assert.match(groupDeliveryService, /draftGroupSessionCandidates\(\$preferredSession\)/);
+assert.match(submitDesign, /'_session_candidates'\s*=>\s*\$groupSessionCandidates/);
+assert.match(submitDesign, /draftGroupSessionCandidates\(\$sendSession \?: \$preferredSession\)/);
+assert.match(waSender, /function waExplicitSessionCandidates\(/);
+assert.match(waSender, /\$sessionCandidates \?: getWaSessionOrder\(\$preferredSession\)/);
+assert.match(waSender, /unset\(\$payload\['_session_candidates'\]\)/);
 assert.match(fallbackDocs, /sesi sales dan WA Utama sama-sama offline/);
 assert.match(agentMemory, /Kontrak fallback WA berbasis identitas wajib/);
 assert.match(dashboard, /id="waDesainerBcm"[\s\S]{0,500}testWaGroup\('bcm'\)/);

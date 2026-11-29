@@ -107,6 +107,7 @@
   const POLYGON_MIN_POINTS = 3;
   const POLYGON_MAX_POINTS = 24;
   const POLYGON_TOLERANCE_CM = 0.05;
+  const POLYGON_HISTORY_LIMIT = 50;
   const DEFAULT_POLYGON_POINTS_CM = Object.freeze([
     Object.freeze([0, 0]),
     Object.freeze([120, 0]),
@@ -121,6 +122,47 @@
       if (Array.isArray(point)) return [numberValue(point[0]), numberValue(point[1])];
       return [numberValue(point?.x), numberValue(point?.y)];
     });
+  }
+
+  /** Caption: snapshot JSON menyimpan seluruh geometri dan kunci ukur agar Undo tidak memulihkan bentuk setengah jadi. */
+  function polygonHistorySnapshot(item) {
+    return JSON.stringify(item && typeof item === 'object' ? item : {});
+  }
+
+  /** Caption: riwayat dibatasi agar koreksi panjang tetap aman pada perangkat kasir dan ponsel. */
+  function createPolygonHistory(limit = POLYGON_HISTORY_LIMIT) {
+    return {
+      undo: [],
+      redo: [],
+      limit: Math.max(1, Math.min(200, Math.floor(numberValue(limit)) || POLYGON_HISTORY_LIMIT)),
+    };
+  }
+
+  /** Caption: satu aksi dicatat hanya jika payload Polygon benar-benar berubah. */
+  function recordPolygonHistory(history, beforeSnapshot, item) {
+    if (!history || !Array.isArray(history.undo) || !Array.isArray(history.redo)) return false;
+    const before = String(beforeSnapshot || '');
+    const current = polygonHistorySnapshot(item);
+    if (!before || before === current) return false;
+    if (history.undo[history.undo.length - 1] !== before) history.undo.push(before);
+    const limit = Math.max(1, Math.floor(numberValue(history.limit)) || POLYGON_HISTORY_LIMIT);
+    if (history.undo.length > limit) history.undo.splice(0, history.undo.length - limit);
+    history.redo.splice(0);
+    return true;
+  }
+
+  /** Caption: Undo dan Redo memindahkan snapshot antartumpukan tanpa mengubah data baris sebelum tombol Simpan. */
+  function stepPolygonHistory(history, item, direction = 'undo') {
+    if (!history || !Array.isArray(history.undo) || !Array.isArray(history.redo)) return { changed: false, item };
+    const source = direction === 'redo' ? history.redo : history.undo;
+    const destination = direction === 'redo' ? history.undo : history.redo;
+    if (!source.length) return { changed: false, item };
+    const current = polygonHistorySnapshot(item);
+    const target = source.pop();
+    destination.push(current);
+    const limit = Math.max(1, Math.floor(numberValue(history.limit)) || POLYGON_HISTORY_LIMIT);
+    if (destination.length > limit) destination.splice(0, destination.length - limit);
+    return { changed: true, item: JSON.parse(target) };
   }
 
   /** Caption: salinan titik awal mencegah satu item Polygon ikut berubah saat item lain diedit. */
@@ -1096,14 +1138,15 @@
     return code.toUpperCase();
   }
 
-  /** Caption: input lapangan dibatasi maksimal satu angka desimal tanpa mengganggu proses mengetik. */
+  /** Caption: pemisah koma atau titik dipertahankan saat mengetik dan angka dibatasi satu desimal. */
   function stairInputValue(value) {
-    const cleaned = String(value ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
-    const dotIndex = cleaned.indexOf('.');
-    if (dotIndex < 0) return cleaned;
-    const whole = cleaned.slice(0, dotIndex) || '0';
-    const fraction = cleaned.slice(dotIndex + 1).replace(/\./g, '').slice(0, 1);
-    return `${whole}.${fraction}`;
+    const cleaned = String(value ?? '').replace(/[^0-9.,]/g, '');
+    const separatorIndex = cleaned.search(/[.,]/);
+    if (separatorIndex < 0) return cleaned;
+    const separator = cleaned[separatorIndex];
+    const whole = cleaned.slice(0, separatorIndex).replace(/[.,]/g, '') || '0';
+    const fraction = cleaned.slice(separatorIndex + 1).replace(/[.,]/g, '').slice(0, 1);
+    return `${whole}${separator}${fraction}`;
   }
 
   /** Caption: semua angka ukuran di layar memakai maksimal satu digit setelah koma. */
@@ -1111,6 +1154,11 @@
     const parsed = numberValue(value);
     if (!(parsed > 0)) return '';
     return String(Math.round(parsed * 10) / 10);
+  }
+
+  /** Caption: nilai awal input memakai koma Indonesia tanpa mengubah angka internal yang tetap numerik. */
+  function stairInputDisplayValue(value) {
+    return stairDisplayValue(value).replace('.', ',');
   }
 
   function roundStairInput(value) {
@@ -2934,7 +2982,7 @@ ${shapes}
         if (editable && inputHandler && editableFields.includes(field)) {
           const fieldLabel = stairFieldLabel(field);
           const sourceClass = manualFields.includes(field) || !(value > 0) ? 'is-manual' : 'is-auto';
-          return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(value))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
+          return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairInputDisplayValue(value))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
         }
         if (!(value > 0)) return '';
         const valueClass = manualFields.includes(field) ? 'stair-value-manual' : 'stair-value-auto';
@@ -3060,7 +3108,7 @@ ${shapes}
       if (editable && inputHandler && editableFields.includes(field)) {
         const fieldLabel = stairFieldLabel(field);
         const sourceClass = manualFields.includes(field) ? 'is-manual' : 'is-auto';
-        return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(inputProfile[`${field}Cm`]))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
+        return `<foreignObject class="stair-inline-control ${sourceClass}" data-stair-inline-holder="${field}" x="${decimal(x - 34)}" y="${decimal(y - 10)}" width="68" height="20"${transform ? ` transform="${transform}"` : ''}><div xmlns="http://www.w3.org/1999/xhtml" class="stair-inline-editor"><span>${fieldLabel}</span><input data-stair-detail-field="${field}" data-mobile-stair-field="${field}" type="text" inputmode="decimal" value="${xmlEscape(stairInputDisplayValue(inputProfile[`${field}Cm`]))}" placeholder="cm" aria-label="Ukuran ${fieldLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onchange="${inputHandler}('${field}',this.value)"/></div></foreignObject>`;
       }
       return `<text class="stair-measure-label stair-measure-${field}" x="${decimal(x)}" y="${decimal(y)}" text-anchor="middle"${transform ? ` transform="${transform}"` : ''}>${label}</text>`;
     };
@@ -3093,6 +3141,17 @@ ${shapes}
     const maxY = Math.max(...yValues);
     const widthCm = Math.max(maxX - minX, 1);
     const heightCm = Math.max(maxY - minY, 1);
+    const referencePoints = String(item?.polygon_measurement_mode || '').toLowerCase() === 'photo-diagonal'
+      ? ensurePolygonPhotoReferencePoints(item, rawPoints)
+      : [];
+    const photoWorldCornersCm = polygonPhotoDestinationCorners(referencePoints, rawPoints);
+    const fitPoints = photoWorldCornersCm.length === 4 ? [...rawPoints, ...photoWorldCornersCm] : rawPoints;
+    const fitMinX = Math.min(...fitPoints.map(point => point[0]));
+    const fitMinY = Math.min(...fitPoints.map(point => point[1]));
+    const fitMaxX = Math.max(...fitPoints.map(point => point[0]));
+    const fitMaxY = Math.max(...fitPoints.map(point => point[1]));
+    const fitWidthCm = Math.max(fitMaxX - fitMinX, 1);
+    const fitHeightCm = Math.max(fitMaxY - fitMinY, 1);
     const wide = options.layout === 'wide';
     const editable = Boolean(options.editable);
     const viewWidth = wide ? 1040 : 520;
@@ -3101,12 +3160,16 @@ ${shapes}
     const drawTop = wide ? (editable ? 36 : 58) : (editable ? 38 : 62);
     const drawWidth = wide ? 896 : 380;
     const drawHeight = wide ? (editable ? 488 : 430) : (editable ? 230 : 196);
-    const scale = Math.min(drawWidth / widthCm, drawHeight / heightCm);
-    const renderedWidth = widthCm * scale;
-    const renderedHeight = heightCm * scale;
-    const originX = drawLeft + ((drawWidth - renderedWidth) / 2);
-    const originY = drawTop + ((drawHeight - renderedHeight) / 2);
-    const screenPoints = rawPoints.map(([x, y]) => [originX + ((x - minX) * scale), originY + ((y - minY) * scale)]);
+    const scale = Math.min(drawWidth / fitWidthCm, drawHeight / fitHeightCm);
+    const renderedWidth = fitWidthCm * scale;
+    const renderedHeight = fitHeightCm * scale;
+    const fitOriginX = drawLeft + ((drawWidth - renderedWidth) / 2);
+    const fitOriginY = drawTop + ((drawHeight - renderedHeight) / 2);
+    const mapPoint = ([x, y]) => [fitOriginX + ((x - fitMinX) * scale), fitOriginY + ((y - fitMinY) * scale)];
+    const screenPoints = rawPoints.map(mapPoint);
+    const photoScreenCorners = photoWorldCornersCm.map(mapPoint);
+    const originX = fitOriginX + ((minX - fitMinX) * scale);
+    const originY = fitOriginY + ((minY - fitMinY) * scale);
     return {
       ...metrics,
       rawPointsCm: rawPoints,
@@ -3117,6 +3180,14 @@ ${shapes}
       maxY,
       widthCm,
       heightCm,
+      fitMinX,
+      fitMinY,
+      fitMaxX,
+      fitMaxY,
+      fitWidthCm,
+      fitHeightCm,
+      photoWorldCornersCm,
+      photoScreenCorners,
       scale,
       originX,
       originY,
@@ -3211,6 +3282,42 @@ ${shapes}
     return [...solved, 1];
   }
 
+  /** Caption: normal equation mencari perspektif umum saat jumlah titik foto lebih dari empat. */
+  function polygonProjectiveFitMatrix(source, destination) {
+    if (!Array.isArray(source) || !Array.isArray(destination) || source.length !== destination.length || source.length < 4) return null;
+    if (source.length === 4) return polygonProjectiveMatrix(source, destination);
+    const normal = Array.from({ length: 8 }, () => Array(9).fill(0));
+    const addEquation = (coefficients, target) => {
+      for (let row = 0; row < 8; row += 1) {
+        normal[row][8] += coefficients[row] * target;
+        for (let column = 0; column < 8; column += 1) normal[row][column] += coefficients[row] * coefficients[column];
+      }
+    };
+    for (let index = 0; index < source.length; index += 1) {
+      const [x, y] = source[index];
+      const [targetX, targetY] = destination[index];
+      if (![x, y, targetX, targetY].every(Number.isFinite)) return null;
+      addEquation([x, y, 1, 0, 0, 0, -x * targetX, -y * targetX], targetX);
+      addEquation([0, 0, 0, x, y, 1, -x * targetY, -y * targetY], targetY);
+    }
+    for (let column = 0; column < 8; column += 1) {
+      let pivot = column;
+      for (let row = column + 1; row < 8; row += 1) {
+        if (Math.abs(normal[row][column]) > Math.abs(normal[pivot][column])) pivot = row;
+      }
+      if (Math.abs(normal[pivot][column]) <= 1e-12) return null;
+      if (pivot !== column) [normal[pivot], normal[column]] = [normal[column], normal[pivot]];
+      const divisor = normal[column][column];
+      for (let entry = column; entry <= 8; entry += 1) normal[column][entry] /= divisor;
+      for (let row = 0; row < 8; row += 1) {
+        if (row === column) continue;
+        const factor = normal[row][column];
+        for (let entry = column; entry <= 8; entry += 1) normal[row][entry] -= factor * normal[column][entry];
+      }
+    }
+    return [...normal.map(row => row[8]), 1];
+  }
+
   /** Caption: proyeksi titik dipakai tes dan diagnostik untuk membuktikan setiap sudut tiba di koordinat tujuan. */
   function polygonMapProjectivePoint(matrix, point) {
     if (!Array.isArray(matrix) || matrix.length !== 9 || !Array.isArray(point)) return null;
@@ -3220,6 +3327,90 @@ ${shapes}
       ((matrix[0] * point[0]) + (matrix[1] * point[1]) + matrix[2]) / denominator,
       ((matrix[3] * point[0]) + (matrix[4] * point[1]) + matrix[5]) / denominator,
     ];
+  }
+
+  /** Caption: sudut foto penuh diproyeksikan untuk memberi ruang kanvas pada konteks di luar garis potong. */
+  function polygonPhotoDestinationCorners(referencePoints, destinationPoints) {
+    if (!Array.isArray(referencePoints) || !Array.isArray(destinationPoints)
+      || referencePoints.length !== destinationPoints.length || referencePoints.length < 3) return [];
+    const source = referencePoints.map(point => [numberValue(point?.[0]), numberValue(point?.[1])]);
+    const destination = destinationPoints.map(point => [numberValue(point?.[0]), numberValue(point?.[1])]);
+    const corners = [[0,0],[1,0],[1,1],[0,1]];
+    let mapped = [];
+    if (source.length === 3) {
+      const affine = polygonTriangleAffineMatrix(source, destination);
+      if (!affine) return [];
+      mapped = corners.map(([x,y]) => [
+        (affine[0] * x) + (affine[2] * y) + affine[4],
+        (affine[1] * x) + (affine[3] * y) + affine[5],
+      ]);
+    } else {
+      const projective = polygonProjectiveFitMatrix(source, destination);
+      if (!projective) return [];
+      mapped = corners.map(point => polygonMapProjectivePoint(projective, point));
+    }
+    return mapped.length === 4 && mapped.every(point => Array.isArray(point) && point.every(Number.isFinite)) ? mapped : [];
+  }
+
+  /** Caption: triangulasi Delaunay menutup seluruh bidang foto agar titik tambahan tetap mengoreksi tekstur tanpa crop. */
+  function polygonDelaunayTriangles(points) {
+    const source = Array.isArray(points) ? points.map(point => [numberValue(point?.[0]), numberValue(point?.[1])]) : [];
+    if (source.length < 3 || source.some(point => !point.every(Number.isFinite))) return [];
+    const xs = source.map(point => point[0]);
+    const ys = source.map(point => point[1]);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const span = Math.max(maxX - minX, maxY - minY, 1);
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    const extended = [
+      ...source,
+      [centerX - (24 * span), centerY - (2 * span)],
+      [centerX, centerY + (24 * span)],
+      [centerX + (24 * span), centerY - (2 * span)],
+    ];
+    const pointCount = source.length;
+    let triangles = [[pointCount, pointCount + 1, pointCount + 2]];
+    const circumcircle = triangle => {
+      const [a,b,c] = triangle.map(index => extended[index]);
+      const divisor = 2 * ((a[0] * (b[1] - c[1])) + (b[0] * (c[1] - a[1])) + (c[0] * (a[1] - b[1])));
+      if (Math.abs(divisor) <= 1e-10) return null;
+      const a2 = (a[0] * a[0]) + (a[1] * a[1]);
+      const b2 = (b[0] * b[0]) + (b[1] * b[1]);
+      const c2 = (c[0] * c[0]) + (c[1] * c[1]);
+      const x = ((a2 * (b[1] - c[1])) + (b2 * (c[1] - a[1])) + (c2 * (a[1] - b[1]))) / divisor;
+      const y = ((a2 * (c[0] - b[0])) + (b2 * (a[0] - c[0])) + (c2 * (b[0] - a[0]))) / divisor;
+      return { x, y, radiusSquared: ((x - a[0]) ** 2) + ((y - a[1]) ** 2) };
+    };
+    for (let pointIndex = 0; pointIndex < pointCount; pointIndex += 1) {
+      const point = extended[pointIndex];
+      const bad = [];
+      triangles.forEach((triangle,index) => {
+        const circle = circumcircle(triangle);
+        if (!circle) return;
+        const distanceSquared = ((point[0] - circle.x) ** 2) + ((point[1] - circle.y) ** 2);
+        if (distanceSquared <= circle.radiusSquared + 1e-7) bad.push(index);
+      });
+      const boundary = new Map();
+      bad.forEach(index => {
+        const triangle = triangles[index];
+        [[triangle[0],triangle[1]],[triangle[1],triangle[2]],[triangle[2],triangle[0]]].forEach(edge => {
+          const key = edge[0] < edge[1] ? `${edge[0]}:${edge[1]}` : `${edge[1]}:${edge[0]}`;
+          const current = boundary.get(key);
+          boundary.set(key, current ? { edge: current.edge, count: current.count + 1 } : { edge, count: 1 });
+        });
+      });
+      const badSet = new Set(bad);
+      triangles = triangles.filter((_,index) => !badSet.has(index));
+      boundary.forEach(({ edge, count }) => {
+        if (count !== 1) return;
+        const area = polygonSignedArea([extended[edge[0]], extended[edge[1]], point]);
+        if (Math.abs(area) > 1e-9) triangles.push([edge[0], edge[1], pointIndex]);
+      });
+    }
+    return triangles.filter(triangle => triangle.every(index => index < pointCount));
   }
 
   /** Caption: offset tepi paralel memberi overlap antialias yang merata tanpa mengubah matriks tekstur. */
@@ -3258,7 +3449,7 @@ ${shapes}
 
   let polygonReferenceSequence = 0;
 
-  /** Caption: empat titik memakai satu homografi CSS agar foto mengikuti perspektif tanpa garis sambungan diagonal. */
+  /** Caption: homografi empat titik membawa seluruh foto, bukan hanya isi garis potong, ke bidang produksi. */
   function polygonProjectiveReferenceSvg(imageUrl, referencePoints, layout, textureSize = 1024) {
     if (referencePoints.length !== 4 || layout.screenPoints.length !== 4) return '';
     const source = referencePoints.map(point => [point[0] * textureSize, point[1] * textureSize]);
@@ -3270,11 +3461,10 @@ ${shapes}
       0, 0, 1, 0,
       matrix[2], matrix[5], 0, matrix[8],
     ].map(value => Number(value.toFixed(12))).join(',');
-    const clipPoints = layout.screenPoints.map(point => `${decimal(point[0])}px ${decimal(point[1])}px`).join(',');
-    return `<foreignObject class="polygon-photo-reference polygon-photo-projective" x="0" y="0" width="${layout.viewWidth}" height="${layout.viewHeight}" aria-hidden="true"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-photo-projective-frame" style="width:${layout.viewWidth}px;height:${layout.viewHeight}px;clip-path:polygon(${clipPoints});-webkit-clip-path:polygon(${clipPoints})"><img class="polygon-photo-projective-image" src="${xmlEscape(imageUrl)}" alt="" draggable="false" width="${textureSize}" height="${textureSize}" style="transform:matrix3d(${matrix3d})"/></div></foreignObject>`;
+    return `<foreignObject class="polygon-photo-reference polygon-photo-reference-full polygon-photo-projective" data-photo-coverage="full" data-reference-role="adjusted-photo" x="0" y="0" width="${layout.viewWidth}" height="${layout.viewHeight}" aria-hidden="true"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-photo-projective-frame" style="width:${layout.viewWidth}px;height:${layout.viewHeight}px"><img class="polygon-photo-projective-image" src="${xmlEscape(imageUrl)}" alt="" draggable="false" width="${textureSize}" height="${textureSize}" style="transform:matrix3d(${matrix3d})"/></div></foreignObject>`;
   }
 
-  /** Caption: potongan tekstur membuat foto bergeser bersama setiap titik, termasuk pada bentuk cekung. */
+  /** Caption: mesh foto penuh menjaga konteks luar sambil membuat setiap titik bentuk bebas tetap tepat. */
   function polygonReferenceWarpSvg(item, layout) {
     const imageUrl = polygonReferenceImageUrl(item);
     if (!imageUrl || String(item?.polygon_measurement_mode || '').toLowerCase() !== 'photo-diagonal') return '';
@@ -3282,30 +3472,48 @@ ${shapes}
     if (referencePoints.length !== layout.screenPoints.length) return '';
     const projectiveReference = polygonProjectiveReferenceSvg(imageUrl, referencePoints, layout);
     if (projectiveReference) return projectiveReference;
-    const triangles = polygonTextureTriangles(referencePoints);
+    const textureSize = 1024;
+    const photoCorners = polygonPhotoDestinationCorners(referencePoints, layout.screenPoints);
+    if (photoCorners.length !== 4) return '';
+    const sourceNodes = [];
+    const destinationNodes = [];
+    const upsertNode = (source, destination, exact = false) => {
+      const existing = sourceNodes.findIndex(point => Math.hypot(point[0] - source[0], point[1] - source[1]) <= 1e-7);
+      if (existing >= 0) {
+        if (exact) destinationNodes[existing] = [...destination];
+        return existing;
+      }
+      sourceNodes.push([...source]);
+      destinationNodes.push([...destination]);
+      return sourceNodes.length - 1;
+    };
+    [[0,0],[textureSize,0],[textureSize,textureSize],[0,textureSize]].forEach((point,index) => upsertNode(point, photoCorners[index]));
+    referencePoints.forEach((point,index) => upsertNode(
+      [point[0] * textureSize, point[1] * textureSize],
+      layout.screenPoints[index],
+      true,
+    ));
+    const triangles = polygonDelaunayTriangles(sourceNodes);
     if (!triangles.length) return '';
     polygonReferenceSequence += 1;
     const prefix = `polygon-photo-${polygonReferenceSequence}`;
     const clips = [];
     const images = [];
-    const textureSize = 1024;
-    const outlineClipId = `${prefix}-outline`;
-    clips.push(`<clipPath id="${outlineClipId}" clipPathUnits="userSpaceOnUse"><polygon points="${layout.screenPoints.map(point => `${decimal(point[0])},${decimal(point[1])}`).join(' ')}"/></clipPath>`);
     triangles.forEach((indices, triangleIndex) => {
       // Bidang tekstur besar mencegah browser meraster foto menjadi satu piksel sebelum matriks diterapkan.
-      const source = indices.map(index => [referencePoints[index][0] * textureSize, referencePoints[index][1] * textureSize]);
-      const destination = indices.map(index => layout.screenPoints[index]);
+      const source = indices.map(index => sourceNodes[index]);
+      const destination = indices.map(index => destinationNodes[index]);
       const matrix = polygonTriangleAffineMatrix(source, destination);
       if (!matrix) return;
       const clipId = `${prefix}-${triangleIndex}`;
-      // Sedikit overlap menutup celah antialias antarpotongan; outline utama tetap mencegah tekstur bocor keluar bentuk.
+      // Sedikit overlap menutup celah antialias tanpa memotong konteks foto di luar Polygon.
       const expandedDestination = polygonExpandedClip(destination, .8);
       clips.push(`<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><polygon points="${expandedDestination.map(point => `${decimal(point[0])},${decimal(point[1])}`).join(' ')}"/></clipPath>`);
       // Clip berada pada koordinat tujuan; matriks hanya mengubah tekstur di dalamnya agar tidak tertransformasi dua kali.
       images.push(`<g class="polygon-photo-reference-piece" clip-path="url(#${clipId})"><image class="polygon-photo-reference-image" href="${xmlEscape(imageUrl)}" x="0" y="0" width="${textureSize}" height="${textureSize}" preserveAspectRatio="none" transform="matrix(${matrix.map(decimal).join(' ')})"/></g>`);
     });
     if (!images.length) return '';
-    return `<g class="polygon-photo-reference" aria-hidden="true"><defs>${clips.join('')}</defs><g class="polygon-photo-reference-outline" clip-path="url(#${outlineClipId})">${images.join('')}</g></g>`;
+    return `<g class="polygon-photo-reference polygon-photo-reference-full polygon-photo-reference-mesh" data-photo-coverage="full" data-reference-role="adjusted-photo" aria-hidden="true"><defs>${clips.join('')}</defs>${images.join('')}</g>`;
   }
 
   /** Caption: angka sisi hanya dibuka pada garis terpilih agar bidang Polygon tidak tertutup banyak kotak input. */
@@ -3326,9 +3534,7 @@ ${shapes}
       ? selectedSideCandidate
       : -1;
     const inputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.inputHandler || '')) ? String(options.inputHandler) : '';
-    const liveInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.liveInputHandler || '')) ? String(options.liveInputHandler) : '';
     const distanceInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.distanceInputHandler || '')) ? String(options.distanceInputHandler) : '';
-    const distanceLiveInputHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.distanceLiveInputHandler || '')) ? String(options.distanceLiveInputHandler) : '';
     const pointHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.pointHandler || '')) ? String(options.pointHandler) : '';
     const pointKeyboardHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.pointKeyboardHandler || '')) ? String(options.pointKeyboardHandler) : '';
     const sideHandler = /^[A-Za-z_$][\w$]*$/.test(String(options.sideHandler || '')) ? String(options.sideHandler) : '';
@@ -3366,7 +3572,7 @@ ${shapes}
       const controlWidth = layout.wide ? 96 : 112;
       const controlHeight = layout.wide ? 50 : 84;
       const inlineInput = showInlineInput
-        ? `<foreignObject class="polygon-distance-control is-active ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance-control="${constraint.from}:${constraint.to}" x="${decimal(midpoint[0] - (controlWidth / 2))}" y="${decimal(midpoint[1] - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1])})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-distance-editor"><span>${pairLabel}</span><input data-polygon-distance-input="${constraint.from}:${constraint.to}" data-polygon-distance-original="${xmlEscape(stairDisplayValue(constraint.length))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(constraint.length))}" aria-label="Jarak titik ${pairLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)${distanceLiveInputHandler ? `;${distanceLiveInputHandler}(${constraint.from},${constraint.to},this.value)` : ''}" onchange="${distanceInputHandler}(${constraint.from},${constraint.to},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`
+        ? `<foreignObject class="polygon-distance-control is-active ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance-control="${constraint.from}:${constraint.to}" x="${decimal(midpoint[0] - (controlWidth / 2))}" y="${decimal(midpoint[1] - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1])})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-distance-editor"><span>${pairLabel}</span><input data-polygon-distance-input="${constraint.from}:${constraint.to}" data-polygon-distance-original="${xmlEscape(stairInputDisplayValue(constraint.length))}" type="text" inputmode="decimal" value="${xmlEscape(stairInputDisplayValue(constraint.length))}" aria-label="Jarak titik ${pairLabel} dalam sentimeter, tekan Enter untuk menerapkan" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onblur="this.value=this.dataset.polygonDistanceOriginal" onkeydown="if(event.key==='Enter'){event.preventDefault();${distanceInputHandler}(${constraint.from},${constraint.to},this.value)}"/><em>cm</em></div></foreignObject>`
         : '';
       return `<g class="polygon-distance-constraint ${selected ? 'is-selected' : ''} ${constraint.locked ? 'is-locked' : ''}" data-polygon-distance="${constraint.from}:${constraint.to}"><line class="polygon-distance-guide" x1="${decimal(first[0])}" y1="${decimal(first[1])}" x2="${decimal(second[0])}" y2="${decimal(second[1])}"/>${showLabel ? `<text class="polygon-distance-label" x="${decimal(midpoint[0])}" y="${decimal(midpoint[1] - 7)}" text-anchor="middle" transform="rotate(${decimal(angle)} ${decimal(midpoint[0])} ${decimal(midpoint[1] - 7)})">${xmlEscape(label)}</text>` : ''}${inlineInput}</g>`;
     }).join('');
@@ -3419,7 +3625,7 @@ ${shapes}
         return `<text class="polygon-side-label${locked ? ' is-locked' : ''}" x="${decimal(labelX)}" y="${decimal(labelY)}" text-anchor="middle" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})">${locked ? 'KUNCI ' : ''}${sideLabel} ${xmlEscape(stairDisplayValue(lengthCm))} cm</text>`;
       }
       if (index !== selectedSide) return '';
-      return `<foreignObject class="polygon-side-control is-active ${locked ? 'is-locked' : ''}" data-polygon-side="${index}" data-polygon-side-locked="${locked ? '1' : '0'}" x="${decimal(labelX - (controlWidth / 2))}" y="${decimal(labelY - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-side-editor"><span>${sideLabel}</span><input data-polygon-side-input="${index}" data-polygon-side-original="${xmlEscape(stairDisplayValue(lengthCm))}" type="text" inputmode="decimal" value="${xmlEscape(stairDisplayValue(lengthCm))}" aria-label="Panjang sisi ${sideLabel} dalam sentimeter" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)${liveInputHandler ? `;${liveInputHandler}(${index},this.value)` : ''}" onchange="${inputHandler}(${index},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"/><em>cm</em></div></foreignObject>`;
+      return `<foreignObject class="polygon-side-control is-active ${locked ? 'is-locked' : ''}" data-polygon-side="${index}" data-polygon-side-locked="${locked ? '1' : '0'}" x="${decimal(labelX - (controlWidth / 2))}" y="${decimal(labelY - (controlHeight / 2))}" width="${controlWidth}" height="${controlHeight}" transform="rotate(${decimal(textAngle)} ${decimal(labelX)} ${decimal(labelY)})"><div xmlns="http://www.w3.org/1999/xhtml" class="polygon-side-editor"><span>${sideLabel}</span><input data-polygon-side-input="${index}" data-polygon-side-original="${xmlEscape(stairInputDisplayValue(lengthCm))}" type="text" inputmode="decimal" value="${xmlEscape(stairInputDisplayValue(lengthCm))}" aria-label="Panjang sisi ${sideLabel} dalam sentimeter, tekan Enter untuk menerapkan" onfocus="this.select()" oninput="this.value=VectorDesign.stairInputValue(this.value)" onblur="this.value=this.dataset.polygonSideOriginal" onkeydown="if(event.key==='Enter'){event.preventDefault();${inputHandler}(${index},this.value)}"/><em>cm</em></div></foreignObject>`;
     }).join('');
     const sideHitTargets = editable && sideHandler
       ? layout.screenPoints.map((point, index) => {
@@ -3445,9 +3651,15 @@ ${shapes}
     const billingWidth = (layout.maxX - layout.minX) * layout.scale;
     const billingHeight = (layout.maxY - layout.minY) * layout.scale;
     const referenceWarp = polygonReferenceWarpSvg(item, layout);
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="polygon-design-svg" viewBox="0 0 ${layout.viewWidth} ${layout.viewHeight}" role="${editable ? 'group' : 'img'}" aria-label="${editable ? 'Editor ' : ''}Polygon ${layout.screenPoints.length} titik" data-polygon-view-width="${layout.viewWidth}" data-polygon-view-height="${layout.viewHeight}" data-polygon-min-x="${decimal(layout.minX)}" data-polygon-min-y="${decimal(layout.minY)}" data-polygon-origin-x="${decimal(layout.originX)}" data-polygon-origin-y="${decimal(layout.originY)}" data-polygon-scale="${decimal(layout.scale)}">
-      ${editable ? '' : `<text class="polygon-reference-title" x="${decimal(layout.viewWidth / 2)}" y="20" text-anchor="middle">Polygon bebas • ${layout.screenPoints.length} titik</text>`}
+    const hasPhotoReference = Boolean(referenceWarp);
+    /** Caption: watermark ditempatkan setelah foto agar status referensi terlihat tanpa menutupi garis produksi. */
+    const referenceTitle = hasPhotoReference
+      ? `<g class="polygon-reference-label" aria-hidden="true"><rect class="polygon-reference-label-backdrop" x="${decimal((layout.viewWidth / 2) - 44)}" y="4" width="88" height="21" rx="2"/><text class="polygon-reference-title is-photo-reference" x="${decimal(layout.viewWidth / 2)}" y="19" text-anchor="middle">REFERENSI</text></g>`
+      : (editable ? '' : `<text class="polygon-reference-title" x="${decimal(layout.viewWidth / 2)}" y="20" text-anchor="middle">Polygon bebas • ${layout.screenPoints.length} titik</text>`);
+    const ariaLabel = `${editable ? 'Editor ' : ''}Polygon ${layout.screenPoints.length} titik${hasPhotoReference ? ' dengan foto referensi' : ''}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="polygon-design-svg" viewBox="0 0 ${layout.viewWidth} ${layout.viewHeight}" role="${editable ? 'group' : 'img'}" aria-label="${ariaLabel}" data-polygon-view-width="${layout.viewWidth}" data-polygon-view-height="${layout.viewHeight}" data-polygon-min-x="${decimal(layout.minX)}" data-polygon-min-y="${decimal(layout.minY)}" data-polygon-origin-x="${decimal(layout.originX)}" data-polygon-origin-y="${decimal(layout.originY)}" data-polygon-scale="${decimal(layout.scale)}">
       ${referenceWarp}
+      ${referenceTitle}
       <rect class="polygon-billing-box" x="${decimal(layout.originX)}" y="${decimal(layout.originY)}" width="${decimal(billingWidth)}" height="${decimal(billingHeight)}"/>
       <path class="polygon-cut-path" data-polygon-cut-path d="${path}"/>
       ${lockedSideGuides}
@@ -3745,6 +3957,7 @@ ${shapes}
     DXF_MAX_COLUMN_HEIGHT_RATIO,
     numberValue,
     stairInputValue,
+    stairInputDisplayValue,
     stairDisplayValue,
     stairFieldLabel,
     stairMeasurementMethod,
@@ -3756,9 +3969,14 @@ ${shapes}
     POLYGON_MIN_POINTS,
     POLYGON_MAX_POINTS,
     POLYGON_TOLERANCE_CM,
+    POLYGON_HISTORY_LIMIT,
     DEFAULT_POLYGON_POINTS_CM,
     defaultPolygonPoints,
     polygonRawPoints,
+    polygonHistorySnapshot,
+    createPolygonHistory,
+    recordPolygonHistory,
+    stepPolygonHistory,
     polygonSideConstraints,
     persistPolygonSideConstraints,
     polygonDistanceConstraints,
@@ -3841,9 +4059,12 @@ ${shapes}
     stairPreviewSvg,
     polygonPreviewLayout,
     polygonTextureTriangles,
+    polygonDelaunayTriangles,
     polygonTriangleAffineMatrix,
     polygonProjectiveMatrix,
+    polygonProjectiveFitMatrix,
     polygonMapProjectivePoint,
+    polygonPhotoDestinationCorners,
     polygonPreviewSvg,
     POLYGON_VIEWPORT_MIN_ZOOM,
     POLYGON_VIEWPORT_MAX_ZOOM,

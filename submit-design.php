@@ -2,6 +2,10 @@
 ob_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/design-image-lib.php';
+require_once __DIR__ . '/app/WhatsApp/GroupDeliveryFallback.php';
+require_once __DIR__ . '/app/Design/DesignWorkflowRepository.php';
+
+use App\Design\DesignWorkflowRepository;
 /**
  * Submit design (JPG + SVG) from designer
  * POST /submit-design.php
@@ -107,6 +111,8 @@ try {
 }
 enforceInternetAccess($pdo, $payload);
 designImageEnsureColumns($pdo);
+$designWorkflow = new DesignWorkflowRepository($pdo);
+$designWorkflow->ensureSchema();
 
 $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status IN ('PROSES_DESAIN','REVIEW_DESAIN','SVG_TO_DXF')");
 $stmt->execute([$jobOrderId]);
@@ -116,6 +122,9 @@ if (!$job) jsonErr('Order tidak ditemukan atau status tidak sesuai (harus PROSES
 $salesName = trim((string)($job['sales_name'] ?? ''));
 $salesLabel = $salesName !== '' ? $salesName : '-';
 $preferredSession = findWaSessionForSales($pdo, $salesName);
+// Caption: jika sesi sales bukan anggota grup desain, hanya WA Utama yang boleh
+// mengambil alih, bukan sesi sales lain yang tidak menangani nota ini.
+$groupSessionCandidates = draftGroupSessionCandidates($preferredSession);
 
 // Hitung revision number
 $rStmt = $pdo->prepare("SELECT COUNT(*) FROM DesignSubmissions WHERE job_order_id = ? AND notes NOT LIKE 'REVISI:%'");
@@ -182,14 +191,35 @@ if (@file_put_contents($svgFpath, $svgContent) !== false) {
     $svgPath = '/designs/submissions/' . $svgFname;
 }
 
-// Insert submission
-$ins = $pdo->prepare(
-    "INSERT INTO DesignSubmissions (job_order_id, designer_id, revision_num, jpg_path, jpg_clean_path, jpg_render_meta, svg_path, notes, wa_sent)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)"
-);
-$ins->execute([$jobOrderId, $designerId, $revNum, $jpgPath, $jpgCleanPath, $jpgMetaJson, $svgPath, $notes]);
-$submissionId = (int)$pdo->lastInsertId();
+// Caption notifikasi: submission dan antrean popup disahkan bersama agar desain baru tidak pernah terlewat.
+try {
+    $pdo->beginTransaction();
+    $ins = $pdo->prepare(
+        "INSERT INTO DesignSubmissions (job_order_id, designer_id, revision_num, jpg_path, jpg_clean_path, jpg_render_meta, svg_path, notes, wa_sent)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)"
+    );
+    $ins->execute([$jobOrderId, $designerId, $revNum, $jpgPath, $jpgCleanPath, $jpgMetaJson, $svgPath, $notes]);
+    $submissionId = (int)$pdo->lastInsertId();
+    $noticeId = $designWorkflow->createSubmissionNotice(
+        $submissionId,
+        $jobOrderId,
+        $salesName,
+        (string)$job['status']
+    );
+    $pdo->commit();
+} catch (Throwable $error) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    jsonErr('Gagal menyimpan desain dan notifikasi: ' . $error->getMessage(), 500);
+}
 // Note: foto_approved tidak di-update di sini — hanya saat status berubah ke SVG_TO_DXF (konsumen setujui)
+
+if ($noticeId > 0) {
+    notifySSE('design_submission_created', [
+        'notice_id' => $noticeId,
+        'submission_id' => $submissionId,
+        'job_id' => $jobOrderId,
+    ]);
+}
 
 // Send JPG + SVG to WA design group
 // WA bot harus fetch via localhost — tidak bisa akses URL HTTPS publik
@@ -214,7 +244,7 @@ if ($WA_GROUP_DESAIN && $WA_BOT_URL) {
             'number'   => $WA_GROUP_DESAIN,
             'mediaUrl' => $jpgUrl,
             'caption'  => $caption,
-            '_strict_session' => true,
+            '_session_candidates' => $groupSessionCandidates,
         ], 'Submit desain ' . $job['order_number'], $preferredSession);
         if (!empty($r['session'])) $sendSession = $r['session'];
         $waSent = ($r['ok'] ?? false) || ($r['buffered'] ?? false);
@@ -228,7 +258,7 @@ if ($WA_GROUP_DESAIN && $WA_BOT_URL) {
             'filename'       => $svgFname,
             'sendAsDocument' => true,
             'caption'        => "{$job['customer_name']} - {$job['order_number']}\nSales: {$salesLabel}",
-            '_strict_session' => true,
+            '_session_candidates' => draftGroupSessionCandidates($sendSession ?: $preferredSession),
         ], 'SVG file ' . $job['order_number'], $sendSession);
     }
     if ($waSent) {

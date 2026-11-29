@@ -287,7 +287,7 @@
   async function renderSettings() {
     const container = root.document?.getElementById('settingsContent');
     if (!container) return;
-    container.innerHTML = '<div class="announcement-loading">Memuat jadwal pengumuman...</div>';
+    root.BcmSettingsSkeleton?.render(container, { variant: 'cards', label: 'Memuat jadwal pengumuman' });
     try {
       await reload();
       renderSettingsFromState();

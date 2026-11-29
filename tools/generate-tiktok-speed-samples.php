@@ -9,12 +9,14 @@ require_once dirname(__DIR__) . '/japi/buffer.php';
  */
 function sampleCliOptions(array $argv): array
 {
-    $options = ['limit' => 3, 'queue_id' => 0, 'send_wa' => '', 'confirm_real_send' => false];
+    $options = ['limit' => 3, 'queue_id' => 0, 'audio_path' => '', 'send_wa' => '', 'confirm_real_send' => false];
     foreach (array_slice($argv, 1) as $arg) {
         if (str_starts_with($arg, '--limit=')) {
             $options['limit'] = max(1, min(10, (int)substr($arg, 8)));
         } elseif (str_starts_with($arg, '--queue-id=')) {
             $options['queue_id'] = max(0, (int)substr($arg, 11));
+        } elseif (str_starts_with($arg, '--audio-path=')) {
+            $options['audio_path'] = trim(substr($arg, 13));
         } elseif (str_starts_with($arg, '--send-wa=')) {
             $options['send_wa'] = preg_replace('/\D+/', '', substr($arg, 10)) ?: '';
         } elseif ($arg === '--confirm-real-send') {
@@ -71,6 +73,11 @@ if ($options['send_wa'] !== '' && !$options['confirm_real_send']) {
 
 $pdo = getDB();
 $cfg = bfReadConfig($pdo);
+if ($options['audio_path'] !== '') {
+    // Caption sampel: override hanya hidup pada proses ini dan tidak mengubah pengaturan musik produksi.
+    $cfg['tiktok_music_audio_mode'] = 'fixed';
+    $cfg['tiktok_music_audio_path'] = bfNormalizeAudioPublicPath((string)$options['audio_path']);
+}
 $queueIds = (int)$options['queue_id'] > 0
     ? [(int)$options['queue_id']]
     : sampleLatestQueueIds($pdo, (int)$options['limit']);
@@ -93,7 +100,9 @@ foreach ($queueIds as $queueId) {
         $imageUrl = bfWatermarkImageUrl($imageUrl, $cfg);
         $speed = bfTikTokProductionSpeed($pdo, $item);
         $storyStages = bfTikTokStoryStages($item, $imageUrl, $cfg);
-        $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $cfg, $speed, $storyStages);
+        $renderCfg = $cfg;
+        $renderCfg['tiktok_render_order_number'] = (string)($item['order_number'] ?? '');
+        $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, $speed, $storyStages);
         $caption = tiktokFallbackCaption($item, $speed);
         $orderNumber = (string)($item['order_number'] ?? ('queue-' . $queueId));
 
@@ -110,6 +119,7 @@ foreach ($queueIds as $queueId) {
             'speed' => $speed,
             'video_url' => $videoUrl,
             'video_path' => bfPublicUrlToLocalPath($videoUrl),
+            'render' => $GLOBALS['bf_tiktok_last_render_summary'] ?? null,
             'caption' => $caption,
             'wa' => $send,
         ];

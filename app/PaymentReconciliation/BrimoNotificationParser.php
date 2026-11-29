@@ -18,15 +18,26 @@ final class BrimoNotificationParser
         $providedAmount = (float)($input['amount'] ?? 0);
         $creditTypes = ['CR', 'CREDIT', 'MASUK'];
         $debitTypes = ['DB', 'DEBIT', 'KELUAR'];
+        $detectedAmount = $providedAmount > 0 ? $providedAmount : WebhookInput::amountFromText($rawText);
 
         // Caption setor tunai: dana milik pemilik rekening tidak boleh dianggap transfer pelanggan walau payload menandainya sebagai kredit.
         if (preg_match('/\b(?:setor(?:an)?\s+tunai|cash\s+deposit)\b/iu', $rawText) === 1) {
-            $amount = $providedAmount > 0 ? $providedAmount : WebhookInput::amountFromText($rawText);
-            return $this->cashDeposit($amount);
+            return $this->cashDeposit($detectedAmount);
+        }
+
+        // Caption pengeluaran: Top Up DANA bukan pembayaran pelanggan walau notifikasi membawa nominal kredit.
+        if (preg_match('/\btransaksi\s+top\s*up\s+dana\b/iu', $rawText) === 1) {
+            return $this->ignored('DB', 'REGEX', 1.0, 'Top Up DANA adalah pengeluaran pemilik rekening; tidak masuk pencocokan pelanggan.', $detectedAmount);
+        }
+
+        // Caption rekening sendiri: pola "Transfer dari ...rekening listener" adalah dana keluar menuju rekening lain.
+        $listenerLast4 = preg_replace('/\D+/', '', (string)($input['listener_bank_account_last4'] ?? ''));
+        if (strlen($listenerLast4) === 4 && $this->isOwnAccountOutgoingTransfer($rawText, $listenerLast4)) {
+            return $this->ignored('DB', 'REGEX', 1.0, 'Transfer keluar dari rekening listener sendiri; tidak masuk pencocokan pelanggan.', $detectedAmount);
         }
 
         if (in_array($providedType, $debitTypes, true)) {
-            return $this->ignored('DB', 'PAYLOAD', 1.0, 'Payload menyatakan transaksi keluar/debit.');
+            return $this->ignored('DB', 'PAYLOAD', 1.0, 'Payload menyatakan transaksi keluar/debit.', $detectedAmount);
         }
         if (in_array($providedType, $creditTypes, true) && $providedAmount > 0) {
             return $this->credit($providedAmount, 'PAYLOAD', 1.0, 'Nominal dan arah kredit tersedia pada payload.');
@@ -41,35 +52,51 @@ final class BrimoNotificationParser
             $rawText
         ) === 1;
         if ($hasDebitSignal && !$hasCreditSignal) {
-            return $this->ignored('DB', 'REGEX', 0.98, 'Teks notifikasi menunjukkan transaksi keluar/debit.');
+            return $this->ignored('DB', 'REGEX', 0.98, 'Teks notifikasi menunjukkan transaksi keluar/debit.', $detectedAmount);
         }
 
-        $amount = $providedAmount > 0 ? $providedAmount : WebhookInput::amountFromText($rawText);
+        $amount = $detectedAmount;
         $creditKnown = in_array($providedType, $creditTypes, true) || $hasCreditSignal;
         if ($creditKnown && $amount > 0) {
             return $this->credit($amount, 'REGEX', 0.98, 'Arah kredit dan nominal ditemukan oleh parser lokal.');
         }
 
         $aiResult = $fallback ? $fallback($rawText) : $this->openRouter($rawText);
-        return $this->normalizeAiResult($aiResult);
+        return $this->normalizeAiResult($aiResult, $detectedAmount);
     }
 
-    private function normalizeAiResult(array $result): array
+    private function normalizeAiResult(array $result, float $detectedAmount = 0.0): array
     {
         if (!empty($result['error'])) {
-            return $this->ignored('CR', 'FAILED', 0.0, (string)$result['error']);
+            return $this->ignored('CR', 'FAILED', 0.0, (string)$result['error'], $detectedAmount);
         }
         $confidence = max(0.0, min(1.0, (float)($result['confidence'] ?? 0)));
         $amount = WebhookInput::amount($result['amount'] ?? null);
+        $auditAmount = $amount > 0 ? $amount : $detectedAmount;
         $isCredit = filter_var($result['is_credit'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $reason = mb_substr(trim((string)($result['reason'] ?? '')), 0, 300);
         if (!$isCredit) {
-            return $this->ignored('DB', 'AI', $confidence, $reason ?: 'AI menilai notifikasi bukan dana masuk.');
+            return $this->ignored('DB', 'AI', $confidence, $reason ?: 'AI menilai notifikasi bukan dana masuk.', $auditAmount);
         }
         if ($amount <= 0 || $confidence < self::MIN_AI_CONFIDENCE) {
-            return $this->ignored('CR', 'FAILED', $confidence, $reason ?: 'Hasil AI belum cukup yakin untuk rekonsiliasi.');
+            return $this->ignored('CR', 'FAILED', $confidence, $reason ?: 'Hasil AI belum cukup yakin untuk rekonsiliasi.', $auditAmount);
         }
         return $this->credit($amount, 'AI', $confidence, $reason ?: 'Nominal dan arah kredit disimpulkan oleh AI.');
+    }
+
+    /** Caption arah dana: hanya pola sumber rekening sendiri yang dianggap keluar; rekening tujuan tidak digunakan. */
+    private function isOwnAccountOutgoingTransfer(string $rawText, string $listenerLast4): bool
+    {
+        if (preg_match(
+            '/\btransfer\s+dari\s+([x*0-9\s.\-]{4,48})\s+dengan\s+nomor\s+rekening\s+tujuan\b/iu',
+            $rawText,
+            $matches
+        ) !== 1) {
+            return false;
+        }
+
+        $sourceDigits = preg_replace('/\D+/', '', (string)($matches[1] ?? ''));
+        return $sourceDigits !== '' && str_ends_with($sourceDigits, $listenerLast4);
     }
 
     /** Caption privasi: deretan digit panjang disamarkan sebelum teks dikirim ke penyedia AI. */
@@ -151,12 +178,13 @@ final class BrimoNotificationParser
         ];
     }
 
-    private function ignored(string $type, string $method, float $confidence, string $note): array
+    /** Caption audit: status diabaikan memblokir pencocokan, sedangkan nominal tetap tersedia untuk pemeriksaan manusia. */
+    private function ignored(string $type, string $method, float $confidence, string $note, float $amount = 0.0): array
     {
         return [
             'is_credit' => false,
             'transaction_type' => $type === 'DB' ? 'DB' : 'CR',
-            'amount' => 0.0,
+            'amount' => max(0.0, $amount),
             'parse_method' => $method,
             'parse_confidence' => $confidence,
             'parse_note' => mb_substr($note, 0, 500),

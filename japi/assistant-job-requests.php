@@ -9,6 +9,9 @@
  * PUT  /japi/assistant-job-requests.php?id=X&action=approve
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/Order/QuotationMalReference.php';
+
+use App\Order\QuotationMalReference;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -407,7 +410,10 @@ if ($method === 'PUT') {
             $dpAmount,
             $isPaid,
             $row['sq_notes'] ?? null,
-            $row['referensi_motif'] ?? null,
+            QuotationMalReference::filterReferenceGallery(
+                $row['referensi_motif'] ?? null,
+                $row['ukuran_items'] ?? null
+            ),
             $now, $now,
         ]);
         $jobId = (int)$pdo->lastInsertId();

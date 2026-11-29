@@ -63,6 +63,8 @@ require_once __DIR__ . '/app/Order/PaymentSettlement.php';
 require_once __DIR__ . '/app/Integration/JobIntegrationOutbox.php';
 // Caption: penyimpanan idempotensi melindungi mutasi Nota dari retry/klik ganda.
 require_once __DIR__ . '/app/Http/MutationIdempotencyStore.php';
+// Caption pemisahan: kanal WA hanya membaca motif asli, bukan foto kerja +Mal.
+require_once __DIR__ . '/app/Order/QuotationMalReference.php';
 
 /**
  * Caption performa: endpoint baca berfrekuensi tinggi boleh melewati pemeriksaan
@@ -1809,11 +1811,24 @@ function isWaPermanentTargetError(string $message): bool {
     return (bool)preg_match('/Nomor WhatsApp tidak (ditemukan|valid)|Gunakan nomor WhatsApp langsung|bukan LID|Number and (message|mediaUrl) are required/i', $message);
 }
 
+/**
+ * Caption: kandidat eksplisit membatasi fallback grup internal agar tidak
+ * bergeser dari sesi pemilik ke sales lain yang tidak bertanggung jawab.
+ */
+function waExplicitSessionCandidates($candidates): array {
+    if (!is_array($candidates)) return [];
+    $sessions = array_map(static fn($session): string => trim((string)$session), $candidates);
+    return array_values(array_unique(array_filter($sessions, static fn(string $session): bool => $session !== '')));
+}
+
 function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
     $payloadPreferred = $payload['_preferred_session'] ?? null;
     if (!$preferredSession && $payloadPreferred) $preferredSession = (string)$payloadPreferred;
     $strictSession = !empty($payload['_strict_session']);
-    $sessions = ($strictSession && $preferredSession) ? [$preferredSession] : getWaSessionOrder($preferredSession);
+    $sessionCandidates = waExplicitSessionCandidates($payload['_session_candidates'] ?? null);
+    $sessions = ($strictSession && $preferredSession)
+        ? [$preferredSession]
+        : ($sessionCandidates ?: getWaSessionOrder($preferredSession));
     $errors = [];
     foreach ($sessions as $sid) {
         // Cek session ready (timeout 5 detik agar tidak hang)
@@ -1837,6 +1852,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
             : $payload;
         unset($sendPayload['_preferred_session']);
         unset($sendPayload['_strict_session']);
+        unset($sendPayload['_session_candidates']);
         unset($sendPayload['_customer_message_kind']);
         $sendPayload['api_key'] = $apiKey;
         // WA bot versi baru membaca fromSession, sedangkan sebagian helper lama
@@ -1960,10 +1976,14 @@ function retryPendingWa(PDO $pdo, int $id): array {
     }
     $preferredSession = $payload['_preferred_session'] ?? null;
     $strictSession = !empty($payload['_strict_session']);
+    $sessionCandidates = waExplicitSessionCandidates($payload['_session_candidates'] ?? null);
     unset($payload['_preferred_session']);
     unset($payload['_strict_session']);
+    unset($payload['_session_candidates']);
     unset($payload['_customer_message_kind']);
-    $sessions = ($strictSession && $preferredSession) ? [$preferredSession] : getWaSessionOrder($preferredSession);
+    $sessions = ($strictSession && $preferredSession)
+        ? [$preferredSession]
+        : ($sessionCandidates ?: getWaSessionOrder($preferredSession));
     $errors = [];
     foreach ($sessions as $sid) {
         $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
@@ -2777,6 +2797,7 @@ function shopWaReferenceImageUrls(PDO $dashboardPdo, array $job): array {
 
     $refs = json_decode((string)($job['desain_referensi'] ?? ''), true);
     if (is_array($refs)) {
+        $refs = \App\Order\QuotationMalReference::filterReferenceGallery($refs, $job['ukuran_items'] ?? null);
         foreach ($refs as $ref) $push($ref);
     }
 
@@ -2881,6 +2902,9 @@ function shopWaReferenceLines(PDO $dashboardPdo, array $job, int $limit = 3): ar
     $payload = json_decode((string)($job['ukuran_items'] ?? ''), true);
     $refs = [];
     $rawRefs = json_decode((string)($job['desain_referensi'] ?? ''), true);
+    if (is_array($rawRefs)) {
+        $rawRefs = \App\Order\QuotationMalReference::filterReferenceGallery($rawRefs, $job['ukuran_items'] ?? null);
+    }
     if (is_array($rawRefs)) $refs = array_merge($refs, $rawRefs);
     $items = is_array($payload['items'] ?? null) ? $payload['items'] : [];
     foreach ($items as $item) {

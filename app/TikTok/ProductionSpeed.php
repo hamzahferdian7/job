@@ -7,13 +7,12 @@ declare(strict_types=1);
  */
 final class TikTokProductionSpeed
 {
-    public const SMALL_JOB_LIMIT_M2 = 7.0;
-    public const SMALL_JOB_MAX_VISIBLE_DAYS = 3;
     private const SECONDS_PER_DAY = 86400;
+    private const PROMO_LIMIT_SECONDS = 4 * self::SECONDS_PER_DAY;
 
     /**
      * Caption bisnis: durasi memakai jumlah hari penuh dan minimal satu hari.
-     * Contoh 2 hari 8 jam tetap dipromosikan sebagai “2 harian”, bukan 3 hari.
+     * Contoh 3 hari 23 jam tetap ditampilkan sebagai 3 hari.
      */
     public static function elapsedDays(?string $startedAt, ?string $finishedAt): ?int
     {
@@ -22,7 +21,7 @@ final class TikTokProductionSpeed
         return max(1, (int)floor($seconds / self::SECONDS_PER_DAY));
     }
 
-    /** Caption troubleshooting: detik mentah menjaga batas “lebih dari 3 hari” tetap presisi. */
+    /** Caption troubleshooting: detik mentah menjaga batas empat hari tetap presisi. */
     public static function elapsedSeconds(?string $startedAt, ?string $finishedAt): ?int
     {
         $startedAt = trim((string)$startedAt);
@@ -42,24 +41,19 @@ final class TikTokProductionSpeed
         return $seconds;
     }
 
-    /**
-     * Caption aturan khusus: angka hari disembunyikan hanya bila luas benar-benar
-     * di bawah 7 m2 dan pengerjaan melewati tiga hari; luas 7 m2 tetap ditampilkan.
-     */
+    /** Caption aturan: tepat empat hari atau lebih menghapus seluruh promosi untuk semua luas. */
     public static function shouldShowDays(float $totalM2, ?int $elapsedDays, ?int $elapsedSeconds = null): bool
     {
+        unset($totalM2);
         if ($elapsedDays === null) return false;
-        $exceedsThreeDays = $elapsedSeconds !== null
-            ? $elapsedSeconds > self::SMALL_JOB_MAX_VISIBLE_DAYS * self::SECONDS_PER_DAY
-            : $elapsedDays > self::SMALL_JOB_MAX_VISIBLE_DAYS;
-        return !($totalM2 < self::SMALL_JOB_LIMIT_M2 && $exceedsThreeDays);
+        if ($elapsedSeconds !== null) return $elapsedSeconds < self::PROMO_LIMIT_SECONDS;
+        return $elapsedDays < 4;
     }
 
-    /** Caption: frasa “2 harian” dipakai khusus untuk durasi dua sampai sebelum tiga hari penuh. */
+    /** Caption: angka hari selalu berbentuk singkat agar badge dan caption memakai frasa yang sama. */
     public static function durationLabel(?int $elapsedDays, ?int $elapsedSeconds): string
     {
         if ($elapsedDays === null || $elapsedSeconds === null) return '';
-        if ($elapsedDays === 2 && $elapsedSeconds < 3 * self::SECONDS_PER_DAY) return '2 harian';
         return $elapsedDays . ' hari';
     }
 
@@ -106,8 +100,8 @@ final class TikTokProductionSpeed
     {
         $label = trim((string)($metadata['duration_label'] ?? ''));
         if (!empty($metadata['show_days']) && $label !== '') {
-            return "⚡ Pengerjaan cepat — hanya {$label}!";
+            return "Pengerjaan cepat: hanya {$label}";
         }
-        return '⚡ Pengerjaan cepat!';
+        return '';
     }
 }

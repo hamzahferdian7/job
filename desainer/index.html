@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.30.5">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.34.0">
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
 <script src="/assets/js/designer-image-quality.js?v=2.29.1"></script>
 <meta name="theme-color" content="#0f172a">
@@ -93,6 +93,8 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 .designer-size-heading h3{font-size:.82rem;color:var(--text2);margin:0}
 .designer-vector-inline{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .designer-vector-inline .btn{color:#67e8f9;border-color:rgba(103,232,249,.42);white-space:nowrap}
+body.light .designer-vector-inline .btn{color:#0e7490;border-color:#0e7490}
+@media(max-width:600px){.designer-vector-inline .btn{min-height:44px}}
 
 /* ── Info grid ── */
 .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
@@ -117,6 +119,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 .image-quality-hint{color:var(--text3);font-size:.75rem;line-height:1.4;margin:-2px 0 8px}
 .drop-area{border:2px dashed var(--bg4);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s;position:relative}
 .drop-area:hover,.drop-area.drag-over{border-color:var(--accent)}
+.drop-area:focus-within{outline:3px solid #93c5fd;outline-offset:2px}
 .drop-area input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
 .drop-area .drop-hint{color:var(--text3);font-size:.8rem}
 .drop-area .drop-hint strong{color:var(--accent)}
@@ -356,8 +359,10 @@ body::after{display:none!important}
   </div>
 </div>
 
-<script src="/assets/js/vector-design.js?v=2.30.6"></script>
-<script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
+<script src="/assets/js/vector-design.js?v=2.34.5"></script>
+<!-- Caption: desainer mengunduh foto berskala dari detail yang sama dengan DXF. -->
+<script src="/assets/js/reference-pdf.js?v=2.34.14"></script>
+<script src="/assets/js/draft-size-download.js?v=2.34.13"></script>
 <script>
 const API = '';
 // Cek token: dsn_token (desainer) atau admin token (job_token)
@@ -400,8 +405,8 @@ function decodeJwt(t) {
 const _jwtPayload = token ? decodeJwt(token) : null;
 const canImportDxf = !!(_jwtPayload?.can_import_dxf) || isAdminMode;
 // Caption: parameter d hanya membawa capability acak dan tidak mengungkap ID job.
-const _requestedSizeDxfCode = window.DraftSizeDownload?.codeFromSearch(window.location.search) || '';
-let _requestedSizeDxfHandled = false;
+const _requestedSizeDownloadCode = window.DraftSizeDownload?.codeFromSearch(window.location.search) || '';
+let _requestedSizeDownloadHandled = false;
 
 // ── Theme ─────────────────────────────────────────────────────────────────
 function initTheme() {
@@ -426,7 +431,7 @@ function init() {
     showApp();
   } else {
     // Login dilakukan di halaman utama (/)
-    window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/';
+    window.location.href = _requestedSizeDownloadCode ? `/d/${encodeURIComponent(_requestedSizeDownloadCode)}` : '/';
   }
 }
 
@@ -436,11 +441,11 @@ function doLogout() {
     localStorage.removeItem('admin_desainer_mode');
     window.close();
     // Fallback jika window.close() diblokir browser
-    setTimeout(() => { window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/'; }, 300);
+    setTimeout(() => { window.location.href = _requestedSizeDownloadCode ? `/d/${encodeURIComponent(_requestedSizeDownloadCode)}` : '/'; }, 300);
   } else {
     token = ''; currentUser = null;
     localStorage.removeItem('dsn_token'); localStorage.removeItem('dsn_user');
-    window.location.href = _requestedSizeDxfCode ? `/d/${encodeURIComponent(_requestedSizeDxfCode)}` : '/';
+    window.location.href = _requestedSizeDownloadCode ? `/d/${encodeURIComponent(_requestedSizeDownloadCode)}` : '/';
   }
 }
 
@@ -466,7 +471,7 @@ function showApp() {
   document.getElementById('userName').textContent = isAdminMode ? '👑 ' + name : name;
   // Admin mode: akses penuh seperti desainer (bisa submit, import DXF, dll)
   loadJobs();
-  if (_requestedSizeDxfCode) setTimeout(downloadRequestedDesignerSizeDxf, 100);
+  if (_requestedSizeDownloadCode) setTimeout(downloadRequestedDesignerSizeFile, 100);
   // Smart polling: cek hash tiap 3 detik, fetch data hanya jika ada perubahan
   setInterval(checkForChanges, 3_000);
 }
@@ -639,14 +644,16 @@ function canDownloadDesignerVector(job) {
   return isAllowedRole && VectorAccessPolicy.isStatusDownloadable(job.status);
 }
 
-/** Caption: pembuat markup khusus tombol pada judul Detail Ukuran. */
+/** Caption: pembuat markup menempatkan PDF foto tepat di samping DXF agar alur drafting ringkas. */
 function designerVectorButtonMarkup(job) {
   if (!canDownloadDesignerVector(job)) return '';
-  const normalizedItems = VectorDesign.normalizeItems(designerVectorItems(job));
+  const items = designerVectorItems(job);
+  const normalizedItems = VectorDesign.normalizeItems(items);
   const count = normalizedItems.reduce((sum, item) => sum + item.qty, 0);
-  if (!count) return '';
-  return `
-    <button class="btn btn-ghost btn-sm" onclick="downloadDesignerSizeVector()" title="Unduh ${normalizedItems.length} ukuran DXF, total ${count} pcs">⬇ DXF</button>`;
+  const hasReferencePdf = !!window.ReferencePdf?.hasExportableReferences(items, VectorDesign);
+  if (!count && !hasReferencePdf) return '';
+  return `${count ? `<button class="btn btn-ghost btn-sm" onclick="downloadDesignerSizeVector()" title="Unduh ${normalizedItems.length} ukuran DXF, total ${count} pcs">⬇ DXF</button>` : ''}
+    ${hasReferencePdf ? '<button class="btn btn-ghost btn-sm reference-pdf-download" onclick="downloadDesignerReferencePdf(this)" title="Unduh foto referensi sebagai PDF skala 1:1; Polygon menyertakan garis kalibrasi vector">⬇ PDF Foto 1:1</button>' : ''}`;
 }
 
 /** Caption: hapus tombol inline jika status berubah saat modal masih terbuka. */
@@ -686,13 +693,61 @@ async function downloadDesignerSizeVector() {
   }
 }
 
+/** Caption: tombol memberi respons langsung selama foto server disusun menjadi PDF fisik. */
+async function downloadDesignerReferencePdf(sourceButton = null) {
+  if (!canDownloadDesignerVector(currentJob)) {
+    clearDesignerVectorInlineButtons();
+    toast('PDF referensi tidak tersedia mulai status Proses Cutting sampai Selesai.', 'error');
+    return;
+  }
+  if (!window.ReferencePdf || !window.VectorDesign) {
+    toast('Modul PDF referensi belum termuat. Muat ulang halaman lalu coba lagi.', 'error');
+    return;
+  }
+  const idleLabel = sourceButton?.innerHTML || '⬇ PDF Foto 1:1';
+  if (sourceButton) {
+    sourceButton.disabled = true;
+    sourceButton.setAttribute('aria-busy', 'true');
+    sourceButton.textContent = 'Membuat PDF...';
+  }
+  try {
+    const response = await fetch('/designer-jobs.php', { headers: { 'Authorization': 'Bearer ' + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Gagal memeriksa status order');
+    const freshJob = (data.jobs || []).find(job => Number(job.id) === Number(currentJob.id));
+    if (!freshJob || !canDownloadDesignerVector(freshJob)) {
+      clearDesignerVectorInlineButtons();
+      toast('Order sudah masuk Proses Cutting atau tahap setelahnya.', 'error');
+      return;
+    }
+    currentJob = freshJob;
+    const result = await ReferencePdf.download(designerVectorItems(freshJob), {
+      documentNumber: freshJob.order_number || `nota-${freshJob.id}`,
+      customerName: freshJob.customer_name || '',
+    }, { vectorDesign: VectorDesign });
+    toast(`PDF foto 1:1 berhasil dibuat: ${result.imageCount} foto tersusun pada ${result.pageCount} lembar; Polygon menyertakan garis kalibrasi vector.`);
+  } catch (error) {
+    toast('Gagal membuat PDF referensi: ' + (error.message || error), 'error');
+  } finally {
+    if (sourceButton?.isConnected) {
+      sourceButton.disabled = false;
+      sourceButton.removeAttribute('aria-busy');
+      sourceButton.innerHTML = idleLabel;
+    }
+  }
+}
+
 /** Caption: capability diselesaikan endpoint khusus; daftar job lain tidak pernah dicoba satu per satu. */
-async function downloadRequestedDesignerSizeDxf() {
-  if (!_requestedSizeDxfCode || _requestedSizeDxfHandled) return;
-  _requestedSizeDxfHandled = true;
+async function downloadRequestedDesignerSizeFile() {
+  if (!_requestedSizeDownloadCode || _requestedSizeDownloadHandled) return;
+  _requestedSizeDownloadHandled = true;
   history.replaceState({}, '', '/desainer/');
   try {
-    const result = await DraftSizeDownload.download({ code: _requestedSizeDxfCode, token });
+    const result = await DraftSizeDownload.download({ code: _requestedSizeDownloadCode, token });
+    if (result.downloadType === 'pdf') {
+      toast(`PDF +Mal ${result.job.order_number} berhasil dibuat: ${result.document.imageCount} foto pada ${result.document.pageCount} lembar.`);
+      return;
+    }
     toast(`DXF ${result.job.order_number} berhasil dibuat: ${result.layout.shapeCount} ukuran, total ${result.layout.pieceCount} pcs.`);
   } catch(e) {
     if (e.status === 401) {
@@ -1283,7 +1338,7 @@ async function openModal(jobId) {
         </div>
         <div class="image-quality-hint" id="imageQualityHint">Normal: maks. 1200 px, sama seperti sebelumnya.</div>
         <div class="drop-area" id="jpgDrop" ondragover="onDragOver(event,'jpgDrop')" ondragleave="onDragLeave('jpgDrop')" ondrop="onDropJpg(event)">
-          <input type="file" accept="image/jpeg,image/jpg,image/png" onchange="onJpgFile(this)">
+          <input type="file" accept="image/*,application/pdf" onchange="onJpgFile(this)">
           <div class="drop-hint">Klik atau <strong>drag & drop</strong> file JPG/PNG di sini</div>
           <img class="preview-img" id="jpgPreview">
         </div>
@@ -1346,7 +1401,7 @@ function onDropJpg(e) {
   const file = e.dataTransfer.files[0];
   if (file) readJpg(file);
 }
-function onJpgFile(inp) { if (inp.files[0]) readJpg(inp.files[0]); }
+function onJpgFile(inp) { if (inp.files[0] && !readJpg(inp.files[0])) inp.value = ''; }
 
 /**
  * Caption: tombol HD bersifat opsional dan default-nya mati; bila file sudah
@@ -1377,8 +1432,19 @@ function updateDesignImageModeUi(isProcessing = false) {
 }
 
 function readJpg(file) {
+  // Caption picker: chooser Android tetap umum, tetapi preview desain hanya menerima bitmap produksi.
+  const supported = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  if (!supported.has(String(file?.type || '').toLowerCase()) && !/\.(?:jpe?g|png|webp)$/i.test(String(file?.name || ''))) {
+    toast('JPG Preview harus berupa JPG, PNG, atau WebP', 'error');
+    return false;
+  }
+  if (Number(file?.size || 0) <= 0 || Number(file.size) > 12 * 1024 * 1024) {
+    toast('JPG Preview maksimal 12 MB', 'error');
+    return false;
+  }
   jpgOriginalFile = file;
   processJpgFile(file);
+  return true;
 }
 
 /**

@@ -21,12 +21,14 @@ assert.equal(policy.canRoleDownload({ activeRole: 'job_finishing' }), false);
   assert.equal(policy.isStatusDownloadable(status), false, `${status} seharusnya dikunci`);
 });
 
-// Caption: frontend ukuran hanya menawarkan DXF; tautan SVG desain lain tidak ikut disentuh.
+// Caption: frontend ukuran menawarkan DXF dan PDF foto 1:1; tautan SVG desain lain tidak ikut disentuh.
 const adminSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const designerSource = fs.readFileSync(path.join(__dirname, '..', 'desainer', 'index.html'), 'utf8');
 assert.doesNotMatch(adminSource, /downloadSizeVector\([^)]*['"]svg['"]/);
 assert.doesNotMatch(designerSource, /downloadDesignerSizeVector\(['"]svg['"]\)/);
 assert.match(adminSource, /onclick="downloadSizeVector\('[^']+',\$\{id\}\)"[^>]*>⬇ DXF<\/button>/);
 assert.match(designerSource, /onclick="downloadDesignerSizeVector\(\)"[^>]*>⬇ DXF<\/button>/);
+assert.match(adminSource, /onclick="downloadReferencePdf\('[^']+',\$\{id\},this\)"[^>]*>⬇ PDF Foto 1:1<\/button>/);
+assert.match(designerSource, /onclick="downloadDesignerReferencePdf\(this\)"[^>]*>⬇ PDF Foto 1:1<\/button>/);
 
 console.log('vector-access-policy: semua pengujian lulus');

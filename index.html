@@ -12,16 +12,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Barokah CNC Madura">
-<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.33.0">
+<link rel="stylesheet" href="/assets/css/vector-design.css?v=2.34.0">
 <link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.3.0">
+<!-- Caption: editor bersama menjaga crop referensi konsisten pada Nota dan Penawaran. -->
+<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.0.0">
 <!-- Caption: gaya galeri dipisah agar perubahan layout sisa bahan mudah ditelusuri. -->
-<link rel="stylesheet" href="/assets/css/material-remnants.css?v=2.2.0">
+<link rel="stylesheet" href="/assets/css/material-remnants.css?v=2.4.9">
 <!-- Caption: pegangan urut dipisah agar perilaku mouse, sentuh, dan keyboard mudah diuji. -->
 <link rel="stylesheet" href="/assets/css/item-row-reorder.css?v=1.0.3">
 <!-- Caption: tampilan SOP dipisah agar konten panjang, mode role, dan cetak mudah dirawat. -->
 <link rel="stylesheet" href="/assets/css/sop-settings.css?v=20261012-r2">
+<!-- Caption: skeleton bersama menjaga seluruh state loading Pengaturan konsisten dan mudah diuji. -->
+<link rel="stylesheet" href="/assets/css/settings-skeleton.css?v=1.0.0">
+<!-- Caption: popup desain dipisah agar antrean baca, fokus keyboard, dan mobile mudah diuji. -->
+<link rel="stylesheet" href="/assets/css/design-notifications.css?v=1.0.0">
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.32.1">
+<!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
+<link rel="stylesheet" href="/assets/css/dashboard-passkeys.css?v=1.2.1">
+<script src="/assets/js/dashboard-passkeys.js?v=1.1.1"></script>
+<script src="/assets/js/dashboard-admin-recovery.js?v=1.0.0"></script>
+<script src="/assets/js/settings-skeleton.js?v=1.0.0"></script>
+<script src="/assets/js/design-notifications.js?v=1.0.0"></script>
 <!-- Caption: koordinator audio dimuat sebelum dashboard agar bel dan voice note memakai kontrak yang sama. -->
 <script src="/assets/js/tv-audio.js?v=1.0.0"></script>
 <!-- Caption: alarm terjadwal dipisah agar kalender, antrean audio, dan halaman admin mudah diuji. -->
@@ -29,9 +41,12 @@
 <!-- Caption: satu sumber SOP dipakai oleh Admin, role operasional, dan hasil cetak. -->
 <script src="/assets/js/sop-settings.js?v=20261012-r2"></script>
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
-<script src="/assets/js/vector-design.js?v=2.33.0"></script>
-<script src="/assets/js/perspective-corrector.js?v=2.33.0"></script>
-<script src="/assets/js/draft-size-download.js?v=2.28.0"></script>
+<script src="/assets/js/vector-design.js?v=2.34.5"></script>
+<!-- Caption: PDF referensi memakai ukuran produksi dan foto yang sama dengan preview Polygon. -->
+<script src="/assets/js/reference-pdf.js?v=2.34.14"></script>
+<script src="/assets/js/perspective-corrector.js?v=2.34.14"></script>
+<script src="/assets/js/image-cropper.js?v=1.0.0"></script>
+<script src="/assets/js/draft-size-download.js?v=2.34.13"></script>
 <script src="/assets/js/dxf-viewer-parser.js?v=2.23.2"></script>
 <script src="/assets/js/review-voucher-ui.js?v=1.0.0"></script>
 <!-- Caption: panel aksi menghitung tombol yang tampil agar role terbatas tidak menyisakan kotak kosong. -->
@@ -1902,7 +1917,6 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <button id="btnBroadcast" onclick="openBroadcastModal();closeSettingsMenu()" style="display:none">📢 Pesan Berjalan</button>
         <button id="btnBell" onclick="ringBell();closeSettingsMenu()" style="display:none">🔔 Bunyikan Bel</button>
         <button id="btnVoiceRecord" onclick="openVoiceModal();closeSettingsMenu()" style="display:none;color:var(--yellow)">🎤 Rekam Suara</button>
-        <button id="btnTikTokQc" onclick="openTikTokQcModal();closeSettingsMenu()" style="display:none;color:#38bdf8">🎬 TikTok QC</button>
         <button id="btnReviewVouchers" onclick="showReviewVouchers();closeSettingsMenu()" style="display:none;color:#facc15">⭐ Voucher Ulasan</button>
         <!-- Caption rekonsiliasi: admin dan sales membuka monitor keuangan tanpa memuatnya saat startup Dashboard. -->
         <button id="btnPaymentReconciliation" onclick="window.open('/payment-reconciliation/','_blank');closeSettingsMenu()" style="display:none;color:#38bdf8">Rekonsiliasi BRImo</button>
@@ -2013,38 +2027,70 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 </div>
 
 <!-- Login Overlay -->
-<div id="loginOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:var(--bg);align-items:center;justify-content:center;">
-  <div style="background:var(--bg2);border:1px solid var(--bg3);border-radius:16px;padding:40px;width:100%;max-width:380px;box-shadow:var(--shadow);">
-    <div style="text-align:center;margin-bottom:24px;">
-      <img src="https://lh3.googleusercontent.com/d/1DdwZMUnDLBb9i18te9QU7ol0aIOi-tMI" alt="Logo" style="width:120px;height:120px;border-radius:14px;object-fit:contain;margin-bottom:12px;">
-      <h2 style="font-size:1.2rem;font-weight:700;">Barokah CNC Madura</h2>
-      <p style="color:var(--text3);font-size:.85rem;margin-top:4px;">Dashboard Laser Cutting</p>
+<div id="loginOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:var(--bg);justify-content:center;">
+  <div class="bcm-login-card">
+    <div class="bcm-login-brand">
+      <img src="https://lh3.googleusercontent.com/d/1DdwZMUnDLBb9i18te9QU7ol0aIOi-tMI" alt="">
+      <h2>Barokah CNC Madura</h2>
+      <p class="bcm-login-note">Dashboard Laser Cutting</p>
     </div>
-    <form id="loginForm" onsubmit="doLogin(event)">
-      <div style="margin-bottom:14px;">
-        <label style="font-size:.8rem;color:var(--text2);display:block;margin-bottom:4px;">Username</label>
-        <input type="text" id="loginUser" required style="width:100%;padding:10px 14px;border-radius:8px;border:1px solid var(--bg3);background:var(--bg);color:var(--text);font-size:.95rem;outline:none;" autocomplete="username">
+    <form id="loginForm" class="bcm-login-form" onsubmit="doLogin(event)">
+      <div class="form-group">
+        <label for="loginUser">Username</label>
+        <input type="text" id="loginUser" required autocomplete="username">
       </div>
-      <div style="margin-bottom:20px;">
-        <label style="font-size:.8rem;color:var(--text2);display:block;margin-bottom:4px;">Password</label>
-        <div style="position:relative;">
-          <input type="password" id="loginPass" required style="width:100%;padding:10px 14px;padding-right:42px;border-radius:8px;border:1px solid var(--bg3);background:var(--bg);color:var(--text);font-size:.95rem;outline:none;" autocomplete="current-password">
-          <button type="button" onclick="togglePass()" id="togglePassBtn" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;font-size:1.1rem;line-height:1;" title="Lihat password">
+      <div class="form-group">
+        <label for="loginPass">Password</label>
+        <div class="bcm-login-password">
+          <input type="password" id="loginPass" required autocomplete="current-password">
+          <button type="button" onclick="togglePass()" id="togglePassBtn" aria-label="Tampilkan password" aria-pressed="false">
             <svg id="eyeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg id="eyeOffIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
           </button>
         </div>
       </div>
-      <div id="loginError" style="display:none;color:var(--red);font-size:.85rem;margin-bottom:12px;text-align:center;"></div>
-      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:.95rem;" id="loginBtn">Login</button>
-      <div style="text-align:center;margin-top:14px">
-        <button type="button" onclick="showForgotInfo()" style="background:none;border:none;color:var(--text3);font-size:.8rem;cursor:pointer;text-decoration:underline;padding:0">Lupa Password?</button>
-      </div>
     </form>
-    <!-- Panel recovery (muncul setelah kode berhasil dikenali) -->
-    <div id="recoveryPanel" style="display:none;margin-top:16px;background:var(--bg3);border-radius:10px;padding:16px;text-align:center">
-      <div id="recoveryMsg"></div>
+    <!-- Caption: ikon sidik jari membuka verifikasi perangkat dan tetap terpisah dari submit kata sandi. -->
+    <div class="bcm-login-actions" id="bcmLoginActions">
+      <button type="button" class="btn btn-primary bcm-passkey-primary" id="bcmPasswordToggle" aria-controls="loginForm" aria-expanded="false" hidden>Masuk</button>
+      <button type="submit" form="loginForm" class="btn btn-primary bcm-passkey-primary" id="loginBtn">Masuk</button>
+      <button type="button" class="btn btn-primary bcm-passkey-primary bcm-login-biometric" id="bcmPasskeyLoginButton" aria-label="Masuk dengan sidik jari" title="Masuk dengan sidik jari" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M4 11a8 8 0 0 1 16 0v2M4 14v2m2.5 3c.7-1.7 1-3.7 1-6v-2a4.5 4.5 0 0 1 9 0v2c0 2.7-.45 5.15-1.35 7.4M11 21c1-2.4 1.5-5.2 1.5-8v-1.5m6.6 6.6c.35-.95.6-1.95.75-3" />
+        </svg>
+      </button>
     </div>
+    <p id="bcmPasskeyLoginStatus" class="bcm-login-note" role="status"></p>
+    <p id="loginError" class="bcm-login-error" role="alert" style="display:none"></p>
+    <!-- Caption: pemulihan admin terlihat di kedua mode login dan memakai email yang diatur server. -->
+    <button type="button" class="bcm-login-forgot" id="bcmRecoveryToggle" aria-controls="bcmRecoveryPanel" aria-expanded="false">Lupa password admin?</button>
+    <section id="bcmRecoveryPanel" class="bcm-recovery-panel" aria-labelledby="bcmRecoveryTitle" hidden>
+      <h3 id="bcmRecoveryTitle">Reset password admin</h3>
+      <p class="bcm-login-note">Kode dikirim ke email pemulihan admin dan berlaku 10 menit.</p>
+      <button type="button" class="btn btn-ghost bcm-login-action" id="bcmRecoveryRequest">Kirim kode email</button>
+      <p class="bcm-login-note" id="bcmRecoveryStatus" role="status"></p>
+      <form id="bcmRecoveryForm" class="bcm-login-form" hidden>
+        <div class="form-group">
+          <label for="bcmRecoveryCode">Kode email (8 digit)</label>
+          <input id="bcmRecoveryCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required>
+        </div>
+        <div class="form-group">
+          <label for="bcmRecoveryPassword">Password baru</label>
+          <div class="bcm-login-password">
+            <input type="password" id="bcmRecoveryPassword" name="password" autocomplete="new-password" minlength="12" required>
+            <button type="button" data-recovery-eye aria-controls="bcmRecoveryPassword" aria-label="Tampilkan password baru"></button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="bcmRecoveryConfirm">Konfirmasi password baru</label>
+          <div class="bcm-login-password">
+            <input type="password" id="bcmRecoveryConfirm" name="confirm" autocomplete="new-password" minlength="12" required>
+            <button type="button" data-recovery-eye aria-controls="bcmRecoveryConfirm" aria-label="Tampilkan konfirmasi password baru"></button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary bcm-login-action bcm-passkey-primary">Simpan password baru</button>
+      </form>
+    </section>
   </div>
 </div>
 
@@ -2088,7 +2134,7 @@ function _decodeJwtPayload(token) {
 const _urlParams = new URLSearchParams(window.location.search);
 const _viewAsParam = _urlParams.get('viewas');
 // Caption: rute pendek hanya membawa capability acak; job_id tidak pernah muncul di URL.
-const _requestedSizeDxfCode = window.DraftSizeDownload?.codeFromPath(window.location.pathname) || '';
+const _requestedSizeDownloadCode = window.DraftSizeDownload?.codeFromPath(window.location.pathname) || '';
 const _tvModeParam = String(_urlParams.get('tv') || '').toLowerCase();
 if (['1','true','yes','on'].includes(_tvModeParam)) localStorage.setItem('job_tv_mode', '1');
 if (['0','false','no','off'].includes(_tvModeParam)) localStorage.removeItem('job_tv_mode');
@@ -2612,6 +2658,7 @@ function togglePass() {
   } else {
     inp.type = 'password'; eyeOn.style.display = ''; eyeOff.style.display = 'none';
   }
+  document.getElementById('togglePassBtn').setAttribute('aria-pressed', String(inp.type === 'text'));
 }
 function headers() { return { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }; }
 
@@ -5465,22 +5512,13 @@ function showLogin(msg) {
   document.body.classList.remove('tv-mode');
   document.getElementById('loginOverlay').style.display = 'flex';
   document.getElementById('loadingOverlay').style.display = 'none';
+  window.BcmDashboardPasskeys?.mountLogin(completeDashboardLogin);
+  window.BcmAdminRecovery?.mount();
   if (msg) {
     const el = document.getElementById('loginError');
     el.textContent = msg;
     el.style.display = 'block';
   }
-}
-
-// ── Lupa Password: hanya tampilkan info "Tanyakan Admin" ─────────────────────
-function showForgotInfo() {
-  const panel = document.getElementById('recoveryPanel');
-  panel.style.display = 'block';
-  document.getElementById('recoveryMsg').innerHTML =
-    `<p style="font-size:.85rem;color:var(--text2);margin:0">
-       Hubungi <strong>Admin</strong> untuk mereset kata sandi Anda.
-     </p>`;
-  setTimeout(() => { panel.style.display = 'none'; }, 4000);
 }
 
 // ── WiFi block page ──────────────────────────────────────────────────────────
@@ -5558,9 +5596,6 @@ async function retryWifiAccess() {
   }
 }
 
-// ── Penghitung gagal login ────────────────────────────────────────────────────
-let _loginFails = 0;
-
 async function doLogin(e) {
   e.preventDefault();
   const btn    = document.getElementById('loginBtn');
@@ -5569,59 +5604,10 @@ async function doLogin(e) {
   const pInput = document.getElementById('loginPass');
   const username = uInput.value.trim();
   const password = pInput.value;
+  if (pInput.type === 'text') togglePass();
 
   errEl.style.display = 'none';
-  document.getElementById('recoveryPanel').style.display = 'none';
-
-  // ── Kode pemulihan tersembunyi (aktif setelah 3x gagal) ──────────────────
-  if (_loginFails >= 3 && password === '071100') {
-    btn.disabled = true; btn.textContent = 'Memproses...';
-    try {
-      if (!username) {
-        // Langkah 1: tampilkan username admin
-        const r = await fetch('/forgot-password.php', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ step: 1, dob: '071100' })
-        });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error);
-        const names = (d.usernames || []).join(', ');
-        const panel = document.getElementById('recoveryPanel');
-        document.getElementById('recoveryMsg').innerHTML =
-          `<p style="font-size:.82rem;color:var(--text2);margin:0 0 8px">Username admin yang terdaftar:</p>
-           <div style="font-family:monospace;font-weight:700;font-size:1rem;color:var(--accent)">${names}</div>
-           <p style="font-size:.75rem;color:var(--text3);margin:8px 0 0">Masukkan username tersebut, lalu ketik kode yang sama lagi.</p>`;
-        panel.style.display = 'block';
-        uInput.value = d.usernames?.[0] || '';
-        pInput.value = '';
-        pInput.focus();
-      } else {
-        // Langkah 2: reset password
-        const r = await fetch('/forgot-password.php', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ step: 2, username, dob: '071100' })
-        });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error);
-        const panel = document.getElementById('recoveryPanel');
-        document.getElementById('recoveryMsg').innerHTML =
-          `<p style="font-size:.82rem;color:var(--text2);margin:0 0 8px">Password baru untuk <strong>${username}</strong>:</p>
-           <div style="font-family:monospace;font-weight:700;font-size:1.3rem;letter-spacing:2px;color:var(--accent);user-select:all">${d.new_password}</div>
-           <p style="font-size:.75rem;color:var(--text3);margin:8px 0 0">Catat password ini. Gunakan untuk login, lalu ganti di Pengaturan.</p>`;
-        panel.style.display = 'block';
-        _loginFails = 0;
-        uInput.value = username;
-        pInput.value = '';
-      }
-    } catch(err) {
-      errEl.textContent = err.message; errEl.style.display = 'block';
-    } finally {
-      btn.disabled = false; btn.textContent = 'Login';
-    }
-    return;
-  }
-  // ── Login normal ──────────────────────────────────────────────────────────
-  btn.disabled = true; btn.textContent = 'Logging in...';
+  btn.disabled = true; btn.textContent = 'Memeriksa password…';
   try {
     const res = await fetch(JAPI + '/auth/login', {
       method: 'POST',
@@ -5632,38 +5618,7 @@ async function doLogin(e) {
     if (!res.ok) {
       throw new Error(data.error || data.message || 'Login gagal');
     }
-    TOKEN = data.token;
-    currentUser = data.user;
-    _dashboardSessionExpired = false;
-    localStorage.setItem('job_token', TOKEN);
-    localStorage.setItem('job_user', JSON.stringify(currentUser));
-    // Jika internet diblokir tapi token tetap dikembalikan → simpan token, tampilkan block page
-    if (currentUser.internet_access === false) {
-      showWifiBlockPage(); return;
-    }
-    // Caption: akun khusus driver diarahkan ke antarmuka armada yang minim data pelanggan.
-    if (currentUser.permissions?.includes('job_driver') && !currentUser.permissions?.some(p => ['job_admin','job_finance','job_produksi','job_finishing'].includes(p))) {
-      window.location.href = '/driver/';
-      return;
-    }
-    // Asisten Sales → redirect ke portal terpisah /asisten/
-    if (currentUser.permissions && currentUser.permissions.includes('job_asisten_sales') && !getJobRole()) {
-      localStorage.setItem('ast_token', TOKEN);
-      localStorage.setItem('ast_user', JSON.stringify(currentUser));
-      window.location.href = '/asisten/';
-      return;
-    }
-    // Check if user has any job dashboard role
-    if (!getJobRole()) {
-      TOKEN = ''; currentUser = null;
-      localStorage.removeItem('job_token'); localStorage.removeItem('job_user');
-      throw new Error('Akun ini tidak punya akses dashboard');
-    }
-    _loginFails = 0;
-    _assistantJobRequestPromptDismissedKey = '';
-    document.getElementById('loginOverlay').style.display = 'none';
-    document.getElementById('loadingOverlay').style.display = 'flex';
-    init();
+    completeDashboardLogin(data);
   } catch (err) {
     // Coba login sebagai desainer
     try {
@@ -5677,17 +5632,49 @@ async function doLogin(e) {
         localStorage.setItem('dsn_token', dd.token);
         localStorage.setItem('dsn_user', JSON.stringify({ id: dd.id, name: dd.name }));
         if (dd.internet_access === false) { showWifiBlockPage(); return; }
-        window.location.href = _requestedSizeDxfCode
-          ? `/desainer/?d=${encodeURIComponent(_requestedSizeDxfCode)}`
+        window.location.href = _requestedSizeDownloadCode
+          ? `/desainer/?d=${encodeURIComponent(_requestedSizeDownloadCode)}`
           : '/desainer/';
         return;
       }
     } catch(e2) {}
-    _loginFails++;
     errEl.textContent = err.message; errEl.style.display = 'block';
   } finally {
-    btn.disabled = false; btn.textContent = 'Login';
+    btn.disabled = false; btn.textContent = 'Masuk';
   }
+}
+
+/** Caption: passkey dan password memakai alur yang sama untuk akses WiFi, portal, dan inisialisasi sesi. */
+function completeDashboardLogin(data) {
+  if (!data?.token || !data?.user) throw new Error('Sesi masuk tidak diterima. Coba lagi.');
+  TOKEN = data.token;
+  currentUser = data.user;
+  _dashboardSessionExpired = false;
+  localStorage.setItem('job_token', TOKEN);
+  localStorage.setItem('job_user', JSON.stringify(currentUser));
+  if (currentUser.internet_access === false) {
+    showWifiBlockPage(); return;
+  }
+  if (currentUser.permissions?.includes('job_driver') && !currentUser.permissions?.some(p => ['job_admin','job_finance','job_produksi','job_finishing'].includes(p))) {
+    window.location.href = '/driver/';
+    return;
+  }
+  if (currentUser.permissions?.includes('job_asisten_sales') && !getJobRole()) {
+    localStorage.setItem('ast_token', TOKEN);
+    localStorage.setItem('ast_user', JSON.stringify(currentUser));
+    window.location.href = '/asisten/';
+    return;
+  }
+  if (!getJobRole()) {
+    TOKEN = ''; currentUser = null;
+    localStorage.removeItem('job_token'); localStorage.removeItem('job_user');
+    throw new Error('Akun ini tidak punya akses dashboard');
+  }
+  _assistantJobRequestPromptDismissedKey = '';
+  document.getElementById('loginPass').value = '';
+  document.getElementById('loginOverlay').style.display = 'none';
+  document.getElementById('loadingOverlay').style.display = 'flex';
+  init();
 }
 
 /** Caption: satu pintu kedaluwarsa sesi memastikan SSE dan seluruh timer berhenti sekali saja. */
@@ -5712,6 +5699,7 @@ function logout(message = '') {
   if (_accessHeartbeatTimer) { clearInterval(_accessHeartbeatTimer); _accessHeartbeatTimer = null; }
   if (_gdSyncPollTimer) { clearInterval(_gdSyncPollTimer); _gdSyncPollTimer = null; }
   window.BcmTvAnnouncements?.stop();
+  window.BcmDesignNotifications?.stop();
 
   TOKEN = ''; currentUser = null;
   _assistantJobRequestPromptDismissedKey = '';
@@ -5911,9 +5899,6 @@ function renderHeader() {
   // Tombol rekam suara: admin dan sales
   const _btnVR = document.getElementById('btnVoiceRecord');
   if (_btnVR) _btnVR.style.display = (isAdmin || isSales) ? '' : 'none';
-  // TikTok QC: admin only
-  const _btnTT = document.getElementById('btnTikTokQc');
-  if (_btnTT) _btnTT.style.display = isAdmin ? '' : 'none';
   // Caption: daftar voucher tersedia untuk admin dan sales, dengan filter kepemilikan di server.
   const _btnReviewVouchers = document.getElementById('btnReviewVouchers');
   if (_btnReviewVouchers) _btnReviewVouchers.style.display = (isAdmin || isSales) ? '' : 'none';
@@ -5934,9 +5919,9 @@ function renderHeader() {
 
 async function init() {
   if (!TOKEN || !currentUser) {
-    // Caption: sesi desainer yang masih aktif langsung diteruskan ke portal DXF tanpa login ulang.
-    if (_requestedSizeDxfCode && localStorage.getItem('dsn_token')) {
-      window.location.replace(`/desainer/?d=${encodeURIComponent(_requestedSizeDxfCode)}`);
+    // Caption: sesi desainer aktif diteruskan ke portal unduhan PDF atau DXF tanpa login ulang.
+    if (_requestedSizeDownloadCode && localStorage.getItem('dsn_token')) {
+      window.location.replace(`/desainer/?d=${encodeURIComponent(_requestedSizeDownloadCode)}`);
       return;
     }
     showLogin(); return;
@@ -5987,6 +5972,13 @@ async function init() {
   }
 
   renderHeader();
+  // Caption scope popup: View-As tetap senyap, admin melihat semua, dan sales dibatasi server ke Nota miliknya.
+  window.BcmDesignNotifications?.start({
+    token: () => TOKEN,
+    role: () => getJobRole(),
+    isViewAs: () => _isViewAsMode,
+    openJob: jobId => openDetail(jobId),
+  });
   startClock();
   loadBroadcast();
   checkWaStatus();
@@ -6063,10 +6055,10 @@ async function init() {
   scheduleDashboardBackgroundTask(() => loadPrintQueueState().then(() => {
     if (getJobRole() === 'job_admin') startPrintAgentPresencePolling();
   }), 950);
-  // Caption: setelah autentikasi dan data selesai dimuat, rute pendek mengunduh DXF ukuran satu kali.
-  if (_requestedSizeDxfCode) {
+  // Caption: setelah autentikasi, rute pendek mengunduh PDF +Mal atau DXF tepat satu kali.
+  if (_requestedSizeDownloadCode) {
     history.replaceState({}, '', '/');
-    setTimeout(() => downloadSizeVectorFromCode(_requestedSizeDxfCode), 200);
+    setTimeout(() => downloadSizeFileFromCode(_requestedSizeDownloadCode), 200);
   }
 
   // Load hitungan CNC/fiber sesudah dashboard terlihat; keduanya hanya menambah
@@ -6086,28 +6078,6 @@ async function init() {
   const _initParams = new URLSearchParams(window.location.search);
   if (_initParams.get('tab') === 'backup' || _initParams.get('gdrive_ok') || _initParams.get('gdrive_err')) {
     setTimeout(() => { openSettings(); switchSettingsTab('backup'); }, 500);
-  }
-  if (_initParams.get('tab') === 'tiktok' || _initParams.get('tiktok_ok') || _initParams.get('tiktok_err')) {
-    const okMsg = _initParams.get('tiktok_ok');
-    const errMsg = _initParams.get('tiktok_err');
-    const callbackKey = 'tiktok_oauth_seen:' + window.location.search;
-    window._tiktokOAuthNotice = okMsg
-      ? { type: 'ok', message: okMsg }
-      : errMsg ? { type: 'err', message: errMsg } : null;
-    const cleanUrl = new URL(window.location.href);
-    let changed = false;
-    ['tiktok_ok', 'tiktok_err'].forEach(k => {
-      if (cleanUrl.searchParams.has(k)) { cleanUrl.searchParams.delete(k); changed = true; }
-    });
-    if (cleanUrl.searchParams.get('tab') === 'tiktok') {
-      cleanUrl.searchParams.delete('tab');
-      changed = true;
-    }
-    if (changed) history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-    if (!sessionStorage.getItem(callbackKey)) {
-      sessionStorage.setItem(callbackKey, '1');
-      setTimeout(() => { openTikTokQcModal(); }, 500);
-    }
   }
   // ?print=ID atau ?detail=ID → semua data sudah loaded, langsung aksi
   // ?detail=ID → buka detail modal setelah data loaded
@@ -7395,19 +7365,14 @@ function jsq(s) {
 }
 
 function updateCalendarAgendaFileNames() {
-  const files = [
-    ...Array.from(document.getElementById('agendaFiles')?.files || []),
-    ...Array.from(document.getElementById('agendaCamera')?.files || []),
-  ];
+  const files = Array.from(document.getElementById('agendaFiles')?.files || []);
   const el = document.getElementById('agendaFileNames');
   if (!el) return;
   el.textContent = files.length ? files.map(f => f.name).join(', ') : 'Belum ada attachment baru';
 }
 
 function appendCalendarAgendaFiles(fd) {
-  ['agendaFiles', 'agendaCamera'].forEach(id => {
-    Array.from(document.getElementById(id)?.files || []).forEach(file => fd.append('attachments[]', file));
-  });
+  Array.from(document.getElementById('agendaFiles')?.files || []).forEach(file => fd.append('attachments[]', file));
 }
 
 function openCalendarAgendaForm(agenda = null, defaultDate = '') {
@@ -7432,11 +7397,9 @@ function openCalendarAgendaForm(agenda = null, defaultDate = '') {
         <div class="form-group full"><label>Catatan</label><textarea id="agendaNotes" placeholder="Catatan tambahan, ukuran, alamat file, instruksi, dll.">${esc(agenda?.notes || '')}</textarea></div>
         <div class="form-group full">
           <label>Foto / Attachment ${isEdit ? '(tambah baru)' : '(opsional)'}</label>
-          <input id="agendaFiles" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" onchange="updateCalendarAgendaFileNames()" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
-          <input id="agendaCamera" type="file" accept="image/*" capture="environment" onchange="updateCalendarAgendaFileNames()" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+          <input id="agendaFiles" type="file" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" onchange="updateCalendarAgendaFileNames()" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <label for="agendaFiles" class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer">🖼 File/Galeri</label>
-            <label for="agendaCamera" class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer">📷 Kamera</label>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('agendaFiles').click()" style="margin:0;min-height:44px">Tambah foto / attachment</button>
           </div>
           <div id="agendaFileNames" style="font-size:.72rem;color:var(--text3);margin-top:6px">Belum ada attachment baru</div>
         </div>
@@ -8458,6 +8421,8 @@ function polygonDetailEditorHtml(item) {
   const selectedPoint = Math.max(0, Math.min(profile.rawPointsCm.length - 1, Number(_polygonDetailDraft?.selectedPoint) || 0));
   const selectedSide = Number.isInteger(_polygonDetailDraft?.selectedSide) ? _polygonDetailDraft.selectedSide : -1;
   const distanceMode = Boolean(_polygonDetailDraft?.distanceMode);
+  const canUndo = Boolean(_polygonDetailDraft?.history?.undo?.length);
+  const canRedo = Boolean(_polygonDetailDraft?.history?.redo?.length);
   const selectedPoints = (Array.isArray(_polygonDetailDraft?.selectedPoints) ? _polygonDetailDraft.selectedPoints : [])
     .filter((point, index, points) => Number.isInteger(point) && point >= 0 && point < profile.rawPointsCm.length && points.indexOf(point) === index)
     .slice(0, 2);
@@ -8488,13 +8453,15 @@ function polygonDetailEditorHtml(item) {
     ? `Kebutuhan bahan ${VectorDesign.stairDisplayValue(profile.widthCm)} × ${VectorDesign.stairDisplayValue(profile.heightCm)} cm · luas bentuk ${VectorDesign.stairDisplayValue(profile.areaCm2 / 10000)} m² · ${profile.lockedConstraints.length} jarak terkunci · ${profile.axisConstraints.length} arah terkunci${profile.distanceConstraintsCm.length || profile.axisConstraints.length >= 2 ? '' : ' · ukur dua titik/diagonal atau kunci dua sisi untuk menetapkan sudut'}`
     : (profile.errors[0] || 'Atur minimal tiga titik sampai membentuk bidang tertutup.');
   return `<div class="polygon-detail-layout">
-    <div class="polygon-design-preview" id="polygonDetailPreview">${VectorDesign.polygonPreviewSvg(item, { editable: true, inputHandler: 'editPolygonSideLength', liveInputHandler: 'previewPolygonSideLength', distanceInputHandler: 'editPolygonDistanceLength', distanceLiveInputHandler: 'previewPolygonDistanceLength', pointHandler: 'beginPolygonPointDrag', pointKeyboardHandler: 'movePolygonPointWithKeyboard', sideHandler: 'selectPolygonSide', selectedPoint, selectedSide, selectedPoints, layout: 'wide' })}</div>
+    <div class="polygon-design-preview" id="polygonDetailPreview">${VectorDesign.polygonPreviewSvg(item, { editable: true, inputHandler: 'editPolygonSideLength', distanceInputHandler: 'editPolygonDistanceLength', pointHandler: 'beginPolygonPointDrag', pointKeyboardHandler: 'movePolygonPointWithKeyboard', sideHandler: 'selectPolygonSide', selectedPoint, selectedSide, selectedPoints, layout: 'wide' })}</div>
     <div class="polygon-toolbar">
+      <button type="button" class="btn btn-ghost btn-sm polygon-history-button" onclick="undoPolygonEdit()" aria-label="Undo perubahan Polygon" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl+Z)" ${canUndo ? '' : 'disabled'}>↶ Undo</button>
+      <button type="button" class="btn btn-ghost btn-sm polygon-history-button" onclick="redoPolygonEdit()" aria-label="Redo perubahan Polygon" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" title="Redo (Ctrl+Shift+Z atau Ctrl+Y)" ${canRedo ? '' : 'disabled'}>↷ Redo</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="addPolygonVertex()">+ Titik</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="removeSelectedPolygonVertex()" ${profile.rawPointsCm.length <= VectorDesign.POLYGON_MIN_POINTS ? 'disabled' : ''}>− Titik Terpilih</button>
       <button type="button" class="btn btn-ghost btn-sm polygon-distance-mode ${distanceMode ? 'is-active' : ''}" onclick="togglePolygonDistanceMode()">${distanceMode ? 'Selesai Pilih Titik' : 'Ukur Diagonal'}</button>
       ${selectedSideLocked && !distanceMode ? `<button type="button" class="btn btn-ghost btn-sm polygon-unlock" onclick="releasePolygonSelectedSide()">Lepas ${VectorDesign.polygonPointLabel(selectedSide)}${VectorDesign.polygonPointLabel((selectedSide + 1) % profile.rawPointsCm.length)}</button>` : ''}
-      <span class="polygon-count">${distanceMode ? (selectedPoints.length < 2 ? `Pilih ${selectedPoints.length ? 'titik kedua' : 'dua titik'} pada gambar` : `Isi ukuran pada garis ${pairLabel}`) : `Klik garis untuk isi panjang · seret titik untuk mengikuti sketsa`} · ${profile.rawPointsCm.length}/${VectorDesign.POLYGON_MAX_POINTS} titik</span>
+      <span class="polygon-count">${distanceMode ? (selectedPoints.length < 2 ? `Pilih ${selectedPoints.length ? 'titik kedua' : 'dua titik'} pada gambar` : `Isi ukuran pada garis ${pairLabel}`) : `Klik garis untuk isi panjang · seret titik untuk mengikuti sketsa`} · Tekan Enter untuk menerapkan ukuran · ${profile.rawPointsCm.length}/${VectorDesign.POLYGON_MAX_POINTS} titik</span>
     </div>
     <div class="polygon-orientation-panel">
       <strong>Orientasi${orientationLabel ? ` ${orientationLabel}` : ''}</strong>
@@ -8532,7 +8499,7 @@ function openPolygonDetailEditor(formType, index) {
   if (VectorDesign.polygonRawPoints(item).length < VectorDesign.POLYGON_MIN_POINTS) {
     VectorDesign.persistPolygonPoints(item, VectorDesign.defaultPolygonPoints());
   }
-  _polygonDetailDraft = { formType, index, item, selectedPoint: 0, selectedSide: -1, distanceMode: false, selectedPoints: [], orientationSuggestions: [], orientationIndex: -1, orientationBasePoints: null, viewport: { zoom: 1 }, viewportController: null, cancelPointDrag: null, liveMeasurementTimer: null };
+  _polygonDetailDraft = { formType, index, item, selectedPoint: 0, selectedSide: -1, distanceMode: false, selectedPoints: [], orientationSuggestions: [], orientationIndex: -1, orientationBasePoints: null, history: VectorDesign.createPolygonHistory(), viewport: { zoom: 1 }, viewportController: null, cancelPointDrag: null };
   document.getElementById('polygonDetailOverlay')?.remove();
   const overlay = document.createElement('div');
   overlay.id = 'polygonDetailOverlay';
@@ -8547,7 +8514,6 @@ function openPolygonDetailEditor(formType, index) {
 
 function closePolygonDetailEditor() {
   _polygonDetailDraft?.cancelPointDrag?.();
-  clearTimeout(_polygonDetailDraft?.liveMeasurementTimer);
   document.getElementById('polygonDetailOverlay')?.remove();
   _polygonDetailDraft = null;
 }
@@ -8569,6 +8535,45 @@ function clearPolygonOrientationSuggestions() {
   _polygonDetailDraft.orientationBasePoints = null;
 }
 
+/** Caption: setiap aksi menyimpan kondisi sebelum perubahan agar Undo memulihkan titik beserta seluruh kuncinya. */
+function mutatePolygonDraft(mutator) {
+  if (!_polygonDetailDraft?.item || typeof mutator !== 'function') return undefined;
+  const before = VectorDesign.polygonHistorySnapshot(_polygonDetailDraft.item);
+  const result = mutator();
+  VectorDesign.recordPolygonHistory(_polygonDetailDraft.history, before, _polygonDetailDraft.item);
+  return result;
+}
+
+/** Caption: perpindahan riwayat selalu membatalkan edit aktif dan membersihkan pilihan yang mungkin sudah tidak valid. */
+function restorePolygonDraftHistory(direction) {
+  if (!_polygonDetailDraft?.item) return false;
+  _polygonDetailDraft.cancelPointDrag?.();
+  const result = VectorDesign.stepPolygonHistory(_polygonDetailDraft.history, _polygonDetailDraft.item, direction);
+  if (!result.changed) return false;
+  _polygonDetailDraft.item = result.item;
+  _polygonDetailDraft.selectedPoint = Math.max(0, Math.min(_polygonDetailDraft.selectedPoint || 0, VectorDesign.polygonRawPoints(result.item).length - 1));
+  _polygonDetailDraft.selectedSide = -1;
+  _polygonDetailDraft.selectedPoints = [];
+  clearPolygonOrientationSuggestions();
+  refreshPolygonDetailEditor();
+  return true;
+}
+
+function undoPolygonEdit() { restorePolygonDraftHistory('undo'); }
+function redoPolygonEdit() { restorePolygonDraftHistory('redo'); }
+
+/** Caption: shortcut riwayat tidak mengambil alih Undo teks saat kursor masih berada di kotak angka. */
+function handlePolygonHistoryShortcut(event) {
+  if (!document.getElementById('polygonDetailOverlay') || !(event.ctrlKey || event.metaKey) || event.altKey) return false;
+  if (event.target?.matches?.('input, textarea, [contenteditable="true"]')) return false;
+  const key = String(event.key || '').toLowerCase();
+  const direction = key === 'y' || (key === 'z' && event.shiftKey) ? 'redo' : (key === 'z' ? 'undo' : '');
+  if (!direction) return false;
+  event.preventDefault();
+  restorePolygonDraftHistory(direction);
+  return true;
+}
+
 /** Caption: garis aktif dapat berasal dari sisi biasa atau pasangan dua titik pada mode diagonal. */
 function selectedPolygonOrientationPair() {
   if (!_polygonDetailDraft?.item) return [];
@@ -8584,7 +8589,7 @@ function alignSelectedPolygon(orientation) {
   const pair = selectedPolygonOrientationPair();
   if (!_polygonDetailDraft?.item || pair.length !== 2) return toast('Pilih satu garis terlebih dahulu.', 'error');
   clearPolygonOrientationSuggestions();
-  const result = VectorDesign.alignPolygonPair(_polygonDetailDraft.item, pair[0], pair[1], orientation);
+  const result = mutatePolygonDraft(() => VectorDesign.alignPolygonPair(_polygonDetailDraft.item, pair[0], pair[1], orientation));
   refreshPolygonDetailEditor();
   if (result.constraintError) toast(result.constraintError, 'error', 6500);
 }
@@ -8594,7 +8599,7 @@ function releaseSelectedPolygonAxis() {
   const pair = selectedPolygonOrientationPair();
   if (!_polygonDetailDraft?.item || pair.length !== 2) return;
   clearPolygonOrientationSuggestions();
-  VectorDesign.removePolygonAxisConstraint(_polygonDetailDraft.item, pair[0], pair[1]);
+  mutatePolygonDraft(() => VectorDesign.removePolygonAxisConstraint(_polygonDetailDraft.item, pair[0], pair[1]));
   refreshPolygonDetailEditor();
 }
 
@@ -8608,7 +8613,7 @@ function startPolygonAutoRotate() {
   _polygonDetailDraft.orientationSuggestions = suggestions;
   _polygonDetailDraft.orientationIndex = 0;
   const best = suggestions[0];
-  VectorDesign.applyPolygonRotation(_polygonDetailDraft.item, best.rotationDeg, _polygonDetailDraft.orientationBasePoints);
+  mutatePolygonDraft(() => VectorDesign.applyPolygonRotation(_polygonDetailDraft.item, best.rotationDeg, _polygonDetailDraft.orientationBasePoints));
   refreshPolygonDetailEditor();
 }
 
@@ -8620,59 +8625,28 @@ function stepPolygonOrientation(direction) {
   const current = Number(_polygonDetailDraft.orientationIndex) || 0;
   const index = (current + (Number(direction) < 0 ? -1 : 1) + suggestions.length) % suggestions.length;
   _polygonDetailDraft.orientationIndex = index;
-  VectorDesign.applyPolygonRotation(_polygonDetailDraft.item, suggestions[index].rotationDeg, basePoints);
+  mutatePolygonDraft(() => VectorDesign.applyPolygonRotation(_polygonDetailDraft.item, suggestions[index].rotationDeg, basePoints));
   refreshPolygonDetailEditor();
 }
 
-/** Caption: perubahan angka sisi menjalankan constraint solver lalu memindahkan fokus pilihan ke titik ujung. */
+/** Caption: Enter menerapkan angka sisi sekali agar operator dapat menyelesaikan ketikan tanpa render ulang. */
 function editPolygonSideLength(sideIndex, value) {
   if (!_polygonDetailDraft?.item) return;
-  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
   clearPolygonOrientationSuggestions();
-  const result = VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, sideIndex, value);
+  const result = mutatePolygonDraft(() => VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, sideIndex, value));
   _polygonDetailDraft.selectedPoint = (Number(sideIndex) + 1) % VectorDesign.polygonRawPoints(_polygonDetailDraft.item).length;
   _polygonDetailDraft.selectedSide = Number(sideIndex) || 0;
   refreshPolygonDetailEditor();
   if (result.constraintError) toast(result.constraintError, 'error', 6500);
 }
 
-/** Caption: jeda singkat menjaga ketikan tetap lancar sambil memperbarui garis dan tekstur foto sebelum input selesai. */
-function previewPolygonSideLength(sideIndex, value) {
-  if (!_polygonDetailDraft?.item) return;
-  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
-  const target = Number(String(value).replace(',', '.'));
-  if (!(target > VectorDesign.POLYGON_TOLERANCE_CM)) return;
-  _polygonDetailDraft.liveMeasurementTimer = setTimeout(() => {
-    if (!_polygonDetailDraft?.item) return;
-    clearPolygonOrientationSuggestions();
-    const result = VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, sideIndex, target);
-    _polygonDetailDraft.selectedPoint = (Number(sideIndex) + 1) % VectorDesign.polygonRawPoints(_polygonDetailDraft.item).length;
-    _polygonDetailDraft.selectedSide = Number(sideIndex) || 0;
-    refreshPolygonDetailEditor();
-    if (result.constraintError) toast(result.constraintError, 'error', 6500);
-    requestAnimationFrame(() => {
-      const input = document.querySelector(`#polygonDetailOverlay [data-polygon-side-input="${Number(sideIndex) || 0}"]`);
-      input?.focus();
-      input?.setSelectionRange?.(input.value.length, input.value.length);
-    });
-  }, 180);
-}
-
-/** Caption: klik garis membuka satu angka saja; nilai pada sisi sebelumnya disimpan sebelum fokus berpindah. */
+/** Caption: klik garis membuka satu angka saja; draf tanpa Enter dibuang saat fokus berpindah. */
 function selectPolygonSide(event, sideIndex) {
   if (!_polygonDetailDraft?.item || (event?.button ?? 0) > 0) return;
   event?.preventDefault();
   if (_polygonDetailDraft.distanceMode) return;
   const points = VectorDesign.polygonRawPoints(_polygonDetailDraft.item);
   const nextSide = Math.max(0, Math.min(points.length - 1, Number(sideIndex) || 0));
-  const currentSide = Number(_polygonDetailDraft.selectedSide);
-  const currentInput = document.querySelector('#polygonDetailOverlay [data-polygon-side-input]');
-  const inputChanged = currentInput && Number(String(currentInput.value).replace(',', '.')) !== Number(String(currentInput.dataset.polygonSideOriginal || '').replace(',', '.'));
-  if (inputChanged && Number.isInteger(currentSide) && currentSide >= 0) {
-    clearPolygonOrientationSuggestions();
-    const result = VectorDesign.applyPolygonSideLength(_polygonDetailDraft.item, currentSide, currentInput.value);
-    if (result.constraintError) toast(result.constraintError, 'error', 6500);
-  }
   _polygonDetailDraft.selectedSide = nextSide;
   _polygonDetailDraft.selectedPoint = (nextSide + 1) % points.length;
   refreshPolygonDetailEditor();
@@ -8706,43 +8680,22 @@ function selectPolygonDistancePoint(pointIndex) {
   if (selected.length === 2) requestAnimationFrame(() => document.querySelector('#polygonDetailOverlay [data-polygon-distance-input]')?.select());
 }
 
-/** Caption: angka pada garis merah langsung mengunci jarak ujung-ke-ujung dan menentukan sudut Polygon. */
+/** Caption: Enter pada garis diagonal mengunci jarak ujung-ke-ujung dan menentukan sudut Polygon. */
 function editPolygonDistanceLength(firstIndex, secondIndex, rawValue) {
   if (!_polygonDetailDraft?.item) return;
-  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
   const value = Number(String(rawValue).replace(',', '.'));
   if (!(value > VectorDesign.POLYGON_TOLERANCE_CM)) return toast('Masukkan jarak lebih dari 0 cm.', 'error');
   clearPolygonOrientationSuggestions();
-  const result = VectorDesign.applyPolygonDistanceConstraint(_polygonDetailDraft.item, firstIndex, secondIndex, value);
+  const result = mutatePolygonDraft(() => VectorDesign.applyPolygonDistanceConstraint(_polygonDetailDraft.item, firstIndex, secondIndex, value));
   refreshPolygonDetailEditor();
   if (result.constraintError) toast(result.constraintError, 'error', 6500);
-}
-
-/** Caption: diagonal memperbarui perspektif setelah jeda ketik tanpa menutup keyboard atau membuang pasangan titik aktif. */
-function previewPolygonDistanceLength(firstIndex, secondIndex, rawValue) {
-  if (!_polygonDetailDraft?.item) return;
-  clearTimeout(_polygonDetailDraft.liveMeasurementTimer);
-  const value = Number(String(rawValue).replace(',', '.'));
-  if (!(value > VectorDesign.POLYGON_TOLERANCE_CM)) return;
-  _polygonDetailDraft.liveMeasurementTimer = setTimeout(() => {
-    if (!_polygonDetailDraft?.item) return;
-    clearPolygonOrientationSuggestions();
-    const result = VectorDesign.applyPolygonDistanceConstraint(_polygonDetailDraft.item, firstIndex, secondIndex, value);
-    refreshPolygonDetailEditor();
-    if (result.constraintError) toast(result.constraintError, 'error', 6500);
-    requestAnimationFrame(() => {
-      const input = document.querySelector(`#polygonDetailOverlay [data-polygon-distance-input="${Number(firstIndex) || 0}:${Number(secondIndex) || 0}"]`);
-      input?.focus();
-      input?.setSelectionRange?.(input.value.length, input.value.length);
-    });
-  }, 180);
 }
 
 /** Caption: kunci dua titik hanya dapat dilepas lewat tombol agar ukuran tidak berubah tanpa sengaja. */
 function releasePolygonSelectedDistance() {
   const points = _polygonDetailDraft?.selectedPoints || [];
   if (!_polygonDetailDraft?.item || points.length !== 2) return;
-  VectorDesign.removePolygonDistanceConstraint(_polygonDetailDraft.item, points[0], points[1]);
+  mutatePolygonDraft(() => VectorDesign.removePolygonDistanceConstraint(_polygonDetailDraft.item, points[0], points[1]));
   refreshPolygonDetailEditor();
 }
 
@@ -8751,7 +8704,7 @@ function releasePolygonSelectedSide() {
   if (!_polygonDetailDraft?.item || !Number.isInteger(_polygonDetailDraft.selectedSide) || _polygonDetailDraft.selectedSide < 0) return;
   const points = VectorDesign.polygonRawPoints(_polygonDetailDraft.item);
   const side = _polygonDetailDraft.selectedSide;
-  VectorDesign.removePolygonDistanceConstraint(_polygonDetailDraft.item, side, (side + 1) % points.length);
+  mutatePolygonDraft(() => VectorDesign.removePolygonDistanceConstraint(_polygonDetailDraft.item, side, (side + 1) % points.length));
   refreshPolygonDetailEditor();
 }
 
@@ -8759,7 +8712,7 @@ function releasePolygonSelectedSide() {
 function addPolygonVertex() {
   if (!_polygonDetailDraft?.item) return;
   clearPolygonOrientationSuggestions();
-  const result = VectorDesign.addPolygonPoint(_polygonDetailDraft.item);
+  const result = mutatePolygonDraft(() => VectorDesign.addPolygonPoint(_polygonDetailDraft.item));
   if (result.blockedReason) return toast(result.blockedReason, 'error');
   if (Number.isInteger(result.insertedIndex)) _polygonDetailDraft.selectedPoint = result.insertedIndex;
   _polygonDetailDraft.selectedSide = -1;
@@ -8772,7 +8725,7 @@ function removeSelectedPolygonVertex() {
   if (!_polygonDetailDraft?.item) return;
   clearPolygonOrientationSuggestions();
   const selected = Number(_polygonDetailDraft.selectedPoint) || 0;
-  const result = VectorDesign.removePolygonPoint(_polygonDetailDraft.item, selected);
+  const result = mutatePolygonDraft(() => VectorDesign.removePolygonPoint(_polygonDetailDraft.item, selected));
   _polygonDetailDraft.selectedPoint = Math.max(0, Math.min(selected, result.rawPointsCm.length - 1));
   _polygonDetailDraft.selectedSide = -1;
   _polygonDetailDraft.selectedPoints = [];
@@ -8791,7 +8744,7 @@ function beginPolygonPointDrag(event, pointIndex) {
   const svg = event.currentTarget?.ownerSVGElement;
   if (!svg) return;
   const pointerId = event.pointerId;
-  const originalPoints = VectorDesign.polygonRawPoints(_polygonDetailDraft.item);
+  const originalSnapshot = VectorDesign.polygonHistorySnapshot(_polygonDetailDraft.item);
   let active = true;
   _polygonDetailDraft.selectedPoint = Number(pointIndex) || 0;
   _polygonDetailDraft.selectedSide = -1;
@@ -8838,12 +8791,13 @@ function beginPolygonPointDrag(event, pointIndex) {
   const cancelPointDrag = () => {
     if (!active || !_polygonDetailDraft?.item) return;
     cleanup();
-    VectorDesign.persistPolygonPoints(_polygonDetailDraft.item, originalPoints);
+    _polygonDetailDraft.item = JSON.parse(originalSnapshot);
     redrawWhileDragging();
   };
   const stop = stopEvent => {
     if (!active || stopEvent.pointerId !== pointerId) return;
     cleanup();
+    VectorDesign.recordPolygonHistory(_polygonDetailDraft.history, originalSnapshot, _polygonDetailDraft.item);
     refreshPolygonDetailEditor();
   };
   _polygonDetailDraft.cancelPointDrag = cancelPointDrag;
@@ -8869,7 +8823,7 @@ function movePolygonPointWithKeyboard(event, pointIndex) {
   const point = points[index];
   if (!point) return;
   const step = event.shiftKey ? 1 : .1;
-  VectorDesign.applyPolygonPoint(_polygonDetailDraft.item,index,point[0]+(movement[0]*step),point[1]+(movement[1]*step));
+  mutatePolygonDraft(() => VectorDesign.applyPolygonPoint(_polygonDetailDraft.item,index,point[0]+(movement[0]*step),point[1]+(movement[1]*step)));
   _polygonDetailDraft.selectedPoint=index;
   _polygonDetailDraft.selectedSide=-1;
   refreshPolygonDetailEditor();
@@ -8909,6 +8863,32 @@ function addPolygonItem(formType) {
   requestAnimationFrame(() => openPolygonDetailEditor(formType, targetIndex));
 }
 
+/** Caption: foto kerja +Mal hidup pada baris ukuran, bukan galeri motif/desain. */
+function withoutMalDraftReferences(references, items) {
+  const source = Array.isArray(references) ? references : [];
+  let itemList = items;
+  if (typeof itemList === 'string') {
+    try { itemList = JSON.parse(itemList); } catch (_) { itemList = []; }
+  }
+  if (!Array.isArray(itemList)) itemList = Array.isArray(itemList?.items) ? itemList.items : [];
+  const malUrls = new Set(itemList
+    .map(item => String(item?.perspective_reference_url || '').trim())
+    .filter(Boolean));
+  return source.filter(reference => !malUrls.has(String(reference || '').trim()));
+}
+
+/** Caption: batas foto +Mal dihitung dari baris ukuran agar galeri motif tetap independen. */
+function malDraftReferenceCount(items) {
+  let itemList = items;
+  if (typeof itemList === 'string') {
+    try { itemList = JSON.parse(itemList); } catch (_) { itemList = []; }
+  }
+  if (!Array.isArray(itemList)) itemList = Array.isArray(itemList?.items) ? itemList.items : [];
+  return new Set(itemList
+    .map(item => String(item?.perspective_reference_url || '').trim())
+    .filter(Boolean)).size;
+}
+
 function formHtml(j = {}) {
   const isEdit = !!j.id;
   const matOpts = MATERIALS.map(m => `<option value="${m}" ${j.material_type === m ? 'selected' : ''}>${m}</option>`).join('');
@@ -8935,6 +8915,7 @@ function formHtml(j = {}) {
   // Parse existing images (desain_referensi atau fallback design_file)
   try { formImages = JSON.parse(j.desain_referensi || j.design_file || '[]'); } catch(e) { formImages = []; }
   if (!Array.isArray(formImages)) formImages = [];
+  formImages = withoutMalDraftReferences(formImages, formItems);
 
   // Sales name default dari current user
   const defSalesName = j.sales_name || (currentUser?.name || currentUser?.username || '');
@@ -8992,10 +8973,8 @@ function formHtml(j = {}) {
           <button type="button" class="btn btn-ghost btn-sm" onclick="addStairItem('nota')" style="color:var(--cyan)" title="Tambah desain tangga bertingkat">+ Tambah Tangga</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addPolygonItem('nota')" style="color:#c084fc" title="Tambah bentuk bebas minimal tiga titik">+ Polygon</button>
           <button type="button" class="btn btn-ghost btn-sm btn-mal" onclick="openPerspectiveReference('nota')" style="color:var(--cyan)" title="Buat mal persegi atau bentuk bebas dari foto">+ Mal</button>
-          <input type="file" id="ocrCamera" accept="image/*" capture="environment" onchange="scanUkuran(this)" style="display:none">
-          <input type="file" id="ocrGaleri" accept="image/*" onchange="scanUkuran(this)" style="display:none">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrCamera').click()" style="color:var(--cyan)" title="Ambil foto langsung">&#128247; Kamera AI</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrGaleri').click()" style="color:var(--cyan)" title="Pilih dari galeri">&#128444; Galeri AI</button>
+          <input type="file" id="ocrImage" accept="image/*,application/pdf" onchange="scanUkuran(this)" style="display:none">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ocrImage').click()" style="color:var(--cyan);min-height:44px" title="Ambil foto atau pilih gambar ukuran">Foto Ukuran AI</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="showExtraChargesPanel('nota')" title="Tambah ongkir, bending, atau biaya lain">+ Biaya Tambahan</button>
         </div>
         <div class="grand-total-wrap" style="font-size:1rem;font-weight:700;text-align:right">Total Keseluruhan: <span id="grandTotal" style="color:var(--yellow)">Rp 0</span></div>
@@ -9027,20 +9006,20 @@ function formHtml(j = {}) {
       <div style="display:flex;gap:4px;margin-top:4px;align-items:center">
         <input type="file" id="dpGaleri" accept="image/*" onchange="scanDP(this,'transfer')" style="display:none">
         <input type="file" id="dpCamera" accept="image/*" capture="environment" onchange="scanDP(this,'tunai')" style="display:none">
-        <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('dpGaleri').click()" style="color:var(--green);font-size:.7rem" title="Scan bukti transfer dari galeri">&#128444; Bukti TF</button>
-        <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('dpCamera').click()" style="color:var(--green);font-size:.7rem" title="Foto bukti tunai">&#128247; Tunai</button>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('dpGaleri').click()" style="color:var(--green);font-size:.7rem;min-height:44px" title="Pilih bukti transfer dan baca nominal otomatis">Bukti transfer</button>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('dpCamera').click()" style="color:var(--green);font-size:.7rem;min-height:44px" title="Buka kamera untuk mencatat pembayaran tunai">Tunai via kamera</button>
         <span id="dpMetode" style="font-size:.68rem;padding:2px 8px;border-radius:10px;display:none"></span>
       </div>
       <div id="dpSelisih" style="font-size:.72rem;margin-top:3px;display:none"></div>
       <div id="dpProofArea" style="margin-top:6px;display:none"></div>
     </div>
-    <div class="form-group"><label>Pembayaran</label><select id="fPaid" onchange="toggleSettlementMethod()"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select><div id="fSettlementMethodWrap" style="display:${j.is_paid ? 'block' : 'none'};margin-top:6px"><label style="font-size:.7rem;color:var(--text2)">Metode pelunasan</label><select id="fSettlementMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option></select><div style="font-size:.66rem;color:var(--text3);margin-top:3px">Sisa tagihan otomatis masuk ke + Pembayaran.</div></div></div>` : `<input type="hidden" id="fDp" value="${j.dp_amount || '0'}"><input type="hidden" id="fPaid" value="${j.is_paid ? '1' : '0'}">`}
+    <div class="form-group"><label>Pembayaran</label><select id="fPaid" onchange="toggleSettlementMethod()"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select><div id="fSettlementMethodWrap" style="display:${j.is_paid ? 'block' : 'none'};margin-top:6px"><label style="font-size:.7rem;color:var(--text2)">Metode pelunasan</label><select id="fSettlementMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select><div style="font-size:.66rem;color:var(--text3);margin-top:3px">Sisa tagihan otomatis masuk ke + Pembayaran.</div></div></div>` : `<input type="hidden" id="fDp" value="${j.dp_amount || '0'}"><input type="hidden" id="fPaid" value="${j.is_paid ? '1' : '0'}">`}
     ${canSeeFinance() ? `<div class="form-group"><label>Diskon (Rp)</label><input id="fDiskon" type="text" inputmode="numeric" value="${j.diskon ? Number(j.diskon).toLocaleString('id-ID') : ''}" oninput="formatDiskonInput(this);updateDPStatus()" placeholder="0" ${(!j.id || j.status !== 'SELESAI') ? '' : 'readonly title="Diskon terkunci karena job sudah selesai" style="opacity:.6"'}></div>` : `<input type="hidden" id="fDiskon" value="${j.diskon || 0}">`}
     <div class="form-group full"><label>Catatan Umum</label><textarea id="fNotes">${esc(j.notes || '')}</textarea></div>
 
     <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px">
       <label style="font-weight:700">Gambar / Desain Referensi</label>
-      <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="file" id="fImageInput" multiple accept="image/*" onchange="handleImageUpload(this)" style="display:none"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('fImageInput').click()">&#128247; Ambil Foto / Upload</button><span style="font-size:.7rem;color:var(--text3)">Max 5 gambar</span></div>
+      <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="file" id="fImageInput" multiple accept="image/*,application/pdf" onchange="handleImageUpload(this)" style="display:none"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('fImageInput').click()" style="min-height:44px">Pilih gambar</button><span style="font-size:.7rem;color:var(--text3)">Max 5 gambar</span></div>
       <div id="imagePreviewArea" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
     </div>
   </div>`;
@@ -9735,6 +9714,29 @@ function addItemRow() {
 }
 
 // === OCR Scan Ukuran ===
+/** Caption picker: MIME campuran membuka chooser Android, lalu alur bisnis tetap menerima gambar saja. */
+function getPickerImageFiles(input, label = 'Gambar', options = {}) {
+  const files = Array.from(input?.files || []);
+  if (!files.length) return [];
+  const maxBytes = Number(options.maxBytes) > 0 ? Number(options.maxBytes) : 12 * 1024 * 1024;
+  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const allowedExtensions = options.allowGif ? /\.(?:jpe?g|png|webp|gif)$/i : /\.(?:jpe?g|png|webp)$/i;
+  if (options.allowGif) allowedTypes.add('image/gif');
+  const invalid = files.find(file => !allowedTypes.has(String(file.type || '').toLowerCase()) && !allowedExtensions.test(String(file.name || '')));
+  const oversized = files.find(file => Number(file.size || 0) <= 0 || Number(file.size) > maxBytes);
+  if (!invalid && !oversized) return files;
+  input.value = '';
+  const message = invalid
+    ? `${label} harus berupa JPG, PNG, atau WebP${options.allowGif ? ', atau GIF' : ''}.`
+    : `${label} maksimal ${Math.round(maxBytes / 1024 / 1024)} MB.`;
+  toast(message, 'error');
+  return [];
+}
+
+function getPickerImageFile(input, label = 'Gambar', options = {}) {
+  return getPickerImageFiles(input, label, options)[0] || null;
+}
+
 function resizeForOCR(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -10118,9 +10120,9 @@ async function attachPendingDPPayment(data) {
 }
 
 async function scanDP(input, metode) {
-  const file = input.files?.[0];
-  input.value = '';
+  const file = getPickerImageFile(input, 'Bukti DP');
   if (!file) return;
+  input.value = '';
 
   const dataUrl = await resizeForOCR(file);
 
@@ -10182,9 +10184,9 @@ async function scanDP(input, metode) {
 }
 
 async function scanUkuran(input, target = 'nota') {
-  const file = input.files?.[0];
-  input.value = '';
+  const file = getPickerImageFile(input, 'Foto ukuran');
   if (!file) return;
+  input.value = '';
 
   const ov = document.createElement('div');
   ov.className = 'modal-overlay';
@@ -10337,7 +10339,7 @@ function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url, geometry
     item.perspective_reference_width_cm = width;
     item.perspective_reference_height_cm = height;
   }
-  item.reference_transform = customShape ? 'photo-polygon-v3' : 'perspective-v1';
+  item.reference_transform = customShape ? 'photo-polygon-v5-clean-full-frame' : 'perspective-v1';
   if (target === 'sq') {
     if (parseFloat(item.tebal) > 0) autoQtPrice(index);
     else renderQtRows();
@@ -10348,10 +10350,10 @@ function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url, geometry
   return index;
 }
 
-/** Caption: unggahan memakai endpoint referensi yang sudah diautentikasi dan tidak menyimpan blob sementara di Nota. */
+/** Caption: penanda draft Mal meminta server menyimpan gambar kerja tanpa cap referensi motif. */
 async function uploadPerspectiveReference(target, blob, widthCm, heightCm, shapeMode = 'rectangle') {
-  const images = target === 'sq' ? _sqRefImages : formImages;
-  if (images.length >= 5) throw new Error('Maksimal 5 gambar referensi. Hapus satu gambar terlebih dahulu.');
+  const items = target === 'sq' ? qtItems : formItems;
+  if (malDraftReferenceCount(items) >= 5) throw new Error('Maksimal 5 foto +Mal. Hapus baris +Mal yang tidak dipakai terlebih dahulu.');
   const fieldName = target === 'sq' ? 'image' : 'file';
   const endpoint = target === 'sq' ? '/japi/upload-sq-ref' : '/upload-design-ref.php';
   const safeSize = shapeMode === 'polygon'
@@ -10359,6 +10361,7 @@ async function uploadPerspectiveReference(target, blob, widthCm, heightCm, shape
     : `${widthCm}x${heightCm}`.replace(/[^0-9x]+/g, '-');
   const payload = new FormData();
   payload.append(fieldName, blob, `mal-top-view-${safeSize}.jpg`);
+  payload.append('purpose', 'mal-draft');
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + TOKEN },
@@ -10369,17 +10372,14 @@ async function uploadPerspectiveReference(target, blob, widthCm, heightCm, shape
   if (!response.ok || data.error || data.success === false) throw new Error(data.error || 'Upload gambar mal gagal.');
   const url = target === 'sq' ? data.path : data.url;
   if (!url) throw new Error('Server tidak mengembalikan URL gambar mal.');
-  images.push(url);
-  if (target === 'sq') renderQtRefImages();
-  else renderImagePreviews();
   return url;
 }
 
 /** Caption: satu editor melayani mal persegi dan bentuk bebas pada Nota maupun Penawaran. */
 function openPerspectiveReference(target = 'nota') {
   if (!window.PerspectiveCorrector) return toast('Modul koreksi perspektif belum termuat.', 'error');
-  const images = target === 'sq' ? _sqRefImages : formImages;
-  if (images.length >= 5) return toast('Maksimal 5 gambar referensi. Hapus satu gambar terlebih dahulu.', 'error');
+  const items = target === 'sq' ? qtItems : formItems;
+  if (malDraftReferenceCount(items) >= 5) return toast('Maksimal 5 foto +Mal. Hapus baris +Mal yang tidak dipakai terlebih dahulu.', 'error');
   PerspectiveCorrector.openEditor({
     title: target === 'sq' ? 'Mal dari Foto untuk Penawaran' : 'Mal dari Foto untuk Nota',
     onComplete: async ({ blob, widthCm, heightCm, ...geometry }) => {
@@ -10395,10 +10395,23 @@ function openPerspectiveReference(target = 'nota') {
   });
 }
 
-// Upload file asli ke server (kualitas penuh, tidak dikompresi)
+/** Caption crop: pilihan diproses berurutan dan tidak ada file yang diunggah bila operator membatalkan batch. */
+async function cropReferenceFiles(files, title = 'Crop gambar referensi') {
+  if (!window.ImageCropper?.cropFiles) {
+    toast('Editor crop belum termuat. Muat ulang halaman lalu coba lagi.', 'error');
+    return null;
+  }
+  return ImageCropper.cropFiles(files, { title });
+}
+
+// Upload gambar hasil crop ke server tanpa mengubah kontrak URL referensi.
 async function handleImageUpload(input) {
-  const files = Array.from(input.files);
-  if (formImages.length + files.length > 5) { toast('Maksimal 5 gambar', 'error'); return; }
+  const selectedFiles = getPickerImageFiles(input, 'Gambar referensi', { allowGif: true });
+  if (!selectedFiles.length) return;
+  if (formImages.length + selectedFiles.length > 5) { input.value = ''; toast('Maksimal 5 gambar', 'error'); return; }
+  input.value = '';
+  const files = await cropReferenceFiles(selectedFiles);
+  if (!files) return;
   // Caption respons visual: blob lokal tampil pada klik pertama sambil file asli
   // tetap diunggah dan URL-nya diganti otomatis setelah server selesai.
   const pendingFiles = files.map(file => ({ file, previewUrl: URL.createObjectURL(file) }));
@@ -10431,7 +10444,6 @@ async function handleImageUpload(input) {
         toast('Gagal upload gambar: ' + e.message, 'error');
       }
     }
-    input.value = '';
   })();
   formImageUploadTasks.add(uploadTask);
   try {
@@ -10451,14 +10463,6 @@ function removeImage(i) {
   const [removedUrl] = formImages.splice(i, 1);
   // Caption memori: preview lokal dibebaskan saat operator menghapusnya sebelum upload selesai.
   if (String(removedUrl || '').startsWith('blob:')) URL.revokeObjectURL(removedUrl);
-  formItems.forEach(item => {
-    if (item?.perspective_reference_url !== removedUrl) return;
-    delete item.perspective_reference_url;
-    delete item.perspective_reference_width_cm;
-    delete item.perspective_reference_height_cm;
-    delete item.reference_transform;
-  });
-  renderItemRows();
   renderImagePreviews();
 }
 
@@ -12636,6 +12640,7 @@ async function openDetail(id) {
   let designImgs = [];
   try { designImgs = JSON.parse(j.desain_referensi || j.design_file || '[]'); } catch(e) {}
   if (!Array.isArray(designImgs)) designImgs = [];
+  designImgs = withoutMalDraftReferences(designImgs, j.ukuran_items || j.size || '[]');
   if (designImgs.length > 0 && !currentDetailProofMap['PROSES_DESAIN']) {
     currentDetailProofMap['PROSES_DESAIN'] = designImgs[0]; // gambar referensi sebagai default
   }
@@ -12895,6 +12900,7 @@ async function openDetail(id) {
       ${(() => {
         let imgs = []; try { imgs = JSON.parse(j.desain_referensi || j.design_file || '[]'); } catch(e) {}
         if (!Array.isArray(imgs)) imgs = [];
+        imgs = withoutMalDraftReferences(imgs, j.ukuran_items || j.size || '[]');
         const refs = imgs.filter(Boolean);
         const cards = refs.length ? [detailReferenceCard(refs)] : [];
         if (svgToDxfIdx >= 0 && currentIdx >= svgToDxfIdx) {
@@ -13022,9 +13028,9 @@ function openProofLightbox(statusId) {
 function uploadStatusProof(jobId, statusId) {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/*';
+  input.accept = 'image/*,application/pdf';
   input.onchange = function() {
-    const file = this.files[0];
+    const file = getPickerImageFile(this, 'Foto bukti status', { allowGif: true });
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function(e) {
@@ -13037,7 +13043,7 @@ function uploadStatusProof(jobId, statusId) {
       if (el) el.innerHTML = `<img class="tl-thumb" src="${dataUrl}" onclick="openProofLightbox('${statusId}')" title="Klik untuk perbesar">`;
       // 3. Backup ke server (async, non-blocking)
       saveProofToServer(jobId, statusId, dataUrl);
-      toast('📸 Foto bukti tersimpan', 'success');
+      toast('Foto bukti tersimpan di perangkat. Menyinkronkan ke server...', 'success');
     };
     reader.readAsDataURL(file);
   };
@@ -13054,20 +13060,26 @@ async function saveProofToServer(jobId, statusId, dataUrl) {
       body: JSON.stringify({ image: dataUrl, filename, jobId, statusId })
     });
     const data = await res.json();
+    if (!res.ok || !data.url) throw new Error(data.error || 'Server tidak mengembalikan URL bukti');
     if (data.url) {
       // Update proof_index.json dengan URL server
-      await fetch('/dp-proof.php', {
+      const indexResponse = await fetch('/dp-proof.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jobId, statusId, url: data.url })
       });
+      if (!indexResponse.ok) throw new Error('Indeks bukti gagal diperbarui');
       // Ganti localStorage dari base64 ke URL server (lebih hemat storage)
       setProofLS(jobId, statusId, data.url);
       if (currentDetailProofMap[statusId] === dataUrl) {
         currentDetailProofMap[statusId] = data.url;
       }
+      toast('Foto bukti sudah tersinkron ke server', 'success');
     }
-  } catch(e) { console.warn('Server backup proof gagal:', e); }
+  } catch(e) {
+    console.warn('Server backup proof gagal:', e);
+    toast('Foto tersimpan di perangkat, tetapi backup server gagal. Coba unggah lagi saat koneksi stabil.', 'warning', 7000);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13127,7 +13139,9 @@ async function advanceDpMasukWithoutJoko(id, sourceBtn = null) {
 function jobDesignReferenceCount(job) {
   try {
     const references = JSON.parse(job?.desain_referensi || job?.design_file || '[]');
-    return Array.isArray(references) ? references.filter(Boolean).length : 0;
+    return Array.isArray(references)
+      ? withoutMalDraftReferences(references, job?.ukuran_items || job?.size || '[]').filter(Boolean).length
+      : 0;
   } catch(e) {
     return 0;
   }
@@ -13574,7 +13588,7 @@ async function loadPaymentHistory(jobId, jobFromDetail = null) {
         <span style="font-weight:700;color:var(--yellow);min-width:90px">${formatCurrency(p.amount)}</span>
         <span style="color:var(--text3);font-size:.7rem">${p.method === 'tunai' ? 'Tunai' : 'Transfer'}</span>
         <span style="flex:1;color:var(--text3);font-size:.68rem;text-align:right">${esc(p.recorded_by||'')} · ${new Date(p.created_at).toLocaleDateString('id-ID',{day:'2-digit',month:'short'})}${p.notes ? '<br><span style="color:var(--text2)">' + esc(p.notes) + '</span>' : ''}</span>
-        ${canRepairProof ? `<input id="repairProof_${p.id}" type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="repairPaymentProof(this,${p.id},${jobId})"><label for="repairProof_${p.id}" class="btn btn-ghost btn-xs" onclick="event.stopPropagation()" title="Upload ulang bukti" style="cursor:pointer;font-size:.68rem;white-space:nowrap">↥ Bukti</label>` : ''}
+        ${canRepairProof ? `<input id="repairProof_${p.id}" type="file" accept="image/*,application/pdf" style="display:none" onchange="repairPaymentProof(this,${p.id},${jobId})"><button type="button" class="btn btn-ghost btn-xs" onclick="event.stopPropagation();document.getElementById('repairProof_${p.id}').click()" title="Upload ulang bukti" style="font-size:.68rem;white-space:nowrap;min-height:44px">Pulihkan bukti</button>` : ''}
         ${isAdmin ? `<button onclick="event.stopPropagation();deletePayment(${p.id},${jobId},this)" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:.7rem" title="Hapus">✕</button>` : ''}
       </div>`;
     });
@@ -13587,7 +13601,7 @@ async function loadPaymentHistory(jobId, jobFromDetail = null) {
 
 /** Caption: perbaiki gambar pada record lama tanpa menambah nominal pembayaran baru. */
 async function repairPaymentProof(input, paymentId, jobId) {
-  const file = input?.files?.[0];
+  const file = getPickerImageFile(input, 'Bukti pembayaran', { maxBytes: 8 * 1024 * 1024 });
   if (!file) return;
   const lockKey = `payment-proof:${paymentId}`;
   if (!claimActionLock(lockKey, 'Bukti pembayaran sedang diunggah...')) return;
@@ -13689,16 +13703,19 @@ async function attachConvertedJobStatus(sourceType, record) {
   return record;
 }
 
-/** Caption: tombol unduh hanya muncul untuk role, status, dan ukuran yang memenuhi aturan produksi. */
+/** Caption: tombol DXF dan PDF referensi memakai pagar role serta status produksi yang sama. */
 function vectorDownloadButtonsHtml(sourceType, record) {
   if (!window.VectorDesign) return '';
   if (!isSizeVectorDownloadAvailable(sourceType, record)) return '';
-  const normalizedItems = VectorDesign.normalizeItems(jobItemsFromRaw(record));
+  const items = jobItemsFromRaw(record);
+  const normalizedItems = VectorDesign.normalizeItems(items);
   const count = normalizedItems.reduce((sum, item) => sum + item.qty, 0);
-  if (!count) return '';
+  const hasReferencePdf = !!window.ReferencePdf?.hasExportableReferences(items, VectorDesign);
+  if (!count && !hasReferencePdf) return '';
   const id = Number(record?.id) || 0;
   return `<div class="vector-inline-actions">
-    <button class="btn btn-ghost btn-xs" onclick="downloadSizeVector('${sourceType}',${id})" title="Unduh ${normalizedItems.length} ukuran DXF, total ${count} pcs">⬇ DXF</button>
+    ${count ? `<button class="btn btn-ghost btn-xs" onclick="downloadSizeVector('${sourceType}',${id})" title="Unduh ${normalizedItems.length} ukuran DXF, total ${count} pcs">⬇ DXF</button>` : ''}
+    ${hasReferencePdf ? `<button class="btn btn-ghost btn-xs reference-pdf-download" onclick="downloadReferencePdf('${sourceType}',${id},this)" title="Unduh foto referensi sebagai PDF skala 1:1; Polygon menyertakan garis kalibrasi vector">⬇ PDF Foto 1:1</button>` : ''}
   </div>`;
 }
 
@@ -13731,10 +13748,47 @@ async function downloadSizeVector(sourceType, id) {
   }
 }
 
+/** Caption: PDF dibuat dari data server terbaru agar foto dan ukuran fisiknya tidak tertinggal dari editor. */
+async function downloadReferencePdf(sourceType, id, sourceButton = null) {
+  if (!canDownloadSizeVector()) {
+    toast('Akses unduh PDF referensi hanya untuk Admin, Produksi, dan Desainer.', 'error');
+    return;
+  }
+  if (!window.ReferencePdf || !window.VectorDesign) {
+    toast('Modul PDF referensi belum termuat. Muat ulang halaman lalu coba lagi.', 'error');
+    return;
+  }
+  const lockKey = `reference-pdf:${sourceType}:${id}`;
+  if (!claimActionLock(lockKey, 'PDF referensi sedang dibuat...', sourceButton, 'Membuat PDF...')) return;
+  try {
+    const endpoint = sourceType === 'sq' ? `${API_SQ}/${id}` : `${API}/${id}`;
+    const record = await apiFetch(endpoint);
+    await attachConvertedJobStatus(sourceType, record);
+    if (!isSizeVectorDownloadAvailable(sourceType, record)) {
+      toast('PDF referensi tidak tersedia mulai status Proses Cutting sampai Selesai.', 'info');
+      return;
+    }
+    const documentNumber = record.quote_number || record.order_number || `${sourceType}-${id}`;
+    const result = await ReferencePdf.download(jobItemsFromRaw(record), {
+      documentNumber,
+      customerName: record.customer_name || '',
+    }, { vectorDesign: VectorDesign });
+    toast(`PDF foto 1:1 berhasil dibuat: ${result.imageCount} foto tersusun pada ${result.pageCount} lembar; Polygon menyertakan garis kalibrasi vector.`, 'success');
+  } catch (error) {
+    toast('Gagal membuat PDF referensi: ' + (error.message || error), 'error');
+  } finally {
+    releaseActionLock(lockKey);
+  }
+}
+
 /** Caption: capability WA diselesaikan server-side setelah login tanpa membaca job_id dari URL. */
-async function downloadSizeVectorFromCode(code) {
+async function downloadSizeFileFromCode(code) {
   try {
     const result = await DraftSizeDownload.download({ code, token: TOKEN });
+    if (result.downloadType === 'pdf') {
+      toast(`PDF +Mal ${result.job.order_number} berhasil dibuat: ${result.document.imageCount} foto pada ${result.document.pageCount} lembar.`, 'success');
+      return;
+    }
     toast(`DXF ${result.job.order_number} berhasil dibuat: ${result.layout.shapeCount} ukuran, total ${result.layout.pieceCount} pcs.`, 'success');
   } catch(e) {
     toast(e.message || 'Link ukuran tidak dapat dibuka.', 'error');
@@ -13815,15 +13869,10 @@ async function saveExtraCharges(jobId, sourceButton = null) {
   }
 }
 
-let _paymentProofInputId = '';
 let _paymentProofPreviewUrl = '';
 function setPaymentProof(input) {
-  const file = input?.files?.[0];
+  const file = getPickerImageFile(input, 'Bukti pembayaran', { maxBytes: 8 * 1024 * 1024 });
   if (!file) return null;
-  _paymentProofInputId = input.id;
-  const otherId = input.id === 'payProofCamera' ? 'payProofGallery' : 'payProofCamera';
-  const other = document.getElementById(otherId);
-  if (other) other.value = '';
   const nameEl = document.getElementById('payProofName');
   if (nameEl) nameEl.textContent = file.name || 'Foto dipilih';
   if (_paymentProofPreviewUrl) URL.revokeObjectURL(_paymentProofPreviewUrl);
@@ -13837,13 +13886,10 @@ function setPaymentProof(input) {
   return file;
 }
 function clearPaymentProof() {
-  _paymentProofInputId = '';
   if (_paymentProofPreviewUrl) URL.revokeObjectURL(_paymentProofPreviewUrl);
   _paymentProofPreviewUrl = '';
-  ['payProofGallery', 'payProofCamera'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
+  const input = document.getElementById('payProofFile');
+  if (input) input.value = '';
   const nameEl = document.getElementById('payProofName');
   if (nameEl) nameEl.textContent = 'Belum ada file';
   const preview = document.getElementById('payProofPreview');
@@ -13852,11 +13898,7 @@ function clearPaymentProof() {
   if (clearBtn) clearBtn.style.display = 'none';
 }
 function getPaymentProofFile() {
-  const active = document.getElementById(_paymentProofInputId);
-  return active?.files?.[0]
-    || document.getElementById('payProofGallery')?.files?.[0]
-    || document.getElementById('payProofCamera')?.files?.[0]
-    || null;
+  return document.getElementById('payProofFile')?.files?.[0] || null;
 }
 
 /** Caption pembayaran lanjutan: bukti transfer langsung dibaca seperti DP
@@ -13918,11 +13960,9 @@ function openAddPaymentModal(jobId) {
       <div class="form-group"><label>Metode</label><select id="payMethod"><option value="transfer">Transfer</option><option value="tunai">Tunai</option></select></div>
       <div class="form-group">
         <label>Bukti (foto opsional)</label>
-        <input id="payProofGallery" type="file" accept="image/*" tabindex="-1" aria-describedby="payProofHelp" onchange="scanAdditionalPayment(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
-        <input id="payProofCamera" type="file" accept="image/*" capture="environment" tabindex="-1" aria-describedby="payProofHelp" onchange="scanAdditionalPayment(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+        <input id="payProofFile" type="file" accept="image/*,application/pdf" tabindex="-1" aria-describedby="payProofHelp" onchange="scanAdditionalPayment(this)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('payProofGallery').click()" style="min-height:44px">🖼 Galeri</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('payProofCamera').click()" style="min-height:44px">📷 Kamera</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('payProofFile').click()" style="min-height:44px">Pilih bukti</button>
           <button type="button" class="btn btn-ghost btn-sm" id="payProofClear" onclick="clearPaymentProof()" style="display:none;min-height:44px">Hapus</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
@@ -14229,14 +14269,13 @@ function openFotoQCModal(jobId) {
         <div style="font-size:.75rem;color:#22c55e;font-weight:600;margin-bottom:6px">✅ Foto QC sudah ada</div>
         <img src="${esc(j.foto_qc)}" onclick="openLightbox(this.src)" style="max-width:100%;max-height:160px;border-radius:6px;cursor:pointer;display:block">
       </div>` : ''}
-      <div id="fotoQCPreview" style="width:100%;min-height:100px;background:var(--bg3);border-radius:8px;border:2px dashed var(--bg4);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;margin-bottom:8px"
-           onclick="document.getElementById('fotoQCInput').click()">
-        <span style="color:var(--text3);font-size:.8rem">📷 ${hasExisting ? 'Upload foto baru (opsional)' : 'Klik untuk ambil/pilih foto'}</span>
+      <div id="fotoQCPreview" style="width:100%;min-height:100px;background:var(--bg3);border-radius:8px;border:2px dashed var(--bg4);display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:8px">
+        <span style="color:var(--text3);font-size:.8rem">${hasExisting ? 'Foto QC tersimpan' : 'Belum ada foto QC'}</span>
       </div>
-      <input type="file" id="fotoQCInput" accept="image/*" capture="environment" style="display:none"
+      <input type="file" id="fotoQCInput" accept="image/*,application/pdf" style="display:none"
              onchange="previewFotoQC(this)">
-      <button class="btn btn-ghost btn-sm" style="width:100%" onclick="document.getElementById('fotoQCInput').click()">
-        📁 Pilih dari galeri / kamera
+      <button type="button" class="btn btn-ghost btn-sm" style="width:100%;min-height:44px" onclick="document.getElementById('fotoQCInput').click()">
+        Pilih foto QC
       </button>
       <div id="fotoQCSizeInfo" style="font-size:.72rem;color:var(--text3);margin-top:4px;text-align:center"></div>`;
   const modalFooter = isIncremental
@@ -14331,14 +14370,15 @@ async function _saveQcChecklist(jobId) {
 }
 
 function previewFotoQC(input) {
-  if (!input.files[0]) return;
+  const file = getPickerImageFile(input, 'Foto QC');
+  if (!file) return;
   const reader = new FileReader();
   reader.onload = e => {
     const prev = document.getElementById('fotoQCPreview');
     if (prev) prev.innerHTML = `<img src="${e.target.result}" style="width:100%;max-height:240px;object-fit:contain;border-radius:6px">`;
-    const sizeMB = (input.files[0].size / 1048576).toFixed(1);
+    const sizeMB = (file.size / 1048576).toFixed(1);
     const info = document.getElementById('fotoQCSizeInfo');
-    if (info) info.textContent = sizeMB + ' MB' + (input.files[0].size > 2097152 ? ' (akan dikompres otomatis)' : '');
+    if (info) info.textContent = sizeMB + ' MB' + (file.size > 2097152 ? ' (akan dikompres otomatis)' : '');
     // Update button: admin selalu bisa, non-admin perlu checklist semua + foto
     const btn = document.getElementById('btnSubmitFotoQC');
     if (btn) {
@@ -14355,7 +14395,7 @@ function previewFotoQC(input) {
       }
     }
   };
-  reader.readAsDataURL(input.files[0]);
+  reader.readAsDataURL(file);
 }
 
 function _compressImage(file, maxW, quality) {
@@ -14417,7 +14457,7 @@ async function submitFotoQC(jobId) {
       const readyJob = jobs.find(x => x.id === jobId);
       if (readyJob) readyJob.status = 'SIAP_JEMPUT';
       closeModal();
-      const warn = d.manualForward || d.waBuffered || d.autoNotifBuffered || d.wa_sent === false;
+      const warn = d.manualForward || d.waBuffered || d.autoNotifBuffered || d.wa_sent === false || d.statusWa?.status === 'error';
       toast((warn ? '⚠️ ' : '✅ ') + (d.message || 'Status → Siap Dijemput (foto QC sudah ada).'), warn ? 'warning' : 'success');
       await Promise.all([loadJobs(), loadStats()]);
       refreshOpenJobList();
@@ -14464,7 +14504,7 @@ async function submitFotoQC(jobId) {
     const readyJob = jobs.find(x => x.id === jobId);
     if (readyJob) readyJob.status = 'SIAP_JEMPUT';
     closeModal();
-    const warn = d.manualForward || d.waBuffered || d.autoNotifBuffered || d.wa_sent === false;
+    const warn = d.manualForward || d.waBuffered || d.autoNotifBuffered || d.wa_sent === false || d.statusWa?.status === 'error';
     toast((warn ? '⚠️ ' : '✅ ') + (d.message || 'Foto terkirim ke grup produksi. Status → Siap Dijemput.'), warn ? 'warning' : 'success');
     await Promise.all([loadJobs(), loadStats()]);
     refreshOpenJobList();
@@ -14530,11 +14570,9 @@ function openPelunasanModal(jobId) {
       <p style="margin-bottom:12px">Sisa tagihan: <strong style="color:var(--red)">${sisaFmt}</strong></p>
       <div class="form-group">
         <label style="font-size:.8rem">Foto Bukti Pembayaran Tunai <span style="color:var(--red)">*</span></label>
-        <input type="file" id="buktiPelunasanInput" accept="image/*" style="display:none" onchange="setBuktiFoto(this)">
-        <input type="file" id="buktiPelunasanCamera" accept="image/*" capture="environment" style="display:none" onchange="setBuktiFoto(this)">
+        <input type="file" id="buktiPelunasanInput" accept="image/*,application/pdf" style="display:none" onchange="setBuktiFoto(this)">
         <div style="display:flex;gap:8px;margin-top:6px">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('buktiPelunasanCamera').click()">📷 Kamera</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('buktiPelunasanInput').click()">🖼 Galeri</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('buktiPelunasanInput').click()" style="min-height:44px">Pilih bukti tunai</button>
         </div>
         <div id="buktiPelunasanPreview" style="margin-top:8px"></div>
       </div>
@@ -14582,7 +14620,7 @@ async function konfirmasiLunasLangsung(jobId) {
 }
 
 function setBuktiFoto(input) {
-  const file = input.files[0];
+  const file = getPickerImageFile(input, 'Bukti pembayaran tunai', { maxBytes: 8 * 1024 * 1024 });
   if (!file) return;
   _buktiPelunasanFile = file;
   const prev = document.getElementById('buktiPelunasanPreview');
@@ -14793,6 +14831,8 @@ async function redeemReviewVoucher(voucherId, targetJobId, openDetailAfter = tru
       method: 'POST',
       body: JSON.stringify({ action: 'redeem', voucher_id: voucherId, target_job_id: targetJobId }),
     });
+    // Caption cache: detail lama dibuang agar nominal setelah voucher dibaca ulang dari database.
+    _jobDetailCache.delete(Number(targetJobId));
     closeModal();
     await Promise.all([loadJobs(), loadStats()]);
     refreshOpenJobList();
@@ -14853,7 +14893,7 @@ function openKonfirmasiJemputModal(jobId) {
       <div style="font-size:.75rem;color:var(--text3);margin-bottom:8px">Foto plat nomor kendaraan (opsional tapi disarankan):</div>
       <div id="fotoJemputPreview" style="width:100%;min-height:100px;background:var(--bg3);border-radius:8px;border:2px dashed var(--bg4);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;margin-bottom:8px"
            onclick="document.getElementById('fotoJemputInput').click()">
-        <span style="color:var(--text3);font-size:.75rem">📷 Foto plat (opsional)</span>
+        <span style="color:var(--text3);font-size:.75rem">Buka kamera untuk foto plat (opsional)</span>
       </div>
       <input type="file" id="fotoJemputInput" accept="image/*" capture="environment" style="display:none"
              onchange="previewFotoJemput(this)">
@@ -15522,6 +15562,7 @@ async function _loadApprovedDesign(job) {
 }
 
 document.addEventListener('keydown', e => {
+  if (handlePolygonHistoryShortcut(e)) return;
   if (e.key === 'Escape' && document.getElementById('polygonDetailOverlay')) closePolygonDetailEditor();
   else if (e.key === 'Escape' && document.getElementById('stairDetailOverlay')) closeStairDetailEditor();
   else if (e.key === 'Escape' && !closeLightbox()) closeModal();
@@ -16039,10 +16080,8 @@ function openQuotationModal(sq, options = {}) {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <label style="font-weight:700">Ukuran & Harga</label>
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
-              <input type="file" id="qtOcrCamera" accept="image/*" capture="environment" onchange="scanQtUkuran(this)" style="display:none">
-              <input type="file" id="qtOcrGaleri" accept="image/*" onchange="scanQtUkuran(this)" style="display:none">
-              <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('qtOcrCamera').click()" style="color:var(--cyan)" title="Ambil gambar ukuran dengan kamera">&#128247; Kamera AI</button>
-              <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('qtOcrGaleri').click()" style="color:var(--cyan)" title="Pilih gambar ukuran dari perangkat">&#128444; Gambar AI</button>
+              <input type="file" id="qtOcrImage" accept="image/*,application/pdf" onchange="scanQtUkuran(this)" style="display:none">
+              <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('qtOcrImage').click()" style="color:var(--cyan);min-height:44px" title="Ambil foto atau pilih gambar ukuran">Foto Ukuran AI</button>
               <button type="button" class="btn btn-ghost btn-xs" onclick="openPriceModal()">Daftar Harga /m\u00B2</button>
             </div>
           </div>
@@ -16091,11 +16130,9 @@ function openQuotationModal(sq, options = {}) {
         <div class="form-group full">
           <label>Referensi / Motif <span style="font-weight:400;font-size:.75rem;color:var(--text3)">(foto referensi gambar)</span></label>
           <div id="qtRefPreview" style="display:flex;flex-wrap:wrap;gap:8px;min-height:56px;background:var(--bg3);padding:8px;border-radius:6px;border:1px solid var(--bg3);margin-bottom:6px"></div>
-          <input type="file" id="qtRefCamera" accept="image/*" capture="environment" multiple onchange="addQtRefImages(this)" style="display:none">
-          <input type="file" id="qtRefGaleri" accept="image/*" multiple onchange="addQtRefImages(this)" style="display:none">
+          <input type="file" id="qtRefImages" accept="image/*,application/pdf" multiple onchange="addQtRefImages(this)" style="display:none">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qtRefCamera').click()" style="color:var(--cyan)">&#128247; Kamera</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qtRefGaleri').click()" style="color:var(--cyan)">&#128444; Galeri</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qtRefImages').click()" style="color:var(--cyan);min-height:44px">Pilih gambar referensi</button>
           </div>
         </div>
       </div>
@@ -16112,7 +16149,7 @@ function openQuotationModal(sq, options = {}) {
   if (sq?.referensi_motif) {
     try {
       const parsed = JSON.parse(sq.referensi_motif);
-      if (Array.isArray(parsed)) _sqRefImages = parsed;
+      if (Array.isArray(parsed)) _sqRefImages = withoutMalDraftReferences(parsed, qtItems);
     } catch(e) { /* old text format, skip */ }
   }
   renderQtRows();
@@ -16303,8 +16340,11 @@ function removeQtRow(i) {
 }
 
 async function addQtRefImages(input) {
-  const files = input.files;
-  if (!files || !files.length) return;
+  const selectedFiles = getPickerImageFiles(input, 'Gambar referensi');
+  if (!selectedFiles.length) return;
+  input.value = '';
+  const files = await cropReferenceFiles(selectedFiles, 'Crop referensi Penawaran');
+  if (!files) return;
   const prev = document.getElementById('qtRefPreview');
   // Tampilkan loading sementara
   const loadEl = document.createElement('span');
@@ -16312,7 +16352,7 @@ async function addQtRefImages(input) {
   loadEl.textContent = 'Mengupload...';
   if (prev) prev.appendChild(loadEl);
 
-  for (const file of Array.from(files)) {
+  for (const file of files) {
     try {
       const fd = new FormData();
       fd.append('image', file);
@@ -16328,7 +16368,6 @@ async function addQtRefImages(input) {
       toast('Gagal upload gambar: ' + e.message, 'error');
     }
   }
-  input.value = '';
   renderQtRefImages();
 }
 
@@ -16349,18 +16388,10 @@ function renderQtRefImages() {
   }).join('');
 }
 
-/** Caption: menghapus foto top view juga membersihkan tautan ikon pada baris tanpa menghapus ukuran transaksi. */
+/** Caption: galeri motif terpisah, sehingga penghapusan tidak menyentuh foto kerja +Mal. */
 function removeQtRefImage(index) {
-  const [removedUrl] = _sqRefImages.splice(index, 1);
-  qtItems.forEach(item => {
-    if (item?.perspective_reference_url !== removedUrl) return;
-    delete item.perspective_reference_url;
-    delete item.perspective_reference_width_cm;
-    delete item.perspective_reference_height_cm;
-    delete item.reference_transform;
-  });
+  _sqRefImages.splice(index, 1);
   renderQtRefImages();
-  renderQtRows();
 }
 function autoQtPrice(i) {
   const mat = document.getElementById('qtMaterial')?.value || '';
@@ -17121,7 +17152,10 @@ async function openSQDetail(id) {
 	          ${sq.notes ? `<div class="detail-item detail-full"><div class="dl">Catatan</div><div class="dv">${esc(sq.notes)}</div></div>` : ''}
 	          ${sq.referensi_motif ? (() => {
 	            try {
-	              const imgs = JSON.parse(sq.referensi_motif);
+	              const imgs = withoutMalDraftReferences(
+	                JSON.parse(sq.referensi_motif),
+	                sq.ukuran_items || sq.size || '[]'
+	              );
 	              if (Array.isArray(imgs) && imgs.length) {
 	                const thumbs = imgs.map(src => `<img src="${src}" onclick="openLightbox('${src}')" style="height:80px;width:80px;object-fit:cover;border-radius:5px;border:1px solid var(--bg3);cursor:pointer">`).join('');
 	                return `<div class="detail-item detail-full"><div class="dl">Referensi / Motif</div><div class="dv" style="display:flex;flex-wrap:wrap;gap:8px">${thumbs}</div></div>`;
@@ -17395,10 +17429,11 @@ async function convertSQtoNota(id) {
   closeModal();
 
   formItems = JSON.parse(JSON.stringify(items));
-  // Transfer referensi_motif dari SQ → desain_referensi di Nota
+  // Caption pemisahan: hanya motif asli yang pindah ke galeri Nota; foto +Mal tetap pada baris ukuran.
   let sqRefImgs = [];
   try { sqRefImgs = JSON.parse(sq.referensi_motif || '[]'); } catch(e) {}
   if (!Array.isArray(sqRefImgs)) sqRefImgs = [];
+  sqRefImgs = withoutMalDraftReferences(sqRefImgs, formItems);
   formImages = sqRefImgs;
   openModal(`<div class="modal" style="max-width:820px">
     <div class="modal-header"><h2>+ Buat Nota (dari ${esc(sq.quote_number)})</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
@@ -18500,7 +18535,7 @@ function renderSopTab() {
 async function renderTrashTab() {
   const el = document.getElementById('settingsContent');
   if (!el) return;
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat Trash...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat Trash' });
   try {
     // Caption Trash terpadu: Nota dan SQ dimuat bersama agar DP pada pengajuan tidak tersembunyi.
     const [jobResponse, sqResponse] = await Promise.all([
@@ -18728,7 +18763,7 @@ function shopProductToText(product, type) {
 
 async function renderShopTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3)">Memuat data shop...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'dashboard', label: 'Memuat data Shop' });
   try {
     const res = await fetch(API_SHOP_ADMIN, { headers: { 'Authorization': 'Bearer ' + TOKEN } });
     const data = await res.json();
@@ -18798,7 +18833,7 @@ function renderShopTabContent() {
           <div class="form-group"><label>SKU</label><input id="shopProdSku" value="${esc(prod.sku || '')}"></div>
           <div class="form-group"><label>Status</label><select id="shopProdActive"><option value="1" ${Number(prod.is_active ?? 1) ? 'selected' : ''}>Aktif</option><option value="0" ${Number(prod.is_active ?? 1) ? '' : 'selected'}>Nonaktif</option></select></div>
           <div class="form-group full"><label>Deskripsi</label><textarea id="shopProdDesc" rows="3">${esc(prod.description || '')}</textarea></div>
-          <div class="form-group full"><label>Foto Produk (1 URL per baris)</label><textarea id="shopProdImages" rows="3">${esc(shopProductToText(prod, 'images'))}</textarea><input type="file" id="shopProdUpload" accept="image/*" onchange="uploadShopProductImage(this)" style="margin-top:6px"></div>
+          <div class="form-group full"><label>Foto Produk (1 URL per baris)</label><textarea id="shopProdImages" rows="3">${esc(shopProductToText(prod, 'images'))}</textarea><input type="file" id="shopProdUpload" accept="image/*,application/pdf" onchange="uploadShopProductImage(this)" style="display:none"><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('shopProdUpload').click()" style="min-height:44px">Pilih foto produk</button><span id="shopProdUploadName" style="font-size:.72rem;color:var(--text3)">Belum ada foto baru</span></div></div>
           <div class="form-group full"><label>Opsi: Nama|variant|Pilihan:Tambahan,Pilihan2:Tambahan|required</label><textarea id="shopProdOptions" rows="3">${esc(shopProductToText(prod, 'options'))}</textarea></div>
           <div class="form-group full"><label>Spesifikasi: Label|Isi</label><textarea id="shopProdSpecs" rows="3">${esc(shopProductToText(prod, 'specs'))}</textarea></div>
           <div class="form-group full"><label>FAQ: Pertanyaan|Jawaban</label><textarea id="shopProdFaqs" rows="3">${esc(shopProductToText(prod, 'faqs'))}</textarea></div>
@@ -18898,8 +18933,10 @@ function editShopProduct(id) {
 }
 
 async function uploadShopProductImage(input) {
-  const file = input.files?.[0];
+  const file = getPickerImageFile(input, 'Foto produk', { maxBytes: 8 * 1024 * 1024 });
   if (!file) return;
+  const nameEl = document.getElementById('shopProdUploadName');
+  if (nameEl) nameEl.textContent = `Mengunggah ${file.name}...`;
   try {
     const fd = new FormData();
     fd.append('image', file);
@@ -18908,8 +18945,12 @@ async function uploadShopProductImage(input) {
     if (!res.ok) throw new Error(data.error || 'Upload gagal');
     const area = document.getElementById('shopProdImages');
     area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + data.url;
+    if (nameEl) nameEl.textContent = `Terunggah: ${file.name}`;
     toast('Foto produk terupload');
-  } catch(e) { toast('Gagal upload: ' + e.message, 'error'); }
+  } catch(e) {
+    if (nameEl) nameEl.textContent = `Gagal: ${file.name}`;
+    toast('Gagal upload: ' + e.message, 'error');
+  }
   input.value = '';
 }
 
@@ -19087,7 +19128,7 @@ function applyPricingTransport() {
 
 async function renderPricesTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat harga stabil...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat Daftar Harga' });
   try { await loadPriceDB(); } catch(e) {
     el.innerHTML = '<p style="color:var(--red);padding:16px">Gagal memuat: ' + esc(e.message || '') + '</p>';
     return;
@@ -19250,7 +19291,7 @@ function betaSummary(p) {
 
 async function renderPricingBetaTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat Simulasi Harga...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat Simulasi Harga' });
   try {
     await Promise.all([loadPriceDB(), loadPriceBetaDB(), loadPriceHistory()]);
   } catch(e) {
@@ -19411,7 +19452,7 @@ async function applyPricingBetaToStable() {
 // ── Pesan Otomatis Tab ────────────────────────────────────────────────────
 async function renderMsgTemplatesTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat template...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'form', label: 'Memuat template pesan otomatis' });
   let templates;
   try {
     const res = await apiFetch(API_MSG_TEMPLATES);
@@ -19662,7 +19703,28 @@ function renderProfileTab() {
       <div class="form-group"><label>Konfirmasi Password</label><input type="password" id="profConfPass" autocomplete="new-password"></div>
       ` : ''}
       <button class="btn btn-primary" onclick="saveProfile()" style="margin-top:8px">Simpan Profil</button>
+      ${!_isViewAsMode ? `
+      <section class="bcm-passkey-settings" id="bcmPasskeySettings" aria-labelledby="bcmPasskeyTitle" hidden>
+        <h3 id="bcmPasskeyTitle">Passkey</h3>
+        <p class="bcm-login-note">Tambahkan passkey di perangkat pribadi. Gunakan password lagi jika perangkat hilang atau passkey tidak bisa dipakai.</p>
+        <form hidden>
+          <div>
+            <label for="bcmPasskeyLabel">Nama passkey</label>
+            <input id="bcmPasskeyLabel" name="passkeyLabel" autocomplete="off" maxlength="60" required>
+          </div>
+          <div>
+            <label for="bcmPasskeyPassword">Password akun</label>
+            <input id="bcmPasskeyPassword" name="passkeyPassword" type="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-ghost">Tambah passkey</button>
+        </form>
+        <p class="bcm-login-note" role="status"></p>
+        <p class="bcm-login-note" data-passkey-empty hidden>Belum ada passkey terdaftar.</p>
+        <ul aria-label="Passkey yang terdaftar"></ul>
+      </section>` : ''}
     </div>`;
+  const passkeys = document.getElementById('bcmPasskeySettings');
+  if (passkeys) window.BcmDashboardPasskeys?.mountProfile(passkeys, TOKEN);
 }
 
 async function saveProfile() {
@@ -19696,6 +19758,7 @@ async function saveProfile() {
       document.getElementById('profCurPass').value = '';
       document.getElementById('profNewPass').value = '';
       document.getElementById('profConfPass').value = '';
+      renderProfileTab();
     }
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -19722,7 +19785,7 @@ async function toggleCalendarAgendaNonAdminCreate(enabled) {
 
 async function loadUserList() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3)">Memuat daftar user...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat daftar user' });
   try {
     const [resU, resD, resInet, resAgenda] = await Promise.all([
       fetch(API_USERS, { headers: { 'Authorization': 'Bearer ' + TOKEN } }),
@@ -20065,6 +20128,15 @@ function getCurrentISOWeek() {
   return d.getFullYear() + '-W' + String(weekNum).padStart(2, '0');
 }
 
+/** Caption laporan: bulan lokal dipakai agar rekap Dashboard sama dengan periode Kerjo. */
+function getCurrentCommissionMonth() {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}`;
+}
+
 // ── Hari Libur Tab ──────────────────────────────────────────────────────
 let _holidaysCache = [];
 let _pickupScheduleCache = null;
@@ -20091,7 +20163,7 @@ async function loadDeliverySchedule() {
 
 async function renderHolidaysTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat jadwal penjemputan dan hari libur...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'cards', label: 'Memuat jadwal dan hari libur' });
   try { await Promise.all([loadHolidays(), loadPickupSchedule(), loadDeliverySchedule()]); } catch(e) {
     el.innerHTML = '<p style="color:var(--red);padding:16px">Gagal memuat: ' + esc(e.message || '') + '</p>';
     return;
@@ -20307,7 +20379,7 @@ async function deleteHoliday(id) {
 /** Render tab Komisi di Pengaturan */
 async function renderKomisiTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat data komisi...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat pengaturan komisi' });
 
   try {
     // Load semua data paralel: config komisi + settings
@@ -20331,6 +20403,7 @@ async function renderKomisiTab() {
     } catch(e) {}
 
     const currentWeek = getCurrentISOWeek();
+    const currentMonth = getCurrentCommissionMonth();
     const isSty = 'width:100%;padding:7px 10px;background:var(--bg);border:1px solid var(--bg3);border-radius:6px;color:var(--text);font-size:.82rem';
 
     // ── Config section ──
@@ -20356,11 +20429,11 @@ async function renderKomisiTab() {
     const curlBase = 'https://job.barokahcncmadura.my.id/japi/commissions.php';
     const keyDisplay = apiKeyValue ? apiKeyValue.substring(0,12) + '...' : '(belum di-generate)';
     const curlExamples = [
-      { label: 'Ringkasan Komisi Minggu Ini', cmd: `curl -X GET '${curlBase}/?summary=1' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
+      { label: 'Ringkasan Komisi Bulanan untuk Kerjo', cmd: `curl -X GET '${curlBase}/?summary=1&month=${currentMonth}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
       { label: 'Ringkasan Komisi Periode Tertentu', cmd: `curl -X GET '${curlBase}/?summary=1&period=${currentWeek}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
-      { label: 'List Semua Komisi (dengan filter)', cmd: `curl -X GET '${curlBase}/?status=earned&period=${currentWeek}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
+      { label: 'List Komisi Belum Cair Bulanan', cmd: `curl -X GET '${curlBase}/?status=earned&month=${currentMonth}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
       { label: 'Tandai Komisi Dibayar (Batch)', cmd: `curl -X PUT '${curlBase}/?batch-pay=1' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}' -H 'Content-Type: application/json' -d '{"ids": [1, 2, 3]}'` },
-      { label: 'Export CSV', cmd: `curl -X GET '${curlBase}/?export=1&period=${currentWeek}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}' -o komisi_${currentWeek}.csv` },
+      { label: 'Export CSV Bulanan', cmd: `curl -X GET '${curlBase}/?export=1&month=${currentMonth}' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}' -o komisi_${currentMonth}.csv` },
       { label: 'Lihat Konfigurasi Komisi', cmd: `curl -X GET '${curlBase}/?config=1' -H 'X-API-Key: ${apiKeyValue || 'YOUR_API_KEY'}'` },
     ];
     const curlHtml = curlExamples.map(ex => `
@@ -20387,12 +20460,13 @@ async function renderKomisiTab() {
       </div>` : '<p style="font-size:.82rem;color:var(--text3);margin-bottom:16px">Belum ada user dengan role Sales atau Asisten Sales.</p>'}
 
       <!-- Laporan Komisi -->
-      <h3 style="font-size:.9rem;margin:20px 0 10px">Laporan Komisi</h3>
+      <h3 style="font-size:.9rem;margin:20px 0 10px">Laporan Komisi Bulanan</h3>
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-        <label style="font-size:.82rem;color:var(--text2)">Periode:</label>
-        <input id="commPeriod" value="${currentWeek}" style="${isSty};width:140px" placeholder="2026-W09">
+        <label for="commMonth" style="font-size:.82rem;color:var(--text2)">Bulan:</label>
+        <input id="commMonth" type="month" value="${currentMonth}" style="${isSty};width:160px">
         <button class="btn btn-primary btn-sm" onclick="loadCommReport()">Tampilkan</button>
       </div>
+      <p style="font-size:.75rem;color:var(--text3);margin:-4px 0 12px">Kerjo memasukkan total belum cair sebagai bonus “Komisi Penjualan”. Tombol bayar pada tabel dipakai hanya untuk koreksi manual.</p>
       <div id="commReportArea"></div>
 
       <!-- Integrasi n8n -->
@@ -20461,14 +20535,14 @@ async function generateN8nApiKey() {
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
 
-/** Load dan render laporan komisi per periode */
+/** Load dan render laporan komisi per bulan kalender. */
 async function loadCommReport() {
-  const period = document.getElementById('commPeriod')?.value.trim() || getCurrentISOWeek();
+  const month = document.getElementById('commMonth')?.value.trim() || getCurrentCommissionMonth();
   const area = document.getElementById('commReportArea');
   if (!area) return;
-  area.innerHTML = '<p style="color:var(--text3)">Memuat...</p>';
+  BcmSettingsSkeleton.render(area, { variant: 'compact', label: 'Memuat laporan komisi' });
   try {
-    const data = await apiFetch(API_COMMISSIONS + '?period=' + encodeURIComponent(period));
+    const data = await apiFetch(API_COMMISSIONS + '?month=' + encodeURIComponent(month));
     const rows = data?.data || [];
     if (!rows.length) {
       area.innerHTML = '<p style="font-size:.82rem;color:var(--text3)">Tidak ada data komisi untuk periode ini.</p>';
@@ -20487,7 +20561,7 @@ async function loadCommReport() {
       const isEarned = r.status === 'earned';
       if (isEarned) { earnedIds.push(r.id); totalEarned += amt; }
       const stColor = r.status === 'paid' ? 'var(--green)' : 'var(--yellow)';
-      const stLabel = r.status === 'paid' ? 'Dibayar' : 'Belum Bayar';
+      const stLabel = r.status === 'paid' ? 'Sudah Cair' : 'Belum Cair';
       html += `<tr style="border-bottom:1px solid var(--bg3)">
         <td style="padding:6px">${isEarned ? `<input type="checkbox" class="comm-check" value="${r.id}" data-amt="${amt}" data-user="${esc(r.user_name)}" data-order="${esc(r.order_number)}" onchange="_updateCommPayBtn()">` : '<span style="color:var(--green)">&#10003;</span>'}</td>
         <td style="padding:6px">${i+1}</td>
@@ -20508,8 +20582,8 @@ async function loadCommReport() {
         ${earnedIds.length ? `<span id="commSelectedInfo" style="font-size:.78rem;color:var(--text3);margin-left:10px">Belum dipilih</span>` : ''}
       </div>
       ${earnedIds.length
-        ? `<button class="btn btn-success btn-sm" id="commPayBtn" disabled onclick="_confirmPaySelected()">Bayar Terpilih</button>`
-        : '<span style="color:var(--green);font-size:.82rem">Semua sudah dibayar</span>'}
+        ? `<button class="btn btn-success btn-sm" id="commPayBtn" disabled onclick="_confirmPaySelected()">Tandai Sudah Cair</button>`
+        : '<span style="color:var(--green);font-size:.82rem">Semua sudah cair</span>'}
     </div>`;
     area.innerHTML = html;
   } catch (e) {
@@ -20533,7 +20607,7 @@ function _updateCommPayBtn() {
   let totalAmt = 0;
   checked.forEach(cb => { totalAmt += parseFloat(cb.dataset.amt) || 0; });
   btn.disabled = count === 0;
-  btn.textContent = count > 0 ? `Bayar Terpilih (${count})` : 'Bayar Terpilih';
+  btn.textContent = count > 0 ? `Tandai Sudah Cair (${count})` : 'Tandai Sudah Cair';
   if (info) {
     info.textContent = count > 0 ? `${count} dipilih = ${formatCurrency(totalAmt)}` : 'Belum dipilih';
     info.style.color = count > 0 ? 'var(--yellow)' : 'var(--text3)';
@@ -20569,7 +20643,7 @@ function _confirmPaySelected() {
   });
   summary += `\n\nTotal bayar: ${formatCurrency(grandTotal)}`;
 
-  if (!confirm('Tandai komisi berikut sebagai DIBAYAR?\n' + summary)) return;
+  if (!confirm('Tandai komisi berikut sebagai SUDAH CAIR? Gunakan hanya jika pembayaran dilakukan di luar alur Kerjo.\n' + summary)) return;
 
   const ids = Array.from(checked).map(cb => parseInt(cb.value));
   batchPayCommissions(ids);
@@ -20582,7 +20656,7 @@ async function batchPayCommissions(ids) {
       method: 'PUT',
       body: JSON.stringify({ ids })
     });
-    toast(ids.length + ' komisi ditandai dibayar!');
+    toast(ids.length + ' komisi ditandai sudah cair!');
     loadCommReport();
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
@@ -20609,7 +20683,7 @@ async function fetchBackupJson(url, label) {
 
 async function renderBackupTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<div class="backup-loading" role="status">Memuat status backup...</div>';
+  BcmSettingsSkeleton.render(el, { variant: 'dashboard', label: 'Memuat status backup' });
   try {
     const [backups, gdrive, scheduleData] = await Promise.all([
       fetchBackupJson(API_BACKUP, 'Daftar backup'),
@@ -21021,7 +21095,7 @@ async function copyToUSB(usbPath) {
 // ===== WA SETTINGS TAB =====
 async function renderWaSettingsTab() {
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3)">Memuat pengaturan WhatsApp...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'form', label: 'Memuat pengaturan WhatsApp' });
   try {
     const res = await fetch('/wa-settings.php', { headers: { 'Authorization': 'Bearer ' + TOKEN } });
     const data = await res.json();
@@ -21218,6 +21292,11 @@ function initSSE() {
     scheduleRealtimeRefresh(['jobs', 'stats']);
   });
 
+  // Caption desain realtime: event hanya membangunkan antrean popup dan tidak memuat seluruh detail Nota.
+  _sseSource.addEventListener('design_submission_created', () => {
+    window.BcmDesignNotifications?.refresh();
+  });
+
   // Range berubah → update range + reload data
   _sseSource.addEventListener('range_changed', async (e) => {
     try {
@@ -21293,10 +21372,6 @@ function initSSE() {
   });
 
   _sseSource.addEventListener('calendar_agenda_changed', () => scheduleRealtimeRefresh(['agenda']));
-
-  _sseSource.addEventListener('tiktok_queue_changed', () => {
-    if (document.getElementById('tiktokQcContent')) renderTikTokTab();
-  });
 
   // Fiber/DXF/File Nyasar berubah
   _sseSource.addEventListener('fiber_changed', () => {
@@ -21818,7 +21893,7 @@ async function renderBufferTab() {
     el.innerHTML = '<p style="color:var(--red);padding:16px">Hanya admin yang bisa membuka Buffer.</p>';
     return;
   }
-  el.innerHTML = '<p style="color:var(--text3);padding:16px">Memuat Buffer...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'cards', label: 'Memuat pengaturan Buffer' });
   try {
     const data = await apiFetch(API_BUFFER + '?action=status');
     _bufferStatusCache = data;
@@ -21976,6 +22051,14 @@ async function renderBufferTab() {
             </div>
           </div>
           ${!ffmpegOk ? '<div class="buffer-help is-warning">Video musik butuh FFmpeg di server. Sampai dependency itu terpasang, upload tetap memakai foto biasa.</div>' : ''}
+          <!-- Caption: lokasi toggle lintas aplikasi dijelaskan di dekat sumber videonya agar admin tidak mencari menu TikTok QC lama. -->
+          <div class="buffer-help">
+            Status WhatsApp langsung diproses setelah foto Siap Jemput disimpan, tanpa menunggu upload TikTok di Buffer.
+            Toggle utamanya ada di aplikasi WhatsApp, bagian <b>TikTok Buffer ke Status WhatsApp</b>.
+            <div style="margin-top:9px">
+              <a class="btn btn-ghost btn-sm" href="https://whatsapp.barokahcncmadura.my.id/chat/?settings=buffer-status" target="_blank" rel="noopener" style="min-height:44px;display:inline-flex;align-items:center">Buka Pengaturan Status WA</a>
+            </div>
+          </div>
           <div class="form-group" style="margin-top:12px">
             <label>Folder Audio Trend</label>
             <div class="buffer-upload-actions">
@@ -22290,7 +22373,7 @@ async function renderTikTokTab() {
     el.innerHTML = '<p style="color:var(--red)">Hanya admin yang bisa membuka TikTok QC.</p>';
     return;
   }
-  el.innerHTML = '<p style="color:var(--text3)">Memuat TikTok QC...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'cards', label: 'Memuat TikTok QC' });
   try {
     const [statusData, queueData] = await Promise.all([
       apiFetch(API_TIKTOK + '?action=status'),
@@ -22676,7 +22759,7 @@ function scheduleWaSessionStatusRefresh() {
 async function renderWaKeuanganTab() {
   clearTimeout(_waStatusPollTimer);
   const el = document.getElementById('settingsContent');
-  el.innerHTML = '<p style="color:var(--text3)">Memuat sesi WA...</p>';
+  BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat sesi WA Sales' });
   try {
     const res = await fetch('/wa-sessions.php?action=list', { headers: { 'Authorization': 'Bearer ' + TOKEN } });
     const data = await res.json();
@@ -22997,6 +23080,6 @@ if ('serviceWorker' in navigator) {
 </div>
 <script src="/tracking-ui.js"></script>
 <!-- Caption: logika galeri berdiri sendiri agar troubleshooting tidak bercampur dengan dashboard utama. -->
-<script src="/assets/js/material-remnants.js?v=2.2.1"></script>
+<script src="/assets/js/material-remnants.js?v=2.34.14"></script>
 </body>
 </html>

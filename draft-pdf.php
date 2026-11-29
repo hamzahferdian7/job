@@ -8,6 +8,9 @@
 // ─── CONFIG ────────────────────────────────────────────────────────────────
 // ───────────────────────────────────────────────────────────────────────────
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/Order/QuotationMalReference.php';
+
+use App\Order\QuotationMalReference;
 
 function verifyJwt($token, $secret) {
     $parts = explode('.', $token);
@@ -93,6 +96,7 @@ foreach ($items as $item) {
 
 // Parse design_file (array of image URLs or base64 data URLs)
 $images = json_decode($job['desain_referensi'] ?? '[]', true) ?: [];
+$images = QuotationMalReference::filterReferenceGallery($images, $job['ukuran_items'] ?? null);
 
 // ─── GENERATE PDF ──────────────────────────────────────────────────────────
 define('FPDF_FONTPATH', __DIR__ . '/fpdf/font/');

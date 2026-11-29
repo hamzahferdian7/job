@@ -1,0 +1,213 @@
+.image-cropper-dialog {
+  width: min(980px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #f1f5f9;
+}
+
+.image-cropper-dialog::backdrop {
+  background: rgba(3, 7, 18, .86);
+}
+
+.image-cropper-card {
+  display: flex;
+  max-height: calc(100dvh - 24px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #64748b;
+  border-radius: 12px;
+  background: #111827;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .48);
+}
+
+.image-cropper-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #334155;
+}
+
+.image-cropper-head h2 {
+  margin: 0;
+  color: #f8fafc;
+  font: 700 1rem/1.3 system-ui, sans-serif;
+}
+
+.image-cropper-head p {
+  max-width: 65vw;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: #cbd5e1;
+  font: 400 .74rem/1.35 system-ui, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-cropper-body {
+  min-height: 0;
+  padding: 12px 16px 10px;
+  overflow: auto;
+}
+
+.image-cropper-instruction,
+.image-cropper-help,
+.image-cropper-status {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.image-cropper-instruction {
+  margin-bottom: 10px;
+  color: #f8fafc;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.image-cropper-stage {
+  display: grid;
+  min-height: 220px;
+  place-items: center;
+  overflow: auto;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  background: #020617;
+}
+
+.image-cropper-stage[aria-busy="true"]::before {
+  content: "Menyiapkan gambar...";
+  color: #cbd5e1;
+  font: 600 .8rem/1.4 system-ui, sans-serif;
+}
+
+.image-cropper-canvas {
+  display: block;
+  max-width: 100%;
+  cursor: move;
+  touch-action: none;
+}
+
+.image-cropper-canvas:focus-visible,
+.image-cropper-dialog button:focus-visible {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
+}
+
+.image-cropper-help {
+  margin-top: 9px;
+  color: #cbd5e1;
+  font-size: .72rem;
+  line-height: 1.45;
+}
+
+.image-cropper-status {
+  min-height: 1.3rem;
+  margin-top: 3px;
+  color: #67e8f9;
+  font-size: .74rem;
+  font-weight: 700;
+}
+
+.image-cropper-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid #334155;
+  background: #0f172a;
+}
+
+.image-cropper-foot-spacer {
+  flex: 1;
+}
+
+.image-cropper-dialog button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #94a3b8;
+  border-radius: 7px;
+  background: #1e293b;
+  color: #f8fafc;
+  font: 700 .8rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.image-cropper-dialog button:hover {
+  border-color: #e2e8f0;
+}
+
+.image-cropper-dialog button:disabled {
+  cursor: wait;
+  opacity: .55;
+}
+
+.image-cropper-close {
+  flex: 0 0 auto;
+}
+
+.image-cropper-save {
+  border-color: #67e8f9 !important;
+  background: #0e7490 !important;
+  color: #fff !important;
+}
+
+@media (max-width: 680px) {
+  .image-cropper-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .image-cropper-card {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  .image-cropper-head,
+  .image-cropper-body,
+  .image-cropper-foot {
+    padding-inline: 12px;
+  }
+
+  .image-cropper-stage {
+    min-height: 190px;
+  }
+
+  .image-cropper-body {
+    flex: 1;
+  }
+
+  .image-cropper-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .image-cropper-foot-spacer {
+    display: none;
+  }
+
+  .image-cropper-reset {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-cropper-dialog *,
+  .image-cropper-dialog *::before,
+  .image-cropper-dialog *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

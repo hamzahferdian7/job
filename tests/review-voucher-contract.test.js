@@ -71,6 +71,7 @@ assert.match(dashboard, /reviewVoucherActionButton/);
 assert.match(dashboard, /reviewVoucherMainActionButton/);
 assert.match(dashboard, /🎟️ Gunakan Voucher/);
 assert.match(dashboard, /redeemReviewVoucher\(\$\{Number\(voucher\.id\)\},\$\{Number\(job\.id\)\},false,this\)/);
+assert.match(dashboard, /redeemReviewVoucher[\s\S]*?_jobDetailCache\.delete\(Number\(targetJobId\)\)[\s\S]*?openDetail\(targetJobId\)/, 'Detail Nota harus mengambil diskon terbaru setelah voucher dipakai.');
 assert.match(voucherUi, /status === 'SELESAI'/);
 assert.match(voucherUi, /type: 'earn'/);
 assert.match(voucherUi, /type: 'earned'/);

@@ -37,10 +37,10 @@ assertProductionInstruction(str_contains($notes, 'Jaga sisi depan'), 'Catatan kh
 assertProductionInstruction(!str_contains($notes, 'NO '), 'Catatan per nomor tidak boleh masuk ke grup produksi.');
 assertProductionInstruction(!str_contains($notes, 'Catatan per item'), 'Caption Catatan per item tidak boleh digunakan.');
 
-$source = file_get_contents(dirname(__DIR__) . '/kirim-produksi.php');
-assertProductionInstruction(str_contains($source, "'caption'     => \$textMsg"), 'Instruksi harus menjadi caption gambar approved.');
-assertProductionInstruction(!str_contains($source, "'caption'     => '🖼️ Preview desain"), 'Pesan preview terpisah harus dihapus.');
+$source = file_get_contents(dirname(__DIR__) . '/app/Design/ProductionDeliveryService.php');
+assertProductionInstruction(str_contains($source, "'caption' => \$text"), 'Instruksi harus menjadi caption gambar approved.');
+assertProductionInstruction(!str_contains($source, "'caption' => 'Preview desain"), 'Pesan preview terpisah harus dihapus.');
 assertProductionInstruction(!str_contains($source, 'Catatan per item'), 'Source produksi tidak boleh membuat caption Catatan per item.');
-assertProductionInstruction(str_contains($source, "(string)(\$item['qty']??1) . 'x'"), 'Qty produksi harus memakai akhiran x.');
+assertProductionInstruction(str_contains($source, "(string)(\$item['qty'] ?? 1) . 'x'"), 'Qty produksi harus memakai akhiran x.');
 
 echo "OK: instruksi produksi menjadi satu caption gambar yang ringkas.\n";

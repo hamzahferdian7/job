@@ -114,6 +114,75 @@ final class TikTokReferenceFrame
     }
 
     /**
+     * Caption aset video: crop privasi dan rotasi adaptif disimpan per gambar
+     * agar animasi dapat memasukkan referensi satu per satu tanpa panel kolase.
+     */
+    public static function prepareItems(array $sources, string $outputDir): array
+    {
+        $sources = array_values(array_unique(array_filter($sources, static fn($source): bool => is_string($source) && is_file($source))));
+        if (!$sources) throw new RuntimeException('File referensi tidak ditemukan');
+        if (!is_dir($outputDir) && !mkdir($outputDir, 0775, true) && !is_dir($outputDir)) {
+            throw new RuntimeException('Folder cache referensi tidak dapat dibuat');
+        }
+
+        $images = [];
+        $sizes = [];
+        $sourceSignatures = [];
+        foreach ($sources as $source) {
+            $opened = self::openImage($source);
+            if (!$opened) continue;
+            $cropped = self::privacyCrop($opened);
+            imagedestroy($opened);
+            if (!$cropped) continue;
+            $images[] = $cropped;
+            $sizes[] = ['width' => imagesx($cropped), 'height' => imagesy($cropped)];
+            $sourceSignatures[] = $source . '|' . filemtime($source) . '|' . filesize($source);
+        }
+        if (!$images) throw new RuntimeException('Gambar referensi tidak dapat dibaca');
+
+        $layout = self::layout($sizes);
+        $layoutSignature = json_encode($layout, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $outputs = [];
+        foreach ($layout['items'] as $item) {
+            $index = (int)$item['index'];
+            $image = $images[$index];
+            if (!empty($item['rotate'])) {
+                $white = imagecolorallocate($image, 255, 255, 255);
+                $rotated = imagerotate($image, -90, $white);
+                if (!$rotated) {
+                    foreach ($images as $loadedImage) imagedestroy($loadedImage);
+                    throw new RuntimeException('Rotasi referensi gagal diproses');
+                }
+                imagedestroy($image);
+                $image = $rotated;
+                $images[$index] = $image;
+            }
+
+            $hash = substr(sha1('reference-item-v1|' . $sourceSignatures[$index] . '|' . $layoutSignature), 0, 24);
+            $output = rtrim($outputDir, DIRECTORY_SEPARATOR) . '/reference-item-' . $hash . '.jpg';
+            if (!is_file($output) || filesize($output) <= 1024) {
+                $temporary = $output . '.tmp-' . bin2hex(random_bytes(4)) . '.jpg';
+                if (function_exists('imageinterlace')) imageinterlace($image, true);
+                $saved = imagejpeg($image, $temporary, 90);
+                if (!$saved || !is_file($temporary) || filesize($temporary) <= 1024) {
+                    @unlink($temporary);
+                    foreach ($images as $loadedImage) imagedestroy($loadedImage);
+                    throw new RuntimeException('Referensi terpisah gagal disimpan');
+                }
+                if (!@rename($temporary, $output)) {
+                    @unlink($temporary);
+                    foreach ($images as $loadedImage) imagedestroy($loadedImage);
+                    throw new RuntimeException('Cache referensi terpisah gagal dipindahkan');
+                }
+                @chmod($output, 0664);
+            }
+            $outputs[] = $output;
+        }
+        foreach ($images as $image) imagedestroy($image);
+        return $outputs;
+    }
+
+    /**
      * Caption cache: referensi tunggal maupun banyak dirender sebagai satu aset;
      * dengan demikian satu sampai lima gambar tetap memakai satu slot durasi video.
      */

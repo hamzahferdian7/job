@@ -1,73 +1,64 @@
 <?php
-ob_start();
+declare(strict_types=1);
+
+use App\Identity\DashboardAdminRecovery;
+use App\Identity\DashboardPasskeys;
+use App\Identity\DashboardRecoveryMailer;
+
 require_once __DIR__ . '/db.php';
-/**
- * Pemulihan password admin tersembunyi — dua langkah:
- *
- * Step 1  POST {step:1, dob}            → {usernames:[...]}   (tampilkan username admin)
- * Step 2  POST {step:2, username, dob}  → {new_password}      (reset + kembalikan password baru)
- *
- * DOB diverifikasi di setiap langkah. Tidak ada auth JWT — endpoint ini
- * hanya berguna jika pemilik sudah tahu kode DOB-nya sendiri.
- */
+require_once __DIR__ . '/app/Identity/DashboardAdminRecovery.php';
+require_once __DIR__ . '/app/Identity/DashboardPasskeys.php';
+require_once __DIR__ . '/app/Identity/DashboardRecoveryMailer.php';
 
-define('OWNER_DOB', '071100');   // 07 November 2000
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
 
-header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Headers: Content-Type');
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
-
-function jsonErr($msg, $code = 400) { ob_clean(); http_response_code($code); echo json_encode(['error' => $msg]); exit; }
-function jsonOk($data)              { ob_clean(); echo json_encode(array_merge(['success' => true], $data)); exit; }
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonErr('Method not allowed', 405);
-
-$body = json_decode(file_get_contents('php://input'), true) ?: [];
-$step = (int)($body['step'] ?? 0);
-$dob  = preg_replace('/\D/', '', trim($body['dob'] ?? ''));
-
-if (!$dob)  jsonErr('Kode wajib diisi');
-if (!hash_equals(OWNER_DOB, $dob)) jsonErr('Kode tidak sesuai', 403);
+/** Caption: keluaran publik hanya memuat status, tanpa kode, alamat, atau detail relay. */
+function adminRecoveryJson(array $body, int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode($body, JSON_THROW_ON_ERROR);
+    exit;
+}
 
 try {
-    $pdo = new PDO("mysql:host=".DB_HOST.";dbname=".DB_NAME.";charset=utf8", DB_USER, DB_PASS,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-} catch (PDOException $e) { jsonErr('DB error', 500); }
-
-// ── Step 1: tampilkan username admin ──────────────────────────────────────────
-if ($step === 1) {
-    $rows = $pdo->query("SELECT username FROM DashboardUsers WHERE JSON_CONTAINS(permissions, '\"job_admin\"') ORDER BY id")
-                ->fetchAll(PDO::FETCH_COLUMN);
-    jsonOk(['usernames' => $rows]);
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        throw new DomainException('Metode tidak didukung.', 405);
+    }
+    $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+    $raw = file_get_contents('php://input', false, null, 0, 4097);
+    $body = $type === 'application/json' && is_string($raw) && strlen($raw) <= 4096 ? json_decode($raw, true) : null;
+    if (!is_array($body)) {
+        throw new DomainException('Permintaan pemulihan tidak valid.', 400);
+    }
+    $action = $body['action'] ?? '';
+    if ($action !== 'request' && $action !== 'reset') {
+        throw new DomainException('Muat ulang Dashboard untuk memakai pemulihan melalui email.', 410);
+    }
+    $party = DashboardPasskeys::relyingParty($jobCfg('JOB_PASSKEY_ORIGIN'));
+    if (!$party || $party['authority'] !== strtolower($_SERVER['HTTP_HOST'] ?? '')
+        || $party['origin'] !== ($_SERVER['HTTP_ORIGIN'] ?? '')) {
+        throw new DomainException('Buka Dashboard dari alamat HTTPS resmi untuk memulihkan password.', 403);
+    }
+    $account = $jobCfg('JOB_ADMIN_RECOVERY_USERNAME');
+    $recipient = $jobCfg('JOB_ADMIN_RECOVERY_EMAIL');
+    if ($account === '' || strlen(JWT_SECRET) < 32 || JWT_SECRET === 'change-me-long-random-secret') {
+        throw new RuntimeException('Akun atau kunci pemulihan belum dikonfigurasi.');
+    }
+    $mailer = new DashboardRecoveryMailer($jobCfg('JOB_ADMIN_RECOVERY_SMTP_URL'), $jobCfg('JOB_ADMIN_RECOVERY_SMTP_USERNAME'),
+        $jobCfg('JOB_ADMIN_RECOVERY_SMTP_PASSWORD'), $jobCfg('JOB_ADMIN_RECOVERY_SMTP_FROM'), $recipient);
+    $recovery = new DashboardAdminRecovery(getDB(false), $account, JWT_SECRET);
+    if ($action === 'request') {
+        adminRecoveryJson(['requestId' => $recovery->issue($mailer->send(...))]);
+    }
+    $recovery->reset($body);
+    adminRecoveryJson(['ok' => true]);
+} catch (DomainException $error) {
+    adminRecoveryJson(['error' => $error->getMessage()], $error->getCode());
+} catch (Throwable $error) {
+    // Jangan catat respons dari relay, karena dapat berisi tujuan, konfigurasi, atau isi pesan.
+    error_log('[dashboard-admin-recovery] ' . get_class($error) . ' (' . $error->getCode() . ')');
+    adminRecoveryJson(['error' => 'Pengiriman kode pemulihan belum tersedia. Hubungi pengelola Dashboard.'], 503);
 }
-
-// ── Step 2: reset password ────────────────────────────────────────────────────
-if ($step === 2) {
-    $username = trim($body['username'] ?? '');
-    if (!$username) jsonErr('Username wajib diisi');
-
-    $stmt = $pdo->prepare("SELECT id FROM DashboardUsers WHERE username = ? AND JSON_CONTAINS(permissions, '\"job_admin\"') LIMIT 1");
-    $stmt->execute([$username]);
-    $user = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$user) jsonErr('Username admin tidak ditemukan', 404);
-
-    // Generate password acak 8 karakter (tanpa karakter ambigu)
-    $chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    $newPw = '';
-    for ($i = 0; $i < 8; $i++) $newPw .= $chars[random_int(0, strlen($chars) - 1)];
-
-    // Hash bcrypt
-    $hash = password_hash($newPw, PASSWORD_BCRYPT);
-    $pdo->prepare("UPDATE DashboardUsers SET password_hash = ?, updated_at = NOW() WHERE id = ?")
-        ->execute([$hash, $user['id']]);
-
-    // Simpan plain text untuk tombol 🔑 di Kelola User
-    $pdo->prepare("INSERT INTO AdminInfo (user_id, plain_pw, updated_at) VALUES (?,?,NOW())
-                   ON DUPLICATE KEY UPDATE plain_pw = VALUES(plain_pw), updated_at = NOW()")
-        ->execute([$user['id'], $newPw]);
-
-    jsonOk(['new_password' => $newPw]);
-}
-
-jsonErr('Step tidak valid', 400);

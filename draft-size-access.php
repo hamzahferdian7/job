@@ -5,7 +5,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/app/WhatsApp/DraftSizeAccess.php';
 
 /**
- * Resolver kode pendek untuk download DXF ukuran.
+ * Resolver kode pendek untuk download PDF +Mal atau DXF ukuran.
  * Caption: URL tidak membawa job_id; login, role, rate limit, dan status job
  * diverifikasi sebelum satu payload ukuran dikirim ke generator browser.
  */

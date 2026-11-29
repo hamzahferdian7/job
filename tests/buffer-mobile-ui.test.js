@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const bufferApiSource = fs.readFileSync(path.join(__dirname, '..', 'japi', 'buffer.php'), 'utf8');
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -48,5 +49,17 @@ assert(source.includes('localStorage.setItem(BUFFER_GROUP_STATE_KEY'), 'Perubaha
 assert(source.includes("cfg.api_key_masked || '********'"), 'API key tersimpan wajib tampil dalam bentuk tersamarkan');
 assert(source.includes('toggleBufferAudioPreview'), 'Daftar lagu wajib menyediakan aksi putar/jeda');
 assert(source.includes('Apa fungsi Composer?'), 'Composer wajib memiliki penjelasan di dalam aplikasi');
+
+// Caption: dashboard hanya menampilkan alur Buffer yang aktif; pintu masuk TikTok langsung yang gagal tidak boleh muncul kembali.
+assert(!source.includes('id="btnTikTokQc"'), 'Menu TikTok QC lama harus dihapus');
+assert(!source.includes("setTimeout(() => { openTikTokQcModal(); }, 500)"), 'Callback OAuth lama tidak boleh membuka modal TikTok QC');
+assert(source.includes('TikTok Buffer ke Status WhatsApp'), 'Lokasi toggle Status WA wajib dijelaskan di pengaturan Buffer');
+assert(source.includes('href="https://whatsapp.barokahcncmadura.my.id/chat/?settings=buffer-status"'), 'Tombol Job wajib membuka toggle Status WA secara langsung');
+
+// Caption: video yang sama wajib masuk callback WA dan tetap menghormati toggle milik layanan WhatsApp.
+assert(bufferApiSource.includes('function bfMirrorTikTokVideoToWhatsApp'), 'Bridge video TikTok ke Status WA wajib tersedia');
+assert(bufferApiSource.includes("/integrations/buffer/tiktok-video"), 'Bridge wajib memakai endpoint upload Status WA');
+assert(bufferApiSource.includes('function bfSendPreparedQcStatus'), 'Foto Siap Jemput wajib punya jalur Status langsung sebelum Buffer');
+assert(bufferApiSource.includes('CURLOPT_TIMEOUT => 600'), 'Bridge langsung wajib menunggu hasil kirim seluruh sesi');
 
 console.log('buffer-mobile-ui: grup pengaturan dan layout HP terjaga');

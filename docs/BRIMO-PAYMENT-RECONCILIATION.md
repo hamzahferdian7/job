@@ -45,15 +45,21 @@ Implementasi memakai PHP karena Dashboard BCM sudah memakai PHP, MySQL, `JobDeta
 | Bukti WA tiba lebih dulu | `PaymentProofInbox.WAITING_BANK` |
 | BRImo tiba lebih dulu | `BankTransactions.UNMATCHED` |
 | Notifikasi memuat `Setor Tunai`, `Setoran Tunai`, atau `Cash Deposit` | Otomatis masuk `BankTransactions.DELETED`/Trash; nominal dan teks tetap disimpan untuk audit, tetapi tidak pernah menjadi pembayaran pelanggan |
+| Notifikasi memuat `Transaksi Top Up DANA` | Otomatis menjadi `BankTransactions.IGNORED`; nominal tetap terlihat untuk audit, tetapi transaksi debit tidak masuk pencocokan |
+| Notifikasi berbunyi `Transfer dari ...[4 digit rekening listener] dengan nomor rekening tujuan...` | Otomatis menjadi `BankTransactions.IGNORED` karena merupakan transfer keluar dari rekening sendiri; nominal tetap terlihat untuk audit dan rekening tujuan tidak dipakai menentukan arah |
 | Nominal sama, rekening sales sama, dan selisih waktu transaksi maksimal 30 menit | Pasangan dapat diproses |
 | Notifikasi mentah belum dapat disimpulkan | Disimpan sebagai `IGNORED`; ledger tidak berubah |
 | Lebih dari satu mutasi atau bukti sama kuat | Kedua sisi `AMBIGUOUS`, ledger tidak berubah |
 | Pengirim tidak memiliki job aktif | Respons diterima, pesan tidak disimpan, OCR tidak dipanggil |
 | Penawaran cocok | `SalesQuotations.PENAWARAN` dikonversi menjadi `JobDetails.DP_MASUK` lalu pembayaran dicatat |
+| Penawaran cocok dan memiliki referensi desain | Setelah transaksi pembayaran commit, detail serta seluruh referensi dikirim ke grup desain. Status menjadi `PROSES_DESAIN` hanya jika semua kiriman diterima gateway atau buffer WA |
+| Penawaran cocok tanpa referensi desain | Nota tetap `DP_MASUK` dan tidak ada kiriman otomatis ke grup desain |
+| Pengiriman otomatis ke grup desain gagal | Pembayaran dan konversi Nota tetap sah, status tetap `DP_MASUK`, serta error tersimpan di `DesignAutomationAttempts` untuk audit dan percobaan ulang |
 | Nota aktif cocok | Status produksi tidak diturunkan; `Payments` bertambah dan `is_paid` dihitung ulang |
 | Total pembayaran di bawah nilai Nota | Dicatat sebagai `DP`; dashboard menampilkan sisa tagihan |
 | Total pembayaran sama dengan nilai Nota | Dicatat sebagai `LUNAS`; `JobDetails.is_paid=1` |
 | Total pembayaran melebihi nilai Nota | Dicatat sebagai `LEBIH_BAYAR`; `is_paid=1` dan saldo lebih tetap melekat pada Nota untuk diperiksa/admin alokasikan |
+| Harga, ketebalan, atau diskon Nota berubah setelah pembayaran cocok | Sisa dan status aktif dihitung ulang dari total Nota serta ledger terkini; posisi saat pencocokan tetap ditampilkan sebagai snapshot audit |
 | Nota sudah lunas atau selesai | Tidak masuk whitelist |
 
 Status job aktif mencakup `DP_MASUK`, seluruh tahap desain dan produksi, `SIAP_JEMPUT`, serta `DALAM_PENGANTARAN`. Penawaran aktif berasal dari `SalesQuotations.PENAWARAN` karena aplikasi BCM memang memisahkan Penawaran dari Nota.
@@ -68,10 +74,12 @@ Status job aktif mencakup `DP_MASUK`, seluruh tahap desain dan produksi, `SIAP_J
 - URL media provider hanya boleh HTTPS dan host-nya harus tercantum pada `PAYMENT_PROOF_MEDIA_HOSTS`. Nilai kosong berarti provider wajib mengirim base64 atau multipart.
 - Gateway lokal memanggil preflight `?preflight=1` terlebih dahulu. Hanya nomor dengan Penawaran atau Nota aktif yang boleh meneruskan gambar/base64 ke penyimpanan bukti dan OCR.
 - Fingerprint dan `external_id` mencegah retry webhook membuat pembayaran kedua.
+- Intent kirim desain dibuat di `DesignAutomationAttempts` dalam transaksi yang sama dengan konversi Penawaran. Panggilan WA baru dijalankan setelah commit sehingga gangguan gateway tidak dapat membatalkan atau menggandakan ledger pembayaran.
 - Hash lampiran dan nomor referensi transfer menggabungkan kiriman ulang pelanggan ke satu bukti kanonis. `PaymentProofDeliveries` menyimpan event unik dan dashboard menampilkan `Dikirim Nx`.
 - Mutex MySQL dan indeks unik pada `Payments.transaction_id` serta `Payments.proof_inbox_id` melindungi pasangan dari webhook bersamaan.
 - Kondisi ambigu berhenti sebelum ledger. Operator dapat melihat alasannya pada dashboard.
 - Setor tunai milik pemilik rekening disembunyikan dari filter utama dan tersedia pada filter **Trash**. Aksi **Pulihkan** mengembalikannya sebagai arsip `IGNORED`, bukan sebagai kandidat pencocokan.
+- Top Up DANA dan transfer yang bersumber dari empat digit rekening listener sendiri otomatis berstatus **Diabaikan**. Nominal tetap ditampilkan sebagai jejak audit, tetapi status tersebut mengecualikannya dari pencocokan. Aturan lokal ini berjalan sebelum payload kredit atau fallback AI agar pengeluaran tidak masuk antrean pencocokan.
 - Untuk gambar, OCR membaca nominal dan waktu transaksi yang benar-benar tercetak. Jika waktu tidak terlihat atau tidak sah, sistem memakai waktu pesan WhatsApp. Dashboard menampilkan sumber waktu acuan agar keputusan dapat diaudit.
 
 ## Konfigurasi server
@@ -97,6 +105,12 @@ return [
 Skema dibuat idempoten oleh `PaymentReconciliationService::ensureSchema()` saat endpoint pertama dipanggil. DDL referensi tersedia di [`docs/sql/brimo-payment-reconciliation.sql`](sql/brimo-payment-reconciliation.sql). Jangan jalankan bagian `ALTER TABLE` berulang kali secara manual.
 
 Nama pada spesifikasi dipetakan ke skema produksi yang sudah ada: `jobs` menjadi `JobDetails`, `bank_transactions` menjadi `BankTransactions`, dan `payments` menjadi `Payments`. Pemetaan ini sengaja mempertahankan satu ledger pembayaran serta menghindari tabel job duplikat.
+
+## Otomatisasi desain setelah DP terverifikasi
+
+Konversi Penawaran selalu membuat Nota pada `DP_MASUK` lebih dahulu. Server lalu memeriksa galeri referensi yang sama dengan tampilan Penawaran dan mengabaikan lampiran +Mal yang bukan referensi motif. Bila sedikitnya satu referensi sah tersedia, layanan bersama mengirim detail order, link ukuran, dan setiap gambar referensi ke grup desain.
+
+Sesi yang dicoba hanya sesi sales pemilik Nota lalu `main`. Sesi sales lain tidak boleh mengambil alih. Kiriman yang masuk buffer dianggap telah diterima untuk diproses, sehingga status boleh naik ke `PROSES_DESAIN`. Bila detail atau salah satu referensi gagal diterima maupun dibuffer, status tidak berubah dari `DP_MASUK`. Operator tetap dapat memakai tombol kirim draft setelah masalah WA diperbaiki.
 
 ## MacroDroid untuk BRImo
 

@@ -198,7 +198,7 @@ button{cursor:pointer}
 .checkout-item-note{display:none}
 .checkout-item-note textarea{min-height:68px}
 .checkout-file-input{display:none}
-.checkout-file-label{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 10px;font-weight:800;font-size:.82rem;cursor:pointer}
+.checkout-file-label{display:inline-flex;min-height:44px;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 10px;font-weight:800;font-size:.82rem;cursor:pointer}
 .checkout-file-label.active{border-color:var(--green);background:#f0fdf4;color:#166534}
 .checkout-payment-hint{border:1px dashed #cbd5e1;border-radius:8px;background:#fff;padding:10px;margin:10px 0;font-size:.82rem;line-height:1.5;color:#334155}
 .checkout-payment-hint strong{color:#111827}
@@ -727,7 +727,8 @@ const productDefaultSizeText = p => {
   const first = sizeTextWithThickness(rows[0]);
   return rows.length > 1 ? `${first} +${rows.length - 1} ukuran` : first;
 };
-const RASTER_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+// Caption picker: MIME PDF hanya memancing chooser Kamera/Galeri Android dan tetap ditolak validator bitmap.
+const RASTER_IMAGE_ACCEPT = 'image/*,application/pdf';
 const RASTER_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const DESIGN_FILE_ACCEPT = '.dxf,.svg,.crv3d,application/dxf,application/x-dxf,image/vnd.dxf,image/svg+xml,application/svg+xml';
 const DXF_ACCEPT = DESIGN_FILE_ACCEPT;
@@ -748,7 +749,8 @@ function isRasterImageFile(file) {
 
 function filterRasterImageInput(input) {
   const files = [...(input?.files || [])];
-  const valid = files.filter(isRasterImageFile);
+  const supported = files.filter(isRasterImageFile);
+  const valid = supported.filter(file => Number(file.size || 0) > 0 && Number(file.size) <= 8 * 1024 * 1024);
   if (files.length !== valid.length) {
     if (window.DataTransfer) {
       const dt = new DataTransfer();
@@ -757,9 +759,13 @@ function filterRasterImageInput(input) {
     } else {
       input.value = '';
     }
-    toast('Hanya file JPG, PNG, atau WEBP yang bisa diupload');
+    toast(
+      files.length !== supported.length
+        ? 'Hanya file JPG, PNG, atau WEBP yang bisa diupload'
+        : 'Setiap gambar maksimal 8 MB'
+    );
   }
-  return [...(input?.files || [])].filter(isRasterImageFile);
+  return [...(input?.files || [])].filter(file => isRasterImageFile(file) && Number(file.size || 0) > 0 && Number(file.size) <= 8 * 1024 * 1024);
 }
 
 function toast(msg) {
@@ -4113,8 +4119,8 @@ function checkoutCartHtml() {
         <div class="checkout-item-extra">
           <div class="checkout-item-actions">
             <button type="button" class="btn btn-ghost" onclick="toggleCheckoutItemNote(${i})">+ Tambah catatan</button>
-            <label id="checkoutItemFileLabel${i}" class="checkout-file-label" for="checkoutItemFiles${i}">+ Tambah logo referensi</label>
             <input id="checkoutItemFiles${i}" class="checkout-file-input" type="file" accept="${RASTER_IMAGE_ACCEPT}" multiple onchange="updateCheckoutItemFileLabel(${i})">
+            <button type="button" id="checkoutItemFileLabel${i}" class="checkout-file-label" onclick="document.getElementById('checkoutItemFiles${i}').click()">+ Tambah logo referensi</button>
           </div>
           <div id="checkoutItemNoteWrap${i}" class="checkout-item-note">
             <textarea id="checkoutItemNote${i}" placeholder="${esc(checkoutItemNotePlaceholder(it))}">${esc(it.note || '')}</textarea>
@@ -4135,6 +4141,10 @@ function toggleCheckoutItemNote(i) {
 
 function updateCheckoutItemFileLabel(i) {
   const input = document.getElementById('checkoutItemFiles' + i);
+  if ((input?.files?.length || 0) > 5) {
+    input.value = '';
+    toast('Maksimal 5 logo atau gambar referensi per item');
+  }
   const files = filterRasterImageInput(input);
   const label = document.getElementById('checkoutItemFileLabel' + i);
   const count = files.length;
@@ -4250,7 +4260,11 @@ function openCheckout() {
         <div id="checkoutPaymentHint" class="checkout-payment-hint" style="display:none"></div>
         <div id="checkoutProofWrap" class="field" style="display:none">
           <label id="checkoutProofLabel">Bukti transfer</label>
-          <input id="checkoutPaymentProof" type="file" accept="${RASTER_IMAGE_ACCEPT}" onchange="filterRasterImageInput(this)">
+          <input id="checkoutPaymentProof" class="checkout-file-input" type="file" accept="${RASTER_IMAGE_ACCEPT}" onchange="updateCheckoutPaymentProof(this)">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" id="checkoutProofButton" class="checkout-file-label" onclick="document.getElementById('checkoutPaymentProof').click()">Pilih bukti pembayaran</button>
+            <span id="checkoutProofName" class="checkout-proof-note">Belum ada bukti</span>
+          </div>
           <div id="checkoutProofNote" class="checkout-proof-note">Wajib diupload sesuai metode pembayaran.</div>
         </div>
       </div>
@@ -4282,6 +4296,18 @@ function setCheckoutAmountMode(mode) {
   toggleCheckoutPaymentProof();
 }
 
+/** Caption picker: nama file memastikan bukti dari chooser Android dapat diperiksa sebelum checkout. */
+function updateCheckoutPaymentProof(input) {
+  const file = filterRasterImageInput(input)[0] || null;
+  const button = document.getElementById('checkoutProofButton');
+  const name = document.getElementById('checkoutProofName');
+  if (button) {
+    button.textContent = file ? 'Ganti bukti pembayaran' : 'Pilih bukti pembayaran';
+    button.classList.toggle('active', Boolean(file));
+  }
+  if (name) name.textContent = file?.name || 'Belum ada bukti';
+}
+
 function copyCheckoutBankAccount(index = 0) {
   const bank = paymentBankAccounts(paymentInfo)[Number(index) || 0];
   copyTextToClipboard(bank?.bank_account || '', 'Nomor rekening disalin');
@@ -4309,7 +4335,10 @@ function toggleCheckoutPaymentProof() {
   if (note) note.textContent = method === 'qris' ? 'Upload screenshot bukti QRIS.' : 'Upload bukti transfer.';
   if (!needsProof) {
     const proof = document.getElementById('checkoutPaymentProof');
-    if (proof) proof.value = '';
+    if (proof) {
+      proof.value = '';
+      updateCheckoutPaymentProof(proof);
+    }
   }
 }
 
@@ -4348,7 +4377,7 @@ async function submitCheckout() {
     const fd = new FormData();
     fd.append('payload', JSON.stringify(payload));
     cart.forEach((it, i) => {
-      filterRasterImageInput(document.getElementById('checkoutItemFiles' + i)).slice(0, 5).forEach(f => fd.append(`item_files_${i}[]`, f));
+      filterRasterImageInput(document.getElementById('checkoutItemFiles' + i)).forEach(f => fd.append(`item_files_${i}[]`, f));
     });
     if (proof) fd.append('payment_proof', proof);
     const res = await fetch(SHOP + '?action=checkout', { method:'POST', headers:{ Authorization:'Bearer '+token }, body:fd });

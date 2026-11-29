@@ -10,6 +10,9 @@
  */
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/app/CustomerRequest/CustomerRequestRepository.php';
+require_once dirname(__DIR__) . '/app/Order/QuotationMalReference.php';
+
+use App\Order\QuotationMalReference;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -301,6 +304,11 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     if (!hasPermission($jwt, ['job_admin', 'job_finance', 'job_asisten_sales'])) jsonErr('Akses ditolak', 403);
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
+    // Caption pemisahan: browser lama tidak boleh menyimpan foto kerja +Mal sebagai motif.
+    $body['referensi_motif'] = QuotationMalReference::filterReferenceGallery(
+        $body['referensi_motif'] ?? null,
+        $body['ukuran_items'] ?? $body['size'] ?? null
+    );
     normalizeSqDelivery($body);
     validateSqDelivery($pdo, $body);
     if (empty($body['customer_name'])) jsonErr('customer_name wajib diisi');
@@ -443,7 +451,14 @@ if ($method === 'PUT') {
     normalizeSqDelivery($body, false);
     $fullSqStmt = $pdo->prepare("SELECT * FROM SalesQuotations WHERE id = ? LIMIT 1");
     $fullSqStmt->execute([$id]);
-    validateSqDelivery($pdo, array_merge($fullSqStmt->fetch(PDO::FETCH_ASSOC) ?: [], $body));
+    $fullSqRow = $fullSqStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    if (array_key_exists('referensi_motif', $body)) {
+        $body['referensi_motif'] = QuotationMalReference::filterReferenceGallery(
+            $body['referensi_motif'],
+            $body['ukuran_items'] ?? $fullSqRow['ukuran_items'] ?? null
+        );
+    }
+    validateSqDelivery($pdo, array_merge($fullSqRow, $body));
     $reactivatingExpired = ($sqRow['status'] ?? '') === 'EXPIRED' && (($body['status'] ?? '') === 'PENAWARAN');
     // Asisten tidak boleh edit SQ yang sudah DEAL, tapi boleh mengaktifkan lagi SQ expired miliknya.
     if ($isAsisten && ($sqRow['status'] ?? '') !== 'PENAWARAN' && !$reactivatingExpired) {

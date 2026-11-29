@@ -49,17 +49,28 @@ if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) {
     jErr('File tidak valid atau tidak ada');
 }
 
-$origName = basename($_FILES['image']['name'] ?? 'img.jpg');
-$ext      = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) jErr('Format gambar tidak didukung');
+$tmpPath = (string)$_FILES['image']['tmp_name'];
+$size = (int)($_FILES['image']['size'] ?? 0);
+if ($size <= 0 || $size > 12 * 1024 * 1024) jErr('Ukuran gambar harus antara 1 byte dan 12 MB');
+// Caption keamanan: nama file boleh dipalsukan, sehingga format ditentukan dari isi bitmap.
+$mimeMap = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+$finfo = finfo_open(FILEINFO_MIME_TYPE);
+$mime = $finfo ? (string)finfo_file($finfo, $tmpPath) : '';
+if ($finfo) finfo_close($finfo);
+$dimensions = @getimagesize($tmpPath);
+if (!isset($mimeMap[$mime]) || $dimensions === false) jErr('Format gambar harus JPG, PNG, atau WebP');
+if ((int)$dimensions[0] < 1 || (int)$dimensions[1] < 1 || (int)$dimensions[0] > 12000 || (int)$dimensions[1] > 12000) jErr('Dimensi gambar tidak valid');
+$ext = $mimeMap[$mime];
 
 if (!is_dir(SQ_REF_DIR)) @mkdir(SQ_REF_DIR, 0777, true);
 
 $fname = 'sq-ref-' . date('Ymd-His') . '-' . substr(uniqid(), -5) . '.' . $ext;
 $fpath = SQ_REF_DIR . '/' . $fname;
 
-if (!move_uploaded_file($_FILES['image']['tmp_name'], $fpath)) jErr('Gagal menyimpan gambar', 500);
+if (!move_uploaded_file($tmpPath, $fpath)) jErr('Gagal menyimpan gambar', 500);
 @chmod($fpath, 0644);
-jobStampImageTimestamp($fpath, 'Referensi SQ');
+// Caption draft Mal: cap waktu hanya untuk referensi motif biasa, bukan gambar kerja 1:1.
+$isMalDraft = (string)($_POST['purpose'] ?? '') === 'mal-draft';
+if (!$isMalDraft) jobStampImageTimestamp($fpath, 'Referensi SQ');
 
 jOk(['path' => '/designs/sq-reference/' . $fname]);

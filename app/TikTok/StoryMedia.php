@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Caption arsitektur: pemilihan tiga babak video TikTok dipisahkan dari FFmpeg
+ * Caption arsitektur: pemilihan tiga babak video TikTok dipisahkan dari renderer
  * agar referensi, desain approved, dan QC dapat diuji tanpa merender video.
  */
 final class TikTokStoryMedia

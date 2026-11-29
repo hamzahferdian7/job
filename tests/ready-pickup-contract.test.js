@@ -3,7 +3,7 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 
-// Caption: kontrak sumber menjaga UI lembur dan marker antrean tetap terpasang
+// Caption: kontrak sumber menjaga UI lembur dan marker pengiriman tetap terpasang
 // tanpa membutuhkan login admin atau mengirim pesan WhatsApp saat pengujian.
 function assertContract(condition, message) {
   if (!condition) throw new Error(message);
@@ -37,10 +37,15 @@ for (const expected of [
 }
 
 assertContract(upload.includes("'_ready_pickup_job_id' => $jobId"), 'Marker antrean harus ada pada upload QC.');
+const statusSendAt = upload.indexOf('bfSendPreparedQcStatus($preparedMedia, $queueId)');
+const bufferQueueAt = upload.indexOf('bfAutoQueueTikTokQcItem($pdo, $queueId, $preparedMedia)');
+assertContract(statusSendAt >= 0, 'Foto Siap Jemput harus langsung dikirim ke Status WA.');
+assertContract(bufferQueueAt > statusSendAt, 'Upload Status WA harus selesai dicoba sebelum upload Buffer dimulai.');
+assertContract(!upload.includes('Video masuk antrean Status WA.'), 'Respons upload tidak boleh menyebut antrean Status WA.');
 assertContract(delayed.includes("'_ready_pickup_job_id' => $jobId"), 'Marker antrean harus ada pada worker pelanggan.');
 assertContract(
   database.split('readyPickupPrepareWaPayload').length >= 3,
   'Kiriman langsung dan retry antrean harus sama-sama menyegarkan jadwal pickup.'
 );
 
-console.log('ready-pickup-contract: UI, sintaks, dan antrean dinamis terjaga');
+console.log('ready-pickup-contract: UI, sintaks, dan pengiriman langsung terjaga');

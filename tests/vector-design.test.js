@@ -660,8 +660,38 @@ assertClose(editedDh.values.dh, 340.2, 'diagonal lama satu desimal');
 assert.equal(editedDh.manualFields.includes('dh'), true);
 assert.equal(Math.abs(editedDh.values.cd - 300) > 0.1, true);
 assert.doesNotMatch(VectorDesign.stairPreviewSvg(unevenStair), /stair-measure-dh/);
-assert.equal(VectorDesign.stairInputValue('12,345'), '12.3');
+assert.equal(VectorDesign.stairInputValue('12,345'), '12,3');
+assert.equal(VectorDesign.stairInputValue('252,'), '252,');
+assert.equal(VectorDesign.stairInputValue('252.34'), '252.3');
+assert.equal(VectorDesign.stairInputDisplayValue(252.3), '252,3');
 assert.equal(VectorDesign.stairDisplayValue(66.33249), '66.3');
+
+// Caption: riwayat Polygon memulihkan seluruh item dan membuang cabang Redo setelah koreksi baru.
+const historyItem = {
+  jenis:'polygon',
+  polygon_points:[[0,0],[100,0],[100,50],[0,50]],
+  polygon_side_lengths:[100,50,100,50],
+  polygon_distance_constraints:[{from:0,to:2,length:111.8}],
+};
+const polygonHistory = VectorDesign.createPolygonHistory(2);
+const firstHistorySnapshot = VectorDesign.polygonHistorySnapshot(historyItem);
+historyItem.polygon_points[1][0] = 120;
+historyItem.polygon_side_lengths[0] = 120;
+assert.equal(VectorDesign.recordPolygonHistory(polygonHistory, firstHistorySnapshot, historyItem), true);
+const secondHistorySnapshot = VectorDesign.polygonHistorySnapshot(historyItem);
+historyItem.polygon_distance_constraints[0].length = 130;
+VectorDesign.recordPolygonHistory(polygonHistory, secondHistorySnapshot, historyItem);
+const undoHistory = VectorDesign.stepPolygonHistory(polygonHistory, historyItem, 'undo');
+assert.equal(undoHistory.changed, true);
+assert.equal(undoHistory.item.polygon_distance_constraints[0].length, 111.8);
+const undoHistoryAgain = VectorDesign.stepPolygonHistory(polygonHistory, undoHistory.item, 'undo');
+assert.deepEqual(undoHistoryAgain.item.polygon_points, [[0,0],[100,0],[100,50],[0,50]]);
+const redoHistory = VectorDesign.stepPolygonHistory(polygonHistory, undoHistoryAgain.item, 'redo');
+assert.equal(redoHistory.item.polygon_points[1][0], 120);
+const branchSnapshot = VectorDesign.polygonHistorySnapshot(redoHistory.item);
+redoHistory.item.polygon_points[2][1] = 60;
+VectorDesign.recordPolygonHistory(polygonHistory, branchSnapshot, redoHistory.item);
+assert.equal(polygonHistory.redo.length, 0, 'perubahan baru setelah Undo wajib membuang cabang Redo');
 
 // Caption: memilih ukuran custom langsung membuka kedua link dan JSON khusus memulihkan seluruh statusnya.
 const customUnlocked = {
@@ -813,6 +843,7 @@ const stablePhotoOutline = {
   polygon_points: [[0,0],[100,5],[98,70],[0,60]],
   polygon_side_lengths: [null,null,null,null],
   polygon_distance_constraints: [],
+  polygon_photo_reference_points: [[.14,.12],[.84,.16],[.82,.86],[.12,.82]],
   perspective_reference_url: '/designs/mal-foto.jpg',
 };
 const stablePhotoBefore = VectorDesign.polygonRawPoints(stablePhotoOutline);
@@ -844,15 +875,34 @@ assertClose(stablePhotoDiagonal.sideLengthsCm[0], 200, 'diagonal mempertahankan 
 assertClose(stablePhotoDiagonal.sideLengthsCm[1], 123, 'diagonal mempertahankan sisi kedua');
 assertClose(Math.hypot(stablePhotoDiagonal.rawPointsCm[2][0], stablePhotoDiagonal.rawPointsCm[2][1]), 275, 'diagonal mencapai ukuran lapangan');
 assert.equal(stablePhotoDiagonal.valid, true, 'semua ukuran lapangan yang konsisten menghasilkan polygon valid');
-const warpedPhotoOptions = { editable:true, inputHandler:'editSide', liveInputHandler:'previewSide', selectedSide:1 };
+const warpedPhotoOptions = { editable:true, inputHandler:'editSide', selectedSide:1 };
 const warpedPhotoPreview = VectorDesign.polygonPreviewSvg(stablePhotoOutline, warpedPhotoOptions);
-assert.match(warpedPhotoPreview, /role="group" aria-label="Editor Polygon 4 titik"/, 'kontrol keyboard tidak boleh disembunyikan oleh role img');
+assert.match(warpedPhotoPreview, /role="group" aria-label="Editor Polygon 4 titik dengan foto referensi"/, 'kontrol keyboard tidak boleh disembunyikan oleh role img');
 assert.match(warpedPhotoPreview, /value="123"/);
 assert.match(warpedPhotoPreview, /class="polygon-photo-reference\s/);
 assert.match(warpedPhotoPreview, /polygon-photo-projective/);
+assert.match(warpedPhotoPreview, /polygon-photo-reference-full/);
+assert.match(warpedPhotoPreview, /data-photo-coverage="full"/);
+assert.match(warpedPhotoPreview, /data-reference-role="adjusted-photo"/);
 assert.match(warpedPhotoPreview, /class="polygon-photo-projective-image"/);
 assert.match(warpedPhotoPreview, /transform:matrix3d\(/);
-assert.match(warpedPhotoPreview, /oninput="[^"]*previewSide\(1,this\.value\)/, 'angka sisi harus mengubah preview selama diketik');
+assert.doesNotMatch(warpedPhotoPreview, /clip-path:polygon\(/, 'foto empat titik tidak boleh dipotong pada garis Polygon');
+assert.match(warpedPhotoPreview, /class="polygon-reference-label"/);
+assert.match(warpedPhotoPreview, /class="polygon-reference-label-backdrop"/);
+assert.match(warpedPhotoPreview, /class="polygon-reference-title is-photo-reference"[^>]*>REFERENSI<\/text>/);
+assert.ok(
+  warpedPhotoPreview.indexOf('polygon-photo-reference polygon-photo-reference-full')
+    < warpedPhotoPreview.indexOf('polygon-reference-title is-photo-reference'),
+  'watermark referensi wajib dilukis di atas foto',
+);
+assert.ok(
+  warpedPhotoPreview.indexOf('polygon-reference-title is-photo-reference')
+    < warpedPhotoPreview.indexOf('polygon-cut-path'),
+  'garis produksi wajib tetap berada di atas watermark referensi',
+);
+assert.match(warpedPhotoPreview, /oninput="this\.value=VectorDesign\.stairInputValue\(this\.value\)"/, 'ketikan hanya dinormalisasi sebelum Enter');
+assert.doesNotMatch(warpedPhotoPreview, /previewSide|onchange=/, 'ketikan belum boleh mengubah geometri');
+assert.match(warpedPhotoPreview, /onkeydown="if\(event\.key==='Enter'\)\{event\.preventDefault\(\);editSide\(1,this\.value\)\}"/, 'Enter menerapkan panjang sisi');
 
 // Caption: matriks yang tertanam pada markup browser wajib memetakan keempat sudut foto tepat ke titik polygon aktif.
 const embeddedMatrixMatch = warpedPhotoPreview.match(/transform:matrix3d\(([^)]+)\)/);
@@ -860,6 +910,22 @@ assert.ok(embeddedMatrixMatch, 'markup foto harus memiliki matriks perspektif');
 const embeddedMatrix = embeddedMatrixMatch[1].split(',').map(Number);
 assert.equal(embeddedMatrix.length, 16);
 const warpedPhotoLayout = VectorDesign.polygonPreviewLayout(stablePhotoOutline, warpedPhotoOptions);
+assert.equal(warpedPhotoLayout.photoScreenCorners.length, 4);
+assert.ok(warpedPhotoLayout.photoScreenCorners.every(point => (
+  point[0] >= 0 && point[0] <= warpedPhotoLayout.viewWidth
+  && point[1] >= 0 && point[1] <= warpedPhotoLayout.viewHeight
+)), 'keempat sudut foto penuh wajib mendapat ruang di kanvas preview');
+const photoXs = warpedPhotoLayout.photoScreenCorners.map(point => point[0]);
+const photoYs = warpedPhotoLayout.photoScreenCorners.map(point => point[1]);
+const polygonXs = warpedPhotoLayout.screenPoints.map(point => point[0]);
+const polygonYs = warpedPhotoLayout.screenPoints.map(point => point[1]);
+assert.ok(Math.min(...photoXs) < Math.min(...polygonXs) && Math.max(...photoXs) > Math.max(...polygonXs), 'sisa foto kiri dan kanan garis Polygon wajib terlihat');
+assert.ok(Math.min(...photoYs) < Math.min(...polygonYs) && Math.max(...photoYs) > Math.max(...polygonYs), 'sisa foto atas dan bawah garis Polygon wajib terlihat');
+const warpedPhotoWideLayout = VectorDesign.polygonPreviewLayout(stablePhotoOutline, { ...warpedPhotoOptions, layout:'wide' });
+assert.ok(warpedPhotoWideLayout.photoScreenCorners.every(point => (
+  point[0] >= 0 && point[0] <= warpedPhotoWideLayout.viewWidth
+  && point[1] >= 0 && point[1] <= warpedPhotoWideLayout.viewHeight
+)), 'foto penuh juga wajib muat pada editor desktop lebar');
 stablePhotoOutline.polygon_photo_reference_points.forEach((point,index)=>{
   const x=point[0]*1024;
   const y=point[1]*1024;
@@ -898,14 +964,35 @@ projectiveSource.forEach((point,index)=>{
   assertClose(mapped[0],projectiveDestination[index][0],`homografi x titik ${index}`);
   assertClose(mapped[1],projectiveDestination[index][1],`homografi y titik ${index}`);
 });
+const projectiveExtraSource = [520,430];
+const projectiveExtraDestination = VectorDesign.polygonMapProjectivePoint(projective, projectiveExtraSource);
+const fittedProjective = VectorDesign.polygonProjectiveFitMatrix(
+  [...projectiveSource, projectiveExtraSource],
+  [...projectiveDestination, projectiveExtraDestination],
+);
+[...projectiveSource, projectiveExtraSource].forEach((point,index)=>{
+  const mapped=VectorDesign.polygonMapProjectivePoint(fittedProjective,point);
+  const target=[...projectiveDestination,projectiveExtraDestination][index];
+  assertClose(mapped[0],target[0],`homografi umum x titik ${index}`);
+  assertClose(mapped[1],target[1],`homografi umum y titik ${index}`);
+});
 const multiPointPhotoPreview = VectorDesign.polygonPreviewSvg({
   jenis:'polygon',polygon_measurement_mode:'photo-diagonal',perspective_reference_url:'/designs/mal-lima-titik.jpg',
   polygon_points:[[0,0],[80,0],[100,50],[50,100],[0,50]],polygon_side_lengths:[null,null,null,null,null],polygon_distance_constraints:[],
   polygon_photo_reference_points:[[.1,.1],[.75,.08],[.92,.5],[.5,.92],[.08,.5]],
 });
-assert.match(multiPointPhotoPreview,/role="img" aria-label="Polygon 5 titik"/);
+assert.match(multiPointPhotoPreview,/role="img" aria-label="Polygon 5 titik dengan foto referensi"/);
 assert.match(multiPointPhotoPreview,/class="polygon-photo-reference-piece"/,'lebih dari empat titik memakai fallback triangulasi');
-assert.match(multiPointPhotoPreview,/class="polygon-photo-reference-outline"/);
+assert.match(multiPointPhotoPreview,/polygon-photo-reference-mesh/);
+assert.match(multiPointPhotoPreview,/data-photo-coverage="full"/);
+assert.doesNotMatch(multiPointPhotoPreview,/polygon-photo-reference-outline/,'mesh foto tidak boleh dicrop pada outline Polygon');
+assert.ok(count(multiPointPhotoPreview,/class="polygon-photo-reference-piece"/g) > 5, 'mesh wajib menutup area luar Polygon, bukan hanya bidang potong');
+const fullPhotoTriangles = VectorDesign.polygonDelaunayTriangles([
+  [0,0],[1024,0],[1024,1024],[0,1024],
+  [102,102],[768,82],[942,512],[512,942],[82,512],
+]);
+const coveredPhotoNodes = new Set(fullPhotoTriangles.flat());
+[0,1,2,3].forEach(index => assert.equal(coveredPhotoNodes.has(index), true, `sudut foto ${index} wajib masuk mesh`));
 
 // Caption: kalibrasi hanya dapat diulang setelah seluruh ukuran dilepas secara eksplisit.
 VectorDesign.removePolygonDistanceConstraint(stablePhotoOutline,0,2);
@@ -1232,7 +1319,10 @@ const selectedPolygonSidePreview = VectorDesign.polygonPreviewSvg(validPolygon, 
 });
 assert.equal(count(selectedPolygonSidePreview, /class="polygon-side-control/g), 1, 'hanya sisi terpilih yang menampilkan angka');
 assert.match(selectedPolygonSidePreview, /data-polygon-side-input="2"/);
-assert.match(selectedPolygonSidePreview, /onchange="editPolygonSideLength\(2,this\.value\)"/);
+assert.doesNotMatch(selectedPolygonSidePreview, /onchange=/);
+assert.match(selectedPolygonSidePreview, /onblur="this\.value=this\.dataset\.polygonSideOriginal"/);
+assert.match(selectedPolygonSidePreview, /onkeydown="if\(event\.key==='Enter'\)\{event\.preventDefault\(\);editPolygonSideLength\(2,this\.value\)\}"/);
+assert.match(selectedPolygonSidePreview, /aria-label="Panjang sisi CD dalam sentimeter, tekan Enter untuk menerapkan"/);
 assert.match(selectedPolygonSidePreview, /viewBox="0 0 1040 560"/, 'editor desktop memakai kanvas lebar');
 const unlockedPointPairPreview = VectorDesign.polygonPreviewSvg(validPolygon, {
   editable:true,
@@ -1261,7 +1351,10 @@ assert.match(pointPairPreview, /class="polygon-distance-constraint is-selected i
 assert.match(pointPairPreview, /data-polygon-distance="0:2"/);
 assert.match(pointPairPreview, /class="polygon-distance-control is-active is-locked"/, 'diagonal terpilih membuka input langsung pada garis');
 assert.match(pointPairPreview, /data-polygon-distance-input="0:2"/);
-assert.match(pointPairPreview, /onchange="editPolygonDistanceLength\(0,2,this\.value\)"/);
+assert.doesNotMatch(pointPairPreview, /onchange=/);
+assert.match(pointPairPreview, /onblur="this\.value=this\.dataset\.polygonDistanceOriginal"/);
+assert.match(pointPairPreview, /onkeydown="if\(event\.key==='Enter'\)\{event\.preventDefault\(\);editPolygonDistanceLength\(0,2,this\.value\)\}"/);
+assert.match(pointPairPreview, /aria-label="Jarak titik AC dalam sentimeter, tekan Enter untuk menerapkan"/);
 assert.match(pointPairPreview, /data-polygon-distance-control="0:2"[^>]+transform="rotate\(/, 'input diagonal mengikuti kemiringan garis');
 const quietDistancePreview = VectorDesign.polygonPreviewSvg({
   ...validPolygon,

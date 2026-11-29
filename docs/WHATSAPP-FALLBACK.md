@@ -41,15 +41,39 @@ sesi lain aktif ──── ya ──> sesi aktif ──> nomor WA Utama ──
 - Tujuan Joko/Desainer BCM berasal dari `desainer_bcm` pada `wa-config.json`, bukan dari nomor bebas yang dikirim browser.
 - Tombol grup desain dan tombol segitiga Desainer BCM adalah dua alur berbeda dan tidak boleh disatukan kembali.
 
+## Fallback Grup Desain
+
+Grup desain adalah kanal operasional, bukan pengiriman langsung ke pelanggan atau Joko. Karena itu, pengiriman draft dan unggahan hasil desain memakai urutan terbatas berikut:
+
+1. Sesi WA sales pemilik nota mencoba mengirim ke grup desain.
+2. Jika sesi tersebut tidak siap atau bukan anggota grup, hanya sesi `main` (WA Utama/Admin) yang boleh mengambil alih.
+3. Sesi sales lain tidak boleh menjadi fallback grup desain.
+4. Jika dua sesi itu gagal, pesan masuk antrean dengan kandidat sesi yang sama agar retry tidak berubah menjadi pengirim sales lain.
+
+Grup produksi tidak memakai fallback ini. Sesi sales pemilik nota tetap mengirim secara ketat. Jadi Rifki dapat mengirim ke grup produksi selama sesi Rifki memang anggota grup tersebut.
+
+### Kiriman otomatis setelah rekonsiliasi DP
+
+Saat rekonsiliasi mengubah Penawaran menjadi Nota, sistem hanya memulai kiriman grup desain bila Penawaran memiliki referensi motif yang sah. Satu referensi dikirim sebagai gambar tunggal. Dua referensi atau lebih dirangkai menjadi satu kolase tanpa crop. Rincian order ditempatkan pada caption media yang sama. Paket tunggal ini harus diterima gateway atau masuk buffer WA sebelum status berubah dari `DP_MASUK` ke `PROSES_DESAIN`.
+
+Penawaran tanpa referensi tetap menjadi `DP_MASUK`. Jika gateway atau buffer menolak salah satu bagian paket, pembayaran tetap tercatat dan Nota juga tetap `DP_MASUK`. Kegagalan disimpan pada `DesignAutomationAttempts`; tombol kirim draft tetap dapat dipakai setelah koneksi diperbaiki.
+
+## Persetujuan desain dari pelanggan
+
+Balasan pelanggan diproses otomatis hanya untuk Nota berstatus `REVIEW_DESAIN` dan revisi terakhir yang terbukti dikirim langsung ke nomor pelanggan. Handoff ke sales yang masih berstatus `MANUAL_PENDING` tidak cukup sebagai bukti pelanggan menerima desain.
+
+Pesan persetujuan wajib memuat kata utuh `setuju`, tidak peka huruf besar/kecil, dan maksimal dua kata. Contoh yang diterima untuk satu Nota adalah `SETUJU`, `saya setuju`, dan `setuju kak`. Negasi seperti `tidak setuju`, `kurang setuju`, atau `belum setuju` selalu ditolak. Bila satu nomor memiliki beberapa Nota dalam peninjauan, kata kedua harus berupa nomor order utuh, misalnya `SETUJU JO-20261117-001`.
+
+Setelah persetujuan sah, sesi WA sales/admin pemilik Nota mengirim detail produksi, gambar desain approved, dan SVG ke grup produksi. Kiriman ini memakai sesi pemilik secara ketat tanpa fallback ke identitas sales lain. Status baru berubah menjadi `SVG_TO_DXF` setelah semua bagian wajib diterima gateway atau buffer.
+
 ## Caption Handoff
 
 Caption/instruksi handoff harus ringkas, maksimal 72 karakter pada baris pertama.
 
 - Ke sales: `Teruskan ke Joko • {nomor_order}`
 - Ke WA Utama: `Teruskan ke Joko • {nomor_order} • {nama_sales}`
-- Gambar: `Ke Joko • {nomor_order} • Ref {nomor}`
 
-Isi draft order asli tetap ditempatkan utuh di bawah instruksi pendek. Gambar referensi tetap dilampirkan dengan caption pendek agar penerima dapat meneruskan paket tanpa mengetik ulang.
+Isi draft order asli ditempatkan utuh di bawah instruksi pendek sebagai caption gambar atau kolase. Dengan bentuk ini, penerima dapat meneruskan satu chat tanpa memisahkan gambar dari rincian job. Bila job Joko lama belum memiliki referensi, sistem tetap mengirim rincian sebagai chat teks agar kontrak lama tidak terputus.
 
 ## Tampilan Antrean Operasional
 
@@ -65,9 +89,16 @@ Isi draft order asli tetap ditempatkan utuh di bawah instruksi pendek. Gambar re
 
 - Resolver penerima: `app/WhatsApp/DesignerRecipient.php`
 - Planner dan pemeriksa fallback: `app/WhatsApp/DesignerDeliveryFallback.php`
-- Endpoint pengiriman: `send-draft.php`
+- Penyusun gambar tunggal dan kolase: `app/WhatsApp/DraftReferenceMedia.php`
+- Kandidat fallback grup desain: `app/WhatsApp/GroupDeliveryFallback.php`
+- Layanan grup desain bersama: `app/Design/DesignDraftDeliveryService.php`
+- Layanan grup produksi bersama: `app/Design/ProductionDeliveryService.php`
+- Parser persetujuan pelanggan: `app/Design/CustomerDesignApproval.php`
+- Endpoint pengiriman: `send-draft.php`, `kirim-pelanggan.php`, dan `kirim-produksi.php`
 - Pengaturan tujuan: `wa-settings.php` dan tab WhatsApp pada `index.html`
 - Tes urutan fallback: `tests/designer-delivery-fallback.test.php`
+- Tes persetujuan pelanggan: `tests/design-approval.test.php`
+- Tes otomasi desain: `tests/design-workflow-contract.test.js`
 - Tes kontrak UI/backend: `tests/wa-draft-gate.test.js`
 - Tes presenter dan UI antrean: `tests/wa-pending-presenter.test.php` dan `tests/wa-pending-ui.test.js`
 

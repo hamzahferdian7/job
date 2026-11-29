@@ -5,6 +5,7 @@
  * Returns: { token, user: { id, name, username, permissions, role } }
  */
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/app/Identity/DashboardLogin.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -12,13 +13,6 @@ header('Access-Control-Allow-Headers: Authorization, Content-Type');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 function jsonErr($msg, $code = 400) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
-
-function makeJwt($payload, $secret) {
-    $h   = rtrim(strtr(base64_encode(json_encode(['alg'=>'HS256','typ'=>'JWT'])), '+/', '-_'), '=');
-    $p   = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
-    $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', "$h.$p", $secret, true)), '+/', '-_'), '=');
-    return "$h.$p.$sig";
-}
 
 // ── Check Access (GET) — cek apakah token masih valid dan akses diizinkan ───
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'check-access') {
@@ -91,62 +85,5 @@ if (!$user || !password_verify($password, $user['password_hash'])) {
     jsonErr('Username atau password salah', 401);
 }
 
-$perms = json_decode($user['permissions'] ?? '[]', true) ?: [];
-$isAdmin = in_array('job_admin', $perms);
-
-// ── Cek akses internet per user ─────────────────────────────────────────────
-// Tidak langsung blokir — tetap kembalikan token agar frontend bisa retry
-// jika user pindah ke WiFi bengkel (IP publik cocok → diizinkan)
-$jwtStub = ['id' => $user['id'], 'permissions' => $perms];
-$internetAccessAllowed = checkInternetAccess($pdo, $jwtStub);
-
-// Buat JWT dengan permissions baru + role backward-compat
-// User dengan internet toggle OFF → token tidak expire (sesi permanen, akses hanya LAN)
-// Cek langsung dari Settings apakah toggle internet = OFF untuk user ini
-$noExpire = false;
-if (!$isAdmin) {
-    $intKey = "internet_user_{$user['id']}";
-    $intStmt = $pdo->prepare("SELECT value FROM Settings WHERE `key` = ?");
-    $intStmt->execute([$intKey]);
-    $intVal = $intStmt->fetchColumn();
-    if ($intVal === '0') $noExpire = true; // toggle OFF → sesi permanen
-}
-$jwtPayload = [
-    'id'          => $user['id'],
-    'name'        => $user['name'],
-    'username'    => $user['username'],
-    'permissions' => $perms,
-    'role'        => $isAdmin ? 'ADMIN' : ($perms[0] ?? 'user'),
-];
-if (!$noExpire) $jwtPayload['exp'] = time() + 8 * 3600;
-$token = makeJwt($jwtPayload, JWT_SECRET);
-
-// Caption: ambil rekening berdasarkan identitas sales agar variasi nama login tetap memakai rekening yang sama.
-$bankInfo = null;
-try {
-    $bankInfo = findSalesBankInfo($pdo, $user['name'] ?? '');
-    if (!$bankInfo) $bankInfo = findSalesBankInfo($pdo, $user['username'] ?? '');
-} catch (Exception $e) { /* kolom belum ada, lanjut */ }
-
-// internet_access = hasil checkInternetAccess (sudah memperhitungkan port, IP publik, dan setting)
-$internetAccess = $internetAccessAllowed;
-
-// Kembalikan format kompatibel dengan dashboard JS (currentUser = data.user)
-$userObj = [
-    'id'          => $user['id'],
-    'name'        => $user['name'],
-    'username'    => $user['username'],
-    'permissions' => $perms,
-    'role'        => $isAdmin ? 'ADMIN' : ($perms[0] ?? 'user'),
-    'bank'        => $bankInfo,
-    'internet_access' => $internetAccess,
-];
-
-echo json_encode([
-    'token' => $token,
-    'user'  => $userObj,
-    // flat fields untuk backward compat
-    'name'        => $user['name'],
-    'username'    => $user['username'],
-    'permissions' => $perms,
-]);
+// Caption: kedua cara masuk membentuk sesi lewat aturan yang sama setelah kredensial diverifikasi.
+echo json_encode(dashboardLoginResponse($pdo, $user));

@@ -34,7 +34,8 @@ function phpFiles(directory) {
     const full = path.join(directory, entry.name);
     const relative = path.relative(root, full).replaceAll(path.sep, '/');
     if (entry.isDirectory()) {
-      if (['.git', 'vendor', 'tests'].includes(entry.name)) return [];
+      // Caption performa tes: dependency pihak ketiga bukan endpoint web aplikasi dan tidak boleh dipindai rekursif.
+      if (['.git', 'node_modules', 'vendor', 'tests'].includes(entry.name)) return [];
       return phpFiles(full);
     }
     return entry.isFile() && entry.name.endsWith('.php') ? [relative] : [];

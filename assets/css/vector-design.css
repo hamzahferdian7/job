@@ -196,7 +196,12 @@ tr[data-item-type="polygon"] input[readonly] {
 .polygon-design-svg { display: block; width: 100%; height: 100%; min-height: 0; touch-action: none; }
 .polygon-design-svg.is-zoomed { cursor: grab; }
 .polygon-design-svg.is-panning { cursor: grabbing; }
+.polygon-reference-label,
+.polygon-reference-title { pointer-events: none; user-select: none; }
 .polygon-reference-title { fill: var(--text2); font: 600 12px 'Segoe UI', system-ui, sans-serif; }
+/* Caption: alas gelap menjaga label redup tetap terbaca di atas foto terang maupun gelap. */
+.polygon-reference-label-backdrop { fill: var(--bg); opacity: .86; }
+.polygon-reference-title.is-photo-reference { fill: var(--text); opacity: .58; }
 /* Caption: foto acuan sedikit diredupkan agar garis produksi, titik, dan angka tetap terbaca di atasnya. */
 .polygon-photo-reference { opacity: .78; pointer-events: none; }
 .polygon-photo-reference-image { image-rendering: auto; }
@@ -270,11 +275,12 @@ html.light .polygon-distance-editor:focus-within { border-color: #1d4ed8; box-sh
 html.light .polygon-status { color: #991b1b; }
 html.light .polygon-status.is-valid { color: #166534; }
 .btn-polygon-detail { color: #c084fc; border-color: rgba(168, 85, 247, .55); background: rgba(168, 85, 247, .08); }
-/* Caption: akses cepat SVG/DXF ditempatkan sejajar judul Detail Ukuran sesuai alur kerja operator. */
+/* Caption: unduhan ukuran dan foto referensi ditempatkan sejajar judul sesuai alur kerja operator. */
 .detail-vector-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .detail-vector-heading h3 { margin: 0 !important; }
 .vector-inline-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.vector-inline-actions .btn { color: var(--cyan); border-color: rgba(56, 189, 248, .5); border-color: color-mix(in srgb, var(--cyan) 50%, var(--bg3)); white-space: nowrap; }
+.vector-inline-actions .btn { color: var(--cyan); border-color: var(--cyan); white-space: nowrap; }
+.reference-pdf-download { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 600px) {
   .stair-detail-overlay { padding: 0; align-items: flex-end; }
@@ -291,6 +297,7 @@ html.light .polygon-status.is-valid { color: #166534; }
   .stair-basic-fields { grid-template-columns: minmax(0, 1fr); }
   .btn-stair-detail { width: 27px; padding: 3px; }
   .detail-vector-heading { align-items: flex-start; }
+  .vector-inline-actions .btn { min-height: 44px; }
   .polygon-detail-overlay { padding: 0; align-items: flex-end; }
   .polygon-detail-modal { width: 100%; max-width: none !important; max-height: 96vh; border-radius: 14px 14px 0 0; }
   .polygon-detail-modal .modal-body { max-height: calc(96vh - 126px); padding: 8px; overflow-y: auto; }

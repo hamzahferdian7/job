@@ -66,6 +66,27 @@
     return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
   }
 
+  /** Caption teks BRImo: field Isi dan Lengkap yang identik ditampilkan sekali agar audit tetap ringkas. */
+  function compactRawNotification(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return 'Teks tidak tersedia';
+    const fields = new Map();
+    for (const match of raw.matchAll(/(?:^|\|)\s*(Judul|Isi|Lengkap)\s*:\s*([^|]*)/giu)) {
+      fields.set(match[1].toLocaleLowerCase('id-ID'), match[2].trim());
+    }
+    if (!fields.size) return raw;
+
+    const title = fields.get('judul') || '';
+    const content = fields.get('isi') || '';
+    const complete = fields.get('lengkap') || '';
+    const normalize = text => text.replace(/\s+/gu, ' ').trim().toLocaleLowerCase('id-ID');
+    const lines = [];
+    if (title) lines.push(`Judul: ${title}`);
+    if (content) lines.push(`Isi: ${content}`);
+    if (complete && normalize(complete) !== normalize(content)) lines.push(`Lengkap: ${complete}`);
+    return lines.length ? lines.join('\n') : raw;
+  }
+
   function statusChip(status) {
     const normalized = String(status || 'UNMATCHED').toUpperCase();
     const className = normalized.toLowerCase().replaceAll('_', '-');
@@ -81,12 +102,24 @@
     return row.listener_sales_name || '';
   }
 
-  /** Caption warna rekening: fill membantu pemindaian, sedangkan nama rekening tetap menjadi penanda utama. */
-  function ownerRowClass(section, row) {
-    const owner = salesKey(rowSalesName(section, row));
+  function ownerClass(value) {
+    const owner = salesKey(value);
     if (owner.includes('ferdian')) return 'owner-ferdian';
     if (owner.includes('marnoto')) return 'owner-marnoto';
     return '';
+  }
+
+  /** Caption rekening: pemilik dibedakan lewat garis tipis tanpa mengambil alih warna status baris. */
+  function ownerRowClass(section, row) {
+    return ownerClass(rowSalesName(section, row));
+  }
+
+  /** Caption status: warna isi hanya membedakan hasil rekonsiliasi, bukan pemilik rekening. */
+  function reconciliationRowClass(status) {
+    const normalized = String(status || '').toUpperCase();
+    if (normalized === 'MATCHED') return 'state-matched';
+    if (normalized === 'IGNORED' || normalized === 'DELETED') return 'state-neutral';
+    return 'state-unmatched';
   }
 
   function safeMediaUrl(value) {
@@ -102,6 +135,37 @@
     return `<button class="attachment-thumbnail" type="button" data-image-preview="${escapeHtml(safeUrl)}" data-image-alt="${escapeHtml(label)}" aria-label="Perbesar ${escapeHtml(label)}">
       <img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async">
     </button>`;
+  }
+
+  function paymentPositionText(position, current = false) {
+    const status = String(position?.status || '').toUpperCase();
+    if (status === 'LUNAS') return current ? 'Posisi sekarang: Lunas' : 'Lunas';
+    if (status === 'LEBIH_BAYAR') {
+      const amount = formatCurrency(position?.overpayment_amount || 0);
+      return current ? `Lebih bayar sekarang ${amount}` : `Lebih bayar ${amount}`;
+    }
+    const amount = formatCurrency(position?.remaining_amount || 0);
+    return current ? `Sisa sekarang ${amount}` : `DP, sisa ${amount}`;
+  }
+
+  /** Caption posisi pembayaran: angka aktif tampil utama, sedangkan hasil awal tetap menjadi catatan audit. */
+  function proofPaymentSummary(row) {
+    const current = row.current_payment_position;
+    if (String(row.status || '').toUpperCase() !== 'MATCHED' || !current) {
+      const note = row.match_note || row.last_error || '';
+      return note ? `<div class="cell-note">${escapeHtml(note)}</div>` : '';
+    }
+
+    const snapshot = row.matched_payment_snapshot;
+    const currentLine = `<div class="payment-current-position">${escapeHtml(paymentPositionText(current, true))}</div>`;
+    const auditLine = snapshot
+      ? `<div class="cell-note">Saat dicocokkan: ${escapeHtml(paymentPositionText(snapshot))}.</div>`
+      : (row.match_note ? `<div class="cell-note">${escapeHtml(row.match_note)}</div>` : '');
+    const difference = Number(row.net_total_change || 0);
+    const changeLine = Math.abs(difference) >= 0.5
+      ? `<div class="payment-change-note">Total Nota berubah ${difference > 0 ? '+' : '-'}${escapeHtml(formatCurrency(Math.abs(difference)))} setelah pembayaran.</div>`
+      : '';
+    return currentLine + auditLine + changeLine;
   }
 
   function setNotice(message, isError = false) {
@@ -239,15 +303,19 @@
         : (row.configured ? 'is-disabled' : 'is-unconfigured');
       const lastSeen = row.last_seen_at ? `Terakhir menerima webhook ${formatDate(row.last_seen_at)}` : 'Belum pernah menerima webhook';
       const rotateLabel = row.configured ? 'Ganti token HP' : 'Buat token HP';
+      const listenerOwnerClass = ownerClass(row.sales_name);
       const controls = isAdmin ? `<div class="listener-actions">
         <p class="listener-install-note">File siap impor sudah berisi URL, payload, dan token rekening ini.</p>
         <button class="button button-download" type="button" data-listener-action="download" data-listener-id="${Number(row.id)}" data-listener-configured="${row.configured ? 'true' : 'false'}" data-listener-name="${escapeHtml(row.sales_name)}">${row.configured ? 'Ganti & unduh setelan' : 'Unduh setelan MacroDroid'}</button>
         <button class="button button-secondary" type="button" data-listener-action="rotate" data-listener-id="${Number(row.id)}">${rotateLabel} manual</button>
         ${row.configured ? `<button class="button button-secondary" type="button" data-listener-action="toggle" data-listener-id="${Number(row.id)}" data-enabled="${row.enabled ? 'false' : 'true'}">${row.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
       </div>` : '';
-      return `<article class="listener-card">
+      return `<article class="listener-card ${listenerOwnerClass}">
         <div class="listener-card-heading">
-          <div><p class="listener-device">${escapeHtml(row.device_label)}</p><h3>${escapeHtml(row.owner_name || row.sales_name)}</h3></div>
+          <div class="listener-card-identity">
+            <span class="listener-card-chip" aria-hidden="true"></span>
+            <div><p class="listener-device">${escapeHtml(row.device_label)}</p><h3>${escapeHtml(row.owner_name || row.sales_name)}</h3></div>
+          </div>
           <span class="listener-state ${stateClass}">${stateLabel}</span>
         </div>
         <dl class="listener-facts">
@@ -275,7 +343,12 @@
       state.transactionsById.set(id, row);
       const fresh = state.seenTransactions.size > 0 && !state.seenTransactions.has(id);
       state.seenTransactions.add(id);
-      const rowClass = [fresh ? 'is-fresh' : '', ownerRowClass('transactions', row)].filter(Boolean).join(' ');
+      const rowClass = [
+        fresh ? 'is-fresh' : '',
+        ownerRowClass('transactions', row),
+        reconciliationRowClass(row.status),
+      ].filter(Boolean).join(' ');
+      const displayAmount = Number(row.display_amount ?? row.amount) || 0;
       const mapping = row.matched_job_id
         ? `<div class="mapping"><strong>${escapeHtml(row.customer_name || 'Nama pelanggan tidak tersedia')}</strong><span>${escapeHtml(row.order_number || `Job #${row.matched_job_id}`)}${row.payment_sequence ? `, pembayaran ke-${Number(row.payment_sequence)}` : ''}</span></div>`
         : row.status === 'DELETED'
@@ -291,11 +364,11 @@
           : '<span class="cell-note">Tidak ada aksi</span>');
       return `<tr class="${rowClass}">
         <td data-label="Waktu bank" class="timestamp">${escapeHtml(formatDate(row.transaction_at))}</td>
-        <td data-label="Nominal" class="money">${Number(row.amount) > 0 ? escapeHtml(formatCurrency(row.amount)) : 'Tidak dipakai'}</td>
-        <td data-label="Rekening dan pembacaan"><div class="mapping"><strong>${escapeHtml(row.listener_sales_name || 'Listener lama')}</strong><span>${escapeHtml(row.bank_name || 'Bank')} ${row.bank_account_last4 ? `•••• ${escapeHtml(row.bank_account_last4)}` : ''} · ${escapeHtml(parseMethodLabels[row.parse_method] || row.parse_method || 'Tidak diketahui')}</span></div></td>
+        <td data-label="Nominal" class="money">${displayAmount > 0 ? escapeHtml(formatCurrency(displayAmount)) : 'Tidak dipakai'}</td>
+        <td data-label="Rekening dan pembacaan"><div class="mapping"><strong class="account-owner-name">${escapeHtml(row.listener_sales_name || 'Listener lama')}</strong><span>${escapeHtml(row.bank_name || 'Bank')} ${row.bank_account_last4 ? `•••• ${escapeHtml(row.bank_account_last4)}` : ''} · ${escapeHtml(parseMethodLabels[row.parse_method] || row.parse_method || 'Tidak diketahui')}</span></div></td>
         <td data-label="Status">${statusChip(row.status)}</td>
         <td data-label="Mapping Nota">${mapping}</td>
-        <td data-label="Notifikasi mentah"><details class="raw-notification"><summary>Lihat teks asli</summary><p>${escapeHtml(row.raw_text || 'Teks tidak tersedia')}</p></details></td>
+        <td data-label="Notifikasi mentah"><details class="raw-notification"><summary>Lihat teks asli</summary><p>${escapeHtml(compactRawNotification(row.raw_text))}</p></details></td>
         <td data-label="Aksi">${actions}</td>
       </tr>`;
     }).join('');
@@ -321,10 +394,14 @@
       state.proofsById.set(id, row);
       const fresh = state.seenProofs.size > 0 && !state.seenProofs.has(id);
       state.seenProofs.add(id);
-      const rowClass = [fresh ? 'is-fresh' : '', ownerRowClass('proof', row)].filter(Boolean).join(' ');
+      const rowClass = [
+        fresh ? 'is-fresh' : '',
+        ownerRowClass('proof', row),
+        reconciliationRowClass(row.status),
+      ].filter(Boolean).join(' ');
       const reference = row.order_number || row.quote_number || (row.target_id ? `${row.target_type} #${row.target_id}` : 'Belum ditentukan');
       const customer = row.customer_name || row.quote_customer_name || row.match_note || row.last_error || 'Kandidat belum tersedia';
-      const ownerNote = row.target_sales_name ? `<div class="cell-note">Rekening ${escapeHtml(row.target_sales_name)}</div>` : '';
+      const ownerNote = row.target_sales_name ? `<div class="cell-note">Rekening <span class="account-owner-name">${escapeHtml(row.target_sales_name)}</span></div>` : '';
       const attachment = imageThumbnail(row.attachment_url, `Bukti WhatsApp ${reference}`)
         || '<span class="cell-note">Pesan tanpa gambar</span>';
       const matchTimeLabel = row.match_time_source === 'OCR'
@@ -343,7 +420,7 @@
         <td data-label="Pengirim">${escapeHtml(maskPhone(row.sender_phone))}<div class="cell-note">${escapeHtml(row.provider)}</div>${ownerNote}${deliveryNote}</td>
         <td data-label="Nominal OCR" class="money">${row.ocr_amount ? escapeHtml(formatCurrency(row.ocr_amount)) : 'Belum terbaca'}</td>
         <td data-label="Kandidat"><div class="mapping"><strong>${escapeHtml(reference)}</strong><span>${escapeHtml(customer)}</span></div></td>
-        <td data-label="Status">${statusChip(row.status)}${row.match_note || row.last_error ? `<div class="cell-note">${escapeHtml(row.match_note || row.last_error)}</div>` : ''}</td>
+        <td data-label="Status">${statusChip(row.status)}${proofPaymentSummary(row)}</td>
         <td data-label="Lampiran">${attachment}</td>
         <td data-label="Aksi">${actions}</td>
       </tr>`;
@@ -500,10 +577,10 @@
         : (settlementStatus === 'LUNAS'
           ? 'Tagihan telah lunas'
           : `Sisa tagihan ${formatCurrency(row.remaining_amount)}`);
-      const ownerNote = row.listener_sales_name ? ` · rekening ${escapeHtml(row.listener_sales_name)}` : '';
+      const ownerNote = row.listener_sales_name ? ` · rekening <span class="account-owner-name">${escapeHtml(row.listener_sales_name)}</span>` : '';
       const proof = imageThumbnail(row.proof_url, `Bukti transfer ${row.order_number || ''}`)
         || '<span class="cell-note">Lampiran tidak tersedia</span>';
-      return `<tr class="${ownerRowClass('ledger', row)}">
+      return `<tr class="${[ownerRowClass('ledger', row), 'state-matched'].filter(Boolean).join(' ')}">
         <td data-label="Tercatat" class="timestamp">${escapeHtml(formatDate(row.created_at))}</td>
         <td data-label="Nota"><div class="ledger-job"><strong>${escapeHtml(row.customer_name)}</strong><span>${escapeHtml(row.order_number)} · ${escapeHtml(row.job_status)}${ownerNote}</span></div></td>
         <td data-label="Pembayaran"><strong>${escapeHtml(paymentLabel)}</strong><div class="cell-note">Pembayaran ke-${sequence} · Mutasi #${Number(row.transaction_id)}</div></td>
@@ -591,7 +668,13 @@
       const response = await apiFetch('', { method: 'POST', body: JSON.stringify({ action: 'reconcile', limit: 100 }) });
       const checked = Number(response.result?.checked || 0);
       const matched = Number(response.result?.matched || 0);
-      setNotice(`${checked.toLocaleString('id-ID')} baris diperiksa, ${matched.toLocaleString('id-ID')} pasangan baru ditemukan.`);
+      const designChecked = Number(response.result?.design_dispatch_checked || 0);
+      const designAccepted = Number(response.result?.design_dispatch_accepted || 0);
+      // Caption troubleshooting: percobaan ulang draft ditampilkan terpisah agar tidak disangka pembayaran baru.
+      const designResult = designChecked > 0
+        ? ` ${designChecked.toLocaleString('id-ID')} kiriman desain dicoba ulang, ${designAccepted.toLocaleString('id-ID')} diterima atau masuk buffer.`
+        : '';
+      setNotice(`${checked.toLocaleString('id-ID')} baris diperiksa, ${matched.toLocaleString('id-ID')} pasangan baru ditemukan.${designResult}`);
       await loadData({ quiet: true });
     } catch (error) {
       setNotice(error.message, true);

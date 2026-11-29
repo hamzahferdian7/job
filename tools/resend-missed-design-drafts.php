@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/app/WhatsApp/DraftDesignFormatter.php';
+require_once dirname(__DIR__) . '/app/WhatsApp/DraftReferenceMedia.php';
+require_once dirname(__DIR__) . '/app/Order/QuotationMalReference.php';
+
+use App\Order\QuotationMalReference;
+use App\WhatsApp\DraftReferenceMedia;
 
 /**
  * Caption: alat pemulihan ini hanya menerima ID job eksplisit, memeriksa jejak
@@ -138,6 +143,7 @@ foreach ($jobIds as $jobId) {
 
     $orderNumber = (string)$job['order_number'];
     $references = json_decode((string)($job['desain_referensi'] ?? '[]'), true) ?: [];
+    $references = QuotationMalReference::filterReferenceGallery($references, $job['ukuran_items'] ?? null);
     $references = array_values(array_filter($references, static fn($item): bool => is_string($item) && trim($item) !== ''));
     $standardSent = repairWasSent($waPdo, $groupNormalized, $orderNumber);
     $repairSent = repairWasSent($waPdo, $groupNormalized, $orderNumber, true);
@@ -191,8 +197,9 @@ foreach ($jobIds as $jobId) {
             continue;
         }
 
-        // Caption: semua file dicek sebelum teks dikirim agar pemulihan tidak berhenti separuh jalan.
-        $referenceMedia = [];
+        // Caption: semua file dicek sebelum kolase dibuat agar pemulihan tidak
+        // menghasilkan rincian job tanpa gambar yang menyertainya.
+        $localReferences = [];
         foreach ($references as $index => $reference) {
             $mediaUrl = repairReferenceMediaUrl($reference);
             if (!$mediaUrl) {
@@ -202,55 +209,44 @@ foreach ($jobIds as $jobId) {
                 $hasFailure = true;
                 continue 2;
             }
-            $referenceMedia[] = $mediaUrl;
+            $localReferences[] = $reference;
+        }
+        try {
+            $referenceMedia = DraftReferenceMedia::prepare($localReferences, $orderNumber . '-repair', JOB_ROOT);
+        } catch (RuntimeException $error) {
+            $row['status'] = 'failed';
+            $row['reason'] = 'collage_failed';
+            $row['error'] = $error->getMessage();
+            $results[] = $row;
+            $hasFailure = true;
+            continue;
         }
 
         $preferredSession = findWaSessionForSales($pdo, (string)($job['sales_name'] ?? ''));
-        $textPayload = [
+        $mediaPayload = [
             'number' => $groupTarget,
-            'message' => repairBuildMessage($job),
+            'mediaUrl' => $referenceMedia['media_url'],
+            'caption' => repairBuildMessage($job),
         ];
-        if (!$allowFallback) $textPayload['_strict_session'] = true;
-        $textResult = sendWaToGrup(
+        if (!$allowFallback) $mediaPayload['_strict_session'] = true;
+        $mediaResult = sendWaToGrup(
             $botUrl,
             $apiKey,
-            '/send-message',
-            $textPayload,
+            '/send-media',
+            $mediaPayload,
             'Kirim ulang draft terlewat ' . $orderNumber,
             $preferredSession,
         );
 
-        $partResults = [['part' => 'text', 'ok' => (bool)($textResult['ok'] ?? false), 'buffered' => (bool)($textResult['buffered'] ?? false), 'session' => $textResult['session'] ?? '']];
-        $referenceSession = ($textResult['session'] ?? '') ?: $preferredSession;
-        foreach ($referenceMedia as $index => $mediaUrl) {
-            $mediaPayload = [
-                'number' => $groupTarget,
-                'mediaUrl' => $mediaUrl,
-                'caption' => "Kirim ulang Referensi " . ($index + 1) . " —\n{$orderNumber}",
-            ];
-            if (!$allowFallback) $mediaPayload['_strict_session'] = true;
-            $mediaResult = sendWaToGrup(
-                $botUrl,
-                $apiKey,
-                '/send-media',
-                $mediaPayload,
-                'Kirim ulang referensi terlewat ' . $orderNumber,
-                $referenceSession,
-            );
-            $partResults[] = [
-                'part' => 'reference_' . ($index + 1),
-                'ok' => (bool)($mediaResult['ok'] ?? false),
-                'buffered' => (bool)($mediaResult['buffered'] ?? false),
-                'session' => $mediaResult['session'] ?? '',
-                'error' => $mediaResult['error'] ?? null,
-            ];
-        }
-
-        $accepted = array_reduce(
-            $partResults,
-            static fn(bool $ok, array $part): bool => $ok && (!empty($part['ok']) || !empty($part['buffered'])),
-            true,
-        );
+        $partResults = [[
+            'part' => 'collage_with_details',
+            'ok' => (bool)($mediaResult['ok'] ?? false),
+            'buffered' => (bool)($mediaResult['buffered'] ?? false),
+            'session' => $mediaResult['session'] ?? '',
+            'reference_total' => (int)$referenceMedia['reference_total'],
+            'error' => $mediaResult['error'] ?? null,
+        ]];
+        $accepted = !empty($mediaResult['ok']) || !empty($mediaResult['buffered']);
         $row['status'] = $accepted ? 'accepted' : 'failed';
         $row['parts'] = $partResults;
         $results[] = $row;

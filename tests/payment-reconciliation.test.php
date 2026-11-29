@@ -4,14 +4,17 @@
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/PaymentReconciliationException.php';
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/WebhookInput.php';
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/BrimoNotificationParser.php';
+require_once dirname(__DIR__) . '/app/PaymentReconciliation/BrimoListenerRepository.php';
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/PaymentProofOcr.php';
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/PaymentAmbiguity.php';
 require_once dirname(__DIR__) . '/app/PaymentReconciliation/MacroDroidTemplate.php';
+require_once dirname(__DIR__) . '/app/PaymentReconciliation/PaymentReconciliationService.php';
 
 use App\PaymentReconciliation\BrimoNotificationParser;
 use App\PaymentReconciliation\PaymentAmbiguity;
 use App\PaymentReconciliation\PaymentProofOcr;
 use App\PaymentReconciliation\MacroDroidTemplate;
+use App\PaymentReconciliation\PaymentReconciliationService;
 use App\PaymentReconciliation\WebhookInput;
 
 function reconciliationAssert(bool $condition, string $message): void
@@ -88,6 +91,63 @@ $cashDeposit = $parser->parse(WebhookInput::brimo([
 reconciliationAssert($cashDeposit['is_credit'] === false && $cashDeposit['soft_delete'] === true, 'Setor tunai harus ditandai untuk Trash, bukan pencocokan.');
 reconciliationAssert($cashDeposit['amount'] === 8900000.0, 'Nominal setor tunai harus tetap disimpan sebagai jejak audit.');
 reconciliationAssert($cashDeposit['parse_method'] === 'REGEX' && $cashDepositFallbackCalls === 0, 'Setor tunai harus diputuskan parser lokal sebelum payload kredit dan AI.');
+
+// Caption transfer keluar: empat digit sumber yang sama dengan rekening listener wajib mengalahkan label kredit payload.
+$ownAccountFallbackCalls = 0;
+$ownAccountTransfer = WebhookInput::brimo([
+    'source' => 'brimo',
+    'amount' => 5000000,
+    'type' => 'CR',
+    'raw_text' => 'Transfer dari XXXXXXXXXXX1531 dengan nomor rekening tujuan XXXXXX7081 sebesar Rp5.000.000,00 BERHASIL.',
+]);
+$ownAccountTransfer['listener_bank_account_last4'] = '1531';
+$parsedOwnAccountTransfer = $parser->parse($ownAccountTransfer, static function () use (&$ownAccountFallbackCalls): array {
+    $ownAccountFallbackCalls++;
+    return ['is_credit' => true, 'amount' => 5000000, 'confidence' => 1, 'reason' => 'Tidak boleh dipanggil'];
+});
+reconciliationAssert($parsedOwnAccountTransfer['is_credit'] === false && $parsedOwnAccountTransfer['transaction_type'] === 'DB', 'Transfer dari rekening listener sendiri harus diabaikan sebagai debit.');
+reconciliationAssert($parsedOwnAccountTransfer['amount'] === 5000000.0 && $parsedOwnAccountTransfer['parse_method'] === 'REGEX', 'Nominal pengeluaran rekening sendiri harus tetap tersedia untuk audit.');
+reconciliationAssert($ownAccountFallbackCalls === 0, 'Transfer keluar yang jelas tidak boleh memakai fallback AI.');
+
+// Caption Top Up DANA: pengeluaran dompet digital wajib diabaikan sebelum parser mempercayai payload kredit.
+$topUpFallbackCalls = 0;
+$parsedTopUp = $parser->parse(WebhookInput::brimo([
+    'source' => 'brimo',
+    'amount' => 100000,
+    'type' => 'CR',
+    'raw_text' => 'Transaksi Top Up DANA 080000000000 sebesar Rp100.000,00 BERHASIL.',
+]), static function () use (&$topUpFallbackCalls): array {
+    $topUpFallbackCalls++;
+    return ['is_credit' => true, 'amount' => 100000, 'confidence' => 1, 'reason' => 'Tidak boleh dipanggil'];
+});
+reconciliationAssert($parsedTopUp['is_credit'] === false && $parsedTopUp['transaction_type'] === 'DB', 'Top Up DANA harus diabaikan sebagai debit.');
+reconciliationAssert($parsedTopUp['amount'] === 100000.0 && $topUpFallbackCalls === 0, 'Nominal Top Up DANA harus tersimpan untuk audit tanpa masuk pencocokan atau fallback AI.');
+
+// Caption dana masuk: nomor rekening pada tujuan tidak boleh keliru dianggap sebagai rekening sumber.
+$incomingToOwnAccount = WebhookInput::brimo([
+    'source' => 'brimo',
+    'amount' => 750000,
+    'type' => 'CR',
+    'raw_text' => 'Sobat BRI! Dana Rp750.000 masuk ke rekening XXXXXXXXXXX1531.',
+]);
+$incomingToOwnAccount['listener_bank_account_last4'] = '1531';
+$parsedIncomingToOwnAccount = $parser->parse($incomingToOwnAccount);
+reconciliationAssert($parsedIncomingToOwnAccount['is_credit'] === true && $parsedIncomingToOwnAccount['amount'] === 750000.0, 'Dana masuk ke rekening listener harus tetap menjadi kredit.');
+
+// Caption snapshot: catatan lama tetap menghasilkan posisi saat cocok tanpa memakai total Nota yang sudah berubah.
+$serviceReflection = new ReflectionClass(PaymentReconciliationService::class);
+$serviceWithoutDatabase = $serviceReflection->newInstanceWithoutConstructor();
+$snapshotMethod = $serviceReflection->getMethod('paymentSnapshotFromMatchNote');
+$dpSnapshot = $snapshotMethod->invoke(
+    $serviceWithoutDatabase,
+    'Nominal dan waktu cocok dengan mutasi BRImo. Status: DP, sisa Rp 2.500.000',
+    4000000.0
+);
+reconciliationAssert($dpSnapshot['net_total'] === 6500000.0 && $dpSnapshot['remaining_amount'] === 2500000.0, 'Snapshot DP harus mempertahankan total dan sisa saat pencocokan.');
+$lunasSnapshot = $snapshotMethod->invoke($serviceWithoutDatabase, 'Status: Lunas', 1000000.0);
+reconciliationAssert($lunasSnapshot['status'] === 'LUNAS' && $lunasSnapshot['net_total'] === 1000000.0, 'Snapshot lunas harus mempertahankan total saat pencocokan.');
+$overpaymentSnapshot = $snapshotMethod->invoke($serviceWithoutDatabase, 'Status: Lebih bayar Rp 23.563', 6420713.0);
+reconciliationAssert($overpaymentSnapshot['status'] === 'LEBIH_BAYAR' && $overpaymentSnapshot['net_total'] === 6397150.0, 'Snapshot lebih bayar harus mempertahankan saldo dan total saat pencocokan.');
 
 $wa = WebhookInput::whatsapp([
     'provider' => 'evolution',

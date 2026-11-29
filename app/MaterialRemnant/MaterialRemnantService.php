@@ -554,7 +554,112 @@ final class MaterialRemnantService
         return $json;
     }
 
-    /** Caption formulir: nilai standar 120×240 tetap menjadi default tetapi bisa dikoreksi operator. */
+    /** Caption pencarian: kata operator diubah menjadi token agar pola nama, alamat, dan JO dapat dicocokkan aman. */
+    public static function jobSearchTokens(string $query): array
+    {
+        preg_match_all('/[\p{L}\p{N}]+/u', self::text($query, 120), $matches);
+        $tokens = array_values(array_unique(array_map(
+            static fn(string $token): string => mb_strtolower($token),
+            $matches[0] ?? []
+        )));
+        return array_slice($tokens, 0, 8);
+    }
+
+    /** Caption regex: setiap kata di-escape sebelum menjadi pola, sehingga operator tidak menjalankan regex mentah di server. */
+    public static function jobSearchMatches(array $job, string $query): bool
+    {
+        $tokens = self::jobSearchTokens($query);
+        if (!$tokens) return false;
+        $haystack = implode(' ', [
+            (string)($job['order_number'] ?? ''),
+            (string)($job['customer_name'] ?? ''),
+            (string)($job['customer_address'] ?? ''),
+        ]);
+        foreach ($tokens as $token) {
+            if (preg_match('/' . preg_quote($token, '/') . '/iu', $haystack) !== 1) return false;
+        }
+        return true;
+    }
+
+    /** Caption bahan JO: setiap kombinasi material dan tebal dipertahankan agar job campuran tidak salah terisi. */
+    public static function jobMaterialOptions(array $job): array
+    {
+        $fallbackMaterial = self::text($job['material_type'] ?? '', 160);
+        $decoded = json_decode((string)($job['ukuran_items'] ?? ''), true);
+        $items = is_array($decoded) ? ($decoded['items'] ?? $decoded) : [];
+        $options = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) continue;
+            $material = self::text($item['material_type'] ?? $item['material'] ?? $fallbackMaterial, 160);
+            $thickness = self::decimal($item['tebal'] ?? $item['tebal_mm'] ?? $item['thickness_mm'] ?? 0, 0, 0, 100) ?: null;
+            if ($material === '' && $thickness === null) continue;
+            $key = mb_strtolower($material) . '|' . ($thickness === null ? '' : number_format($thickness, 2, '.', ''));
+            $options[$key] = [
+                'material_type' => $material,
+                'thickness_mm' => $thickness,
+                'label' => trim($material . ($thickness === null ? '' : ', ' . rtrim(rtrim(number_format($thickness, 2, '.', ''), '0'), '.') . ' mm'), ', '),
+            ];
+        }
+        if (!$options && $fallbackMaterial !== '') {
+            $options['fallback'] = ['material_type' => $fallbackMaterial, 'thickness_mm' => null, 'label' => $fallbackMaterial];
+        }
+        return array_values($options);
+    }
+
+    /** Caption kepemilikan: istilah database diterjemahkan sekali agar Catat Manual dan webhook selalu sama. */
+    public static function materialOwnerForJob(array $job): string
+    {
+        $owner = strtolower(self::text($job['bahan_dari'] ?? '', 80));
+        return match ($owner) {
+            'perusahaan' => 'Barokah CNC Madura',
+            'pelanggan' => self::text($job['customer_name'] ?? 'Pelanggan', 255) ?: 'Pelanggan',
+            'campuran' => 'Campuran perusahaan dan pelanggan',
+            default => $owner,
+        };
+    }
+
+    /** Caption kandidat JO: SQL membatasi calon, lalu regex kata nama/alamat memastikan semua kata yang dicari benar-benar cocok. */
+    public function suggestJobs(string $query): array
+    {
+        $query = self::text($query, 120);
+        $tokens = self::jobSearchTokens($query);
+        if (!$tokens) return [];
+        usort($tokens, static fn(string $left, string $right): int => mb_strlen($right) <=> mb_strlen($left));
+        $like = '%' . $tokens[0] . '%';
+        $stmt = $this->pdo->prepare(
+            "SELECT id, order_number, customer_name, customer_address, material_type, bahan_dari, ukuran_items, status
+             FROM JobDetails
+             WHERE status!='DELETE'
+               AND (order_number LIKE ? OR customer_name LIKE ? OR customer_address LIKE ?)
+             ORDER BY updatedAt DESC, id DESC
+             LIMIT 80"
+        );
+        $stmt->execute([$like, $like, $like]);
+        $matches = array_values(array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            static fn(array $job): bool => self::jobSearchMatches($job, $query)
+        ));
+        usort($matches, static function (array $left, array $right) use ($query): int {
+            $leftExact = mb_strtolower((string)($left['order_number'] ?? '')) === mb_strtolower($query);
+            $rightExact = mb_strtolower((string)($right['order_number'] ?? '')) === mb_strtolower($query);
+            if ($leftExact !== $rightExact) return $leftExact ? -1 : 1;
+            return (int)($right['id'] ?? 0) <=> (int)($left['id'] ?? 0);
+        });
+        return array_map(static function (array $job): array {
+            return [
+                'id' => (int)($job['id'] ?? 0),
+                'order_number' => self::text($job['order_number'] ?? '', 100),
+                'customer_name' => self::text($job['customer_name'] ?? '', 255),
+                'customer_address' => self::text($job['customer_address'] ?? '', 500),
+                'material_owner' => self::materialOwnerForJob($job),
+                'material_type' => self::text($job['material_type'] ?? '', 160),
+                'material_options' => self::jobMaterialOptions($job),
+                'status' => self::text($job['status'] ?? '', 80),
+            ];
+        }, array_slice($matches, 0, 8));
+    }
+
+    /** Caption formulir: nilai standar 120×240 dipakai sebagai dasar perhitungan sisa bahan. */
     public static function normalizeManual(array $input, bool $requireIdentity = true): array
     {
         $sheetWidth = self::decimal($input['sheet_width_cm'] ?? self::SHEET_WIDTH_CM, self::SHEET_WIDTH_CM, 1, 1000);
@@ -631,16 +736,49 @@ final class MaterialRemnantService
         return $row ? $this->present($row, true) : null;
     }
 
-    /** Caption edit: semua perubahan manusia dicatat sebagai event audit terpisah dari event mesin. */
+    /** Caption pemakaian: galeri hanya boleh memajukan stok dari tersedia ke terpakai sebagian lalu habis. */
+    public function changeStockStatus(int $id, string $nextStatus, array $actor): array
+    {
+        $current = $this->find($id);
+        if (!$current) throw new RuntimeException('Data sisa bahan tidak ditemukan.', 404);
+        $currentStatus = self::stockStatus($current['stock_status'] ?? 'AVAILABLE');
+        $nextStatus = self::stockStatus($nextStatus);
+        $allowed = ['AVAILABLE' => ['PARTIAL'], 'PARTIAL' => ['USED'], 'USED' => [], 'WASTE' => []];
+        if ($nextStatus === $currentStatus) return $current;
+        if (!in_array($nextStatus, $allowed[$currentStatus] ?? [], true)) {
+            throw new InvalidArgumentException('Perubahan status sisa bahan tidak sesuai urutan pemakaian.');
+        }
+        $actorId = (int)($actor['id'] ?? 0) ?: null;
+        $actorName = self::text($actor['name'] ?? $actor['username'] ?? 'Operator', 160) ?: 'Operator';
+        $this->pdo->prepare('UPDATE MaterialRemnants SET stock_status=?, updated_by=?, updated_by_name=? WHERE id=?')
+            ->execute([$nextStatus, $actorId, $actorName, $id]);
+        $event = ['from' => $currentStatus, 'to' => $nextStatus];
+        $eventId = hash('sha256', 'STOCK_STATUS|' . $id . '|' . microtime(true) . '|' . random_bytes(8));
+        $this->insertEvent($id, $eventId, 'STOCK_STATUS', $actorName, '', $event, date('Y-m-d H:i:s'));
+        return $this->find($id) ?? throw new RuntimeException('Status sisa bahan gagal dibaca setelah diubah.');
+    }
+
+    /** Caption edit manual: stok lama boleh disimpan tanpa identitas agar kepemilikan tidak diterka. */
     public function saveManual(array $input, array $actor, ?string $previewPath = null, ?string $previewName = null): array
     {
         $id = (int)($input['id'] ?? 0);
-        $data = self::normalizeManual($input, true);
+        $existing = $id > 0 ? $this->find($id) : null;
+        if ($id > 0 && !$existing) throw new RuntimeException('Data sisa bahan tidak ditemukan.', 404);
+        // Caption standar: Catat Manual selalu memakai plat operasional 120×240 dan area dihitung dari ukuran sisa.
+        $input['sheet_width_cm'] = self::SHEET_WIDTH_CM;
+        $input['sheet_height_cm'] = self::SHEET_HEIGHT_CM;
+        unset($input['remaining_area_pct'], $input['waste_edge_cm']);
+        $input['stock_status'] = $existing['stock_status'] ?? 'AVAILABLE';
+        $input['cutting_state'] = $existing['cutting_state'] ?? 'CUT';
+        // Caption edit: identitas kartu lama dipertahankan ketika editor hanya mengubah ukuran atau foto.
+        foreach (['customer_name', 'job_order_number', 'material_owner', 'material_type'] as $field) {
+            if ($existing && self::text($input[$field] ?? '') === '') $input[$field] = $existing[$field] ?? '';
+        }
+        $data = self::normalizeManual($input, false);
         $actorId = (int)($actor['id'] ?? 0) ?: null;
         $actorName = self::text($actor['name'] ?? $actor['username'] ?? 'Operator', 160) ?: 'Operator';
 
         if ($id > 0) {
-            if (!$this->find($id)) throw new RuntimeException('Data sisa bahan tidak ditemukan.', 404);
             $updates = [
                 'customer_name' => $data['customer_name'],
                 'job_order_number' => $data['job_order_number'],

@@ -10,7 +10,6 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  outline: none;
   background: transparent;
   color: var(--text2);
   cursor: pointer;
@@ -23,15 +22,23 @@
 .remnant-machine-status-text { font-size: 11px; }
 .remnant-machine-job-text { font-size: 9px; opacity: .82; }
 .remnant-machine-dot { fill: currentColor; transform-box: fill-box; transform-origin: center; }
-.remnant-machine-orbit:focus-visible { filter: drop-shadow(0 0 4px currentColor); }
+.remnant-machine-orbit:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; filter: drop-shadow(0 0 4px currentColor); }
 .remnant-machine-orbit[data-state="CUTTING"] { color: #22c55e; }
-.remnant-machine-orbit[data-state="ALARM"] { color: #ef4444; }
+.remnant-machine-orbit[data-state="ALARM"] { color: #f87171; }
 .remnant-machine-orbit[data-state="PAUSED"] { color: #eab308; }
 .remnant-machine-orbit[data-state="IDLE"] { color: var(--text2); }
 .remnant-machine-orbit[data-state="IDLE"] .remnant-machine-dot { color: var(--accent); }
 .remnant-machine-orbit[data-state="OFFLINE"] { color: #94a3b8; }
+html.light .remnant-machine-orbit[data-state="CUTTING"],
+html.light .remnant-live[data-state="CUTTING"] .remnant-live-state { color: #166534; }
+html.light .remnant-machine-orbit[data-state="ALARM"],
+html.light .remnant-live[data-state="ALARM"] .remnant-live-state { color: #b91c1c; }
+html.light .remnant-machine-orbit[data-state="PAUSED"],
+html.light .remnant-live[data-state="PAUSED"] .remnant-live-state { color: #854d0e; }
+html.light .remnant-machine-orbit[data-state="OFFLINE"] { color: #475569; }
+html.light .remnant-live[data-state="IDLE"] .remnant-live-state { color: #1d4ed8; }
 .remnant-machine-orbit[data-state="CUTTING"] .remnant-machine-dot,
-.remnant-machine-orbit[data-state="ALARM"] .remnant-machine-dot { animation: remnant-machine-pulse 1.35s ease-in-out infinite; }
+.remnant-machine-orbit[data-state="ALARM"] .remnant-machine-dot { animation: remnant-machine-pulse 1.35s ease-in-out 3; }
 @keyframes remnant-machine-pulse { 50% { opacity: .35; transform: scale(.72); } }
 
 .remnant-overlay {
@@ -67,24 +74,64 @@
   border-bottom: 1px solid var(--bg3);
 }
 .remnant-head h2 { margin: 0; font-size: 1.05rem; }
-.remnant-head p { margin: 3px 0 0; color: var(--text3); font-size: .72rem; }
+.remnant-head p { margin: 3px 0 0; color: var(--text2); font-size: .72rem; }
 .remnant-head-actions { display: flex; align-items: center; gap: 7px; }
+.remnant-head-actions .btn { min-height: 44px; }
+.remnant-head-actions .btn-primary,
+.remnant-form-footer .btn-primary { background: #1d4ed8; color: #fff; }
+.remnant-head-actions [hidden] { display: none; }
 .remnant-close {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--bg3);
+  width: 44px;
+  height: 44px;
+  border: 1px solid #dc2626;
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--text2);
+  background: rgba(220, 38, 38, .14);
+  color: #fecaca;
   cursor: pointer;
 }
+/* Caption batal: aksi membatalkan dan menutup dibuat merah agar tidak tertukar dengan simpan. */
+.remnant-close:hover,
+.remnant-form-footer .btn-ghost:hover { border-color: #f87171; background: rgba(220, 38, 38, .24); color: #fff; }
+.remnant-close:focus-visible,
+.remnant-form-footer .btn-ghost:focus-visible { outline: 3px solid #f87171; outline-offset: 2px; }
+html.light .remnant-close,
+html.light .remnant-form-footer .btn-ghost { color: #b91c1c; }
+
+/* Caption tab: garis aktif menunjukkan konteks kerja tanpa menambah badge atau dekorasi baru. */
+.remnant-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--bg3);
+  background: var(--bg2);
+}
+.remnant-tabs[hidden] { display: none; }
+.remnant-tabs button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px 7px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.remnant-tabs button:hover { color: var(--text); background: var(--bg); }
+.remnant-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.remnant-tabs button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+#remnantContent { min-height: 0; overflow: auto; }
 
 /* Caption monitor web: gambar XC dominan, metadata ringkas di samping, dan seluruh panel read-only. */
 .remnant-live {
   display: grid;
   grid-template-columns: minmax(0, 2.3fr) minmax(220px, .7fr);
   gap: 12px;
-  margin: 12px 16px 0;
+  margin: 12px 16px 16px;
   padding: 10px;
   border: 1px solid var(--bg3);
   border-radius: 11px;
@@ -112,30 +159,36 @@
   font-size: .58rem;
 }
 .remnant-live-info { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 5px 3px; color: var(--text2); font-size: .75rem; }
-.remnant-live-info small { overflow: hidden; color: var(--text3); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
-.remnant-live-info p { margin: auto 0 0; color: var(--text3); font-size: .61rem; line-height: 1.45; }
+.remnant-live-info small { overflow: hidden; color: var(--text2); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
+.remnant-live-info p { margin: auto 0 0; color: var(--text2); font-size: .61rem; line-height: 1.45; }
 .remnant-cut-counter { display: grid; gap: 5px; padding: 11px; border: 1px solid rgba(34,197,94,.28); border-radius: 9px; background: rgba(34,197,94,.07); }
 .remnant-cut-counter > span { color: #86efac; font-size: .56rem; font-weight: 800; letter-spacing: .11em; }
 .remnant-cut-counter > strong { color: #f8fafc; font-size: 1.08rem; line-height: 1.2; }
-.remnant-cut-counter small { color: var(--text3); font-size: .62rem; white-space: normal; }
+.remnant-cut-counter small { color: var(--text2); font-size: .62rem; white-space: normal; }
 .remnant-cut-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--bg3); }
 .remnant-cut-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: #22c55e; transition: width .35s ease; }
 .remnant-control-history { display: grid; gap: 5px; }
-.remnant-control-history > b { color: var(--text3); font-size: .56rem; letter-spacing: .1em; }
+.remnant-control-history > b { color: var(--text2); font-size: .56rem; letter-spacing: .1em; }
 .remnant-control-history > div { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
-.remnant-control-history span { flex: 0 0 auto; padding: 4px 7px; border: 1px solid var(--bg3); border-radius: 999px; background: var(--bg2); color: var(--text3); font-size: .58rem; }
+.remnant-control-history span { flex: 0 0 auto; padding: 4px 7px; border: 1px solid var(--bg3); border-radius: 999px; background: var(--bg2); color: var(--text2); font-size: .58rem; }
 .remnant-control-history span[data-action="START"],
 .remnant-control-history span[data-action="RESUME"] { border-color: rgba(34,197,94,.3); color: #86efac; }
 .remnant-control-history span[data-action="PAUSE"] { border-color: rgba(234,179,8,.3); color: #fde047; }
 .remnant-control-history span[data-action="STOP"] { border-color: rgba(239,68,68,.3); color: #fca5a5; }
+html.light .remnant-cut-counter > span,
+html.light .remnant-cut-counter > strong,
+html.light .remnant-control-history span[data-action="START"],
+html.light .remnant-control-history span[data-action="RESUME"] { color: #166534; }
+html.light .remnant-control-history span[data-action="PAUSE"] { color: #854d0e; }
+html.light .remnant-control-history span[data-action="STOP"] { color: #b91c1c; }
 .remnant-live-state { display: flex; align-items: center; gap: 7px; color: #94a3b8; font-size: .72rem; }
 .remnant-live-state i { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
 .remnant-live[data-state="IDLE"] .remnant-live-state { color: var(--accent); }
 .remnant-live[data-state="CUTTING"] .remnant-live-state { color: #22c55e; }
 .remnant-live[data-state="PAUSED"] .remnant-live-state { color: #eab308; }
-.remnant-live[data-state="ALARM"] .remnant-live-state { color: #ef4444; }
+.remnant-live[data-state="ALARM"] .remnant-live-state { color: #f87171; }
 .remnant-live[data-state="CUTTING"] .remnant-live-state i,
-.remnant-live[data-state="ALARM"] .remnant-live-state i { animation: remnant-machine-pulse 1.35s ease-in-out infinite; }
+.remnant-live[data-state="ALARM"] .remnant-live-state i { animation: remnant-machine-pulse 1.35s ease-in-out 3; }
 .remnant-tools {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(145px, 190px));
@@ -149,21 +202,20 @@
 .remnant-form select,
 .remnant-form textarea {
   width: 100%;
-  min-height: 38px;
+  min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid var(--bg3);
+  border: 1px solid var(--text3);
   border-radius: 8px;
-  outline: none;
   background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: .8rem;
 }
-.remnant-tools input:focus,
-.remnant-tools select:focus,
-.remnant-form input:focus,
-.remnant-form select:focus,
-.remnant-form textarea:focus { border-color: var(--accent); }
+.remnant-tools input:focus-visible,
+.remnant-tools select:focus-visible,
+.remnant-form input:focus-visible,
+.remnant-form select:focus-visible,
+.remnant-form textarea:focus-visible { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 1px; }
 .remnant-summary {
   display: flex;
   flex-wrap: wrap;
@@ -172,7 +224,7 @@
 }
 .remnant-summary span {
   padding: 4px 8px;
-  border: 1px solid var(--bg3);
+  border: 1px solid var(--text3);
   border-radius: 999px;
   color: var(--text2);
   background: var(--bg);
@@ -185,16 +237,29 @@
   gap: 11px;
 }
 .remnant-card {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--bg3);
+  border: 1px solid var(--text3);
   border-radius: 11px;
   background: var(--bg);
+}
+.remnant-card-open {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: border-color .16s ease;
 }
 .remnant-card:hover,
-.remnant-card:focus-visible { border-color: var(--accent); outline: none; }
+.remnant-card:focus-within { border-color: var(--accent); }
+.remnant-card-open:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .remnant-card-media {
   position: relative;
   aspect-ratio: 4 / 5;
@@ -225,21 +290,27 @@
   padding: 3px 6px;
   border-radius: 999px;
   color: #fff;
-  background: rgba(15, 23, 42, .78);
+  background: #0f172a;
   font-size: .58rem;
   font-weight: 800;
   letter-spacing: .02em;
-  backdrop-filter: blur(2px);
 }
-.remnant-badge[data-status="AVAILABLE"] { background: rgba(22, 163, 74, .9); }
-.remnant-badge[data-status="PARTIAL"] { background: rgba(217, 119, 6, .92); }
-.remnant-badge[data-status="USED"] { background: rgba(71, 85, 105, .92); }
-.remnant-badge[data-status="WASTE"] { background: rgba(220, 38, 38, .92); }
+.remnant-badge[data-status="AVAILABLE"] { background: #166534; }
+.remnant-badge[data-status="PARTIAL"] { background: #92400e; }
+.remnant-badge[data-status="UNKNOWN"] { background: #92400e; }
+.remnant-badge[data-status="USED"] { background: #334155; }
+.remnant-badge[data-status="WASTE"],
+.remnant-badge[data-status="REVIEW"] { background: #991b1b; }
 .remnant-card-info { padding: 9px 10px 10px; }
 .remnant-card-title { overflow: hidden; font-size: .78rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
-.remnant-card-sub { overflow: hidden; margin-top: 3px; color: var(--text3); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
+.remnant-card-sub { overflow: hidden; margin-top: 3px; color: var(--text2); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
 .remnant-card-size { display: flex; justify-content: space-between; gap: 6px; margin-top: 7px; color: var(--text2); font-size: .63rem; }
-.remnant-empty { padding: 52px 16px; color: var(--text3); text-align: center; font-size: .82rem; }
+.remnant-card-actions { padding: 0 10px 10px; }
+.remnant-card-actions .btn { width: 100%; min-height: 44px; border-color: var(--text3); }
+.remnant-empty { display: grid; justify-items: center; gap: 7px; padding: 52px 16px; color: var(--text2); text-align: center; font-size: .82rem; }
+.remnant-empty strong { color: var(--text); font-size: .9rem; }
+.remnant-empty span { max-width: 44ch; line-height: 1.45; }
+.remnant-empty .btn { min-height: 44px; margin-top: 3px; border-color: var(--text3); }
 .remnant-loading { opacity: .65; pointer-events: none; }
 
 /* Caption: editor tetap memberi area preview terbesar, sedangkan metadata tersusun dua kolom. */
@@ -260,13 +331,99 @@
   background: #d7d7d7;
   aspect-ratio: 4 / 5;
 }
-.remnant-editor-preview img { width: 100%; height: 100%; object-fit: contain; }
-.remnant-editor-preview .remnant-plate-fallback { inset: 18px; }
+.remnant-editor-preview img { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.remnant-editor-preview .remnant-plate-fallback { z-index: 0; inset: 18px; }
+/* Caption area: luas hasil hitung diletakkan di preview agar operator tidak perlu memasukkan persentase lagi. */
+.remnant-preview-area {
+  position: absolute;
+  z-index: 2;
+  right: 9px;
+  bottom: 9px;
+  display: grid;
+  gap: 1px;
+  min-width: 84px;
+  padding: 5px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .94);
+  color: #334155;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .12);
+}
+.remnant-preview-area strong { font-size: .76rem; line-height: 1.1; }
+.remnant-preview-area span { font-size: .54rem; line-height: 1.3; }
 .remnant-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
+/* Caption JO: kandidat dicari di satu panel supaya form tetap bisa dipakai saat stok lama tidak punya identitas. */
+.remnant-job-match {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--text3);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.remnant-job-match > div:first-child { display: grid; gap: 2px; }
+.remnant-job-match strong { color: var(--text); font-size: .75rem; }
+.remnant-job-match span,
+.remnant-job-match small { color: var(--text2); font-size: .65rem; line-height: 1.4; }
+.remnant-job-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+/* Caption cari: tombol biru memisahkan aksi pencarian dari input tanpa mengurangi sasaran sentuh. */
+.remnant-job-search-row .btn { min-height: 44px; border-color: #1d4ed8; background: #1d4ed8; color: #fff; }
+.remnant-job-search-row .btn:hover { border-color: #1e40af; background: #1e40af; }
+.remnant-job-search-row .btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.remnant-job-results { display: grid; gap: 6px; }
+.remnant-job-result {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 9px;
+  border: 1px solid var(--text3);
+  border-radius: 7px;
+  background: var(--bg2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.remnant-job-result:hover { border-color: var(--accent); background: var(--bg3); }
+.remnant-job-result[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.remnant-job-result:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.remnant-job-result strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remnant-job-result span,
+.remnant-job-result small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remnant-job-feedback { margin: 0; color: var(--text2); font-size: .68rem; line-height: 1.4; }
+.remnant-job-feedback[data-state="error"] { color: var(--orange); }
+.remnant-job-material { display: grid; gap: 4px; }
+.remnant-job-material:empty { display: none; }
+.remnant-job-material label { color: var(--text2); font-size: .68rem; font-weight: 700; }
+.remnant-job-material small { display: block; }
+/* Caption detail JO: data referensi hanya dibaca sebagai ringkasan agar operator tidak mengisi ulang identitas yang sudah ditemukan. */
+.remnant-linked-job {
+  display: grid;
+  gap: 7px;
+  padding: 8px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--bg2);
+}
+.remnant-linked-job > strong { color: var(--text); font-size: .72rem; }
+.remnant-linked-job dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0; }
+.remnant-linked-job dl div { min-width: 0; }
+.remnant-linked-job dt { color: var(--text2); font-size: .6rem; }
+.remnant-linked-job dd { overflow: hidden; margin: 1px 0 0; color: var(--text); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.remnant-linked-material { display: grid; gap: 3px; }
+.remnant-linked-material span,
+.remnant-linked-material label { color: var(--text2); font-size: .6rem; font-weight: 700; }
+.remnant-linked-material strong { color: var(--text); font-size: .7rem; }
 .remnant-field { min-width: 0; }
 .remnant-field.is-wide { grid-column: 1 / -1; }
 .remnant-field label { display: block; margin-bottom: 4px; color: var(--text2); font-size: .68rem; font-weight: 700; }
-.remnant-field small { display: block; margin-top: 4px; color: var(--text3); font-size: .62rem; line-height: 1.35; }
+.remnant-field small { display: block; margin-top: 4px; color: var(--text2); font-size: .62rem; line-height: 1.35; }
+/* Caption ukuran: tiga input inti tetap sejajar supaya pembacaan ukuran plat lebih cepat. */
+.remnant-measurements { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.remnant-measurements .remnant-field,
+.remnant-measurements input { min-width: 0; }
 .remnant-form textarea { min-height: 72px; resize: vertical; }
 .remnant-form-footer {
   grid-column: 1 / -1;
@@ -275,23 +432,35 @@
   gap: 8px;
   padding-top: 4px;
 }
-.remnant-edge-warning {
-  display: none;
-  grid-column: 1 / -1;
-  padding: 8px 10px;
-  border: 1px solid var(--orange);
-  border-radius: 8px;
-  color: var(--orange);
-  background: var(--orange-bg);
-  font-size: .68rem;
-  line-height: 1.4;
+.remnant-form-footer .btn-ghost { border-color: #dc2626; background: rgba(220, 38, 38, .14); color: #fecaca; }
+/* Caption pemilih foto: tombol meneruskan operator ke chooser bawaan Android seperti Cashflow. */
+.remnant-photo-add { width: 100%; min-height: 44px; border: 1px dashed #60a5fa; border-radius: 8px; background: rgba(29, 78, 216, .12); color: #bfdbfe; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+.remnant-photo-add:hover { border-color: #93c5fd; background: rgba(29, 78, 216, .22); color: #fff; }
+.remnant-photo-add:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+html.light .remnant-photo-add { border-color: #1e40af; color: #1e40af; }
+html.light .remnant-photo-add:hover { border-color: #1e40af; background: rgba(29, 78, 216, .2); color: #1e3a8a; }
+html.light .remnant-photo-add:focus-visible { outline-color: #1e40af; }
+.remnant-photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Caption bukti foto: thumbnail di bawah upload memastikan file yang dipilih tidak keliru sebelum data disimpan. */
+.remnant-upload-thumb {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 5px;
+  border: 1px solid var(--text3);
+  border-radius: 7px;
+  background: var(--bg);
 }
-.remnant-edge-warning.is-visible { display: block; }
+.remnant-upload-thumb[hidden] { display: none; }
+.remnant-upload-thumb img { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; }
+.remnant-upload-thumb span { overflow: hidden; color: var(--text2); font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; }
 .remnant-source-note {
   grid-column: 1 / -1;
   padding: 8px 10px;
   border-radius: 8px;
-  color: var(--text3);
+  color: var(--text2);
   background: var(--bg);
   font-size: .65rem;
   line-height: 1.45;
@@ -303,7 +472,9 @@
   .remnant-shell { max-height: calc(100dvh - 14px); border-radius: 10px; }
   .remnant-head { padding: 11px 12px; }
   .remnant-head p { display: none; }
-  .remnant-live { grid-template-columns: 1fr; margin: 9px 11px 0; }
+  .remnant-tabs { padding: 0 11px; }
+  .remnant-tabs button { flex: 1 1 50%; padding-inline: 7px; }
+  .remnant-live { grid-template-columns: 1fr; margin: 9px 11px 13px; }
   .remnant-live-media { min-height: 190px; }
   .remnant-live-info p { margin-top: 2px; }
   .remnant-tools { grid-template-columns: 1fr 1fr; padding: 9px 11px; }
@@ -312,10 +483,28 @@
   .remnant-body { padding: 10px 11px 14px; }
   .remnant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .remnant-editor { display: block; padding: 10px 11px 14px; }
-  .remnant-editor-preview { position: relative; aspect-ratio: 16 / 10; margin-bottom: 12px; }
+  /* Caption preview mobile: rasio 120 × 240 menjaga sumbu Y plat dua kali lebih panjang dari sumbu X. */
+  .remnant-editor-preview { position: relative; width: 100%; height: auto; aspect-ratio: 1 / 2; margin-bottom: 12px; }
+  .remnant-preview-area { right: 6px; bottom: 6px; min-width: 72px; padding: 4px 6px; }
+  .remnant-preview-area strong { font-size: .68rem; }
+  .remnant-preview-area span { font-size: .5rem; }
   .remnant-form { grid-template-columns: 1fr; }
-  .remnant-field.is-wide,.remnant-form-footer,.remnant-edge-warning,.remnant-source-note { grid-column: 1; }
+  .remnant-job-match,.remnant-field.is-wide,.remnant-form-footer,.remnant-source-note { grid-column: 1; }
+  .remnant-job-search-row { grid-template-columns: minmax(0, 1fr) 82px; }
+  .remnant-measurements { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .remnant-measurements .remnant-field label { min-height: 2.5em; font-size: .6rem; }
+  .remnant-measurements .remnant-field input { padding-inline: 6px; font-size: .74rem; }
+  .remnant-linked-job dl { grid-template-columns: 1fr; }
   .remnant-form-footer { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remnant-machine-orbit,
+  .remnant-tabs button,
+  .remnant-card,
+  .remnant-cut-track i { transition: none; }
+  .remnant-machine-dot,
+  .remnant-live-state i { animation: none !important; }
 }
 
 @media (max-width: 390px) {

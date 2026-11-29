@@ -2,6 +2,9 @@
 ob_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/design-image-lib.php';
+require_once __DIR__ . '/app/Design/DesignWorkflowRepository.php';
+
+use App\Design\DesignWorkflowRepository;
 /**
  * Kirim preview desain ke pelanggan via WA
  * POST /kirim-pelanggan.php
@@ -78,6 +81,8 @@ try {
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
 designImageEnsureColumns($pdo);
+$designWorkflow = new DesignWorkflowRepository($pdo);
+$designWorkflow->ensureSchema();
 
 // Ambil submission + job order
 try {
@@ -212,6 +217,9 @@ if ($isFallback) {
         jsonErr('WA sales offline dan tidak ada WA aktif untuk menitipkan preview. Preview belum dikirim ke pelanggan.', 502);
     }
 
+    // Caption jejak pelanggan: handoff ke sales belum membuktikan pelanggan menerima revisi tersebut.
+    $designWorkflow->markCustomerDelivery($submissionId, 'MANUAL_PENDING', $handoff['session'] ?? null);
+
     $handoffMessage = ($handoff['buffered'] ?? false)
         ? 'WA sales offline. Preview belum dikirim ke pelanggan; instruksi manual disimpan di antrian WA.'
         : 'WA sales offline. Preview belum dikirim ke pelanggan; instruksi manual sudah dikirim ke sales.';
@@ -241,6 +249,9 @@ if ($r['code'] !== 200) {
     $errCode = (stripos($errMsg, 'Nomor WhatsApp tidak ditemukan/aktif') !== false) ? 422 : 502;
     jsonErr('Gagal kirim WA ke pelanggan: ' . substr($errMsg, 0, 200), $errCode);
 }
+
+// Caption jejak pelanggan: hanya HTTP sukses dari kiriman langsung yang boleh menjadi kandidat persetujuan otomatis.
+$designWorkflow->markCustomerDelivery($submissionId, 'SENT', $usedSession);
 
 // Advance status → REVIEW_DESAIN via direct DB update (non-fatal)
 try {

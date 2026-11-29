@@ -84,9 +84,10 @@ assert.match(desktop, /Sub Total: <span id="qtSubTotal"/);
 assert.match(desktop, /Grand Total: <span id="qtGrandTotal"/);
 assert.match(desktop, /const subTotal = itemSubtotal\(qtItems\)/);
 assert.match(desktop, /subTotalEl\.textContent = formatCurrency\(subTotal\)/);
-// Caption: kontrol ukuran SQ ringkas; kamera dan gambar AI berada di kepala tabel, sedangkan bentuk ada dalam satu menu.
+// Caption: kontrol ukuran SQ ringkas; satu chooser Foto Ukuran AI berada di kepala tabel, sedangkan bentuk ada dalam satu menu.
 const quotationEditor = desktop.slice(desktop.indexOf('function openQuotationModal('), desktop.indexOf('async function _sqPasteFallbackRef'));
-assert.match(quotationEditor, /Ukuran & Harga[\s\S]*Kamera AI[\s\S]*Gambar AI[\s\S]*Daftar Harga/);
+assert.match(quotationEditor, /Ukuran & Harga[\s\S]*Foto Ukuran AI[\s\S]*Daftar Harga/);
+assert.doesNotMatch(quotationEditor, /qtOcr(?:Camera|Galeri)/);
 assert.match(quotationEditor, /id="qtSizeMenu"[\s\S]*>\+ Ukuran<\/summary>/);
 assert.match(quotationEditor, />\+ Kotak<\/button>/);
 assert.match(quotationEditor, />\+ Tangga<\/button>/);

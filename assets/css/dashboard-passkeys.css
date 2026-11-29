@@ -1,0 +1,93 @@
+/* Caption: langkah masuk memakai aksen biru BCM dan tetap muat saat papan ketik terbuka. */
+#loginOverlay {
+  overflow-y: auto;
+  align-items: safe center;
+  padding: clamp(.75rem, 4vw, 2rem);
+}
+
+.bcm-login-card {
+  background: var(--bg2);
+  border: 1px solid var(--bg3);
+  border-radius: 16px;
+  padding: clamp(1rem, 6vw, 2.5rem);
+  width: 100%;
+  max-width: 380px;
+  min-width: 0;
+  box-shadow: var(--shadow);
+}
+
+.bcm-login-brand { text-align: center; margin-bottom: clamp(1rem, 4vw, 1.5rem); }
+.bcm-login-brand img { width: clamp(4rem, 23vw, 7.5rem); aspect-ratio: 1; object-fit: contain; margin-bottom: .5rem; }
+.bcm-login-brand h2 { font-size: 1.2rem; }
+.bcm-login-note { color: var(--text2); font-size: .875rem; line-height: 1.5; }
+.bcm-login-card [hidden], .bcm-passkey-settings [hidden] { display: none !important; }
+.bcm-login-card .bcm-login-action { width: 100%; justify-content: center; white-space: normal; }
+.bcm-login-card .btn, .bcm-passkey-settings .btn { min-height: 44px; min-width: 44px; }
+.bcm-login-card .bcm-passkey-primary { color: #fff; background: #2563eb; }
+.bcm-login-card .bcm-passkey-primary:hover:not(:disabled) { background: #306af0; }
+.bcm-login-card .btn-ghost, .bcm-passkey-settings .btn-ghost { color: var(--text); border: 1px solid var(--text2); }
+
+/* Caption: tombol kata sandi melebar, ikon tetap punya bidang sentuh yang sama dari HP ke desktop. */
+.bcm-login-actions { display: flex; gap: .5rem; }
+.bcm-login-actions .btn { flex: 1 1 auto; justify-content: center; min-height: 46px; white-space: normal; }
+.bcm-login-actions .bcm-login-biometric { flex: 0 0 46px; padding: 0; }
+
+/* Caption: pemulihan tampil sebagai teks sekunder dengan area sentuh 44 px. */
+.bcm-login-forgot {
+  display: block;
+  min-height: 44px;
+  max-width: 100%;
+  margin: .375rem auto 0;
+  padding: .25rem .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  cursor: pointer;
+}
+.bcm-login-forgot:hover { color: var(--text); }
+.bcm-login-forgot:disabled { opacity: .55; cursor: wait; }
+.bcm-login-form .form-group { margin-bottom: .75rem; }
+.bcm-login-card .form-group input, .bcm-passkey-settings input {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: .625rem .75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--text2);
+  border-radius: 8px;
+  font: inherit;
+}
+.bcm-login-card .bcm-login-password input { padding-right: 3rem; }
+.bcm-login-password { position: relative; }
+.bcm-login-password button { position: absolute; right: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: center; color: var(--text); border: 0; background: transparent; cursor: pointer; }
+.bcm-login-card :is(button,input):focus-visible,
+.bcm-passkey-settings :is(button,input):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.bcm-login-error { color: var(--text); font-size: .875rem; line-height: 1.5; margin-top: .75rem; }
+#bcmPasskeyLoginStatus:not(:empty) { margin-top: .5rem; }
+
+/* Caption: panel reset dipisahkan dengan ruang agar aksi kirim dan simpan tidak tertukar. */
+.bcm-recovery-panel { margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--text2); }
+.bcm-recovery-panel h3 { font-size: 1rem; }
+.bcm-recovery-panel > :is(p,button) { margin-top: .5rem; }
+.bcm-recovery-panel form { margin-top: .75rem; }
+
+/* Caption: daftar reflow di layar sempit dan menempatkan Cabut di samping nama saat ruang cukup. */
+.bcm-passkey-settings { border-top: 1px solid var(--bg3); margin-top: 1.25rem; padding-top: 1rem; }
+.bcm-passkey-settings h3 { font-size: 1rem; margin-bottom: .25rem; }
+.bcm-passkey-settings form { display: grid; gap: .625rem; margin-top: .875rem; }
+.bcm-passkey-settings label { display: block; margin-bottom: .25rem; }
+.bcm-passkey-settings ul { list-style: none; padding: 0; margin-top: .75rem; }
+.bcm-passkey-settings li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--bg3); }
+.bcm-passkey-settings li span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.bcm-passkey-settings li small { display: block; }
+.bcm-passkey-settings p[role="status"] { margin-top: .625rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bcm-login-form { animation: bcm-login-appear 150ms ease-out; }
+  @keyframes bcm-login-appear { from { opacity: .65; transform: translateY(-.25rem); } }
+}

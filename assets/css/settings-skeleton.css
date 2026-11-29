@@ -1,0 +1,161 @@
+/* Caption: skeleton Pengaturan mengikuti bentuk konten akhir agar pergantian tab tidak terasa meloncat. */
+.settings-skeleton {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 2px 0 8px;
+}
+
+.settings-skeleton__assistive {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.settings-skeleton__canvas,
+.settings-skeleton__stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings-skeleton__toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.settings-skeleton__copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-skeleton__shape {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg3) 82%, var(--bg2));
+}
+
+/* Caption: shimmer hanya hidup selama request berlangsung dan memberi tanda bahwa dashboard tidak membeku. */
+.settings-skeleton__shape::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--text2) 18%, transparent) 50%, transparent 80%);
+  transform: translateX(-105%);
+  animation: settings-skeleton-shimmer 1.55s ease-in-out infinite;
+}
+
+.settings-skeleton__heading {
+  width: min(260px, 46%);
+  height: 18px;
+  border-radius: 5px;
+}
+
+.settings-skeleton__line {
+  width: min(520px, 78%);
+  height: 10px;
+  border-radius: 4px;
+}
+
+.settings-skeleton__line.is-short { width: min(170px, 34%); }
+.settings-skeleton__line.is-medium { width: min(340px, 58%); }
+.settings-skeleton__line.is-wide { width: 92%; }
+
+.settings-skeleton__button {
+  flex: 0 0 auto;
+  width: 92px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.settings-skeleton__cards,
+.settings-skeleton__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings-skeleton__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.settings-skeleton__card,
+.settings-skeleton__stat,
+.settings-skeleton__table {
+  min-width: 0;
+  border: 1px solid var(--bg3);
+  border-radius: 9px;
+  background: var(--bg2);
+}
+
+.settings-skeleton__card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.settings-skeleton__stat {
+  display: grid;
+  gap: 8px;
+  min-height: 76px;
+  padding: 13px;
+}
+
+.settings-skeleton__field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.settings-skeleton__field {
+  height: 38px;
+  border-radius: 6px;
+}
+
+.settings-skeleton__table { overflow: hidden; }
+
+.settings-skeleton__table-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.35fr) minmax(90px, 1fr) minmax(72px, .8fr) minmax(70px, .7fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 42px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--bg3);
+}
+
+.settings-skeleton__table-row:last-child { border-bottom: 0; }
+.settings-skeleton__table-row.is-header { min-height: 34px; background: color-mix(in srgb, var(--bg3) 48%, var(--bg2)); }
+.settings-skeleton__cell { width: 100%; height: 9px; border-radius: 4px; }
+.settings-skeleton__table-row:not(.is-header) .settings-skeleton__cell:first-child { height: 12px; }
+
+@keyframes settings-skeleton-shimmer {
+  55%, 100% { transform: translateX(105%); }
+}
+
+@media (max-width: 640px) {
+  .settings-skeleton { gap: 10px; }
+  .settings-skeleton__toolbar { gap: 10px; }
+  .settings-skeleton__heading { width: 58%; }
+  .settings-skeleton__line { width: 88%; }
+  .settings-skeleton__button { width: 72px; }
+  .settings-skeleton__cards,
+  .settings-skeleton__field-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-skeleton__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-skeleton__stat:last-child { grid-column: 1 / -1; }
+  .settings-skeleton__table-row { grid-template-columns: minmax(0, 1.4fr) minmax(68px, .6fr); }
+  .settings-skeleton__table-row .settings-skeleton__cell:nth-child(2),
+  .settings-skeleton__table-row .settings-skeleton__cell:nth-child(3) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-skeleton__shape::after { animation: none; }
+}

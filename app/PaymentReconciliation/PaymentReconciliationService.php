@@ -2,9 +2,20 @@
 
 namespace App\PaymentReconciliation;
 
+use App\Design\CustomerDesignApproval;
+use App\Design\DesignDraftDeliveryService;
+use App\Design\DesignWorkflowRepository;
+use App\Design\ProductionDeliveryService;
+use App\Order\QuotationMalReference;
 use PDO;
 use RuntimeException;
 use Throwable;
+
+require_once dirname(__DIR__) . '/Order/QuotationMalReference.php';
+require_once dirname(__DIR__) . '/Design/CustomerDesignApproval.php';
+require_once dirname(__DIR__) . '/Design/DesignWorkflowRepository.php';
+require_once dirname(__DIR__) . '/Design/DesignDraftDeliveryService.php';
+require_once dirname(__DIR__) . '/Design/ProductionDeliveryService.php';
 
 /**
  * Caption bisnis: mutasi bank dan bukti WA dipertemukan atomik tanpa membuat
@@ -12,10 +23,11 @@ use Throwable;
  */
 final class PaymentReconciliationService
 {
-    private const SCHEMA_VERSION = '7';
+    private const SCHEMA_VERSION = '9';
     private const SCHEMA_SETTING_KEY = 'payment_reconciliation_schema_version';
     private bool $schemaReady = false;
     private readonly BrimoListenerRepository $listeners;
+    private readonly DesignWorkflowRepository $designWorkflow;
     private const ACTIVE_JOB_STATUSES = [
         'DP_MASUK',
         'PROSES_DESAIN',
@@ -32,6 +44,7 @@ final class PaymentReconciliationService
     public function __construct(private readonly PDO $pdo)
     {
         $this->listeners = new BrimoListenerRepository($pdo);
+        $this->designWorkflow = new DesignWorkflowRepository($pdo);
     }
 
     /** Caption token: konfigurasi kosong ditolak agar webhook tidak pernah terbuka tanpa sengaja. */
@@ -109,6 +122,7 @@ final class PaymentReconciliationService
                 return;
             }
             $this->listeners->ensureSchema();
+            $this->designWorkflow->ensureSchema();
         $this->pdo->exec(<<<'SQL'
 CREATE TABLE IF NOT EXISTS BankTransactions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -255,7 +269,10 @@ SQL);
             $existing['duplicate'] = true;
             return $existing;
         }
-        $parsed = (new BrimoNotificationParser())->parse($input);
+        // Caption arah transaksi: parser menerima empat digit rekening listener agar transfer keluar tidak dibaca sebagai pemasukan.
+        $parserInput = $input;
+        $parserInput['listener_bank_account_last4'] = (string)($listener['bank_account_last4'] ?? '');
+        $parsed = (new BrimoNotificationParser())->parse($parserInput);
 
         $this->acquireLock();
         try {
@@ -321,6 +338,16 @@ SQL);
         }
         $phone = (string)($input['sender_phone'] ?? '');
         if ($phone === '') throw new PaymentReconciliationException('Nomor pengirim WhatsApp tidak valid.');
+
+        /** Caption persetujuan desain: balasan singkat diproses sebelum mesin nominal agar job lunas tetap dapat naik tahap. */
+        if (($input['message_type'] ?? '') === 'TEXT') {
+            $approval = CustomerDesignApproval::parse((string)($input['message_text'] ?? ''));
+            if ($approval['matched']) {
+                $approvalResult = $this->receiveDesignApproval($input, $approval);
+                /** Caption kompatibilitas: tanpa desain aktif, teks tetap boleh diperiksa sebagai bukti pembayaran. */
+                if (($approvalResult['status'] ?? '') !== 'IGNORED') return $approvalResult;
+            }
+        }
 
         $targets = $this->activeTargets($phone);
         if (!$targets) {
@@ -493,10 +520,132 @@ SQL);
         if ($phone === '') throw new PaymentReconciliationException('Nomor pengirim WhatsApp tidak valid.');
 
         $targetCount = count($this->activeTargets($phone));
+        if (($input['message_type'] ?? '') === 'TEXT') {
+            $targetCount += count($this->designWorkflow->reviewTargets($phone));
+        }
         return [
             'eligible' => $targetCount > 0,
-            'reason' => $targetCount > 0 ? null : 'Pengirim tidak memiliki job aktif.',
+            'reason' => $targetCount > 0 ? null : 'Pengirim tidak memiliki job aktif atau desain yang sedang ditinjau.',
             'target_count' => $targetCount,
+        ];
+    }
+
+    /** Caption persetujuan pelanggan: pesan idempoten memilih Nota dan revisi yang benar-benar sudah dikirim langsung. */
+    private function receiveDesignApproval(array $input, array $approval): array
+    {
+        $phone = (string)$input['sender_phone'];
+        $targets = $this->designWorkflow->reviewTargets($phone);
+        if (!$targets) {
+            return [
+                'accepted' => false,
+                'workflow' => 'design_approval',
+                'status' => 'IGNORED',
+                'reason' => 'Tidak ada desain berstatus Ditinjau Pelanggan.',
+            ];
+        }
+
+        $reference = $approval['reference'] ?? null;
+        /** Caption pilihan Nota: kata kedua hanya menjadi nomor order saat satu nomor memiliki beberapa desain aktif. */
+        if (count($targets) > 1 && $reference !== null) {
+            $targets = array_values(array_filter(
+                $targets,
+                static fn(array $target): bool => CustomerDesignApproval::referenceMatches(
+                    (string)$reference,
+                    (string)$target['order_number']
+                )
+            ));
+        }
+        if (count($targets) !== 1) {
+            $available = array_map(
+                static fn(array $target): string => (string)$target['order_number'],
+                $this->designWorkflow->reviewTargets($phone)
+            );
+            return [
+                'accepted' => true,
+                'workflow' => 'design_approval',
+                'control_message' => true,
+                'status' => 'APPROVAL_AMBIGUOUS',
+                'reason' => $reference !== null
+                    ? 'Nomor order pada persetujuan tidak cocok.'
+                    : 'Nomor memiliki lebih dari satu desain yang sedang ditinjau.',
+                'reply_text' => 'Ketik SETUJU diikuti nomor order: ' . implode(' atau ', $available),
+            ];
+        }
+
+        $job = $targets[0];
+        $submission = $this->designWorkflow->latestDeliveredSubmission((int)$job['id']);
+        if (!$submission) {
+            return [
+                'accepted' => true,
+                'workflow' => 'design_approval',
+                'control_message' => true,
+                'status' => 'APPROVAL_WAITING_DESIGN',
+                'reason' => 'Belum ada desain yang tercatat terkirim langsung ke pelanggan.',
+                'reply_text' => 'Persetujuan belum dapat diproses. Sales perlu mengirim desain dari Dashboard terlebih dahulu.',
+            ];
+        }
+
+        $externalId = trim((string)($input['external_id'] ?? ''));
+        $eventIdentity = $externalId !== ''
+            ? (string)$input['provider'] . '|' . $externalId
+            : implode('|', [$phone, (string)$input['timestamp'], (string)$input['message_text']]);
+        $eventKey = 'customer_design_approval:' . hash('sha256', $eventIdentity);
+        $this->designWorkflow->queueAttempt(
+            'CUSTOMER_DESIGN_APPROVAL',
+            $eventKey,
+            (int)$job['id'],
+            (int)$submission['id'],
+            $externalId ?: null,
+            ['message' => (string)$input['message_text'], 'phone' => $phone]
+        );
+        $existing = $this->designWorkflow->attempt($eventKey);
+        if (($existing['status'] ?? '') === 'ACCEPTED') {
+            return [
+                'accepted' => true,
+                'duplicate' => true,
+                'workflow' => 'design_approval',
+                'status' => 'APPROVED',
+                'job_id' => (int)$job['id'],
+                'submission_id' => (int)$submission['id'],
+            ];
+        }
+        if (!$this->designWorkflow->claimAttempt($eventKey)) {
+            return [
+                'accepted' => true,
+                'duplicate' => true,
+                'workflow' => 'design_approval',
+                'status' => 'APPROVAL_PROCESSING',
+                'job_id' => (int)$job['id'],
+            ];
+        }
+
+        try {
+            $config = is_file(SETTINGS_FILE)
+                ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: [])
+                : [];
+            $delivery = (new ProductionDeliveryService($this->pdo, $config))->deliver(
+                (int)$submission['id'],
+                'Persetujuan WA Pelanggan',
+                $externalId ?: $eventKey
+            );
+            $this->designWorkflow->finishAttempt($eventKey, true);
+        } catch (Throwable $error) {
+            $this->designWorkflow->finishAttempt($eventKey, false, $error->getMessage());
+            throw new PaymentReconciliationException(
+                'Persetujuan diterima, tetapi pengiriman ke produksi gagal: ' . $error->getMessage(),
+                502
+            );
+        }
+
+        return [
+            'accepted' => true,
+            'duplicate' => false,
+            'workflow' => 'design_approval',
+            'status' => 'APPROVED',
+            'job_id' => (int)$job['id'],
+            'submission_id' => (int)$submission['id'],
+            'reply_text' => 'Persetujuan diterima. Desain masuk tahap Convert SVG ke DXF.',
+            'production_delivery' => $delivery,
         ];
     }
 
@@ -543,12 +692,14 @@ SQL);
         } finally {
             $this->releaseLock();
         }
+        $designDispatch = $this->dispatchQueuedDesign((string)($result['auto_design_event_key'] ?? ''));
         $this->notifyMatchedJob($notifyJobId);
         return [
             'matched' => true,
             'job_id' => $notifyJobId,
             'payment_id' => (int)($result['payment_id'] ?? 0),
             'payment_position' => $result['payment_position'] ?? null,
+            'design_dispatch' => $designDispatch,
         ];
     }
 
@@ -591,12 +742,14 @@ SQL);
         } finally {
             $this->releaseLock();
         }
+        $designDispatch = $this->dispatchQueuedDesign((string)($result['auto_design_event_key'] ?? ''));
         $this->notifyMatchedJob($notifyJobId);
         return [
             'matched' => true,
             'job_id' => $notifyJobId,
             'payment_id' => (int)($result['payment_id'] ?? 0),
             'payment_position' => $result['payment_position'] ?? null,
+            'design_dispatch' => $designDispatch,
         ];
     }
 
@@ -667,12 +820,33 @@ ORDER BY bt.transaction_at DESC, bt.id DESC
 LIMIT {$limit}
 SQL)->fetchAll(PDO::FETCH_ASSOC);
 
+        // Caption audit lama: nominal baris Diabaikan yang pernah di-nol-kan diturunkan dari teks tanpa mengaktifkan pencocokan.
+        foreach ($transactions as &$transaction) {
+            $storedAmount = (float)($transaction['amount'] ?? 0);
+            $transaction['display_amount'] = $storedAmount;
+            if ($storedAmount <= 0 && strtoupper((string)($transaction['status'] ?? '')) === 'IGNORED') {
+                $transaction['display_amount'] = WebhookInput::amountFromText((string)($transaction['raw_text'] ?? ''));
+            }
+        }
+        unset($transaction);
+
         $proofs = $this->pdo->query(<<<SQL
 SELECT pi.*, j.order_number, j.customer_name,
-       sq.quote_number, sq.customer_name AS quote_customer_name
+       sq.quote_number, sq.customer_name AS quote_customer_name,
+       CASE WHEN j.id IS NULL THEN NULL ELSE GREATEST(j.total_price - j.diskon, 0) END AS current_net_total,
+       CASE WHEN j.id IS NULL THEN NULL ELSE (
+           SELECT COALESCE(SUM(px.amount),0) FROM Payments px WHERE px.job_id=j.id
+       ) END AS current_paid_total,
+       CASE WHEN matched_payment.id IS NULL THEN NULL ELSE (
+           SELECT COALESCE(SUM(px.amount),0) FROM Payments px
+           WHERE px.job_id=matched_payment.job_id
+             AND (px.created_at < matched_payment.created_at
+                  OR (px.created_at=matched_payment.created_at AND px.id<=matched_payment.id))
+       ) END AS paid_at_match
 FROM PaymentProofInbox pi
 LEFT JOIN JobDetails j ON pi.target_type='JOB' AND j.id=pi.target_id
 LEFT JOIN SalesQuotations sq ON sq.id=pi.source_quote_id
+LEFT JOIN Payments matched_payment ON matched_payment.id=pi.matched_payment_id
 {$proofWhere}
 ORDER BY pi.message_at DESC, pi.id DESC
 LIMIT {$limit}
@@ -680,7 +854,13 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
         foreach ($proofs as &$proof) {
             $decodedCandidates = json_decode((string)($proof['candidate_snapshot_json'] ?? ''), true);
             $proof['candidate_snapshot'] = is_array($decodedCandidates) ? $decodedCandidates : [];
-            unset($proof['candidate_snapshot_json']);
+            $this->attachProofPaymentPosition($proof);
+            unset(
+                $proof['candidate_snapshot_json'],
+                $proof['current_net_total'],
+                $proof['current_paid_total'],
+                $proof['paid_at_match']
+            );
         }
         unset($proof);
         $this->attachManualBankCandidates($transactions, $proofs);
@@ -739,7 +919,18 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
         $matched = 0;
         foreach ($proofIds as $id) if (($this->reconcileProof($id)['matched'] ?? false) === true) $matched++;
         foreach ($bankIds as $id) if (($this->reconcileBank($id)['matched'] ?? false) === true) $matched++;
-        return ['checked' => count($proofIds) + count($bankIds), 'matched' => $matched];
+        /** Caption retry desain: tombol rekonsiliasi juga mencoba ulang intent DP yang gagal tanpa mengubah ledger. */
+        $designEventKeys = $this->designWorkflow->retryableAttemptKeys('QUOTE_DESIGN_DISPATCH', $limit);
+        $designAccepted = 0;
+        foreach ($designEventKeys as $eventKey) {
+            if (($this->dispatchQueuedDesign($eventKey)['accepted'] ?? false) === true) $designAccepted++;
+        }
+        return [
+            'checked' => count($proofIds) + count($bankIds),
+            'matched' => $matched,
+            'design_dispatch_checked' => count($designEventKeys),
+            'design_dispatch_accepted' => $designAccepted,
+        ];
     }
 
     /** Caption pilihan admin: dashboard memakai snapshot yang sama dengan daftar angka pelanggan. */
@@ -870,9 +1061,11 @@ SQL);
             $this->releaseLock();
         }
 
+        $designDispatch = $this->dispatchQueuedDesign((string)($result['auto_design_event_key'] ?? ''));
         $this->notifyMatchedJob($notifyJobId);
         $row = $this->bankById($bankId);
         $row['payment_position'] = $result['payment_position'] ?? null;
+        $row['design_dispatch'] = $designDispatch;
         return $row;
     }
 
@@ -1280,14 +1473,27 @@ SQL);
             throw new RuntimeException('Rekening BRImo tidak sama dengan pemilik sales pada Nota.');
         }
         $jobId = 0;
+        $autoDesignEventKey = '';
         if (($proof['target_type'] ?? '') === 'QUOTE') {
             if (!PAYMENT_RECONCILIATION_AUTO_CONVERT_QUOTES) {
                 throw new RuntimeException('Konversi otomatis Penawaran dinonaktifkan.');
             }
-            $jobId = $this->convertQuoteToJob((int)$proof['target_id']);
+            $quoteId = (int)$proof['target_id'];
+            $conversion = $this->convertQuoteToJob($quoteId);
+            $jobId = (int)$conversion['job_id'];
+            if (!empty($conversion['created']) && !empty($conversion['has_references'])) {
+                $autoDesignEventKey = $this->designWorkflow->queueAttempt(
+                    'QUOTE_DESIGN_DISPATCH',
+                    'quote_design_dispatch:' . $quoteId . ':' . $jobId,
+                    $jobId,
+                    null,
+                    null,
+                    ['quote_id' => $quoteId]
+                );
+            }
             $this->pdo->prepare(
                 "UPDATE PaymentProofInbox SET target_type='JOB', target_id=?, source_quote_id=COALESCE(source_quote_id,?), updated_at=NOW() WHERE id=?"
-            )->execute([$jobId, (int)$proof['target_id'], (int)$proof['id']]);
+            )->execute([$jobId, $quoteId, (int)$proof['id']]);
         } else {
             $jobId = (int)($proof['target_id'] ?? 0);
         }
@@ -1338,7 +1544,12 @@ WHERE id=? AND status='WAITING_BANK'
 SQL)->execute([$jobId, (int)$bank['id'], $paymentId, 'Nominal dan waktu cocok dengan mutasi BRImo. ' . $positionNote, (int)$proof['id']]);
 
         enqueueJobIntegrationSync($this->pdo, $jobId, true, true);
-        return ['job_id' => $jobId, 'payment_id' => $paymentId, 'payment_position' => $paymentPosition];
+        return [
+            'job_id' => $jobId,
+            'payment_id' => $paymentId,
+            'payment_position' => $paymentPosition,
+            'auto_design_event_key' => $autoDesignEventKey,
+        ];
     }
 
     /** Caption posisi bayar: total ledger menentukan DP, lunas tepat, atau saldo lebih tanpa memindahkan uang ke Nota lain. */
@@ -1355,8 +1566,12 @@ SQL);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new RuntimeException('Ringkasan pembayaran Nota tidak ditemukan.');
 
-        $netTotal = (float)$row['net_total'];
-        $paidTotal = (float)$row['paid_total'];
+        return $this->paymentPositionFromTotals((float)$row['net_total'], (float)$row['paid_total']);
+    }
+
+    /** Caption hitungan: posisi bayar selalu memakai total Nota dan ledger yang berlaku saat respons dibuat. */
+    private function paymentPositionFromTotals(float $netTotal, float $paidTotal): array
+    {
         $remaining = max(0.0, $netTotal - $paidTotal);
         $overpayment = max(0.0, $paidTotal - $netTotal);
         $status = $overpayment > 0
@@ -1372,6 +1587,46 @@ SQL);
         ];
     }
 
+    /** Caption bukti cocok: posisi terkini dipisahkan dari snapshot lama agar perubahan harga tidak menimpa audit. */
+    private function attachProofPaymentPosition(array &$proof): void
+    {
+        $proof['current_payment_position'] = null;
+        $proof['matched_payment_snapshot'] = null;
+        $proof['net_total_change'] = null;
+        if (($proof['status'] ?? '') !== 'MATCHED' || $proof['current_net_total'] === null) return;
+
+        $current = $this->paymentPositionFromTotals(
+            (float)$proof['current_net_total'],
+            (float)($proof['current_paid_total'] ?? 0)
+        );
+        $snapshot = $this->paymentSnapshotFromMatchNote(
+            (string)($proof['match_note'] ?? ''),
+            (float)($proof['paid_at_match'] ?? 0)
+        );
+        $proof['current_payment_position'] = $current;
+        $proof['matched_payment_snapshot'] = $snapshot;
+        if ($snapshot !== null) {
+            $proof['net_total_change'] = $current['net_total'] - $snapshot['net_total'];
+        }
+    }
+
+    /** Caption kompatibilitas: catatan hasil cocok lama dibaca tanpa mengubah teks yang sudah menjadi jejak audit. */
+    private function paymentSnapshotFromMatchNote(string $note, float $paidAtMatch): ?array
+    {
+        if (preg_match('/Status:\s*DP,\s*sisa\s+Rp\s*([0-9.]+)/iu', $note, $match) === 1) {
+            $remaining = (float)preg_replace('/\D+/', '', $match[1]);
+            return $this->paymentPositionFromTotals($paidAtMatch + $remaining, $paidAtMatch);
+        }
+        if (preg_match('/Status:\s*Lebih bayar\s+Rp\s*([0-9.]+)/iu', $note, $match) === 1) {
+            $overpayment = (float)preg_replace('/\D+/', '', $match[1]);
+            return $this->paymentPositionFromTotals(max(0.0, $paidAtMatch - $overpayment), $paidAtMatch);
+        }
+        if (preg_match('/Status:\s*Lunas\b/iu', $note) === 1) {
+            return $this->paymentPositionFromTotals($paidAtMatch, $paidAtMatch);
+        }
+        return null;
+    }
+
     /** Caption audit: catatan singkat menjelaskan dampak nominal terhadap tagihan saat pasangan disahkan. */
     private function paymentPositionNote(array $position): string
     {
@@ -1383,14 +1638,16 @@ SQL);
     }
 
     /** Caption Penawaran: pembayaran pertama membentuk Nota DP Masuk tanpa mengubah aplikasi invoice. */
-    private function convertQuoteToJob(int $quoteId): int
+    private function convertQuoteToJob(int $quoteId): array
     {
         $stmt = $this->pdo->prepare('SELECT * FROM SalesQuotations WHERE id=? LIMIT 1 FOR UPDATE');
         $stmt->execute([$quoteId]);
         $quote = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$quote) throw new RuntimeException('Penawaran tidak ditemukan.');
         $existingJobId = (int)($quote['converted_jo_id'] ?? 0);
-        if ($existingJobId > 0) return $existingJobId;
+        if ($existingJobId > 0) {
+            return ['job_id' => $existingJobId, 'created' => false, 'has_references' => false];
+        }
         if (($quote['status'] ?? '') !== 'PENAWARAN') throw new RuntimeException('Penawaran sudah tidak aktif.');
 
         $orderNumber = $this->nextOrderNumber();
@@ -1398,6 +1655,15 @@ SQL);
         $salesName = trim((string)($quote['assist_for_sales'] ?? '')) ?: trim((string)($quote['sales_name'] ?? ''));
         $assistantName = trim((string)($quote['assistant_name'] ?? '')) ?: null;
         $jobName = trim((string)($quote['material_type'] ?? '')) ?: ('Pesanan ' . trim((string)$quote['customer_name']));
+        $references = QuotationMalReference::filterReferenceGallery(
+            $quote['referensi_motif'] ?? null,
+            $quote['ukuran_items'] ?? null
+        );
+        $referenceList = is_string($references) ? json_decode($references, true) : $references;
+        $hasReferences = (bool)array_filter(
+            is_array($referenceList) ? $referenceList : [],
+            static fn($item): bool => is_string($item) && trim($item) !== ''
+        );
         $insert = $this->pdo->prepare(<<<'SQL'
 INSERT INTO JobDetails
     (public_key, order_number, sales_name, assistant_name, customer_name, customer_phone, customer_address,
@@ -1431,7 +1697,7 @@ SQL);
             $quote['extra_charges'] ?? null,
             (float)($quote['diskon'] ?? 0),
             $quote['notes'] ?? null,
-            $quote['referensi_motif'] ?? null,
+            $references,
         ]);
         $jobId = (int)$this->pdo->lastInsertId();
         $updated = $this->pdo->prepare(
@@ -1453,7 +1719,7 @@ SQL)->execute([$jobId]);
             (string)($quote['customer_phone'] ?? '')
         );
         if (function_exists('shopLinkJobFromSq')) shopLinkJobFromSq($this->pdo, $quoteId, $jobId);
-        return $jobId;
+        return ['job_id' => $jobId, 'created' => true, 'has_references' => $hasReferences];
     }
 
     /** Caption nomor Nota: pola harian lama dipertahankan agar dashboard dan folder Fiber tetap seragam. */
@@ -1960,6 +2226,28 @@ WHERE status IN ('UNMATCHED','AMBIGUOUS','IGNORED')
   )
 SQL);
 
+        // Caption migrasi pengeluaran: data lama dikoreksi hanya bila belum pernah membentuk pembayaran.
+        $this->pdo->exec(<<<'SQL'
+UPDATE BankTransactions
+SET status='IGNORED', transaction_type='DB', parse_method='REGEX', parse_confidence=1.0000,
+    parse_note=CASE
+        WHEN LOWER(raw_text) LIKE '%top up dana%'
+            THEN 'Top Up DANA adalah pengeluaran pemilik rekening; tidak masuk pencocokan pelanggan.'
+        ELSE 'Transfer keluar dari rekening listener sendiri; tidak masuk pencocokan pelanggan.'
+    END,
+    match_note=NULL, updated_at=NOW()
+WHERE status IN ('UNMATCHED','AMBIGUOUS','IGNORED')
+  AND matched_payment_id IS NULL
+  AND matched_job_id IS NULL
+  AND (
+      LOWER(raw_text) LIKE '%top up dana%'
+      OR (
+          COALESCE(bank_account_last4, '') REGEXP '^[0-9]{4}$'
+          AND LOWER(raw_text) LIKE CONCAT('%transfer dari%', bank_account_last4, '%dengan nomor rekening tujuan%')
+      )
+  )
+SQL);
+
         $proofColumns = array_column(
             $this->pdo->query('SHOW COLUMNS FROM PaymentProofInbox')->fetchAll(PDO::FETCH_ASSOC),
             null,
@@ -2046,6 +2334,49 @@ SQL);
         }
         unset($columns);
         return $indexes;
+    }
+
+    /** Caption pasca-commit: kegagalan WA tidak membatalkan DP dan job tetap berada di DP Masuk untuk dicoba ulang. */
+    private function dispatchQueuedDesign(string $eventKey): ?array
+    {
+        if ($eventKey === '') return null;
+        $attempt = $this->designWorkflow->attempt($eventKey);
+        if (!$attempt) return null;
+        if (($attempt['status'] ?? '') === 'ACCEPTED') {
+            return ['accepted' => true, 'duplicate' => true, 'job_id' => (int)$attempt['job_order_id']];
+        }
+        if (!$this->designWorkflow->claimAttempt($eventKey)) {
+            return ['accepted' => false, 'processing' => true, 'job_id' => (int)$attempt['job_order_id']];
+        }
+
+        try {
+            $config = is_file(SETTINGS_FILE)
+                ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: [])
+                : [];
+            $result = (new DesignDraftDeliveryService($this->pdo, $config))->deliverGroup(
+                (int)$attempt['job_order_id'],
+                'Rekonsiliasi BRImo',
+                'payment_reconciliation'
+            );
+            if (!empty($result['already_processing'])) {
+                $this->designWorkflow->finishAttempt($eventKey, false, 'Pengiriman draft sedang diproses request lain.');
+                return ['accepted' => false, 'processing' => true, 'job_id' => (int)$attempt['job_order_id']];
+            }
+            $this->designWorkflow->finishAttempt($eventKey, true);
+            return ['accepted' => true, 'job_id' => (int)$attempt['job_order_id']] + $result;
+        } catch (Throwable $error) {
+            $this->designWorkflow->finishAttempt($eventKey, false, $error->getMessage());
+            error_log('[payment-design-dispatch] ' . $error->getMessage());
+            notifySSE('design_workflow_failed', [
+                'workflow' => 'QUOTE_DESIGN_DISPATCH',
+                'job_id' => (int)$attempt['job_order_id'],
+            ]);
+            return [
+                'accepted' => false,
+                'job_id' => (int)$attempt['job_order_id'],
+                'error' => $error->getMessage(),
+            ];
+        }
     }
 
     /** Caption sinkronisasi: UI dan integrasi menerima perubahan hanya setelah transaksi keuangan commit. */

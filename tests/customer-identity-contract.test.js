@@ -7,6 +7,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const dashboard = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const jobsApi = fs.readFileSync(path.join(root, 'japi', 'jobs.php'), 'utf8');
+const customersApi = fs.readFileSync(path.join(root, 'japi', 'customers.php'), 'utf8');
 
 /** Caption kontrak edit: form Nota tidak boleh dibuka dari payload daftar yang sengaja ringkas. */
 const editFlow = dashboard.match(/async function openEdit\(id\)[\s\S]+?\n}\n\nasync function saveEdit/)?.[0] || '';
@@ -22,5 +23,9 @@ assert.match(
   jobsApi,
   /foreach \(\['customer_name','customer_phone','customer_address'] as \$field\)[\s\S]+?trim\(\(string\)\(\$body\[\$field\] \?\? ''\)\) === ''[\s\S]+?\$sourceSq\[\$field\]/
 );
+
+/** Caption identitas ranking: alias master menang tanpa menulis ulang nama pada Nota lama. */
+assert.match(customersApi, /SELECT name, is_reseller[\s\S]+?FROM Clients[\s\S]+?status = 'ACTIVE'/);
+assert.match(customersApi, /if \(\$masterName !== ''\) \$r\['name'\] = \$masterName/);
 
 console.log('customer identity contract tests: OK');

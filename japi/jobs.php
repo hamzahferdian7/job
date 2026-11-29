@@ -13,7 +13,10 @@
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/design-image-lib.php';
 require_once dirname(__DIR__) . '/app/Order/JobDeadlinePolicy.php';
+require_once dirname(__DIR__) . '/app/Order/QuotationMalReference.php';
 require_once dirname(__DIR__) . '/app/WhatsApp/DraftSizeAccess.php';
+
+use App\Order\QuotationMalReference;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -164,6 +167,15 @@ function addHistory(PDO $pdo, int $jobId, ?string $from, string $to, string $by,
 
 function paymentMethodFrom($value): string {
     return in_array($value, ['transfer', 'tunai', 'qris', 'tempo'], true) ? $value : 'transfer';
+}
+
+/** Caption metode Nota: input manual ditolak jika bukan Tunai atau Transfer; QRIS Toko dan histori tetap memakai jalurnya sendiri. */
+function manualJobPaymentMethodFrom($value): string {
+    $method = strtolower(trim((string)$value));
+    if (!in_array($method, ['transfer', 'tunai'], true)) {
+        throw new InvalidArgumentException('Metode pembayaran Nota hanya boleh Tunai atau Transfer.');
+    }
+    return $method;
 }
 
 function cleanPaymentProofUrl($url): ?string {
@@ -407,6 +419,13 @@ if ($method === 'POST') {
         if (empty($body[$f])) jsonErr("Field $f wajib diisi");
     }
 
+    try {
+        $dpPaymentMethod = manualJobPaymentMethodFrom($body['dp_payment_method'] ?? 'transfer');
+        $settlementMethod = manualJobPaymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai');
+    } catch (InvalidArgumentException $error) {
+        jsonErr($error->getMessage(), 422);
+    }
+
     // Validasi deadline: hanya tolak jika tanggal ada di tabel Holidays (Minggu tetap masuk kerja)
     $dl = $body['deadline'] ?? null;
     if ($dl && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dl)) {
@@ -460,7 +479,23 @@ if ($method === 'POST') {
             foreach (['delivery_method','delivery_address','delivery_lat','delivery_lng','delivery_maps_url','delivery_scheduled_date'] as $field) {
                 if (!array_key_exists($field, $body)) $body[$field] = $sourceSq[$field] ?? null;
             }
+            // Caption +Mal: payload browser lama boleh kehilangan tautan foto, tetapi data transaksi Nota tetap dipertahankan.
+            $body['ukuran_items'] = QuotationMalReference::mergeItemPayload(
+                $body['ukuran_items'] ?? $body['size'] ?? null,
+                $sourceSq['ukuran_items'] ?? null
+            );
+            $body['desain_referensi'] = QuotationMalReference::transferReferenceGallery(
+                $body['desain_referensi'] ?? $body['design_file'] ?? null,
+                $sourceSq['referensi_motif'] ?? null,
+                $body['ukuran_items']
+            );
         }
+
+        // Caption pemisahan: semua jalur pembuatan Nota menolak foto +Mal di galeri desain.
+        $body['desain_referensi'] = QuotationMalReference::filterReferenceGallery(
+            $body['desain_referensi'] ?? $body['design_file'] ?? null,
+            $body['ukuran_items'] ?? $body['size'] ?? null
+        );
 
         normalizeDeliveryInput($body);
         validateDeliveryInput($pdo, $body);
@@ -559,7 +594,7 @@ if ($method === 'POST') {
                 $pdo,
                 $newId,
                 $dpAmt,
-                paymentMethodFrom($body['dp_payment_method'] ?? 'transfer'),
+                $dpPaymentMethod,
                 cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
                 $salesName,
                 'DP saat buat nota'
@@ -570,7 +605,7 @@ if ($method === 'POST') {
                 $pdo,
                 $newId,
                 $salesName,
-                paymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai'),
+                $settlementMethod,
                 cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
                 false
             );
@@ -759,7 +794,10 @@ if ($method === 'PUT') {
 	                    $job['extra_charges']      ?? null,
 	                    (float)($job['diskon']      ?? 0),
                     $job['notes']            ?? null,
-                    $job['desain_referensi'] ?? null,
+                    QuotationMalReference::filterReferenceGallery(
+                        $job['desain_referensi'] ?? null,
+                        $job['ukuran_items'] ?? null
+                    ),
                     'PENAWARAN',
                 ]);
                 $sqId = (int)$pdo->lastInsertId();
@@ -897,6 +935,12 @@ if ($method === 'PUT') {
     // Update fields biasa
     $rawBody = file_get_contents('php://input') ?: '';
     $body = json_decode($rawBody, true) ?: [];
+    try {
+        $dpPaymentMethod = manualJobPaymentMethodFrom($body['dp_payment_method'] ?? 'transfer');
+        $settlementMethod = manualJobPaymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai');
+    } catch (InvalidArgumentException $error) {
+        jsonErr($error->getMessage(), 422);
+    }
     normalizeDeliveryInput($body, false);
     $deliveryFieldsTouched = array_intersect(
         array_keys($body),
@@ -964,6 +1008,20 @@ if ($method === 'PUT') {
     // PROTEKSI: jangan overwrite phone dengan masked value (****XXXX)
     if (isset($body['customer_phone']) && str_starts_with($body['customer_phone'], '****')) {
         unset($body['customer_phone']);
+    }
+
+    // Caption pemisahan: edit dari browser lama juga membersihkan irisan foto +Mal dari galeri desain.
+    if (
+        array_key_exists('desain_referensi', $body)
+        || array_key_exists('design_file', $body)
+        || array_key_exists('ukuran_items', $body)
+        || array_key_exists('size', $body)
+    ) {
+        $body['desain_referensi'] = QuotationMalReference::filterReferenceGallery(
+            $body['desain_referensi'] ?? $body['design_file'] ?? $job['desain_referensi'] ?? null,
+            $body['ukuran_items'] ?? $body['size'] ?? $job['ukuran_items'] ?? null
+        );
+        unset($body['design_file']);
     }
 
     // Validasi deadline: hanya tolak jika tanggal ada di tabel Holidays (Minggu tetap masuk kerja)
@@ -1083,7 +1141,7 @@ if ($method === 'PUT') {
 		                $pdo,
 		                $id,
 		                $dpAmt,
-		                paymentMethodFrom($body['dp_payment_method'] ?? 'transfer'),
+		                $dpPaymentMethod,
 		                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
 		                $actor,
 		                'DP saat buat nota'
@@ -1099,7 +1157,7 @@ if ($method === 'PUT') {
 	                $pdo,
 	                $id,
 	                $actor,
-	                paymentMethodFrom($body['settlement_method'] ?? $body['dp_payment_method'] ?? 'tunai'),
+	                $settlementMethod,
 	                cleanPaymentProofUrl($body['dp_payment_proof_url'] ?? null),
 	                false
 	            );

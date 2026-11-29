@@ -111,10 +111,16 @@ if ($skipPhoto) {
     if (empty($_FILES['photo']) || $_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
         jsonErr('Foto tidak valid atau tidak ada');
     }
-    $tmpFile  = $_FILES['photo']['tmp_name'];
-    $origName = basename($_FILES['photo']['name'] ?? 'photo.jpg');
-    $ext      = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) jsonErr('Format foto tidak valid');
+    $tmpFile = $_FILES['photo']['tmp_name'];
+    $size = (int)($_FILES['photo']['size'] ?? 0);
+    if ($size <= 0 || $size > 12 * 1024 * 1024) jsonErr('Ukuran foto harus antara 1 byte dan 12 MB');
+    // Caption keamanan: ekstensi dari perangkat tidak dipercaya; jenis file dibaca dari isi foto.
+    $mimeMap = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime = $finfo ? (string)finfo_file($finfo, $tmpFile) : '';
+    if ($finfo) finfo_close($finfo);
+    if (!isset($mimeMap[$mime]) || @getimagesize($tmpFile) === false) jsonErr('Format foto harus JPG, PNG, atau WebP');
+    $ext = $mimeMap[$mime];
 
     // Simpan foto
     if (!is_dir(PHOTO_DIR)) @mkdir(PHOTO_DIR, 0777, true);
@@ -336,6 +342,7 @@ $tiktokQueueError = null;
 $tiktokBufferQueued = false;
 $tiktokBufferError = null;
 $tiktokBufferPostId = null;
+$statusWaResult = ['status' => 'skipped', 'reason' => 'video_not_prepared'];
 try {
     $actor = trim((string)($payload['name'] ?? $payload['username'] ?? ''));
     $tiktok = tiktokQueueQcPhoto($pdo, $jobId, $photoRelPath, $actor);
@@ -344,11 +351,28 @@ try {
     if ($queueId > 0) {
         try {
             require_once __DIR__ . '/japi/buffer.php';
-            $buffer = bfAutoQueueTikTokQcItem($pdo, $queueId);
-            $tiktokBufferQueued = !empty($buffer['post']['id']);
-            $tiktokBufferPostId = $tiktokBufferQueued ? (string)$buffer['post']['id'] : null;
+            $preparedMedia = bfPrepareTikTokQcMedia($pdo, $queueId);
+            // Caption: upload Status ditunggu lebih dahulu; Buffer tetap dicoba jika satu sesi WA gagal.
+            try {
+                $statusWaResult = bfSendPreparedQcStatus($preparedMedia, $queueId);
+            } catch (Throwable $e) {
+                $statusWaResult = ['status' => 'error', 'reason' => $e->getMessage()];
+            }
+            try {
+                $buffer = bfAutoQueueTikTokQcItem($pdo, $queueId, $preparedMedia);
+                $tiktokBufferQueued = !empty($buffer['post']['id']);
+                $tiktokBufferPostId = $tiktokBufferQueued ? (string)$buffer['post']['id'] : null;
+            } catch (Throwable $e) {
+                $tiktokBufferError = $e->getMessage();
+                try {
+                    $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
+                        ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
+                } catch (Throwable $ignored) {}
+            }
         } catch (Throwable $e) {
-            $tiktokBufferError = $e->getMessage();
+            $prepareError = $e->getMessage();
+            $statusWaResult = ['status' => 'error', 'reason' => $prepareError];
+            $tiktokBufferError = $prepareError;
             try {
                 $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
                     ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
@@ -370,6 +394,10 @@ jsonOk([
         . ($manualNotifSent ? ' Notif pelanggan dititipkan ke sales untuk dikirim manual.' : '')
         . (($extraNotif['sent'] ?? 0) ? ' Notif tambahan terkirim.' : '')
         . (($extraNotif['buffered'] ?? 0) ? ' Notif tambahan masuk antrean.' : '')
+        . (($statusWaResult['status'] ?? '') === 'sent' ? ' Video langsung terkirim ke Status WA.' : '')
+        . (($statusWaResult['status'] ?? '') === 'partial' ? ' Video terkirim ke sebagian akun Status WA.' : '')
+        . (($statusWaResult['reason'] ?? '') === 'disabled' ? ' Status WA dilewati karena toggle nonaktif.' : '')
+        . (($statusWaResult['status'] ?? '') === 'error' ? ' Video gagal dikirim ke Status WA.' : '')
         . ($tiktokBufferQueued ? ' Foto QC masuk Buffer Queue TikTok.' : ''),
     'photo_path'      => $photoRelPath,
     'wa_sent'         => $waSent,
@@ -389,4 +417,5 @@ jsonOk([
     'tiktokBufferQueued' => $tiktokBufferQueued,
     'tiktokBufferPostId' => $tiktokBufferPostId,
     'tiktokBufferError'=> $tiktokBufferError,
+    'statusWa'         => $statusWaResult,
 ]);

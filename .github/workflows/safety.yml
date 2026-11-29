@@ -6,7 +6,7 @@ on:
 
 jobs:
   backup-and-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -26,6 +26,14 @@ jobs:
 
       - name: Enforce backup contract
         run: php tools/check-backup-contract.php
+
+      - name: Prepare video test dependencies and fixture
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg php8.3-curl php8.3-gd php8.3-mbstring
+          # Caption: hanya runner membuat folder kosong untuk tes izin renderer dan tidak mengambil media produksi.
+          install -d -m 0777 designs/qc-photos/tiktok-videos
 
       - name: Run application tests
         run: npm test

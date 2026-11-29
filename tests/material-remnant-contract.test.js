@@ -17,6 +17,7 @@ const operator = read('scripts/windows/xc3000s_operator.py');
 const operatorConfig = read('scripts/windows/xc3000s.operator.example.json');
 const fiberUpdater = read('scripts/windows/UPDATE OTOMATIS DAN JALANKAN.vbs');
 const runtimeCheck = read('tools/check-material-remnant-runtime.php');
+const documentation = read('docs/GALERI-SISA-BAHAN.md');
 
 /** Caption akses: tombol dan API wajib terbatas pada admin serta tim produksi. */
 assert.match(dashboard, /id="btnMaterialRemnants"[^>]+openMaterialRemnants/);
@@ -103,10 +104,15 @@ assert.match(service, /\['FILE_LOADED', 'SELECTION', 'ESTIMATE'\]/);
 assert.match(service, /edit kartu biasa tidak boleh menghapus kontur/);
 assert.match(service, /array_key_exists\(\$optionalField, \$input\)/);
 
-/** Caption UI: gambar dominan, field identitas lengkap, dan 5 cm hanya menjadi peringatan. */
+/** Caption UI: galeri menjadi tab utama, monitor tetap utuh, dan 5 cm hanya menjadi peringatan. */
 assert.match(styles, /\.remnant-card-media[\s\S]{0,180}aspect-ratio/);
 assert.match(styles, /\.remnant-live-media/);
 assert.match(styles, /\.remnant-cut-counter/);
+assert.match(styles, /\.remnant-tabs button\[aria-selected="true"\]/);
+assert.match(styles, /min-height:\s*44px/);
+assert.match(styles, /html\.light \.remnant-cut-counter > strong/);
+assert.match(styles, /prefers-reduced-motion:\s*reduce/);
+assert.doesNotMatch(styles, /animation:\s*remnant-machine-pulse[^;]*infinite/);
 assert.match(styles, /remnant-machine-orbit\[data-state="CUTTING"\]/);
 assert.match(styles, /remnant-machine-orbit\[data-state="ALARM"\]/);
 assert.match(styles, /remnant-machine-orbit\[data-state="PAUSED"\]/);
@@ -118,7 +124,15 @@ assert.match(ui, /setInterval\(loadMachineStatus, 30000\)/);
 assert.match(ui, /applyMaterialRemnantMachineState/);
 assert.match(dashboard, /payload\.machine[\s\S]{0,220}applyMaterialRemnantMachineState/);
 assert.match(ui, /action: 'machine-preview'/);
-assert.match(ui, /Tampilan terbaru · read-only/);
+assert.match(ui, /role="tablist"/);
+assert.match(ui, /data-remnant-tab="gallery"[^>]*>Galeri Sisa Bahan/);
+assert.match(ui, /data-remnant-tab="machine"[^>]*>Monitor XC3000S/);
+assert.match(ui, /state\.activeTab = 'gallery'[\s\S]{0,420}renderGallery\(\)/);
+assert.match(ui, /function renderMachineMonitor\(\)/);
+assert.match(ui, /if \(newButton\) newButton\.hidden = isEditor \|\| state\.activeTab !== 'gallery'/);
+assert.match(ui, /event\.target\.matches\?\.\('#remnantForm'\)/);
+assert.doesNotMatch(ui, /event\.target\.id\s*!==\s*['"]remnantForm/);
+assert.match(ui, /Tampilan terbaru · hanya baca/);
 assert.match(ui, /PROGRES HASIL CUTTING/);
 assert.match(ui, /data-remnant-cut-counter/);
 assert.match(ui, /visual_part_completed/);
@@ -138,11 +152,78 @@ assert.match(ui, /waktu \$\{durationText\(machine\.processing_elapsed_seconds\)\
 assert.match(ui, /AKTIVITAS TOMBOL/);
 assert.match(ui, /control_history/);
 assert.match(ui, /tombol \$\{lastControl\}/);
-assert.match(ui, /Bahan dari siapa \*/);
-assert.match(ui, /Nama pelanggan \*/);
-assert.match(ui, /No\. JO \*/);
-assert.match(ui, /Jenis material \*/);
-assert.match(ui, /Tepian 5 cm atau kurang/);
+/** Caption manual: stok lama tidak mengulang identitas, sedangkan data JO tampil sebagai ringkasan terhubung. */
+assert.match(ui, /\+ Catat Manual/);
+assert.match(ui, /Simpan Catatan Manual/);
+assert.match(ui, /Terhubung ke JO/);
+assert.match(ui, /remnant-linked-job/);
+assert.doesNotMatch(ui, /remnant-manual-intro/);
+assert.doesNotMatch(ui, /name="(?:customer_name|job_order_number|material_owner|material_type)"/);
+assert.doesNotMatch(ui, /name="(?:stock_status|cutting_state)"/);
+assert.match(ui, /source_type === 'MANUAL' \? 'UNKNOWN' : 'REVIEW'/);
+assert.match(service, /saveManual[\s\S]+normalizeManual\(\$input, false\)/);
+assert.match(service, /function changeStockStatus\(int \$id/);
+assert.match(service, /'AVAILABLE' => \['PARTIAL'\]/);
+assert.match(api, /action'\] \?\? ''\) === 'stock-status'/);
+assert.match(ui, /Tandai terpakai/);
+assert.match(ui, /data-remnant-action="use-stock"/);
+assert.match(api, /action'\] \?\? ''\) === 'job-suggestions'/);
+assert.match(service, /function suggestJobs\(string \$query\)/);
+assert.match(service, /customer_address LIKE/);
+assert.match(service, /preg_quote\(\$token, '\/'\)/);
+assert.match(ui, /remnantJobSearch/);
+assert.match(ui, /loadJobMatches\(\)/);
+assert.match(ui, /remnantJobMaterialSelect/);
+assert.match(ui, /showUploadThumbnail/);
+/** Caption pemilih Android: kontrak meniru input Cashflow dan tidak merender menu sumber sendiri. */
+assert.match(ui, /id="remnantPreviewFile"[^>]*accept="image\/\*,application\/pdf"/);
+assert.doesNotMatch(ui, /id="remnantPreviewFile"[^>]*\bmultiple\b/);
+assert.doesNotMatch(ui, /id="remnantPreviewFile"[^>]*capture=/);
+assert.match(ui, /data-remnant-action="choose-preview"/);
+assert.match(ui, />Pilih gambar<\/button>/);
+assert.match(ui, /function openPreviewPicker\(\)\s*\{\s*document\.getElementById\('remnantPreviewFile'\)\?\.click\(\);\s*\}/);
+assert.doesNotMatch(ui, /remnantPhotoSourceMenu|remnantPreviewCamera|remnantPreviewGallery|choose-camera|choose-gallery|setPhotoSourceMenu/);
+/** Caption klik native: fungsi source harus meneruskan satu gesture ke input file tepat satu kali. */
+const pickerFunctionSource = ui.match(/function openPreviewPicker\(\)\s*\{[\s\S]*?\n  \}/)?.[0] || '';
+let nativePickerClicks = 0;
+const pickerDocument = {
+  getElementById(id) {
+    assert.equal(id, 'remnantPreviewFile');
+    return { click: () => { nativePickerClicks += 1; } };
+  },
+};
+Function('document', `${pickerFunctionSource}; openPreviewPicker();`)(pickerDocument);
+assert.equal(nativePickerClicks, 1);
+assert.match(ui, /Pilih satu gambar saja untuk setiap sisa bahan/);
+assert.match(ui, /\['image\/jpeg', 'image\/png', 'image\/webp'\]/);
+assert.match(ui, /Sisa Bahan hanya menerima foto JPG, PNG, atau WebP/);
+assert.match(ui, /payload\.set\('preview', state\.selectedPreviewFile\)/);
+assert.match(styles, /\.remnant-photo-add[^}]*min-height: 44px/);
+assert.doesNotMatch(styles, /\.remnant-photo-source-menu/);
+assert.match(styles, /\.remnant-photo-add:focus-visible[^}]*outline: 3px solid #93c5fd/);
+assert.match(styles, /html\.light \.remnant-photo-add[^}]*border-color: #1e40af[^}]*color: #1e40af/);
+assert.match(ui, /stroke-width="\.325"/);
+assert.match(ui, /Ketebalan satu lembar plat \(mm\)/);
+assert.match(ui, /pattern="\[0-9\]\+\(\[\.,\]\[0-9\]\+\)\?"/);
+assert.match(ui, /sanitizeThicknessInput/);
+assert.match(ui, /remnant-measurements/);
+assert.doesNotMatch(ui, /Hanya angka serta satu tanda koma atau titik/);
+assert.match(styles, /\.remnant-measurements[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
+assert.match(styles, /\.remnant-job-search-row \.btn[^}]*background: #1d4ed8/);
+assert.match(styles, /\.remnant-close[^}]*border: 1px solid #dc2626/);
+assert.match(styles, /\.remnant-editor-preview \{ position: relative; width: 100%; height: auto; aspect-ratio: 1 \/ 2;/);
+assert.match(ui, /jobMaterialChoiceRequired/);
+assert.doesNotMatch(ui, /name="sheet_width_cm"/);
+assert.doesNotMatch(ui, /name="sheet_height_cm"/);
+assert.doesNotMatch(ui, /name="remaining_area_pct"/);
+assert.doesNotMatch(ui, /name="waste_edge_cm"/);
+assert.match(documentation, /Form manual tidak meminta empat identitas/);
+assert.match(documentation, /pola regex dari kata pencarian yang sudah/);
+assert.match(documentation, /beberapa ketebalan/);
+assert.match(documentation, /Tandai terpakai/);
+assert.match(documentation, /120 × 240 cm/);
+assert.match(documentation, /outline terluar bentuk desain[\s\S]+Motif dan garis detail/);
+assert.doesNotMatch(ui, /Tepian terkecil/);
 assert.doesNotMatch(ui, /stock_status\.value\s*=\s*['"]WASTE/);
 
 /** Caption bridge: endpoint invoice lama tidak boleh dipakai dan token tidak boleh ditanam di source. */

@@ -17,6 +17,7 @@ require_once dirname(__DIR__) . '/design-image-lib.php';
 require_once dirname(__DIR__) . '/app/TikTok/StoryMedia.php';
 require_once dirname(__DIR__) . '/app/TikTok/DrawingFrame.php';
 require_once dirname(__DIR__) . '/app/TikTok/ReferenceFrame.php';
+require_once dirname(__DIR__) . '/app/TikTok/FfmpegRenderer.php';
 
 $__bf_direct_entry = isset($_SERVER['SCRIPT_FILENAME']) && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__;
 if ($__bf_direct_entry) {
@@ -33,11 +34,6 @@ const BUFFER_API_ENDPOINT = 'https://api.buffer.com';
 const BUFFER_DEFAULT_PUBLIC_BASE_URL = 'https://job.barokahcncmadura.my.id';
 const BUFFER_WATERMARK_DIR = '/designs/qc-photos/watermarked';
 const BUFFER_TIKTOK_VIDEO_DIR = '/designs/qc-photos/tiktok-videos';
-const BUFFER_TIKTOK_VIDEO_LOGO_WIDTH = 180;
-const BUFFER_TIKTOK_VIDEO_LOGO_X = 55;
-const BUFFER_TIKTOK_VIDEO_LOGO_Y = 40;
-const BUFFER_TIKTOK_VIDEO_BADGE_WIDTH = 395;
-const BUFFER_TIKTOK_VIDEO_BADGE_Y = 1535;
 
 function bfErr(string $msg, int $code = 400): void
 {
@@ -140,7 +136,7 @@ function bfDefaults(): array
         'tiktok_music_video_enabled' => false,
         'tiktok_music_audio_mode' => 'random',
         'tiktok_music_audio_path' => '',
-        'tiktok_music_duration' => 8,
+        'tiktok_music_duration' => 27,
         'tiktok_music_video_mode' => 'addToQueue',
     ];
 }
@@ -171,7 +167,7 @@ function bfStoredConfig(PDO $pdo): array
     if (!in_array($audioMode, ['random', 'fixed'], true)) $audioMode = 'random';
     $cfg['tiktok_music_audio_mode'] = $audioMode;
     $cfg['tiktok_music_audio_path'] = trim((string)($cfg['tiktok_music_audio_path'] ?? ''));
-    $cfg['tiktok_music_duration'] = max(4, min(30, (int)($cfg['tiktok_music_duration'] ?? 8)));
+    $cfg['tiktok_music_duration'] = max(4, min(30, (int)($cfg['tiktok_music_duration'] ?? 27)));
     if (!in_array((string)($cfg['tiktok_music_video_mode'] ?? ''), bfAllowedMusicModes(), true)) $cfg['tiktok_music_video_mode'] = 'addToQueue';
     $cfg['public_base_url'] = rtrim(trim((string)($cfg['public_base_url'] ?? bfDefaultPublicBaseUrl())), '/');
     if (!preg_match('#^https://#i', $cfg['public_base_url'])) $cfg['public_base_url'] = bfDefaultPublicBaseUrl();
@@ -636,63 +632,6 @@ function bfAudioPublicPathToLocalPath(string $publicPath): string
     return $local;
 }
 
-/**
- * Caption visual: badge PNG transparan dibuat lokal agar tulisan dan logo petir
- * konsisten di semua server tanpa bergantung pada dukungan emoji milik FFmpeg.
- */
-function bfTikTokSpeedBadgeLocal(array $speedMetadata, string $outDir): string
-{
-    if (!function_exists('imagecreatetruecolor')) {
-        throw new RuntimeException('Ekstensi GD belum tersedia untuk membuat badge video TikTok');
-    }
-
-    $durationLabel = trim((string)($speedMetadata['duration_label'] ?? ''));
-    $showDays = !empty($speedMetadata['show_days']) && $durationLabel !== '';
-    $detail = $showDays ? 'Hanya ' . $durationLabel : '';
-    $hash = substr(sha1('speed-badge-v3|' . $detail), 0, 16);
-    $badgeFile = $outDir . '/speed-badge-' . $hash . '.png';
-    if (is_file($badgeFile) && filesize($badgeFile) > 1024) return $badgeFile;
-
-    $width = 790;
-    $height = $showDays ? 210 : 150;
-    $image = imagecreatetruecolor($width, $height);
-    if (!$image) throw new RuntimeException('Gagal membuat canvas badge video TikTok');
-    imagealphablending($image, true);
-    imagesavealpha($image, true);
-    $transparent = imagecolorallocatealpha($image, 0, 0, 0, 127);
-    imagefill($image, 0, 0, $transparent);
-
-    $navy = imagecolorallocatealpha($image, 15, 23, 42, 8);
-    $yellow = imagecolorallocate($image, 250, 204, 21);
-    $white = imagecolorallocate($image, 255, 255, 255);
-    $muted = imagecolorallocate($image, 226, 232, 240);
-    imagefilledrectangle($image, 42, 0, $width - 26, $height - 1, $navy);
-    imagefilledellipse($image, 42, (int)($height / 2), 84, $height, $navy);
-    imagefilledellipse($image, $width - 26, (int)($height / 2), 52, $height, $navy);
-    imagefilledrectangle($image, 42, $height - 13, $width - 26, $height - 1, $yellow);
-
-    // Caption ikon: petir digambar sebagai poligon supaya tetap tajam tanpa font emoji.
-    imagefilledellipse($image, 91, (int)($height / 2) - 1, 112, 112, $yellow);
-    $bolt = [99, 34, 70, 92, 92, 92, 78, 142, 121, 76, 98, 76];
-    imagefilledpolygon($image, $bolt, 6, $navy);
-
-    $font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-    if (is_file($font) && function_exists('imagettftext')) {
-        // Caption visual: ukuran 44 menjaga huruf terakhir tetap punya margin aman di badge.
-        imagettftext($image, 44, 0, 170, $showDays ? 82 : 94, $white, $font, 'Pengerjaan cepat');
-        if ($showDays) imagettftext($image, 42, 0, 170, 150, $yellow, $font, $detail);
-    } else {
-        imagestring($image, 5, 170, $showDays ? 56 : 68, 'Pengerjaan cepat', $white);
-        if ($showDays) imagestring($image, 5, 170, 125, $detail, $muted);
-    }
-
-    $ok = imagepng($image, $badgeFile, 6);
-    imagedestroy($image);
-    if (!$ok) throw new RuntimeException('Gagal menyimpan badge video TikTok');
-    @chmod($badgeFile, 0664);
-    return $badgeFile;
-}
-
 /** Caption: metadata dihitung dari approval produksi sampai foto QC masuk antrean. */
 function bfTikTokProductionSpeed(PDO $pdo, array $item): array
 {
@@ -733,32 +672,7 @@ function bfTikTokStoryStages(array $item, string $qcImageUrl, array $cfg): array
     return $stages;
 }
 
-/** Caption: karakter label dibatasi agar aman dimasukkan ke filter drawtext FFmpeg. */
-function bfFfmpegDrawtextEscape(string $text): string
-{
-    return str_replace(['\\', ':', "'"], ['\\\\', '\\:', "\\'"], $text);
-}
-
-/** Caption judul: lebar latar mengikuti lebar tulisan dengan padding yang konsisten. */
-function bfTikTokStageTitleLayout(string $text, string $font, int $fontSize = 38): array
-{
-    $textWidth = max(1, (int)round(mb_strlen($text) * $fontSize * 0.67));
-    if (is_file($font) && function_exists('imagettfbbox')) {
-        $bounds = imagettfbbox($fontSize, 0, $font, $text);
-        if (is_array($bounds)) {
-            $textWidth = max(1, abs((int)$bounds[2] - (int)$bounds[0]));
-        }
-    }
-
-    $boxWidth = min(780, max(170, $textWidth + 56));
-    $boxX = 1080 - 55 - $boxWidth;
-    return ['box_x' => $boxX, 'box_width' => $boxWidth, 'text_x' => $boxX + 28];
-}
-
-/**
- * Caption video: setiap gambar memperoleh gerak Ken Burns dan label tahap, lalu
- * disambung transisi halus agar hasilnya menyerupai template montage CapCut.
- */
+/** Caption video: preprocessing visual dipertahankan, lalu FFmpeg merender tanpa browser. */
 function bfTikTokMusicVideoUrl(
     PDO $pdo,
     string $imageUrl,
@@ -767,30 +681,22 @@ function bfTikTokMusicVideoUrl(
     array $storyStages = []
 ): string
 {
-    $ffmpeg = bfFfmpegPath();
-    if ($ffmpeg === '') {
-        throw new RuntimeException('FFmpeg belum terpasang di server, video musik TikTok belum bisa dibuat');
-    }
-
     $audioPath = bfPickAudioPublicPath($cfg);
     if ($audioPath === '') throw new RuntimeException('File musik belum ada di folder /audio');
 
     $imageLocal = bfPublicUrlToLocalPath($imageUrl);
     $audioLocal = bfAudioPublicPathToLocalPath($audioPath);
-    $duration = max(4, min(30, (int)($cfg['tiktok_music_duration'] ?? 8)));
-
+    $duration = max(4, min(30, (int)($cfg['tiktok_music_duration'] ?? 27)));
     $outDir = dirname(__DIR__) . BUFFER_TIKTOK_VIDEO_DIR;
     if (!is_dir($outDir) && !mkdir($outDir, 0775, true) && !is_dir($outDir)) {
         throw new RuntimeException('Gagal membuat folder video TikTok');
     }
-    @chmod($outDir, 0777);
-    $badgeLocal = bfTikTokSpeedBadgeLocal($speedMetadata, $outDir);
 
     if (!$storyStages) {
         $storyStages = [['label' => 'Hasil Produksi', 'url' => $imageUrl, 'local' => $imageLocal]];
     }
 
-    // Caption pipeline: Drawing diberi perspektif/watermark tengah dan seluruh referensi diringkas menjadi satu slot kolase.
+    // Caption pipeline: Drawing memakai watermark BCM; referensi dicrop dan dirotasi per gambar agar dapat bergerak bergiliran.
     foreach ($storyStages as &$stage) {
         $stageLabel = trim((string)($stage['label'] ?? ''));
         if (strcasecmp($stageLabel, 'Drawing') === 0) {
@@ -809,7 +715,8 @@ function bfTikTokMusicVideoUrl(
             $referenceLocals = is_array($stage['locals'] ?? null)
                 ? $stage['locals']
                 : [(string)$stage['local']];
-            $stage['local'] = TikTokReferenceFrame::prepare($referenceLocals, $outDir);
+            $stage['locals'] = TikTokReferenceFrame::prepareItems($referenceLocals, $outDir);
+            $stage['local'] = $stage['locals'][0] ?? '';
         }
     }
     unset($stage);
@@ -821,124 +728,28 @@ function bfTikTokMusicVideoUrl(
     }
 
     $logoLocal = is_file(DESIGN_WM_LOGO) ? DESIGN_WM_LOGO : '';
-    $logoHash = $logoLocal !== ''
-        ? ('|' . $logoLocal . '|' . filemtime($logoLocal) . '|' . BUFFER_TIKTOK_VIDEO_LOGO_WIDTH . '|' . BUFFER_TIKTOK_VIDEO_LOGO_X . '|' . BUFFER_TIKTOK_VIDEO_LOGO_Y)
-        : '';
-    $badgeHash = '|' . $badgeLocal . '|' . filemtime($badgeLocal) . '|' . filesize($badgeLocal);
-    $storyHash = '';
-    foreach ($storyStages as $stage) {
-        $storyHash .= '|' . (string)$stage['label'] . '|' . (string)$stage['local']
-            . '|' . filemtime((string)$stage['local']) . '|' . filesize((string)$stage['local']);
-    }
-    $hash = substr(sha1('story-v4|' . $storyHash . '|' . $audioLocal . '|' . filemtime($audioLocal) . '|' . $duration . $logoHash . $badgeHash), 0, 24);
-    $outFile = $outDir . '/qc-music-' . $hash . '.mp4';
-    if (is_file($outFile) && filesize($outFile) > 1024) {
-        return rtrim((string)$cfg['public_base_url'], '/') . BUFFER_TIKTOK_VIDEO_DIR . '/' . basename($outFile);
-    }
+    $orderNumber = trim((string)($cfg['tiktok_render_order_number'] ?? ''));
+    if ($orderNumber === '') throw new RuntimeException('Nomor order belum tersedia untuk render FFmpeg');
 
-    $stageCount = count($storyStages);
-    $transitionDuration = $stageCount > 1 ? min(0.38, max(0.25, $duration / 40)) : 0.0;
-    $segmentDuration = ($duration + (($stageCount - 1) * $transitionDuration)) / $stageCount;
-    $segmentFrames = max(1, (int)ceil($segmentDuration * 30));
-
-    $cmd = escapeshellarg($ffmpeg) . ' -hide_banner -loglevel error -y';
-    foreach ($storyStages as $stage) {
-        $cmd .= ' -loop 1 -framerate 30 -t ' . escapeshellarg(number_format($segmentDuration, 4, '.', ''))
-            . ' -i ' . escapeshellarg((string)$stage['local']);
-    }
-    $audioInput = $stageCount;
-    $cmd .= ' -stream_loop -1 -t ' . escapeshellarg((string)$duration)
-        . ' -i ' . escapeshellarg($audioLocal);
-
-    $font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-    $filters = [];
-    foreach ($storyStages as $index => $stage) {
-        $stageLabel = trim((string)$stage['label']);
-        $isReference = strcasecmp($stageLabel, 'Desain Referensi') === 0;
-        $isDrawing = strcasecmp($stageLabel, 'Drawing') === 0;
-        $phase = number_format($index * 1.17, 2, '.', '');
-        $phaseTwo = number_format(($index + 1) * 0.83, 2, '.', '');
-        $postMotion = '';
-        if ($isDrawing) {
-            // Caption animasi Drawing: gelombang tetap aktif tetapi amplitudonya menjaga seluruh tepi motif aman.
-            $zoom = "z='1.022+0.012*sin(on*0.21+" . $phase . ")+0.006*sin(on*0.073+" . $phaseTwo . ")'"
-                . ":x='(iw-iw/zoom)/2*(1+0.45*sin(on*0.17+" . $phaseTwo . "))'"
-                . ":y='(ih-ih/zoom)/2*(1+0.35*sin(on*0.11+" . $phase . "))'";
-            $postMotion = "rotate='0.003*sin(t*5.1+" . $phase . ")+0.0015*sin(t*11.7+" . $phaseTwo . ")':ow=iw:oh=ih:c=0x101827,"
-                . 'scale=1100:1956,crop=1080:1920,';
-        } elseif ($isReference) {
-            // Caption animasi referensi: ritme medium menjaga gambar hidup tanpa menyaingi Drawing.
-            $zoom = "z='1.065+0.016*sin(on*0.055+" . $phase . ")+0.008*sin(on*0.023+" . $phaseTwo . ")'"
-                . ":x='(iw-iw/zoom)/2*(1+sin(on*0.040+" . $phaseTwo . "))'"
-                . ":y='(ih-ih/zoom)/2*(1+sin(on*0.029+" . $phase . "))'";
-        } else {
-            // Caption animasi hasil: zoom dan geser dibuat lambat agar hasil produksi mudah diamati.
-            $zoom = "z='if(eq(on,0),1.025,min(zoom+0.00010,1.055))'"
-                . ":x='(iw-iw/zoom)/2'"
-                . ":y='(ih-ih/zoom)/2*(1+0.15*sin(on*0.012+" . $phase . "))'";
-        }
-        $label = bfFfmpegDrawtextEscape($stageLabel);
-        $title = bfTikTokStageTitleLayout($stageLabel, $font);
-
-        $stageInput = '[' . $index . ':v]';
-
-        $filters[] = $stageInput . 'split=2[bg' . $index . 'src][fg' . $index . 'src]'
-            . ';[bg' . $index . 'src]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[bg' . $index . ']'
-            . ';[fg' . $index . 'src]scale=1000:1740:force_original_aspect_ratio=decrease[fg' . $index . ']'
-            . ';[bg' . $index . '][fg' . $index . ']overlay=(W-w)/2:(H-h)/2:format=auto,'
-            . 'eq=contrast=1.03:saturation=1.06,setsar=1,'
-            . 'zoompan=' . $zoom . ':d=' . $segmentFrames . ':s=1080x1920:fps=30,'
-            . $postMotion
-            . 'drawbox=x=' . $title['box_x'] . ':y=44:w=' . $title['box_width'] . ':h=96:color=0x0f172a@0.90:t=fill,'
-            . 'drawtext=fontfile=' . $font . ":text='" . $label . "':fontcolor=0xfacc15:fontsize=38:x=" . $title['text_x'] . ':y=68,'
-            . 'format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v' . $index . ']';
-    }
-
-    $storyLayer = 'v0';
-    if ($stageCount > 1) {
-        $transitions = ['smoothleft', 'circleopen', 'dissolve'];
-        for ($index = 1; $index < $stageCount; $index++) {
-            $out = 'mix' . $index;
-            $offset = ($index * $segmentDuration) - ($index * $transitionDuration);
-            $filters[] = '[' . $storyLayer . '][v' . $index . ']xfade=transition=' . $transitions[($index - 1) % count($transitions)]
-                . ':duration=' . number_format($transitionDuration, 3, '.', '')
-                . ':offset=' . number_format($offset, 3, '.', '') . '[' . $out . ']';
-            $storyLayer = $out;
-        }
-    }
-
-    $filter = implode(';', $filters);
-    $currentLayer = $storyLayer;
-    $nextInput = $audioInput + 1;
-    if ($logoLocal !== '') {
-        $cmd .= ' -i ' . escapeshellarg($logoLocal);
-        $filter .= ';[' . $nextInput . ':v]scale=' . BUFFER_TIKTOK_VIDEO_LOGO_WIDTH . ':-1,format=rgba[logo]'
-            . ';[' . $currentLayer . '][logo]overlay=' . BUFFER_TIKTOK_VIDEO_LOGO_X . ':' . BUFFER_TIKTOK_VIDEO_LOGO_Y . ':format=auto[withlogo]';
-        $currentLayer = 'withlogo';
-        $nextInput++;
-    }
-    $cmd .= ' -i ' . escapeshellarg($badgeLocal);
-    $filter .= ';[' . $nextInput . ':v]scale=' . BUFFER_TIKTOK_VIDEO_BADGE_WIDTH . ':-1,format=rgba[badge]'
-        . ';[' . $currentLayer . '][badge]overlay=(W-w)/2:' . BUFFER_TIKTOK_VIDEO_BADGE_Y . ':format=auto,format=yuv420p[v]';
-    $cmd .= ' -filter_complex ' . escapeshellarg($filter)
-        . ' -map ' . escapeshellarg('[v]')
-        . ' -map ' . $audioInput . ':a:0';
-    $cmd .= ' -r 30 -c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p'
-        . ' -c:a aac -b:a 128k -ar 44100 -t ' . escapeshellarg((string)$duration)
-        . ' -shortest -movflags +faststart '
-        . escapeshellarg($outFile) . ' 2>&1';
-
-    $output = [];
-    $code = 0;
-    exec($cmd, $output, $code);
-    if ($code !== 0 || !is_file($outFile) || filesize($outFile) <= 1024) {
-        @unlink($outFile);
-        $msg = trim(implode(' ', array_slice($output, 0, 4)));
-        throw new RuntimeException('Gagal membuat video musik TikTok' . ($msg !== '' ? ': ' . mb_substr($msg, 0, 240) : ''));
-    }
-
-    @chmod($outFile, 0664);
-    return rtrim((string)$cfg['public_base_url'], '/') . BUFFER_TIKTOK_VIDEO_DIR . '/' . basename($outFile);
+    $summary = TikTokFfmpegRenderer::render(
+        $orderNumber,
+        $storyStages,
+        $audioLocal,
+        $logoLocal,
+        $speedMetadata,
+        $duration,
+        $outDir
+    );
+    $GLOBALS['bf_tiktok_last_render_summary'] = $summary;
+    error_log(sprintf(
+        'TikTok FFmpeg selesai: hash=%s offset=%02d:%02d durasi=%ss',
+        (string)($summary['output_hash'] ?? ''),
+        intdiv((int)$summary['audio_start_seconds'], 60),
+        (int)$summary['audio_start_seconds'] % 60,
+        (string)($summary['duration_seconds'] ?? 27)
+    ));
+    return rtrim((string)$cfg['public_base_url'], '/')
+        . BUFFER_TIKTOK_VIDEO_DIR . '/' . basename((string)$summary['output_path']);
 }
 
 function bfChannelLookup(PDO $pdo, array $cfg): array
@@ -1059,6 +870,89 @@ function bfBufferTrackedPost(array $created): ?array
     return $created[0] ?? null;
 }
 
+/** Caption ukuran Status: URL video penuh dialihkan ke salinan lokal yang aman untuk batas 16 MB. */
+function bfWhatsAppStatusVideoUrl(string $videoUrl): string
+{
+    $videoUrl = trim($videoUrl);
+    $local = bfPublicUrlToLocalPath($videoUrl);
+    $statusLocal = TikTokFfmpegRenderer::prepareWhatsAppStatusVideo($local);
+    if ($statusLocal === $local) return $videoUrl;
+
+    $lastSlash = strrpos($videoUrl, '/');
+    if ($lastSlash === false) throw new RuntimeException('URL video Status WhatsApp tidak valid');
+    return substr($videoUrl, 0, $lastSlash + 1) . rawurlencode(basename($statusLocal));
+}
+
+/** Caption: request menunggu hasil upload Status WA supaya pemanggil menerima hasil sesi yang nyata. */
+function bfSendVideoToWhatsAppStatus(string $videoUrl, string $caption, string $eventId = '', string $bufferPostId = ''): array
+{
+    $videoUrl = trim($videoUrl);
+    if ($videoUrl === '') return ['status' => 'skipped', 'reason' => 'video_missing'];
+    $eventId = trim($eventId);
+    $bufferPostId = trim($bufferPostId);
+    if ($eventId === '' && $bufferPostId === '') return ['status' => 'skipped', 'reason' => 'event_id_missing'];
+
+    $wa = defined('SETTINGS_FILE') && is_file(SETTINGS_FILE)
+        ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: [])
+        : [];
+    $apiKey = trim((string)($wa['wa_api_key'] ?? bfCfg('WA_API_KEY', '')));
+    $botUrl = rtrim((string)($wa['wa_bot_url'] ?? bfCfg('WA_BOT_URL', 'http://127.0.0.1:3001')), '/');
+    if ($apiKey === '' || $botUrl === '') return ['status' => 'skipped', 'reason' => 'whatsapp_not_configured'];
+
+    $request = [
+        'api_key' => $apiKey,
+        'videoUrl' => $videoUrl,
+        'caption' => mb_substr($caption, 0, 700),
+    ];
+    if ($bufferPostId !== '') $request['bufferPostId'] = $bufferPostId;
+    else $request['eventId'] = $eventId;
+    $payload = json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init($botUrl . '/integrations/buffer/tiktok-video');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        // Caption: batas ini mencakup unduhan video dan upload paralel ke WA utama serta sales.
+        CURLOPT_TIMEOUT => 600,
+    ]);
+    $raw = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlError = curl_error($ch);
+    curl_close($ch);
+
+    if ($raw === false || $httpCode < 200 || $httpCode >= 300) {
+        $body = is_string($raw) ? json_decode($raw, true) : null;
+        $message = trim((string)($body['error'] ?? $curlError ?? 'Callback Status WA gagal'));
+        return ['status' => 'error', 'reason' => $message !== '' ? $message : 'Callback Status WA gagal'];
+    }
+    $body = json_decode((string)$raw, true) ?: [];
+    return [
+        'status' => (string)($body['status'] ?? 'error'),
+        'accepted' => (bool)($body['accepted'] ?? false),
+        'delivered' => (bool)($body['delivered'] ?? false),
+        'completedSessionIds' => array_values((array)($body['completedSessionIds'] ?? [])),
+        'failures' => array_values((array)($body['failures'] ?? [])),
+        'reason' => isset($body['reason']) ? (string)$body['reason'] : null,
+    ];
+}
+
+/** Caption: Composer tetap mengirim video setelah Buffer mengembalikan ID TikTok yang valid. */
+function bfMirrorTikTokVideoToWhatsApp(string $videoUrl, string $caption, array $created): array
+{
+    foreach ($created as $row) {
+        if (strtolower((string)($row['channel_service'] ?? '')) !== 'tiktok') continue;
+        $postId = trim((string)($row['post']['id'] ?? ''));
+        if ($postId !== '') {
+            $statusVideoUrl = bfWhatsAppStatusVideoUrl($videoUrl);
+            return bfSendVideoToWhatsAppStatus($statusVideoUrl, $caption, '', $postId);
+        }
+    }
+    return ['status' => 'skipped', 'reason' => 'tiktok_not_created'];
+}
+
 function bfBufferPostStatus(array $post): string
 {
     return strtolower(trim((string)($post['status'] ?? '')));
@@ -1152,13 +1046,62 @@ function bfNearestMinuteDueAtUtc(int $plusSeconds = 60): string
     return gmdate('Y-m-d\TH:i:s.000\Z', $next);
 }
 
-function bfAutoQueueTikTokQcItem(PDO $pdo, int $queueId): array
+/** Caption: satu hasil render dipakai bersama oleh Status WA dan Buffer agar musik serta videonya identik. */
+function bfPrepareTikTokQcMedia(PDO $pdo, int $queueId): array
 {
     $item = tiktokQueueItem($pdo, $queueId);
     if (!$item) throw new RuntimeException('Queue TikTok tidak ditemukan');
     if ((string)($item['status'] ?? '') === 'skipped') throw new RuntimeException('Queue TikTok sudah di-skip');
 
     $cfg = bfReadConfig($pdo);
+    $caption = trim((string)($item['caption'] ?? ''));
+    if ($caption === '') throw new RuntimeException('Caption TikTok QC kosong');
+
+    $imageUrl = bfNormalizePublicUrl((string)($item['photo_url'] ?? $item['photo_path'] ?? ''), (string)$cfg['public_base_url']);
+    if ($imageUrl === '' || !preg_match('#^https://#i', $imageUrl)) {
+        throw new RuntimeException('URL foto QC untuk Buffer tidak valid');
+    }
+    $imageUrl = bfPrepareImageUrl($pdo, $imageUrl, (string)$cfg['public_base_url']);
+    $imageUrl = bfWatermarkImageUrl($imageUrl, $cfg);
+
+    $assets = [['image' => ['url' => $imageUrl]]];
+    $videoUrl = '';
+    $speedMetadata = bfTikTokProductionSpeed($pdo, $item);
+    if (bfBool($cfg['tiktok_music_video_enabled'] ?? false)) {
+        $storyStages = bfTikTokStoryStages($item, $imageUrl, $cfg);
+        $renderCfg = $cfg;
+        $renderCfg['tiktok_render_order_number'] = (string)($item['order_number'] ?? '');
+        $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, $speedMetadata, $storyStages);
+        $assets = [[
+            'video' => [
+                'url' => $videoUrl,
+                'metadata' => ['thumbnailOffset' => 0],
+            ],
+        ]];
+    }
+
+    return compact('item', 'cfg', 'caption', 'imageUrl', 'assets', 'videoUrl');
+}
+
+/** Caption: foto Siap Jemput langsung menjadi Status sebelum request Buffer dimulai. */
+function bfSendPreparedQcStatus(array $prepared, int $queueId): array
+{
+    $videoUrl = trim((string)($prepared['videoUrl'] ?? ''));
+    if ($videoUrl === '') return ['status' => 'skipped', 'reason' => 'music_video_disabled'];
+    $statusVideoUrl = bfWhatsAppStatusVideoUrl($videoUrl);
+    $eventId = 'ready-pickup:' . $queueId . ':' . substr(sha1($statusVideoUrl), 0, 20);
+    return bfSendVideoToWhatsAppStatus($statusVideoUrl, (string)($prepared['caption'] ?? ''), $eventId);
+}
+
+function bfAutoQueueTikTokQcItem(PDO $pdo, int $queueId, ?array $prepared = null): array
+{
+    $prepared = $prepared ?: bfPrepareTikTokQcMedia($pdo, $queueId);
+    $item = (array)$prepared['item'];
+    $cfg = (array)$prepared['cfg'];
+    $caption = (string)$prepared['caption'];
+    $imageUrl = (string)$prepared['imageUrl'];
+    $assets = (array)$prepared['assets'];
+    $videoUrl = (string)$prepared['videoUrl'];
     if (trim((string)($cfg['api_key'] ?? '')) === '') throw new RuntimeException('API key Buffer belum disimpan');
 
     $channelLookup = bfChannelLookup($pdo, $cfg);
@@ -1176,30 +1119,6 @@ function bfAutoQueueTikTokQcItem(PDO $pdo, int $queueId): array
         if ($row[2] === 'tiktok') $hasTikTok = true;
     }
     if (!$hasTikTok) throw new RuntimeException('Channel TikTok Buffer belum dipilih');
-
-    $caption = trim((string)($item['caption'] ?? ''));
-    if ($caption === '') throw new RuntimeException('Caption TikTok QC kosong');
-
-    $imageUrl = bfNormalizePublicUrl((string)($item['photo_url'] ?? $item['photo_path'] ?? ''), (string)$cfg['public_base_url']);
-    if ($imageUrl === '' || !preg_match('#^https://#i', $imageUrl)) {
-        throw new RuntimeException('URL foto QC untuk Buffer tidak valid');
-    }
-    $imageUrl = bfPrepareImageUrl($pdo, $imageUrl, (string)$cfg['public_base_url']);
-    $imageUrl = bfWatermarkImageUrl($imageUrl, $cfg);
-
-    $assets = [['image' => ['url' => $imageUrl]]];
-    $videoUrl = '';
-    $speedMetadata = bfTikTokProductionSpeed($pdo, $item);
-    if (bfBool($cfg['tiktok_music_video_enabled'] ?? false)) {
-        $storyStages = bfTikTokStoryStages($item, $imageUrl, $cfg);
-        $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $cfg, $speedMetadata, $storyStages);
-        $assets = [[
-            'video' => [
-                'url' => $videoUrl,
-                'metadata' => ['thumbnailOffset' => 0],
-            ],
-        ]];
-    }
 
     $dueAt = bfNearestMinuteDueAtUtc();
     $inputBase = [
@@ -1503,12 +1422,15 @@ function bfCreatePosts(PDO $pdo, array $body): array
         } else {
             try {
                 $speedMetadata = [];
+                $queueItem = null;
                 if ($queueId > 0) {
                     $queueItem = tiktokQueueItem($pdo, $queueId);
                     if ($queueItem) $speedMetadata = bfTikTokProductionSpeed($pdo, $queueItem);
                 }
                 $storyStages = !empty($queueItem) ? bfTikTokStoryStages($queueItem, $imageUrl, $cfg) : [];
-                $media['tiktok_video_url'] = bfTikTokMusicVideoUrl($pdo, $imageUrl, $cfg, $speedMetadata, $storyStages);
+                $renderCfg = $cfg;
+                $renderCfg['tiktok_render_order_number'] = (string)($queueItem['order_number'] ?? 'BCM');
+                $media['tiktok_video_url'] = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, $speedMetadata, $storyStages);
             } catch (Throwable $e) {
                 $media['tiktok_video_error'] = $e->getMessage();
             }
@@ -1546,7 +1468,14 @@ function bfCreatePosts(PDO $pdo, array $body): array
     }
 
     $out = ['created' => $created, 'failed' => $failed];
-    if (!empty($media['tiktok_video_url'])) $out['tiktok_video_url'] = $media['tiktok_video_url'];
+    if (!empty($media['tiktok_video_url'])) {
+        $out['tiktok_video_url'] = $media['tiktok_video_url'];
+        $out['whatsapp_status'] = bfMirrorTikTokVideoToWhatsApp(
+            (string)$media['tiktok_video_url'],
+            $text,
+            $created
+        );
+    }
     if ($queueId > 0) $out['queue_item'] = tiktokQueueItem($pdo, $queueId);
     return $out;
 }

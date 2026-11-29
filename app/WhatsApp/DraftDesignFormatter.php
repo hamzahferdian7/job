@@ -171,5 +171,5 @@ function draftDesignEnsureDownloadLink(string $message, string $downloadUrl): st
  */
 function draftDesignReferenceCaption(int $index, string $orderNumber): string
 {
-    return "Referensi {$index} —\n{$orderNumber}";
+    return "Referensi {$index}\n{$orderNumber}";
 }

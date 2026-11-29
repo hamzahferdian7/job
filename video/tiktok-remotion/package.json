@@ -1,0 +1,20 @@
+{
+  "name": "@bcm/tiktok-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "browser:ensure": "node scripts/ensure-browser.mjs",
+    "check": "node --check scripts/render.mjs && node --check scripts/ensure-browser.mjs && node --check scripts/output-hash.mjs && node --check src/render-rules.mjs && node --test test/*.test.mjs",
+    "render": "node scripts/render.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.544",
+    "@remotion/media": "4.0.544",
+    "@remotion/renderer": "4.0.544",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.544"
+  }
+}

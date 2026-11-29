@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Uji visual crop referensi</title>
+  <link rel="stylesheet" href="../../assets/css/image-cropper.css">
+  <script src="../../assets/js/image-cropper.js"></script>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #e5e7eb; font-family: system-ui, sans-serif; }
+    #result { display: grid; min-height: 100vh; place-items: center; color: #182235; }
+    #result img { display: block; max-width: 90vw; max-height: 80vh; border: 2px solid #182235; }
+  </style>
+</head>
+<body>
+  <main id="result">Menyiapkan editor crop...</main>
+  <script>
+    // Caption fixture: pola warna memperlihatkan area terang dan overlay gelap tanpa memakai data pelanggan.
+    const source = document.createElement('canvas');
+    source.width = 1200; source.height = 800;
+    const context = source.getContext('2d');
+    context.fillStyle = '#f8fafc'; context.fillRect(0, 0, 1200, 800);
+    context.fillStyle = '#155e75'; context.fillRect(90, 80, 1020, 640);
+    context.fillStyle = '#f59e0b'; context.fillRect(360, 180, 480, 440);
+    context.fillStyle = '#ffffff'; context.font = '700 56px system-ui'; context.fillText('REFERENSI UJI', 365, 415);
+    source.toBlob(async blob => {
+      const file = new File([blob], 'referensi-uji.png', {type:'image/png'});
+      const result = await ImageCropper.open(file, {title:'Crop gambar referensi'});
+      if (!result) {
+        document.getElementById('result').textContent = 'Crop dibatalkan';
+        return;
+      }
+      const image = document.createElement('img');
+      image.alt = 'Hasil crop'; image.src = URL.createObjectURL(result);
+      const host = document.getElementById('result'); host.textContent = ''; host.appendChild(image);
+    }, 'image/png');
+  </script>
+</body>
+</html>
