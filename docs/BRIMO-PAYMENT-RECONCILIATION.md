@@ -14,7 +14,7 @@ flowchart LR
     S --> D[(BankTransactions)]
     T --> D
 
-    E[Pesan pelanggan] --> F[Fonnte, WABlas, Evolution, atau bridge lokal]
+    E[Chat pribadi pelanggan] --> F[Fonnte, WABlas, Evolution, atau bridge lokal]
     F --> G[POST /japi/webhooks/whatsapp.php]
     G --> H{Nomor punya job aktif?}
     H -- Tidak --> I[Abaikan tanpa OCR dan tanpa media]
@@ -28,9 +28,11 @@ flowchart LR
     M -- Ya --> O[(Payments)]
     O --> P[Perbarui DP dan status lunas JobDetails]
     P --> Q[Dashboard rekonsiliasi]
+    D --> U[Admin memeriksa sumber dana deposit]
+    U --> V[Ledger pembayaran Mitra]
 ```
 
-Caption arsitektur: `BankTransactions` dan `PaymentProofInbox` hanya menahan event. Nilai pembayaran tetap dicatat pada `Payments`, sedangkan `JobDetails` tetap menjadi sumber status Nota.
+Caption arsitektur: `BankTransactions` dan `PaymentProofInbox` menyimpan event. Pembayaran pelanggan masuk `Payments` dan deposit masuk `mitra.pembayaran`. Satu mutasi hanya dapat dipakai oleh satu ledger.
 
 Setiap HP BRImo memiliki token sendiri pada `BrimoListeners` dan terhubung ke satu baris `WASales`. Rekening Ferdian dan Marnoto karena itu tetap terpisah walaupun dua notifikasi memiliki nominal serta waktu yang sama. Nomor rekening penuh tidak disalin ke histori; transaksi hanya menyimpan nama bank dan empat digit terakhir untuk audit.
 
@@ -58,7 +60,9 @@ Implementasi memakai PHP karena Dashboard BCM sudah memakai PHP, MySQL, `JobDeta
 | Nota aktif cocok | Status produksi tidak diturunkan; `Payments` bertambah dan `is_paid` dihitung ulang |
 | Total pembayaran di bawah nilai Nota | Dicatat sebagai `DP`; dashboard menampilkan sisa tagihan |
 | Total pembayaran sama dengan nilai Nota | Dicatat sebagai `LUNAS`; `JobDetails.is_paid=1` |
-| Total pembayaran melebihi nilai Nota | Dicatat sebagai `LEBIH_BAYAR`; `is_paid=1` dan saldo lebih tetap melekat pada Nota untuk diperiksa/admin alokasikan |
+| Nominal kredit melebihi sisa tagihan | Bukti dan mutasi masuk pemeriksaan. Admin dapat mengesahkan lebih bayar setelah memastikan seluruh transfer untuk satu Nota |
+| Deposit Mitra | Bank dan nomor rekening sumber lengkap yang cocok dengan profil terverifikasi dapat dicatat otomatis. Admin memeriksa mutasi yang sumbernya belum jelas atau bertentangan dengan bukti pelanggan |
+| Gambar atau chat grup | Gateway dan backend mengabaikan pesan untuk pembayaran dan tidak mengirim balasan pembayaran |
 | Harga, ketebalan, atau diskon Nota berubah setelah pembayaran cocok | Sisa dan status aktif dihitung ulang dari total Nota serta ledger terkini; posisi saat pencocokan tetap ditampilkan sebagai snapshot audit |
 | Nota sudah lunas atau selesai | Tidak masuk whitelist |
 
@@ -202,6 +206,8 @@ Caption payload JSON: bentuk kanonik untuk curl, n8n, atau pengujian server.
 
 ## Webhook WhatsApp
 
+Bukti pelanggan hanya diambil dari chat pribadi. Nomor pengirim dipetakan ke pelanggan aktif, sementara mutasi BRImo menentukan dana masuk. Dua endpoint OCR lama, `/wa-payment-check.php` dan `/api/wa-zaini-payment.php` di Mitra, mengembalikan HTTP 410.
+
 Endpoint:
 
 ```text
@@ -271,7 +277,13 @@ Balasan pilihan tidak pernah dianggap sebagai bukti baru. Setelah pilihan diteri
 
 Jika pelanggan membalas selain angka ketika pilihan masih menunggu, backend tidak menyimpan teks tersebut sebagai bukti. Bot menampilkan ulang daftar kandidat dan meminta balasan angka. Percakapan biasa dari nomor aktif yang tidak mempunyai pilihan tertunda diabaikan tanpa balasan.
 
-Mutasi boleh tiba sebelum Penawaran dibuat. Baris bank tetap `UNMATCHED`, lalu setelah Penawaran aktif pelanggan dapat mengirim atau mengirim ulang bukti tanpa wajib menulis nomor SQ pada caption. Bukti yang masuk sebelum nomor tersebut memiliki Penawaran/Nota aktif tetap diabaikan sesuai kontrak whitelist; sistem tidak menyimpan gambar dari nomor di luar job aktif. Setelah cocok, nominal di bawah total menjadi DP, nominal yang pas menjadi lunas, dan nominal di atas total menjadi lebih bayar tanpa otomatis membayar Nota lain.
+Mutasi boleh tiba sebelum Penawaran dibuat. Baris bank tetap `UNMATCHED`, lalu setelah Penawaran aktif pelanggan dapat mengirim atau mengirim ulang bukti tanpa wajib menulis nomor SQ pada caption. Bukti dari luar whitelist diabaikan. Nominal di bawah sisa tagihan menjadi DP, nominal yang pas menjadi lunas, dan kelebihan ditahan untuk diperiksa admin sebelum ledger ditulis.
+
+## Deposit Mitra
+
+Di Mitra, buka **Kelola User → Profil** untuk menyimpan kontak WhatsApp dan memverifikasi rekening pengirim. Jalankan `php /home/barokah/mitra/scripts/migrate-sender-accounts.php` saat memasang fitur di server. Pencocokan otomatis memerlukan kredit dari listener dengan rekening tujuan yang cocok, serta bank dan nomor rekening pengirim lengkap dari kolom notifikasi sebelum `KET.`. Bukti WhatsApp, nama pada keterangan, dan rekening penerima tidak digunakan untuk memilih Mitra.
+
+Jika sumber belum jelas, pilih **Catat deposit** di daftar mutasi, periksa data bank, pilih akun Mitra, lalu konfirmasi. Jika ada bukti pelanggan yang masih cocok, selesaikan pemeriksaan bukti lebih dulu. Nominal dan tanggal memakai data bank. `BrimoMitraDeposits` menyimpan ID mutasi, pembayaran, akun, dan asal keputusan. Status bank dan saldo Mitra disimpan dalam satu transaksi. Catatan mutasi otomatis memuat ID verifikasi rekening untuk penelusuran.
 
 ## Perangkat BRImo per sales
 
@@ -295,6 +307,7 @@ Tampilan menyediakan:
 - antrean bukti WhatsApp, termasuk kegagalan OCR dan kandidat ganda;
 - ledger pembayaran ke-n beserta tautan bukti transfer;
 - dialog `Pilih job` pada baris mutasi BRImo untuk mengesahkan kandidat bukti ambigu secara manual;
+- dialog `Catat deposit` untuk menampilkan asal mutasi sebelum admin memilih Mitra;
 - label `Dikirim Nx` pada bukti yang sama yang diteruskan berulang kali;
 - aksi `Hapus…` dengan pilihan menyembunyikan baris atau menghapusnya permanen;
 - state loading, kosong, dan gagal;
@@ -308,10 +321,13 @@ Keputusan UI:
 - Arial dipakai untuk keterbacaan perangkat kerja, sedangkan monospace hanya untuk waktu agar digit mudah dibandingkan.
 - Panel transaksi, bukti, dan ledger memakai ritme berbeda agar hubungan data tetap terbaca tanpa pola kartu berulang.
 - Motion singkat hanya menandai baris baru dan perubahan kontrol; `prefers-reduced-motion` mematikannya.
+- Dialog deposit mengikuti panel Rekonsiliasi dengan ukuran ringkas. Nama rekening, nominal, dan teks bank tetap terbaca sebelum admin mengesahkan.
 
 `Hapus dari tampilan` mengubah status menjadi `DELETED`, menyembunyikan baris dari antrean aktif, serta mempertahankan database dan lampiran untuk audit. `Hapus permanen` menghapus bukti, seluruh jejak delivery terkait, dan lampiran dari penyimpanan terkelola. Kedua pilihan ditolak bila bukti sudah terhubung ke ledger. Histori backup cloud tetap tidak ikut dihapus.
 
 ## Troubleshooting
+
+MacroDroid mengambil notifikasi baru dari HP, sehingga perangkat mati atau notif tidak muncul membuat Dashboard belum mendapat mutasi. Rekonsiliasi ulang memeriksa data yang sudah masuk ke Dashboard. Bila notifikasi kredit menyusul dan memuat tanggal serta jam transfer, waktu asli dari teks bank dipakai untuk mencocokkan bukti. Jika notifikasi tidak muncul, periksa riwayat mutasi resmi di rekening sebelum mencatat secara manual.
 
 | Gejala | Pemeriksaan |
 |---|---|

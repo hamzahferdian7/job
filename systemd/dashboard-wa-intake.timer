@@ -1,0 +1,10 @@
+[Unit]
+Description=Periksa calon penawaran dari WhatsApp BCM setiap 20 detik
+
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=20s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

@@ -11,8 +11,12 @@
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/app/CustomerRequest/CustomerRequestRepository.php';
 require_once dirname(__DIR__) . '/app/Order/QuotationMalReference.php';
+require_once dirname(__DIR__) . '/app/Order/NotaPriceGuard.php';
+require_once dirname(__DIR__) . '/app/WhatsApp/QuoteIntakeStore.php';
 
+use App\Order\NotaPriceGuard;
 use App\Order\QuotationMalReference;
+use App\WhatsApp\QuoteIntakeStore;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -315,6 +319,16 @@ if ($method === 'POST') {
 
     // Caption: bila SQ berasal dari formulir publik, request dikunci agar klik ganda tidak membuat dua SQ.
     $customerRequestId = (int)($body['customer_request_id'] ?? 0);
+    $waIntakeId = (int)($body['wa_intake_id'] ?? 0);
+    $waIntakeStore = null;
+    if ($waIntakeId > 0) {
+        if (!QuoteIntakeStore::canReview($jwt)) jsonErr('WA Intake hanya untuk admin dan sales.', 403);
+        if ($customerRequestId > 0) jsonErr('Pilih satu sumber calon SQ.', 422);
+        $waIntakeStore = new QuoteIntakeStore($pdo);
+        $body['status'] = 'PENAWARAN';
+        $body['assistant_name'] = $body['assist_for_sales'] = null;
+        if (!hasPermission($jwt, ['job_admin'])) $body['sales_name'] = $jwt['name'] ?? $jwt['username'] ?? '';
+    }
     $customerRequestRepo = null;
     $customerRequestOwnerId = 0;
     if ($customerRequestId > 0) {
@@ -357,6 +371,32 @@ if ($method === 'POST') {
         if (!isFinanceUser($pdo, $assistForSales)) jsonErr('Sales tujuan tidak valid');
     }
     try {
+        if ($waIntakeStore) {
+            $pdo->beginTransaction();
+            $intake = $waIntakeStore->lockForQuote($waIntakeId);
+            if ($intake['state'] === 'CONVERTED') {
+                $existingStmt = $pdo->prepare('SELECT * FROM SalesQuotations WHERE id=? LIMIT 1');
+                $existingStmt->execute([(int)$intake['converted_sq_id']]);
+                $existingSq = $existingStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$existingSq) throw new DomainException('SQ yang terhubung tidak ditemukan. Hubungi admin.', 409);
+                $pdo->commit();
+                echo json_encode($existingSq + ['already_converted' => true]);
+                exit;
+            }
+            // Caption: revisi selama editor terbuka wajib ditinjau ulang sebelum nomor SQ diterbitkan.
+            if ((int)$intake['revision'] !== (int)($body['wa_intake_revision'] ?? 0)) {
+                throw new DomainException('Rincian WhatsApp sudah berubah. Buka kembali WA Intake untuk meninjau revisi.', 409);
+            }
+            if ((float)($body['total_price'] ?? 0) - (float)($body['diskon'] ?? 0) <= 0
+                || NotaPriceGuard::missingPriceRows($body['ukuran_items'] ?? null)) {
+                throw new DomainException('Isi harga setiap item dan pastikan grand total positif.', 422);
+            }
+            $items = json_decode((string)($body['ukuran_items'] ?? ''), true)['items'] ?? [];
+            if (!is_array($items) || !$items || array_filter($items, static fn ($item) => !is_array($item)
+                || filter_var($item['qty'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false)) {
+                throw new DomainException('Isi ukuran dan jumlah yang akan ditawarkan.', 422);
+            }
+        }
         $pdo->prepare(
             "INSERT INTO SalesQuotations
              (quote_number, sales_name, assistant_name, assist_for_sales, customer_name, customer_phone, customer_address,
@@ -396,16 +436,24 @@ if ($method === 'POST') {
             $customerRequestRepo->markConverted($customerRequestId, $customerRequestOwnerId, $newId);
             $pdo->commit();
         }
+        if ($waIntakeStore) {
+            $waIntakeStore->convert($waIntakeId, $newId, (string)($jwt['name'] ?? $jwt['username'] ?? ''));
+            $pdo->commit();
+        }
     } catch (CustomerRequestException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         $status = $e->getCode() >= 400 && $e->getCode() <= 599 ? (int)$e->getCode() : 409;
         jsonErr($e->getMessage(), $status);
+    } catch (DomainException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        jsonErr($e->getMessage(), in_array($e->getCode(), [404, 409, 422], true) ? $e->getCode() : 409);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         error_log('[sq-create] ' . $e->getMessage());
         jsonErr(sqStorageErrorMessage($e), 500);
     }
     notifySSE('sq_changed', ['action' => 'created', 'id' => $newId]);
+    if ($waIntakeStore) notifySSE('wa_quote_intake_changed');
     if ($customerRequestId > 0) {
         notifySSE('customer_request_changed', ['action' => 'quoted', 'owner_user_id' => $customerRequestOwnerId, 'id' => $customerRequestId]);
     }

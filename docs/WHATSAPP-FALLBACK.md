@@ -110,3 +110,21 @@ php tools/check-backup-contract.php
 ```
 
 Lakukan syntax check PHP sebelum handoff. Jangan melakukan tes kirim nyata tanpa izin eksplisit pemilik.
+
+## Undo status dan tarik paket chat WA
+
+Draft grup/Joko, preview pelanggan, instruksi dan SVG produksi, serta foto dan pemberitahuan Siap Jemput memakai catatan siklus per Nota. Titipan dan salinan Nota otomatis ikut paket jika dibuat oleh tahap itu. Story WA, TikTok, dan file sumber di luar paket chat ini.
+
+- Dashboard menyimpan tahap mundur dan permintaan penarikan sekaligus. Pesan yang belum dikirim dibatalkan. Gateway menarik pesan yang sudah keluar hanya lewat sesi asal dan ID asli. WhatsApp dapat menolak penarikan. Status gagal tetap tampil dan gateway tidak menggantinya dengan Hapus untuk saya.
+- Hapus untuk semua orang dari sesi pengirim memicu undo hanya untuk pesan utama atau bagian wajib pada tahap aktif. Kejadian berulang, Hapus untuk saya, titipan, dan revisi lama tidak boleh memundurkan tahap lain.
+- Gateway menahan pengulangan otomatis jika hasil pengiriman tidak pasti. Operator dapat membandingkan status per bagian di Riwayat Status dan Antrean WA. Diterima server WA berarti WhatsApp mengakui pesan, sedangkan Sampai ke perangkat membutuhkan ACK perangkat.
+- Paket lama tanpa ID terverifikasi dan salinan hasil teruskan manual memerlukan pemeriksaan akun pengirim. Kontak antar akun tetap mengikuti kontrak fallback di atas.
+
+Pemasangan terkoordinasi (fitur mati secara bawaan):
+
+1. Jalankan `php tools/job-wa-stage-bridge.php install` untuk membuat tabel tambahan sebelum transaksi bisnis.
+2. Pasang [paket integrasi Undo WA](../integrations/whatsapp-gateway/README.md) pada gateway, set `WA_JOB_STAGE_BRIDGE=/home/barokah/job/tools/job-wa-stage-bridge.php` pada proses WA, lalu restart pada jadwal yang disetujui.
+3. Aktifkan `JOB_WA_STAGE_UNDO=true` pada konfigurasi privat Dashboard yang bisa dibaca proses PHP web, CLI, dan pengguna gateway. Periksa daftar sesi WA dan log `[job-stage-wa]`. Opsional, uji pada job dan grup khusus dengan izin eksplisit.
+4. Untuk rollback, nonaktifkan `JOB_WA_STAGE_UNDO`. Pertahankan tabel, laporan riwayat, dan permintaan penarikan. Antrean Dashboard tetap tersimpan, dan worker terjadwal berhenti sebelum mengirim paket yang membutuhkan bridge.
+
+Tes terisolasi: `php tests/wa-stage-undo.test.php` memakai tabel MySQL sementara. Di direktori gateway, `node --test test/job-stage-undo.test.js` memakai transport WA simulasi. Saat mengubah indeks atau panel Dashboard, jalankan tes kontrak audio TV dan lakukan verifikasi bel serta voice note pada perangkat TV setelah deployment sesuai aturan proyek.

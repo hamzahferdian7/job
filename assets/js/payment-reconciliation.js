@@ -21,8 +21,9 @@
     transactionsById: new Map(),
     proofsById: new Map(),
     activeBankId: null,
+    activeMitraBankId: null,
     activeDeleteProofId: null,
-    snapshot: { transactions: [], proofs: [], ledger: [] },
+    snapshot: { transactions: [], proofs: [], ledger: [], mitraPartners: [] },
     visibleCounts: { transactions: PAGE_SIZE, proof: PAGE_SIZE, ledger: PAGE_SIZE },
   };
   const statusLabels = {
@@ -349,25 +350,35 @@
         reconciliationRowClass(row.status),
       ].filter(Boolean).join(' ');
       const displayAmount = Number(row.display_amount ?? row.amount) || 0;
+      // Caption: mutasi tanpa sumber Mitra yang jelas tetap bisa diperiksa dari baris yang sama.
+      const reviewHint = canAssign && state.snapshot.mitraPartners.length
+        ? 'Jika ini deposit Mitra, periksa sumber dana sebelum mencatatnya.'
+        : 'Menunggu bukti WhatsApp dengan rekening sales dan nominal yang sama.';
       const mapping = row.matched_job_id
         ? `<div class="mapping"><strong>${escapeHtml(row.customer_name || 'Nama pelanggan tidak tersedia')}</strong><span>${escapeHtml(row.order_number || `Job #${row.matched_job_id}`)}${row.payment_sequence ? `, pembayaran ke-${Number(row.payment_sequence)}` : ''}</span></div>`
+        : row.mitra_payment_id
+          ? `<div class="mapping"><strong>${escapeHtml(row.mitra_name)}</strong><span>Deposit Mitra #${Number(row.mitra_payment_id)}</span>${row.match_note ? `<span>${escapeHtml(row.match_note)}</span>` : ''}</div>`
         : row.status === 'DELETED'
           ? `<div class="mapping"><strong>Masuk Trash</strong><span>${escapeHtml(row.match_note || row.parse_note || 'Dikeluarkan dari daftar rekonsiliasi tanpa dihapus permanen.')}</span></div>`
         : row.status === 'IGNORED'
           ? `<div class="mapping"><strong>Tidak masuk pencocokan</strong><span>${escapeHtml(row.parse_note || 'Notifikasi bukan dana masuk yang pasti.')}</span></div>`
-          : `<div class="mapping"><strong>Belum ada pasangan</strong><span>${escapeHtml(row.match_note || 'Menunggu bukti WhatsApp dengan rekening sales dan nominal yang sama.')}</span></div>`;
+          : `<div class="mapping"><strong>Belum ada pasangan</strong><span>${escapeHtml(row.match_note || reviewHint)}</span></div>`;
       const candidates = Array.isArray(row.manual_candidates) ? row.manual_candidates : [];
       const actions = canAssign && row.status === 'DELETED'
         ? `<button class="button button-secondary button-compact" type="button" data-bank-action="restore" data-bank-id="${id}">Pulihkan</button>`
         : (canAssign && candidates.length > 0
           ? `<button class="button button-primary button-compact" type="button" data-bank-action="choose" data-bank-id="${id}">Pilih job</button>`
-          : '<span class="cell-note">Tidak ada aksi</span>');
+          : (canAssign && state.snapshot.mitraPartners.length && row.source === 'brimo'
+            && row.transaction_type === 'CR' && row.listener_id && displayAmount > 0
+            && ['UNMATCHED', 'AMBIGUOUS'].includes(row.status)
+              ? `<button class="button button-secondary button-compact bank-deposit-button" type="button" data-bank-action="mitra" data-bank-id="${id}">Catat deposit</button>`
+              : '<span class="cell-note">Tidak ada aksi</span>'));
       return `<tr class="${rowClass}">
         <td data-label="Waktu bank" class="timestamp">${escapeHtml(formatDate(row.transaction_at))}</td>
         <td data-label="Nominal" class="money">${displayAmount > 0 ? escapeHtml(formatCurrency(displayAmount)) : 'Tidak dipakai'}</td>
         <td data-label="Rekening dan pembacaan"><div class="mapping"><strong class="account-owner-name">${escapeHtml(row.listener_sales_name || 'Listener lama')}</strong><span>${escapeHtml(row.bank_name || 'Bank')} ${row.bank_account_last4 ? `•••• ${escapeHtml(row.bank_account_last4)}` : ''} · ${escapeHtml(parseMethodLabels[row.parse_method] || row.parse_method || 'Tidak diketahui')}</span></div></td>
         <td data-label="Status">${statusChip(row.status)}</td>
-        <td data-label="Mapping Nota">${mapping}</td>
+        <td data-label="Nota atau Mitra">${mapping}</td>
         <td data-label="Notifikasi mentah"><details class="raw-notification"><summary>Lihat teks asli</summary><p>${escapeHtml(compactRawNotification(row.raw_text))}</p></details></td>
         <td data-label="Aksi">${actions}</td>
       </tr>`;
@@ -450,13 +461,29 @@
       const status = statusLabels[String(candidate.status || '').toUpperCase()]
         || String(candidate.status || 'Job aktif').replaceAll('_', ' ');
       return `<label class="proof-choice">
-        <input type="radio" name="proof_target" value="${escapeHtml(`${proofId}:${type}:${targetId}`)}" ${index === 0 ? 'checked' : ''}>
+        <input type="radio" name="proof_target" value="${escapeHtml(`${proofId}:${type}:${targetId}`)}" data-remaining="${Number(candidate.remaining_amount) || 0}" ${index === 0 ? 'checked' : ''}>
         <span><strong>${escapeHtml(candidate.reference || `${type} #${targetId}`)}</strong>
         <small>${escapeHtml(candidate.customer_name || 'Nama pelanggan tidak tersedia')} · ${escapeHtml(status)} · sisa ${escapeHtml(formatCurrency(candidate.remaining_amount))} · bukti dari ${escapeHtml(maskPhone(candidate.proof_sender_phone))}</small></span>
       </label>`;
     }).join('');
+    document.getElementById('proofChoiceError').textContent = '';
+    updateOverpaymentConfirmation();
     document.getElementById('confirmProofChoiceButton').disabled = false;
     document.getElementById('proofDialog').showModal();
+  }
+
+  /** Caption konfirmasi: setiap perubahan kandidat membatalkan persetujuan mencatat kelebihan pada pilihan sebelumnya. */
+  function updateOverpaymentConfirmation() {
+    const bank = state.transactionsById.get(state.activeBankId);
+    const selected = document.querySelector('#proofChoiceList input:checked');
+    const extra = bank && selected ? Number(bank.amount) - Number(selected.dataset.remaining) : 0;
+    const checkbox = document.getElementById('confirmOverpayment');
+    checkbox.checked = false;
+    checkbox.required = extra > 0;
+    document.getElementById('overpaymentConfirmation').hidden = extra <= 0;
+    document.getElementById('overpaymentExplanation').textContent = extra > 0
+      ? `Saya sudah memastikan seluruh transfer untuk nota ini. Catat ${formatCurrency(extra)} sebagai lebih bayar.`
+      : '';
   }
 
   /** Caption pilihan admin: server memvalidasi ulang kandidat dan mutasi sebelum menyentuh ledger. */
@@ -470,8 +497,9 @@
     }
     const [proofIdText, targetType, targetIdText] = selected.value.split(':');
     const button = document.getElementById('confirmProofChoiceButton');
+    const errorText = document.getElementById('proofChoiceError');
     button.disabled = true;
-    setNotice('Memeriksa pilihan terhadap mutasi BRImo.');
+    errorText.textContent = '';
     try {
       const response = await apiFetch('', {
         method: 'POST',
@@ -481,6 +509,7 @@
           proof_id: Number(proofIdText),
           target_type: targetType,
           target_id: Number(targetIdText),
+          confirm_overpayment: document.getElementById('confirmOverpayment').checked,
         }),
       });
       dialog.close();
@@ -491,9 +520,61 @@
         : 'Pilihan belum dapat disahkan. Muat ulang data lalu periksa kembali.');
       await loadData({ quiet: true });
     } catch (error) {
-      setNotice(error.message, true);
+      errorText.textContent = error.message;
     } finally {
       button.disabled = false;
+    }
+  }
+
+  /** Caption pilihan Mitra: tampilkan notifikasi asli agar admin dapat memeriksa pihak yang mentransfer. */
+  function openMitraDepositDialog(bankId) {
+    const bank = state.transactionsById.get(bankId);
+    if (!bank || !state.snapshot.mitraPartners.length) {
+      setNotice('Mutasi atau daftar Mitra berubah. Muat ulang data lalu periksa kembali.', true);
+      return;
+    }
+    state.activeMitraBankId = bankId;
+    document.getElementById('mitraDepositContext').textContent =
+      `${formatCurrency(bank.amount)} masuk ${formatDate(bank.transaction_at)} ke rekening ${bank.listener_sales_name || 'BRI'}.`;
+    document.getElementById('mitraDepositSource').textContent = compactRawNotification(bank.raw_text);
+    document.getElementById('mitraDepositPartner').replaceChildren(
+      new Option('Pilih Mitra', ''),
+      ...state.snapshot.mitraPartners.map(partner => new Option(partner.name, partner.id))
+    );
+    document.getElementById('mitraDepositConfirmed').checked = false;
+    document.getElementById('mitraDepositError').textContent = '';
+    document.getElementById('mitraDepositDialog').showModal();
+  }
+
+  /** Caption simpan: server memakai nominal asli bank dan mengembalikan ID pembayaran Mitra. */
+  async function submitMitraDeposit(event) {
+    event.preventDefault();
+    const bankId = state.activeMitraBankId;
+    if (!bankId) return;
+    const dialog = document.getElementById('mitraDepositDialog');
+    const button = document.getElementById('saveMitraDepositButton');
+    const errorText = document.getElementById('mitraDepositError');
+    button.disabled = true;
+    button.textContent = 'Mencatat deposit…';
+    errorText.textContent = '';
+    try {
+      const response = await apiFetch('', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'assign_mitra_deposit',
+          bank_id: bankId,
+          mitra_user_id: Number(document.getElementById('mitraDepositPartner').value),
+          confirmed_source: document.getElementById('mitraDepositConfirmed').checked,
+        }),
+      });
+      dialog.close();
+      setNotice(`Deposit ${response.result.mitra_name} tercatat sebagai pembayaran #${response.result.mitra_payment_id}.`);
+      await loadData({ quiet: true });
+    } catch (error) {
+      errorText.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Catat deposit';
     }
   }
 
@@ -633,12 +714,14 @@
           transactions: Array.isArray(data.transactions) ? data.transactions : [],
           proofs: Array.isArray(data.proofs) ? data.proofs : [],
           ledger: Array.isArray(data.ledger) ? data.ledger : [],
+          mitraPartners: Array.isArray(data.mitra_partners) ? data.mitra_partners : [],
         };
         renderSummary(data);
         renderListeners(Array.isArray(data.listeners) ? data.listeners : []);
         renderSalesFilter(data);
         renderCurrentTables();
-        setNotice('Data rekonsiliasi berhasil diperbarui.');
+        // Caption: refresh latar mempertahankan konfirmasi tindakan, termasuk nomor deposit yang baru dicatat.
+        if (!quiet) setNotice('Data rekonsiliasi berhasil diperbarui.');
       })
       .catch(error => {
         setNotice(error.message, true);
@@ -832,6 +915,7 @@
       if (!button) return;
       const bankId = Number(button.dataset.bankId || 0);
       if (button.dataset.bankAction === 'choose') openBankChooser(bankId);
+      if (button.dataset.bankAction === 'mitra') openMitraDepositDialog(bankId);
       if (button.dataset.bankAction === 'restore') restoreBankTransaction(bankId, button);
     });
     document.getElementById('proofBody').addEventListener('click', event => {
@@ -853,6 +937,11 @@
       document.getElementById(`${section}MoreButton`).addEventListener('click', () => changeSectionPage(section));
     });
     document.getElementById('proofChoiceForm').addEventListener('submit', submitBankChoice);
+    document.getElementById('proofChoiceList').addEventListener('change', updateOverpaymentConfirmation);
+    document.getElementById('mitraDepositForm').addEventListener('submit', submitMitraDeposit);
+    const mitraDepositDialog = document.getElementById('mitraDepositDialog');
+    mitraDepositDialog.addEventListener('close', () => { state.activeMitraBankId = null; });
+    document.getElementById('cancelMitraDepositButton').addEventListener('click', () => mitraDepositDialog.close());
     // Caption status dialog: Escape dan tombol Batal sama-sama membersihkan pilihan aktif.
     document.getElementById('proofDialog').addEventListener('close', () => {
       state.activeBankId = null;

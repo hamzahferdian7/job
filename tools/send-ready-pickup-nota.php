@@ -119,6 +119,7 @@ function readyNotaOwnerName(PDO $pdo, array $job): string {
 $jobId = (int)($argv[1] ?? 0);
 $requestedSession = trim((string)($argv[2] ?? ''));
 $delaySeconds = max(0, min(300, (int)($argv[3] ?? 0)));
+$waToken = trim((string)($argv[4] ?? ''));
 if ($jobId <= 0) readyNotaResult(['ok' => false, 'error' => 'job_id_invalid'], 2);
 if ($delaySeconds > 0) sleep($delaySeconds);
 
@@ -209,13 +210,16 @@ $ownerName = readyNotaOwnerName($pdo, $job);
 $session = $requestedSession !== '' ? $requestedSession : (findWaSessionForSales($pdo, $ownerName) ?: 'main');
 $caption = "🧾 *Nota Orderan*\n🔖 No. JO: *{$orderNumber}*";
 
-$send = sendWaToGrup($botUrl, $apiKey, '/send-media', [
+$notaPayload = [
     'number' => $phone,
     'mediaUrl' => READY_NOTA_RENDER_BASE . '/designs/nota-images/' . $filename,
     'caption' => $caption,
     '_strict_session' => true,
     '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
-], 'Nota otomatis siap jemput ' . $orderNumber, $session);
+];
+// Caption: token mengikuti jadwal asli meski render Nota selesai setelah tahap dibatalkan.
+if ($waToken !== '') $notaPayload['_job_wa_token'] = $waToken;
+$send = sendWaToGrup($botUrl, $apiKey, '/send-media', $notaPayload, 'Nota otomatis siap jemput ' . $orderNumber, $session);
 
 if (!empty($send['ok']) || !empty($send['buffered'])) {
     readyNotaResult([

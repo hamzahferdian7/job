@@ -1,8 +1,12 @@
 <?php
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/Fiber/LocalFiberScan.php';
+
+use App\Fiber\LocalFiberScan;
+
 /**
- * Scan folder fiber untuk DXF files
+ * Pindai DXF pada penyimpanan lokal folder Fiber.
  * GET /get-fiber-dxf.php
  * Auth: Bearer JWT
  *
@@ -80,22 +84,14 @@ try {
     foreach ($archRows as $p) $archivedPaths[$p] = true;
 } catch (PDOException $e) { /* lanjut tanpa filter */ }
 
-// Inbox sumber job eksternal tidak dihitung sebagai "file nyasar".
-$externalInboxPrefixes = [];
-$helmiInbox = FIBER_BASE . '/SYSTEM JOB DASHBOARD/HELMI TITANIUM/Produksi';
-$helmiReal = realpath($helmiInbox);
-if ($helmiReal) $externalInboxPrefixes[] = rtrim($helmiReal, '/') . '/';
+// Inbox Helmi punya antrean impor sendiri dan dikecualikan dari File Nyasar.
+$helmiInboxPrefix = FIBER_BASE . '/SYSTEM JOB DASHBOARD/HELMI TITANIUM/Produksi/';
 
-// Scan semua file di FIBER_BASE secara rekursif
 $matched   = [];
 $unmatched = [];
 
-if (is_dir(FIBER_BASE)) {
-    $rit = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator(FIBER_BASE, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST
-    );
-    foreach ($rit as $file) {
+try {
+    foreach (LocalFiberScan::files(FIBER_BASE) as $file) {
         if (!$file->isFile()) continue;
         $ext = strtolower($file->getExtension());
         // Only process DXF and image files
@@ -104,17 +100,10 @@ if (is_dir(FIBER_BASE)) {
         $fullPath = $file->getPathname();
         $dirPath  = rtrim($file->getPath(), '/');
         $filename = $file->getFilename();
-        $realFile = $file->getRealPath() ?: $fullPath;
-
         // Skip hidden files
         if ($filename[0] === '.') continue;
 
-        // Skip DXF yang memang sedang menunggu diproses oleh API/folder job.
-        $isExternalInbox = false;
-        foreach ($externalInboxPrefixes as $prefix) {
-            if (str_starts_with($realFile, $prefix)) { $isExternalInbox = true; break; }
-        }
-        if ($isExternalInbox) continue;
+        if (str_starts_with($fullPath, $helmiInboxPrefix)) continue;
 
         // Skip file yang sudah di-unlink (archived=1 di FiberDxfAlerts)
         if (isset($archivedPaths[$fullPath])) continue;
@@ -266,6 +255,10 @@ if (is_dir(FIBER_BASE)) {
         }
         // Image files di luar folder terdaftar → diabaikan (tidak masuk nyasar)
     }
+} catch (UnexpectedValueException $error) {
+    // Simpan rincian direktori di log PHP agar browser mendapat pesan aman dan status gagal.
+    error_log('Pemindaian Fiber lokal gagal: ' . $error->getMessage());
+    jsonErr('Folder Fiber lokal gagal dipindai.', 503);
 }
 
 // Catat file nyasar baru di FiberDxfAlerts (untuk tracking, tanpa kirim WA)

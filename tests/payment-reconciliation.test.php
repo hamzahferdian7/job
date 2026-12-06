@@ -25,11 +25,28 @@ function reconciliationAssert(bool $condition, string $message): void
 reconciliationAssert(WebhookInput::phone('0812-3456-7890') === '6281234567890', 'Nomor lokal harus menjadi format 62.');
 reconciliationAssert(WebhookInput::phone('6281234567890@s.whatsapp.net') === '6281234567890', 'JID Evolution harus dibersihkan.');
 reconciliationAssert(WebhookInput::phone('1234') === '', 'Nomor pendek harus ditolak.');
+reconciliationAssert(WebhookInput::phone('199000000000001@lid') === '', 'LID harus di-resolve sebelum dipakai sebagai nomor.');
+reconciliationAssert(WebhookInput::whatsapp([
+    'sender' => '6280000000001', 'type' => 'image',
+    'event_id' => 'main:false_120000000000000001@g.us_message_6280000000001@c.us',
+])['is_group'] === true, 'Pesan grup dengan sender pribadi harus tetap dikenali dari envelope.');
+reconciliationAssert(WebhookInput::whatsapp([
+    'sender' => '6280000000001', 'type' => 'image',
+    'data' => ['key' => ['remoteJid' => '120000000000000001@g.us']],
+])['is_group'] === true, 'Payload Evolution harus mengenali grup dari remoteJid.');
+reconciliationAssert(PaymentProofOcr::referenceMatchesWithOcrVariation('20260115ABCFIXS1', '20260115ABCFIX51'), 'S dan 5 di referensi panjang merupakan variasi OCR.');
+reconciliationAssert(!PaymentProofOcr::referenceMatchesWithOcrVariation('20260115ABCFIX51', '20260115ABCFIX52'), 'Referensi berbeda tetap harus terpisah.');
 reconciliationAssert(WebhookInput::amount('Rp 2.000.000,00') === 2000000.0, 'Format rupiah dengan sen harus dibaca benar.');
 reconciliationAssert(WebhookInput::amount(['2000000']) === 0.0, 'Struktur nominal non-skalar harus ditolak tanpa warning.');
 reconciliationAssert(WebhookInput::amountFromText('Sudah tf Rp2.000.000 untuk JO-1') === 2000000.0, 'Nominal pesan WA harus terbaca.');
 reconciliationAssert(WebhookInput::amountFromText('Nomor saya 081234567890') === 0.0, 'Nomor telepon tidak boleh dianggap nominal.');
 reconciliationAssert(WebhookInput::timestamp(1792287600000) === '2026-10-18 08:40:00', 'Epoch milidetik MacroDroid harus menjadi waktu WIB.');
+reconciliationAssert(BrimoNotificationParser::creditClock(
+    'Sobat BRI! Dana Rp4.351.000 masuk ke rekening 123456789012345 pada 15/01/2026 17:22:18',
+    '2026-01-15 20:00:00'
+) === '2026-01-15 17:22:18', 'Notifikasi susulan harus memakai jam asli kredit.');
+reconciliationAssert(BrimoNotificationParser::creditClock('Dana masuk', '2026-01-15 20:00:00')
+    === '2026-01-15 20:00:00', 'Tanggal yang absen harus memakai waktu notifikasi.');
 
 $brimo = WebhookInput::brimo([
     'source' => 'brimo',

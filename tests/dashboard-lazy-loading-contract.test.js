@@ -22,11 +22,41 @@ assert.doesNotMatch(init.slice(0, hidePosition), /await[^;\n]*loadJobs\(|fetchDa
 
 /** Caption kontrak cache status: snapshot lokal tampil dahulu, lalu server merevalidasi tanpa panel kosong. */
 const statusList = dashboard.match(/async function renderStatusJobList\(statusId[\s\S]+?\n}\n\n\/\/ Show jobs by calendar date/)?.[0] || '';
-assert.ok(statusList.indexOf('getJobsForStatus(statusId, filterMine)') < statusList.indexOf('await fetchDashboardJobSlice({ status: statusId }'), 'Daftar lokal harus dirender sebelum revalidasi jaringan.');
+assert.ok(statusList.indexOf('getJobsForStatus(statusId, filterMine)') < statusList.indexOf('await fetchDashboardJobSlice({ status: statusId, limit:'), 'Daftar lokal harus dirender sebelum revalidasi jaringan.');
 assert.match(statusList, /warmDashboardJobDetails\(matchedJobs\)/);
 assert.match(dashboard, /function dashboardJobQuery[\s\S]+?new URLSearchParams\(\{ limit: String\(filters\.limit \|\| 500\), view }\)/);
 assert.match(dashboard, /if \(fromParam && !filters\.deadline\) query\.set\('from', fromParam\)/);
 assert.match(dashboard, /function jobCreatedInRange[\s\S]+?j\.status !== 'SELESAI'\) return true/);
+assert.match(dashboard, /status: statusId, limit: statusId === 'SELESAI' \? 1000 : 500/);
+assert.match(dashboard, /JOB_LIST_SEARCH_THRESHOLD = 10/);
+assert.match(dashboard, /totalItems > JOB_LIST_SEARCH_THRESHOLD/);
+assert.match(dashboard, /function filterJobList[\s\S]+?data-job-search/);
+// Caption pencarian: nama beraksen dan nomor Nota harus masuk indeks dengan bentuk yang konsisten.
+const normalizeSearchSource = dashboard.match(/function normalizeJobListSearch\(value\) \{[\s\S]*?^\}/m)?.[0] || '';
+assert.ok(normalizeSearchSource, 'Normalizer pencarian daftar harus tersedia.');
+const normalizeJobListSearch = Function(`${normalizeSearchSource}; return normalizeJobListSearch;`)();
+assert.equal(normalizeJobListSearch('  José JO-2026-001  '), 'jose jo-2026-001');
+const filterSearchSource = dashboard.match(/function filterJobList\(input\) \{[\s\S]*?^\}/m)?.[0] || '';
+assert.ok(filterSearchSource, 'Filter pencarian daftar harus tersedia.');
+const searchContext = {};
+const filterJobList = Function('normalizeJobListSearch', 'activeJobListContext', `${filterSearchSource}; return filterJobList;`)(normalizeJobListSearch, searchContext);
+const searchRows = [
+  { dataset: { jobSearch: 'jose jo-2026-001 stainless' }, hidden: false },
+  { dataset: { jobSearch: 'budi jo-2026-002 galvanis' }, hidden: false },
+];
+const searchStatus = { textContent: '' };
+const searchEmpty = { hidden: true };
+const searchPanel = {
+  querySelectorAll: () => searchRows,
+  querySelector: selector => selector === '.job-list-search-status' ? searchStatus : searchEmpty,
+};
+filterJobList({ value: 'José 001', closest: () => searchPanel });
+assert.deepEqual(searchRows.map(row => row.hidden), [false, true]);
+assert.equal(searchStatus.textContent, '1 dari 2');
+assert.equal(searchEmpty.hidden, true);
+assert.equal(searchContext.searchQuery, 'José 001');
+assert.match(dashboard, /\.job-list-search-input \{[^}]*min-height:44px/);
+assert.match(dashboard, /@media \(max-width: 600px\) \{[\s\S]+?\.job-list-tools \{ flex-basis:100%; \}/);
 
 /** Caption kontrak SQ: klik status harus membedakan proses memuat, kosong, dan gagal. */
 const sqStatusList = dashboard.match(/async function showSQByStatus\(sqStatusId[\s\S]+?\n}\n\nfunction assistantJobRequestCard/)?.[0] || '';
@@ -35,11 +65,12 @@ assert.match(sqStatusList, /Gagal memuat daftar[\s\S]+?Coba lagi/);
 assert.match(dashboard, /function renderSQStatusList[\s\S]+?rows\.length === 0[\s\S]+?Tidak ada \$\{sqSt\.label}/);
 assert.match(dashboard, /function loadSQStatusList[\s\S]+?status: sqStatus\.dbId[\s\S]+?view: 'list'/);
 assert.doesNotMatch(init, /loadSQList\(\)/, 'Startup tidak boleh mengunduh seluruh detail SQ.');
-assert.match(dashboard, /const keyboardAction = `role="button" tabindex="0"[\s\S]+?event\.key==='Enter'[\s\S]+?event\.key===' '/);
+assert.match(dashboard, /const legendAction = \(label, action\) => `role="button" tabindex="0"[\s\S]+?event\.key==='Enter'[\s\S]+?event\.key===' '/);
 
 /** Caption kontrak ringkasan SQ: refresh lambat tidak boleh mengganti angka valid dengan nol palsu. */
 assert.match(dashboard, /previousSummaryValues[\s\S]+?_sqSummaryState[\s\S]+?pending: SQ_STATUSES\.map/);
-assert.match(dashboard, /const countText = hasKnownCount \? String\(count\) : \(isPending \? '&hellip;'/);
+assert.match(dashboard, /if \(!hasItems && !isPending && !hasError\) return;/);
+assert.match(dashboard, /const countText = hasItems \? String\(count\) : \(hasError \? '!' : '&hellip;'\)/);
 assert.match(dashboard, /if \(customerStats\)[\s\S]+?else summaryErrors\.push\('SQ_CUSTOMER_REQUEST'\)/);
 assert.match(dashboard, /API_CUSTOMER_REQUESTS\}\?stats=1`\)/, 'Badge Form Pelanggan aktif tidak boleh dipotong rentang histori.');
 
@@ -59,6 +90,7 @@ assert.match(jobsApi, /\$listView[\s\S]+?jd\.ukuran_items[\s\S]+?: 'jd\.\*'/);
 // Caption identitas: daftar ringkas tetap wajib membawa satu paket nama, HP, dan alamat untuk kirim/edit Nota.
 assert.match(jobsApi, /jd\.customer_name, jd\.customer_phone, jd\.customer_email, jd\.customer_address/);
 assert.match(jobsApi, /jd\.createdAt >= \? OR jd\.status != 'SELESAI'/);
+assert.match(jobsApi, /\$statusFilter === 'SELESAI'[\s\S]+?jd\.updatedAt DESC, jd\.id DESC/);
 assert.match(sqApi, /\$where\[\] = 'status = \?'/);
 assert.match(sqApi, /\$where\[\] = 'createdAt >= \?'/);
 assert.match(sqApi, /\$listView[\s\S]+?id, quote_number, customer_name[\s\S]+?: '\*'/);

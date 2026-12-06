@@ -128,12 +128,19 @@ function Install-BcmSumatraIfMissing {
     if ($LASTEXITCODE -ne 0) { throw "Instalasi SumatraPDF melalui winget gagal (exit $LASTEXITCODE)." }
 }
 
-# Caption autostart: shortcut VBS menjalankan watchdog tersembunyi dan panel
-# agent diminimalkan agar kontrol admin tersedia setelah login Windows.
+# Caption autostart: launcher dibuat di runtime lokal lalu disalin dan
+# diverifikasi di Startup agar agent selalu hidup setelah pengguna login.
 function Install-BcmStartup {
     param([string]$TargetRoot, [string[]]$PythonCommand)
-    $startup = [Environment]::GetFolderPath("Startup")
-    $launcher = Join-Path $startup "BCM Print Agent.vbs"
+    $startup = [Environment]::GetFolderPath([Environment+SpecialFolder]::Startup)
+    if ([string]::IsNullOrWhiteSpace($startup)) {
+        throw "Folder Startup Windows untuk pengguna ini tidak ditemukan."
+    }
+    if (-not (Test-Path -LiteralPath $startup -PathType Container)) {
+        New-Item -ItemType Directory -Path $startup -Force | Out-Null
+    }
+    $localLauncher = Join-Path $TargetRoot "BCM Print Agent.vbs"
+    $startupLauncher = Join-Path $startup "BCM Print Agent.vbs"
     $pythonExe = $PythonCommand[0]
     if ($pythonExe -match "(?i)python\.exe$") {
         $pythonw = Join-Path (Split-Path $pythonExe -Parent) "pythonw.exe"
@@ -151,7 +158,20 @@ agentCommand = Chr(34) & "$pythonExe" & Chr(34) & " $prefix" & Chr(34) & "$scrip
 shell.Run watchdogCommand, 0, False
 shell.Run agentCommand, 0, False
 "@
-    Set-Content -LiteralPath $launcher -Value $content -Encoding ASCII
+    [System.IO.File]::WriteAllText($localLauncher, $content, [System.Text.Encoding]::ASCII)
+    if (-not (Test-Path -LiteralPath $localLauncher -PathType Leaf)) {
+        throw "Launcher lokal BCM Print Agent gagal dibuat."
+    }
+    Copy-Item -LiteralPath $localLauncher -Destination $startupLauncher -Force
+    if (-not (Test-Path -LiteralPath $startupLauncher -PathType Leaf)) {
+        throw "BCM Print Agent.vbs gagal disalin ke folder Startup Windows."
+    }
+    $localHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $localLauncher).Hash
+    $startupHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $startupLauncher).Hash
+    if ($localHash -ne $startupHash) {
+        throw "Verifikasi BCM Print Agent.vbs di folder Startup Windows gagal."
+    }
+    return $startupLauncher
 }
 
 # Caption argumen proses: setiap path dikutip konsisten agar lokasi lokal dengan spasi tetap aman.
@@ -229,8 +249,8 @@ try {
     if ($Check) { exit 0 }
 
     Write-Host "[5/6] Memasang startup otomatis Windows..."
-    Install-BcmStartup -TargetRoot $runtimeRoot -PythonCommand $pythonCommand
-    Write-Host "      Startup otomatis siap." -ForegroundColor Green
+    $startupLauncher = Install-BcmStartup -TargetRoot $runtimeRoot -PythonCommand $pythonCommand
+    Write-Host "      Startup otomatis siap: $startupLauncher" -ForegroundColor Green
 
     Write-Host "[6/6] Menjalankan BCM Print Agent..."
     Start-Process -FilePath $pythonCommand[0] -ArgumentList (ConvertTo-BcmArgumentText -Arguments $watchdogArguments)

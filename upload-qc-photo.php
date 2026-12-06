@@ -55,6 +55,7 @@ function enqueuePendingWa(PDO $pdo, string $endpoint, array $payload, string $co
             "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
         );
         $stmt->execute([$endpoint, json_encode($payload), $context, $lastError ?: 'Menunggu sesi WA terhubung']);
+        if (!empty($payload['_job_wa_token'])) jobWaStageUndo($pdo)?->attachPending($payload['_job_wa_token'],(int)$pdo->lastInsertId());
         return true;
     } catch (Exception $e) {
         return false;
@@ -193,15 +194,27 @@ if ($isDelivery) {
 }
 
 // Update status → SIAP_JEMPUT + simpan foto_qc (DULU, baru kirim WA)
+$qcUndo = jobWaStageUndo($pdo);
+$qcStage = null;
+$trackQcWa = static fn(string $part,array $packet,bool $essential = true): array => $packet;
 try {
     // Caption: muatan parsial yang sudah lolos QC dipertahankan saat seluruh pesanan dinyatakan siap.
-    $pdo->prepare('UPDATE JobDetails SET status=\'SIAP_JEMPUT\', foto_qc=?, delivery_scheduled_date=?, updatedAt=NOW() WHERE id=?')
-        ->execute([$photoRelPath, $deliveryDate?->format('Y-m-d'), $jobId]);
     $actor = trim((string)($payload['name'] ?? $payload['username'] ?? 'system'));
-    $pdo->prepare(
+    if ($qcUndo) {
+        $qcStage = $qcUndo->open($jobId,'SIAP_JEMPUT');
+        $advanced = $qcUndo->enter($qcStage,$actor ?: 'system','Upload foto QC',
+            static fn() => $pdo->prepare('UPDATE JobDetails SET foto_qc=?,delivery_scheduled_date=? WHERE id=?')
+                ->execute([$photoRelPath,$deliveryDate?->format('Y-m-d'),$jobId]));
+        if (!$advanced) jsonErr('Status QC Nota sudah berubah.',409);
+        $trackQcWa = static fn(string $part,array $packet,bool $essential = true): array => $qcUndo->track($qcStage,$part,$packet,$essential);
+    } else {
+        $pdo->prepare('UPDATE JobDetails SET status=\'SIAP_JEMPUT\', foto_qc=?, delivery_scheduled_date=?, updatedAt=NOW() WHERE id=?')
+            ->execute([$photoRelPath, $deliveryDate?->format('Y-m-d'), $jobId]);
+        $pdo->prepare(
         "INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
          VALUES (?, 'QC', 'SIAP_JEMPUT', ?, 'Upload foto QC', NOW())"
-    )->execute([$jobId, $actor ?: 'system']);
+        )->execute([$jobId, $actor ?: 'system']);
+    }
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SIAP_JEMPUT']);
     enqueueJobIntegrationSync($pdo, $jobId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobId, 'status', [
@@ -209,8 +222,9 @@ try {
         'to_status' => 'SIAP_JEMPUT',
         'actor' => $actor ?: 'system',
         'note' => 'Upload foto QC',
+        'wa_stage_id' => $qcStage,
     ]);
-} catch (PDOException $e) {
+} catch (Throwable $e) {
     jsonErr('Foto tersimpan tapi status gagal diperbarui: ' . $e->getMessage(), 500);
 }
 
@@ -220,11 +234,11 @@ $waBuffered = false;
 $waSendError = '';
 if ($WA_GRP_PROD && $WA_API_KEY) {
     $photoUrl = 'http://127.0.0.1:3003' . $photoRelPath;
-    $r = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+    $r = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $trackQcWa('qc_grup',[
         'number'      => $WA_GRP_PROD,
         'mediaUrl'    => $photoUrl,
         'caption'     => $caption,
-    ], 'Foto QC ' . $job['order_number'], $preferredSession);
+    ]), 'Foto QC ' . $job['order_number'], $preferredSession);
     $waSent = (bool)($r['ok'] ?? false);
     $waBuffered = (bool)($r['buffered'] ?? false);
     $waSendError = (string)($r['error'] ?? '');
@@ -256,14 +270,14 @@ if ($job['customer_phone'] ?? '') {
         );
 
     if (($waBuffered || !$waSent || $isFallback) && $custPhone && $preferredSession) {
-        $autoNotifBuffered = enqueuePendingWa($pdo, '/send-media', [
+        $autoNotifBuffered = enqueuePendingWa($pdo, '/send-media', $trackQcWa('qc_pelanggan',[
             'number' => $custPhone,
             'mediaUrl' => 'http://127.0.0.1:3003' . $photoRelPath,
             'caption' => $customerCaption,
             '_preferred_session' => $preferredSession,
             '_strict_session' => true,
             '_ready_pickup_job_id' => $jobId,
-        ], 'Notif pelanggan ' . ($isDelivery ? 'siap diantar ' : 'siap jemput ') . $job['order_number'], $waSendError ?: 'WA sales belum siap');
+        ]), 'Notif pelanggan ' . ($isDelivery ? 'siap diantar ' : 'siap jemput ') . $job['order_number'], $waSendError ?: 'WA sales belum siap');
     }
 
     if ($isFallback) {
@@ -280,11 +294,11 @@ if ($job['customer_phone'] ?? '') {
                 . "Link foto: {$publicPhotoUrl}\n\n"
                 . "Silakan hubungkan kembali WA kamu di dashboard.";
 
-            $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+            $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $trackQcWa('qc_titipan',[
                 'number' => $salesPhoneNorm,
                 'mediaUrl' => 'http://127.0.0.1:3003' . $photoRelPath,
                 'caption' => $manualCaption,
-            ], 'Handoff QC customer manual ' . $job['order_number']);
+            ],false), 'Handoff QC customer manual ' . $job['order_number']);
             $manualNotifSent = ($handoff['ok'] ?? false) || ($handoff['buffered'] ?? false);
             $manualNotifBuffered = (bool)($handoff['buffered'] ?? false);
         }
@@ -293,14 +307,19 @@ if ($job['customer_phone'] ?? '') {
     // Jika belum masuk antrean, worker khusus memastikan foto QC tetap dikirim
     // walau kiriman grup gagal atau sales order belum memiliki pemetaan sesi WA.
     if (!$autoNotifBuffered && $custPhone) {
-        $customerSession = $preferredSession ?: ($usedSession ?: 'main');
-        $customerWorker = __DIR__ . '/wa-delayed-customer.php';
-        // Gunakan PHP CLI eksplisit; PHP_BINARY dari request web menunjuk php-fpm.
-        $customerCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($customerWorker)
-            . ' ' . (int)$jobId . ' ' . escapeshellarg($customerSession)
-            . ' > /dev/null 2>&1 &';
-        @exec($customerCommand);
-        $autoNotifSent = true;
+        // Caption: jalur tracked menunggu identitas sales yang sah, sama seperti foto antrean.
+        $customerSession = $preferredSession ?: ($qcUndo ? null : ($usedSession ?: 'main'));
+        if ($customerSession) {
+            $customerToken = $trackQcWa('qc_pelanggan',['number'=>$custPhone])['_job_wa_token'] ?? '';
+            $customerWorker = __DIR__ . '/wa-delayed-customer.php';
+            // PHP_BINARY pada request web menunjuk php-fpm.
+            $customerCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($customerWorker)
+                . ' ' . (int)$jobId . ' ' . escapeshellarg($customerSession)
+                . ' ' . escapeshellarg($customerToken)
+                . ' > /dev/null 2>&1 &';
+            @exec($customerCommand);
+            $autoNotifSent = true;
+        }
     }
 }
 
@@ -310,10 +329,14 @@ $notaAutoSkipped = !customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA);
 if (($job['customer_phone'] ?? '') && !$notaAutoSkipped) {
     $notaWorker = __DIR__ . '/tools/send-ready-pickup-nota.php';
     $notaLog = PHOTO_DIR . '/../nota-images/nota-worker.log';
+    $notaPhone = preg_replace('/\D/','',(string)$job['customer_phone']);
+    if (str_starts_with($notaPhone,'0')) $notaPhone = '62' . substr($notaPhone,1);
+    $notaToken = $notaPhone !== '' ? ($trackQcWa('qc_nota',['number'=>$notaPhone],false)['_job_wa_token'] ?? '') : '';
     // Worker harus memakai PHP CLI agar dapat berjalan mandiri setelah request selesai.
     $notaCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($notaWorker)
         // Argumen sesi dikosongkan agar worker mengikuti aturan pemilik WA dari handler nota.
         . ' ' . (int)$jobId . ' ' . escapeshellarg('') . ' 65'
+        . ' ' . escapeshellarg($notaToken)
         . ' >> ' . escapeshellarg($notaLog) . ' 2>&1 &';
     @exec($notaCommand);
     $notaAutoScheduled = true;
@@ -323,7 +346,7 @@ if ($WA_API_KEY && $WA_BOT_URL) {
     $extraNotif = shopSendWaToNotifyTargets($pdo, $jobId, $WA_BOT_URL, $WA_API_KEY, '/send-media', [
         'mediaUrl' => 'http://127.0.0.1:3003' . $photoRelPath,
         'caption' => $caption,
-    ], 'Notif tambahan siap jemput ' . $job['order_number'], $preferredSession);
+    ], 'Notif tambahan siap jemput ' . $job['order_number'], $preferredSession,$qcStage);
 }
 
 // Jika fallback → notif ke sales bahwa WA-nya offline
@@ -334,7 +357,12 @@ if ($isFallback && $salesPhone) {
         . "Foto QC sudah dikirim ke grup produksi via WA aktif.\n\n"
         . "👤 *{$job['customer_name']}*" . ($custPhone ? " ({$custPhone})" : '') . "\n🧾 *{$job['order_number']}*\n\n"
         . "Silakan hubungkan kembali WA kamu di dashboard.";
-    curlPost($WA_BOT_URL . '/send-message', ['api_key' => $WA_API_KEY, 'number' => $salesPhone, 'message' => $notifMsg]);
+    if ($qcUndo && !empty($salesPhoneNorm)) {
+        sendWaToGrup($WA_BOT_URL,$WA_API_KEY,'/send-message',$trackQcWa('qc_sales_offline',['number'=>$salesPhoneNorm,'message'=>$notifMsg],false),
+            'Peringatan sesi QC ' . $job['order_number'],'main');
+    } else {
+        curlPost($WA_BOT_URL . '/send-message', ['api_key' => $WA_API_KEY, 'number' => $salesPhone, 'message' => $notifMsg]);
+    }
 }
 
 $tiktokQueued = false;

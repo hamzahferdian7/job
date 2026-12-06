@@ -167,8 +167,10 @@ final class PrintQueueService
                 && in_array($status, ['SVG_TO_DXF', 'ANTRI_CUTTING', 'PROSES_CUTTING'], true);
         }
         if (in_array('job_finishing', $permissions, true)) {
-            return $documentType === 'checklist_qc'
+            $canPrintChecklist = $documentType === 'checklist_qc'
                 && in_array($status, ['FINISHING', 'QC', 'SIAP_JEMPUT', 'SELESAI'], true);
+            // Caption izin Nota: finishing baru menerima dokumen harga ketika job sudah Selesai.
+            return $canPrintChecklist || ($documentType === 'nota' && $status === 'SELESAI');
         }
         return false;
     }

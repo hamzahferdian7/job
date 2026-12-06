@@ -121,6 +121,7 @@ if ($method === 'GET') {
     echo json_encode([
         'pending' => $publicRows,
         'pendingCount' => count($publicRows),
+        'jobStageActivity' => jobWaStageUndo($pdo)?->publicRows(null,$isAdmin ? null : $actorName) ?? [],
         'waHealth' => [
             'sessions' => $sessions,
             'allReady' => $allReady,

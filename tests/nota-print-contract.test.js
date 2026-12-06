@@ -106,6 +106,7 @@ assert.match(desktop, /Cetak · Harga belum lengkap/);
 assert.match(desktop, /Kirim Nota · Harga belum lengkap/);
 assert.match(desktop, /if \(!ensureJobHasPrices\(j, 'mengirim Nota'\)\) return null;/);
 assert.match(desktop, /if \(!ensureJobHasPrices\(job, 'mencetak dokumen'\)\) return;/);
+assert.match(desktop, /role === 'job_finishing'[\s\S]+?job\?\.status === 'SELESAI'[\s\S]+?add\('nota'\)/);
 assert.match(sendNota, /NotaPriceGuard::missingPriceRows/);
 assert.match(sendNota, /Lengkapi harga sebelum mengirim Nota/);
 assert.match(readyTemplate, /NotaPriceGuard::missingPriceRows/);

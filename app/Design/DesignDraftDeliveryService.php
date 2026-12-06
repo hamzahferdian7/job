@@ -58,7 +58,8 @@ final class DesignDraftDeliveryService
             $stmt->execute([$jobId]);
             $job = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$job) throw new DesignWorkflowException('Nota tidak ditemukan.', 404);
-            if (($job['status'] ?? '') !== 'DP_MASUK') {
+            $undo = \jobWaStageUndo($this->pdo);
+            if (($job['status'] ?? '') !== 'DP_MASUK' && !($undo && $job['status'] === 'PROSES_DESAIN')) {
                 if (($job['status'] ?? '') === 'PROSES_DESAIN') {
                     return ['already_changed' => true, 'message' => 'Nota sudah berada di Proses Desain.'];
                 }
@@ -112,16 +113,19 @@ final class DesignDraftDeliveryService
 
             // Caption paket WA: rincian order menjadi caption media agar gambar
             // dan instruksi desain tiba sebagai satu chat yang dapat diteruskan.
+            $stageId = $undo?->open($jobId, 'PROSES_DESAIN', additional: true);
+            $mediaPayload = [
+                'number' => $group,
+                'mediaUrl' => $referenceMedia['media_url'],
+                'caption' => $message,
+                '_session_candidates' => $sessionCandidates,
+            ];
+            if ($undo) $mediaPayload = $undo->track($stageId, 'draft_grup', $mediaPayload);
             $mediaResult = ($this->sender)(
                 $botUrl,
                 $apiKey,
                 '/send-media',
-                [
-                    'number' => $group,
-                    'mediaUrl' => $referenceMedia['media_url'],
-                    'caption' => $message,
-                    '_session_candidates' => $sessionCandidates,
-                ],
+                $mediaPayload,
                 'Draft desain ' . (string)$job['order_number'],
                 $preferredSession
             );
@@ -136,23 +140,31 @@ final class DesignDraftDeliveryService
             $sent = !empty($mediaResult['ok']) ? $referenceTotal : 0;
             $buffered = !empty($mediaResult['buffered']) ? $referenceTotal : 0;
 
-            $update = $this->pdo->prepare(
-                "UPDATE JobDetails SET status='PROSES_DESAIN', updatedAt=NOW() WHERE id=? AND status='DP_MASUK'"
-            );
-            $update->execute([$jobId]);
-            if ($update->rowCount() !== 1) {
-                return ['already_changed' => true, 'message' => 'Status Nota sudah diproses request lain.'];
-            }
-
             $note = $trigger === 'payment_reconciliation'
                 ? 'DP terverifikasi; detail order dan referensi diterima grup desain atau buffer WA'
                 : 'Detail order dan referensi dikirim ke grup desain';
-            $history = $this->pdo->prepare(<<<'SQL'
+            if ($undo) {
+                $advanced = $undo->enter($stageId, trim($actor) ?: 'system', $note);
+            } else {
+                $update = $this->pdo->prepare(
+                    "UPDATE JobDetails SET status='PROSES_DESAIN', updatedAt=NOW() WHERE id=? AND status='DP_MASUK'"
+                );
+                $update->execute([$jobId]);
+                $advanced = $update->rowCount() === 1;
+                if ($advanced) {
+                    $history = $this->pdo->prepare(<<<'SQL'
 INSERT INTO JobOrderHistories
     (job_order_id, from_status, to_status, changed_by, note, createdAt)
 VALUES (?, 'DP_MASUK', 'PROSES_DESAIN', ?, ?, NOW())
 SQL);
-            $history->execute([$jobId, trim($actor) ?: 'system', $note]);
+                    $history->execute([$jobId, trim($actor) ?: 'system', $note]);
+                }
+            }
+            if (!$advanced) {
+                if ($undo && !$undo->isActive($stageId)) throw new DesignWorkflowException('Paket draft sudah dibatalkan atau tahap Nota berubah.',409);
+                return ['already_changed'=>true,'message'=>$undo
+                    ? 'Paket WA diproses pada tahap Proses Desain.' : 'Status Nota sudah diproses request lain.'];
+            }
             \notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'PROSES_DESAIN']);
             \enqueueJobIntegrationSync($this->pdo, $jobId, true, false);
             \shopNotifyWaGroupForJob($this->pdo, $jobId, 'status', [
@@ -160,6 +172,7 @@ SQL);
                 'to_status' => 'PROSES_DESAIN',
                 'actor' => trim($actor) ?: 'system',
                 'note' => $note,
+                'wa_stage_id' => $stageId,
             ]);
 
             return [

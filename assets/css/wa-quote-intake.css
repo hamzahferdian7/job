@@ -1,0 +1,41 @@
+/* Caption: hierarki mengikuti panel operasional BCM, dengan kisi yang menumpuk ketika ruang menyempit. */
+:root { --wa-intake-focus:#9bc8ff; }
+html.light { --wa-intake-focus:#174c89; }
+/* Jarak baris mengikuti status Nota, dengan area sentuh yang sama untuk kedua kelompok. */
+.legend-sq-group { --sq-legend-error:#f87171; }
+.legend-sq-group > .legend-item { min-width:0; }
+.legend-sq-group .legend-label { overflow-wrap:anywhere; white-space:normal; }
+html.light .legend-sq-group { --sq-legend-label:#166534; --sq-legend-error:#991b1b; }
+@media (pointer:coarse) {
+  #chartLegend .legend-item { min-height:44px; }
+}
+/* Legenda yang bertumpuk memakai baris lebih rapat agar status mudah dipindai di HP. */
+@media (max-width:900px) and (pointer:coarse) {
+  #chartLegend .legend-item { min-height:32px; }
+}
+.wa-intake-controls { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+.wa-intake .btn, #btnSaveSQ.wa-intake-action { min-height:44px; }
+.wa-intake .btn-ghost { border-color:#64748b; }
+.wa-intake .wa-intake-controls .btn-primary, #btnSaveSQ.wa-intake-action { color:#fff; background:#14549a; border:1px solid #5185b8; }
+.wa-intake .wa-intake-controls .btn-primary:hover, #btnSaveSQ.wa-intake-action:hover { background:#10447d; }
+.wa-intake .btn:focus-visible,
+#btnSaveSQ.wa-intake-action:focus-visible,
+#chartLegend [data-status="SQ_WA_INTAKE"]:focus-visible { outline:2px solid var(--wa-intake-focus); outline-offset:2px; }
+.wa-intake .job-list-header { align-items:center; gap:.5rem; flex-wrap:wrap; }
+.wa-intake-row { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.65rem 1rem; border-bottom:1px solid var(--bg3); }
+.wa-intake-row > div { min-width:0; }
+.wa-intake-row p, .wa-intake-review p { margin:.3rem 0 0; overflow-wrap:anywhere; }
+.wa-intake-review { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:1rem; padding:1rem; }
+.wa-intake-review h4, .wa-intake-review figure { margin:0; }
+.wa-intake-review ul { margin:.55rem 0; padding-left:1.25rem; }
+.wa-intake-review figure img { display:block; max-width:100%; max-height:20rem; object-fit:contain; border-radius:.5rem; }
+.wa-intake-review figcaption { margin-top:.4rem; }
+.wa-intake-chat { margin-top:.65rem; }
+.wa-intake-chat a { text-decoration:none; }
+.wa-intake-review .wa-intake-controls { grid-column:1 / -1; }
+/* Peringatan diletakkan langsung di atas ukuran dan harga yang perlu diperiksa. */
+.wa-intake-price-warning { margin:.45rem 0; padding:.5rem .625rem; color:var(--text); background:var(--bg3); border-inline-start:3px solid var(--yellow); font-size:.82rem; overflow-wrap:anywhere; }
+@media (max-width:42rem) {
+  .wa-intake-review { grid-template-columns:minmax(0, 1fr); padding:.75rem; }
+  .wa-intake-row { padding:.6rem .75rem; }
+}

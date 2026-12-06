@@ -12,6 +12,8 @@ assert.match(api, /earned_at >= \? AND earned_at < \?/);
 assert.match(api, /pending_commission/);
 assert.match(api, /pending_ids/);
 assert.match(api, /'caption' => 'Komisi Penjualan'/);
+assert.match(api, /if \(isset\(\$_GET\['paid_history'\]\)\)[\s\S]*?WHERE status = 'paid'/);
+assert.match(api, /COUNT\(\*\) AS paid_history_count,[\s\S]*?SUM\(commission_amount\) AS paid_history_amount/);
 
 // Caption idempotensi: status paid boleh diputar ulang, tetapi ID hilang atau cancelled wajib ditolak.
 assert.match(api, /SELECT id, status FROM Commissions WHERE id IN \(\$placeholders\) FOR UPDATE/);

@@ -9,8 +9,8 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/assets/css/sop-settings.css?v=20261012-r2">
 <!-- Caption: referensi Asisten memakai editor crop yang sama dengan form Nota. -->
-<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.0.0">
-<script src="/assets/js/image-cropper.js?v=1.0.0"></script>
+<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.1.0">
+<script src="/assets/js/image-cropper.js?v=1.1.0"></script>
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,7 +19,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#0f1117;--bg2:#1a1d27;--bg3:#252836;--bg4:#2e3245;
-  --text:#e8eaf0;--text2:#9ca3c0;--text3:#636880;
+  --text:#e8eaf0;--text2:#9ca3c0;--text3:#8b93ad;
   --accent:#8b5cf6;--accent2:#7c3aed;
   --green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--red-bg:#451a1a;--orange:#f97316;
   --commission-unpaid:#fbbf24;--commission-paid:#4ade80;
@@ -30,7 +30,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 /* ── Light mode ── */
 body.light{
   --bg:#f0f2f7;--bg2:#ffffff;--bg3:#e2e6ef;--bg4:#d0d6e8;
-  --text:#1a1d27;--text2:#4a5170;--text3:#8892b0;
+  --text:#1a1d27;--text2:#4a5170;--text3:#5f6988;
   --red-bg:#fee2e2;
   --commission-unpaid:#92400e;--commission-paid:#166534;
   --shadow:0 2px 12px rgba(0,0,0,.1);
@@ -54,8 +54,15 @@ body.light{
 .btn-theme{background:var(--bg3);border:1px solid var(--bg4);color:var(--text2);border-radius:6px;padding:5px 10px;font-size:.95rem;cursor:pointer;line-height:1;transition:background .2s}
 .btn-theme:hover{background:var(--bg4)}
 
-/* ── Main container ── */
-.main{padding:20px;max-width:900px;margin:0 auto}
+/* Caption ruang kerja: daftar memakai lebar utama, sedangkan rekap komisi mengisi panel keputusan di sisi kanan. */
+.main{padding:clamp(14px,2vw,28px);max-width:1680px;margin:0 auto}
+.assistant-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,370px);gap:clamp(16px,2vw,28px);align-items:start}
+.assistant-primary{min-width:0}
+.commission-sidebar{position:sticky;top:calc(54px + 20px);display:grid;gap:14px;min-width:0}
+.commission-panel{padding:16px;border:1px solid var(--surface-line,var(--bg3));border-radius:var(--radius);background:var(--bg2);box-shadow:var(--shadow)}
+.commission-panel-header{margin-bottom:12px}
+.commission-panel-title{font-size:.88rem;font-weight:800;color:var(--text)}
+.commission-panel-note{margin-top:3px;color:var(--text2);font-size:.75rem;line-height:1.45}
 .section-title{font-size:.78rem;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin:20px 0 10px}
 
 /* ── SQ Cards ── */
@@ -88,21 +95,31 @@ body.light .sq-card{border-left-color:var(--assistant-color-light)}
 .sq-assistant-name{color:var(--assistant-color)!important}
 body.light .sq-assistant-name{color:var(--assistant-color-light)!important}
 .sq-sales-missing{color:var(--text3);font-weight:500}
-/* Caption pencairan: teks status tetap menjadi sumber makna, warna hanya penguat visual. */
-.commission-status{display:inline-flex!important;align-items:center;gap:6px!important;padding:3px 8px;border:1px solid currentColor;border-radius:5px;font-size:.72rem;font-weight:700;line-height:1.25}
-.commission-status::before{content:'';width:7px;height:7px;border-radius:2px;background:currentColor;flex:0 0 auto}
+/* Caption pencairan: bentuk jam pasir dan centang membedakan status tanpa mengandalkan warna. */
+.commission-status{display:inline-flex!important;align-items:center;gap:6px!important;padding:4px 8px;border:1px solid currentColor;border-radius:5px;font-size:.72rem;font-weight:700;line-height:1.25}
+.commission-status-icon{width:1rem;height:1rem;flex:0 0 auto;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .commission-status-paid{color:var(--commission-paid)}
 .commission-status-unpaid{color:var(--commission-unpaid)}
 .commission-estimate{color:var(--text2);font-size:.75rem}
-.commission-summary{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.commission-summary-card{flex:1;min-width:140px;padding:10px 14px;border:1px solid currentColor;border-radius:8px;background:var(--bg2)}
+.commission-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.commission-summary-card{min-width:0;padding:10px 12px;border:1px solid currentColor;border-radius:8px;background:var(--bg2)}
 .commission-summary-card.unpaid{color:var(--commission-unpaid);background:color-mix(in srgb,var(--commission-unpaid) 10%,var(--bg2))}
 .commission-summary-card.paid{color:var(--commission-paid);background:color-mix(in srgb,var(--commission-paid) 10%,var(--bg2))}
-.commission-summary-label{font-size:.68rem;text-transform:uppercase;font-weight:700}
 .commission-summary-value{font-size:1.1rem;font-weight:800;margin-top:2px}
 .commission-summary-count{font-size:.68rem;color:var(--text2);margin-top:2px}
 .commission-summary-state{width:100%;padding:10px 12px;border:1px solid var(--bg3);border-radius:8px;color:var(--text2);font-size:.78rem}
 .commission-summary-state.error{border-color:var(--red);color:var(--red)}
+.commission-month-list{display:grid;gap:9px}
+.commission-month-row{--assistant-color:var(--accent);--assistant-color-light:var(--accent2);padding:11px 12px;border:1px solid var(--bg3);border-radius:8px;background:color-mix(in srgb,var(--bg2) 94%,var(--assistant-color) 6%)}
+.commission-month-row-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.commission-month-name{font-size:.8rem;font-weight:800;color:var(--assistant-color)}
+body.light .commission-month-name{color:var(--assistant-color-light)}
+.commission-month-note{margin-top:6px;color:var(--text2);font-size:.72rem;line-height:1.4}
+.commission-kerjo-note{margin-top:12px;padding-top:10px;border-top:1px solid var(--bg3);color:var(--text2);font-size:.72rem;line-height:1.45}
+/* Caption pintasan: link mengikuti lebar kartu dan status cair tetap punya warna sendiri. */
+.commission-kerjo-link:not([hidden]){display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;margin-top:10px;text-align:center;text-decoration:none;overflow-wrap:anywhere}
+.commission-kerjo-link.btn-ghost{color:var(--text);border-color:var(--text3)}
+.commission-kerjo-link:hover{background:var(--bg3)}
 
 /* ── Modal ── */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto}
@@ -173,21 +190,38 @@ body.light .toast.error{background:#fee2e2;color:#991b1b;border-color:#fecaca}
 
 /* ── Filter Bar ── */
 .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-.filter-bar select{background:var(--bg);border:1px solid var(--bg3);border-radius:6px;padding:6px 10px;color:var(--text);font-size:.8rem;outline:none}
+.filter-bar select{background:var(--bg);border:1px solid var(--surface-line,var(--bg3));border-radius:6px;padding:6px 10px;color:var(--text);font-size:.8rem;outline:none;min-height:44px}
 .filter-bar select:focus{border-color:var(--accent)}
-.fbtn{background:var(--bg3);border:none;color:var(--text2);padding:6px 12px;border-radius:6px;font-size:.78rem;cursor:pointer;font-weight:500;transition:all .2s}
+.fbtn{background:var(--bg3);border:1px solid var(--surface-line,var(--bg4));color:var(--text2);padding:8px 12px;border-radius:6px;font-size:.78rem;cursor:pointer;font-weight:500;min-height:44px;transition:all .2s}
 .fbtn:hover{background:var(--bg4);color:var(--text)}
-.fbtn.active{background:var(--accent);color:#fff}
+.fbtn.active{background:var(--accent2);color:#fff}
 .fbtn:disabled{cursor:not-allowed;opacity:.5}
+.fbtn[data-commission-filter]{display:inline-flex;align-items:center;justify-content:center;min-width:44px}
 /* ── Responsive ── */
-@media(max-width:600px){
+@media(max-width:1120px){
+  .assistant-workspace{grid-template-columns:1fr}
+  .commission-sidebar{position:static;order:-1;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .main{padding:12px}
+  .commission-sidebar{grid-template-columns:1fr}
+}
+@media(max-width:760px){
   .topbar{padding:0 12px;flex-wrap:wrap;height:auto;padding:8px 12px}
   .topbar-right{width:100%;gap:8px;flex-wrap:wrap}
   .topbar-right .btn,.topbar-right .btn-theme{min-height:44px}
+}
+@media(max-width:600px){
   .detail-grid{grid-template-columns:1fr}
   .modal-body{padding:14px}
   .items-tbl{font-size:.75rem}
 }
+
+.btn:focus-visible,.btn-theme:focus-visible,.fbtn:focus-visible,.filter-bar select:focus-visible{outline:3px solid var(--commission-unpaid);outline-offset:2px}
+.topbar .btn,.topbar .btn-theme{min-height:44px}
+.topbar .btn-theme{min-width:44px}
+.topbar .btn-ghost,.topbar .btn-theme{border-color:var(--surface-line,var(--bg4))}
+.modal-close{min-width:44px;min-height:44px}
 
 /* Caption akses SOP: tombol tutup dan tombol pembuka tetap terbaca serta mudah disentuh. */
 .sop-modal-close{min-width:44px;min-height:44px;border-radius:7px}
@@ -195,8 +229,8 @@ body.light .toast.error{background:#fee2e2;color:#991b1b;border-color:#fecaca}
 body.light .topbar .btn:focus-visible,body.light .topbar .btn-theme:focus-visible,body.light .sop-modal-close:focus-visible{outline-color:#1d4ed8}
 
 /* ── Visual polish: portal motion layer ── */
-:root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(139,92,246,.30);--laser-cyan:rgba(6,182,212,.24);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(139,92,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.055)}
-body.light{--surface-hi:rgba(255,255,255,.76);--surface-line:rgba(15,23,42,.10);--laser-blue:rgba(124,58,237,.15);--laser-cyan:rgba(14,116,144,.12);--laser-green:rgba(22,163,74,.10);--focus-ring:0 0 0 3px rgba(124,58,237,.16);--lift-shadow:0 14px 30px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.07)}
+:root{--surface-hi:rgba(255,255,255,.055);--surface-line:#636b83;--laser-blue:rgba(139,92,246,.30);--laser-cyan:rgba(6,182,212,.24);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(139,92,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.055)}
+body.light{--surface-hi:rgba(255,255,255,.76);--surface-line:#778198;--laser-blue:rgba(124,58,237,.15);--laser-cyan:rgba(14,116,144,.12);--laser-green:rgba(22,163,74,.10);--focus-ring:0 0 0 3px rgba(124,58,237,.16);--lift-shadow:0 14px 30px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.07)}
 body{position:relative;isolation:isolate;overflow-x:hidden;background:linear-gradient(135deg,rgba(139,92,246,.10) 0%,transparent 34%,rgba(20,184,166,.08) 68%,transparent 100%),linear-gradient(180deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 88%,#0ea5e9 12%) 100%)}
 body::before,body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0}
 body::before{background-image:linear-gradient(115deg,transparent 0 45%,rgba(139,92,246,.08) 49%,transparent 54%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:220% 220%,42px 42px,42px 42px;animation:assistantGridDrift 24s linear infinite;opacity:.58}
@@ -214,8 +248,8 @@ body.light::after{opacity:.24}
 .btn::after,.btn-theme::after,.fbtn::after{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 36%,rgba(255,255,255,.22) 50%,transparent 66%);transform:translateX(-130%);transition:transform .55s ease;pointer-events:none}
 .btn:hover,.btn-theme:hover,.fbtn:hover{opacity:1;transform:translateY(-1px);box-shadow:var(--focus-ring)}
 .btn:hover::after,.btn-theme:hover::after,.fbtn:hover::after{transform:translateX(130%)}
-.btn-primary{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
-.btn-success{background:linear-gradient(135deg,#16a34a,#14b8a6)}
+.btn-primary{background:linear-gradient(135deg,#7c3aed,#0e7490)}
+.btn-success{background:linear-gradient(135deg,#166534,#0f766e)}
 .sq-card,.ref-upload{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease}
 .sq-card{position:relative;overflow:hidden}
 .sq-card::before{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0 40%,rgba(255,255,255,.08) 50%,transparent 60%);transform:translateX(-130%);transition:transform .7s ease;pointer-events:none}
@@ -265,6 +299,12 @@ body.light .sq-card,body.light .sq-card:hover{border-left-color:var(--assistant-
 </head>
 <body>
 
+<!-- Satu sumber bentuk ikon untuk filter, ringkasan, dan detail komisi. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="commission-icon-unpaid" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M8 3c0 4 1 6 4 9-3 3-4 5-4 9M16 3c0 4-1 6-4 9 3 3 4 5 4 9"/></symbol>
+  <symbol id="commission-icon-paid" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+</svg>
+
 <!-- APP SCREEN -->
 <div id="appScreen" style="display:none">
   <div class="topbar">
@@ -276,7 +316,7 @@ body.light .sq-card,body.light .sq-card:hover{border-left-color:var(--assistant-
     </div>
     <div class="topbar-right">
       <div class="user-badge">Halo, <span id="userName">Pengguna</span></div>
-      <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema">☀️</button>
+      <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Ganti tema" aria-label="Ganti tema">☀️</button>
       <button class="btn btn-ghost btn-sm" onclick="showSop()">SOP</button>
       <button class="btn btn-ghost btn-sm" onclick="showProfile()">Profil</button>
       <button class="btn btn-ghost btn-sm" onclick="doLogout()" style="color:var(--red);border-color:rgba(239,68,68,.35)">Keluar</button>
@@ -284,22 +324,51 @@ body.light .sq-card,body.light .sq-card:hover{border-left-color:var(--assistant-
   </div>
 
   <div class="main">
-    <button class="btn btn-primary" onclick="openSQForm()" id="btnNewSQ" style="width:100%;margin-bottom:16px;padding:14px;font-size:1rem">+ Penawaran Baru</button>
-    <!-- Caption status: area ini selalu menjelaskan proses muat, kosong, atau gagal. -->
-    <div id="commSummary" class="commission-summary" aria-live="polite">
-      <div class="commission-summary-state">Memuat status pencairan komisi...</div>
+    <div class="assistant-workspace">
+      <main class="assistant-primary">
+        <button class="btn btn-primary" onclick="openSQForm()" id="btnNewSQ" style="width:100%;margin-bottom:16px;padding:14px;font-size:1rem">+ Penawaran Baru</button>
+        <div class="section-title" id="sqTitle">Daftar Penawaran Saya</div>
+        <div class="filter-bar" id="filterBar">
+          <select id="filterNama" onchange="applyFilters()" aria-label="Filter nama asisten"><option value="">Semua Asisten</option></select>
+          <button class="fbtn active" aria-pressed="true" onclick="setStatusFilter('all',this)">Semua</button>
+          <button class="fbtn" aria-pressed="false" onclick="setStatusFilter('recent',this)">Terbaru</button>
+          <button class="fbtn" aria-pressed="false" onclick="setStatusFilter('deal',this)">DEAL</button>
+          <button class="fbtn" aria-pressed="false" onclick="setStatusFilter('pending',this)">Belum Deal</button>
+          <button class="fbtn" data-commission-filter aria-pressed="false" aria-label="Komisi belum cair" title="Komisi belum cair" onclick="setStatusFilter('unpaid',this)" disabled>
+            <svg class="commission-status-icon" aria-hidden="true" focusable="false"><use href="#commission-icon-unpaid"/></svg>
+          </button>
+          <button class="fbtn" data-commission-filter aria-pressed="false" aria-label="Komisi sudah cair" title="Komisi sudah cair" onclick="setStatusFilter('paid',this)" disabled>
+            <svg class="commission-status-icon" aria-hidden="true" focusable="false"><use href="#commission-icon-paid"/></svg>
+          </button>
+        </div>
+        <div id="sqList"><div class="loading-text">Memuat penawaran...</div></div>
+      </main>
+      <!-- Caption keputusan: sisi kanan merangkum status pencairan dan periode yang akan dibaca Kerjo. -->
+      <aside class="commission-sidebar" aria-label="Ringkasan komisi">
+        <section class="commission-panel">
+          <div class="commission-panel-header">
+            <div class="commission-panel-title">Ringkasan Komisi</div>
+            <p class="commission-panel-note">Akumulasi seluruh Nota yang sudah memiliki catatan komisi.</p>
+          </div>
+          <div id="commSummary" class="commission-summary" aria-live="polite">
+            <div class="commission-summary-state">Memuat status pencairan komisi...</div>
+          </div>
+        </section>
+        <section class="commission-panel" aria-labelledby="closedCommissionTitle">
+          <div class="commission-panel-header">
+            <div class="commission-panel-title" id="closedCommissionTitle">Komisi Bulan Terakhir</div>
+            <p class="commission-panel-note">Periode terakhir yang sudah ditutup dan siap dibaca Kerjo.</p>
+          </div>
+          <div id="closedCommissionSummary" class="commission-month-list" aria-live="polite">
+            <div class="commission-summary-state">Memuat rekap bulanan...</div>
+          </div>
+          <p class="commission-kerjo-note">Kerjo mencatat status pencairan setelah payroll berhasil.</p>
+          <a id="commissionKerjoLink" class="btn btn-ghost commission-kerjo-link"
+            href="https://kerjo.barokahcncmadura.my.id/#komisi" onclick="openKerjoCommission(event)" hidden>Buka Komisi di Kerjo</a>
+          <p id="commissionKerjoStatus" class="commission-month-note" role="status" hidden></p>
+        </section>
+      </aside>
     </div>
-    <div class="section-title" id="sqTitle">Daftar Penawaran Saya</div>
-    <div class="filter-bar" id="filterBar">
-      <select id="filterNama" onchange="applyFilters()"><option value="">Semua Asisten</option></select>
-      <button class="fbtn active" onclick="setStatusFilter('all',this)">Semua</button>
-      <button class="fbtn" onclick="setStatusFilter('recent',this)">Terbaru</button>
-      <button class="fbtn" onclick="setStatusFilter('deal',this)">DEAL</button>
-      <button class="fbtn" onclick="setStatusFilter('pending',this)">Belum Deal</button>
-      <button class="fbtn" data-commission-filter onclick="setStatusFilter('unpaid',this)" disabled>Belum Cair</button>
-      <button class="fbtn" data-commission-filter onclick="setStatusFilter('paid',this)" disabled>Sudah Cair</button>
-    </div>
-    <div id="sqList"><div class="loading-text">Memuat penawaran...</div></div>
   </div>
 </div>
 
@@ -311,7 +380,7 @@ body.light .sq-card,body.light .sq-card:hover{border-left-color:var(--assistant-
 <!-- Caption aset: mesin total dan RAB dipisah agar bisa diuji serta dipakai ulang tanpa menyalin logika modal. -->
 <script src="/assets/js/assistant-quotation.js?v=20260930-extra-print"></script>
 <!-- Caption status: pemetaan sales dan label pencairan memakai modul murni yang dapat diuji. -->
-<script src="/assets/js/assistant-sales-status.js?v=20261112-sales-status"></script>
+<script src="/assets/js/assistant-sales-status.js?v=20261203-commission-summary"></script>
 <!-- Caption aset SOP: portal memakai sumber isi yang sama dengan Dashboard Admin. -->
 <script src="/assets/js/sop-settings.js?v=20261012-r2"></script>
 <script>
@@ -614,6 +683,10 @@ function showApp() {
   loadPriceDB();
   const name = currentUser?.name || currentUser?.username || 'Pengguna';
   document.getElementById('userName').textContent = isAdminMode ? '👑 ' + name : name;
+  // Caption akses: mode portal juga dipakai akun Job lain, jadi pintasan mengikuti izin job_admin.
+  const permissions = currentUser?.permissions;
+  document.getElementById('commissionKerjoLink').hidden =
+    !(isAdminMode && Array.isArray(permissions) && permissions.includes('job_admin'));
   // Admin mode: judul berbeda, tombol buat SQ hidden
   if (isAdminMode) {
     document.getElementById('sqTitle').textContent = 'Daftar Penawaran Asisten';
@@ -629,6 +702,50 @@ function showApp() {
   loadCommActual();
 }
 
+/** Caption pintasan: kode login baru diminta saat klik dan dikirim lewat POST, tanpa token Job di URL. */
+async function openKerjoCommission(event) {
+  event.preventDefault();
+  const link = event.currentTarget;
+  if (link.hidden || link.getAttribute('aria-busy') === 'true') return;
+  const status = document.getElementById('commissionKerjoStatus');
+  link.setAttribute('aria-busy', 'true');
+  status.hidden = false;
+  status.textContent = 'Membuka Komisi di Kerjo…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  const form = document.createElement('form');
+  try {
+    const response = await fetch('/japi/kerjo-commission-handoff.php', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    const grant = await response.json().catch(() => null);
+    if (!response.ok || !/^[a-f0-9]{64}$/.test(grant?.code || '')) {
+      throw new Error(grant?.error || 'Login Kerjo belum berhasil. Coba lagi.');
+    }
+    form.method = 'post';
+    form.action = new URL('/auth/job/commission', link.href).href;
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'code';
+    input.value = grant.code;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+    status.hidden = true;
+  } catch (error) {
+    status.textContent = error.name === 'AbortError'
+      ? 'Server Job belum merespons. Coba lagi sebentar.'
+      : error.message;
+  } finally {
+    clearTimeout(timeout);
+    form.remove();
+    link.removeAttribute('aria-busy');
+  }
+}
+
 /** Load commission configs untuk menampilkan estimasi komisi */
 async function loadCommConfigs() {
   try {
@@ -639,16 +756,24 @@ async function loadCommConfigs() {
 }
 
 /** Load data komisi aktual dari DB (tabel Commissions) */
-let _commActual = {}; // key: job_id → { amount, status }
+// Caption snapshot: setiap Nota menyimpan identitas, pemilik, nominal, dan tanggal komisi untuk satu kali render.
+let _commActual = {}; // key: job_id
 async function loadCommActual() {
   try {
-    const res = await apiFetch('/japi/commissions.php');
+    const commissionUrl = isAdminMode
+      ? '/japi/commissions.php?assistant_only=1'
+      : '/japi/commissions.php';
+    const res = await apiFetch(commissionUrl);
     if (res?.data) {
       _commActual = {};
       res.data.forEach(c => {
         _commActual[c.job_id] = {
+          id: Number(c.id) || 0,
+          jobId: Number(c.job_id) || 0,
+          userName: c.user_name || '',
           amount: parseFloat(c.commission_amount) || 0,
           status: c.status,
+          earnedAt: c.earned_at || '',
           paidAt: c.paid_at || '',
         };
       });
@@ -656,12 +781,12 @@ async function loadCommActual() {
     _commLoadState = 'ready';
     setCommissionFilterAvailability(true);
     if (sqListData.length) applyFilters();
-    else renderCommSummary();
+    else renderCommissionPanels();
   } catch(e) {
     _commActual = {};
     _commLoadState = 'error';
     setCommissionFilterAvailability(false);
-    renderCommSummary(e.message || 'Status pencairan tidak dapat dimuat');
+    renderCommissionPanels(e.message || 'Status pencairan tidak dapat dimuat');
   }
 }
 
@@ -848,9 +973,11 @@ function populateNameFilter(list) {
 /** Set filter status dan re-render */
 function setStatusFilter(f, btn) {
   _statusFilter = f;
-  // Toggle active class
-  document.querySelectorAll('.filter-bar .fbtn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.filter-bar .fbtn').forEach(button => {
+    const selected = button === btn;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   applyFilters();
 }
 
@@ -884,7 +1011,19 @@ function applyFilters() {
   }
 
   renderSQList(filtered);
-  renderCommSummary();
+  renderCommissionPanels();
+}
+
+/** Caption panel: ringkasan total dan bulan tertutup selalu dirender dari snapshot komisi yang sama. */
+function renderCommissionPanels(errorMessage = '') {
+  renderCommSummary(errorMessage);
+  renderClosedCommissionSummary(errorMessage);
+}
+
+/** Label ikon tetap tersedia untuk pembaca layar ketika teks status disembunyikan. */
+function commissionStatusIcon(stateKey) {
+  const label = stateKey === 'unpaid' ? 'Komisi belum cair' : 'Komisi sudah cair';
+  return `<svg class="commission-status-icon" role="img" aria-label="${label}" focusable="false"><use href="#commission-icon-${stateKey}"/></svg>`;
 }
 
 /** Render ringkasan komisi beserta kondisi kosong dan gagal yang dapat ditindaklanjuti. */
@@ -910,15 +1049,57 @@ function renderCommSummary(errorMessage = '') {
   }
   el.innerHTML = `
     <div class="commission-summary-card unpaid">
-      <div class="commission-summary-label">Belum Cair</div>
+      ${commissionStatusIcon('unpaid')}
       <div class="commission-summary-value">${formatRp(earned)}</div>
       <div class="commission-summary-count">${earnedCount} nota</div>
     </div>
     <div class="commission-summary-card paid">
-      <div class="commission-summary-label">Sudah Cair</div>
+      ${commissionStatusIcon('paid')}
       <div class="commission-summary-value">${formatRp(paid)}</div>
       <div class="commission-summary-count">${paidCount} nota</div>
     </div>`;
+}
+
+/** Render komisi bulan tertutup agar nominal yang akan masuk Kerjo terlihat per asisten. */
+function renderClosedCommissionSummary(errorMessage = '') {
+  const el = document.getElementById('closedCommissionSummary');
+  const title = document.getElementById('closedCommissionTitle');
+  if (!el) return;
+  const period = window.AssistantSalesStatus?.closedCommissionMonth(new Date());
+  if (title && period) title.textContent = `Komisi ${period.label}`;
+  if (_commLoadState === 'loading') {
+    el.innerHTML = '<div class="commission-summary-state">Memuat rekap bulanan...</div>';
+    return;
+  }
+  if (_commLoadState === 'error') {
+    el.innerHTML = `<div class="commission-summary-state error" role="alert">Rekap Kerjo gagal dimuat. Muat ulang halaman atau hubungi Admin. (${esc(errorMessage)})</div>`;
+    return;
+  }
+  const rows = period
+    ? (window.AssistantSalesStatus?.commissionMonthSummary(Object.values(_commActual), period.key) || [])
+    : [];
+  if (!rows.length) {
+    el.innerHTML = '<div class="commission-summary-state">Belum ada komisi pada bulan yang sudah ditutup.</div>';
+    return;
+  }
+  el.innerHTML = rows.map(row => {
+    const pending = row.pendingCount > 0;
+    const stateKey = pending ? 'unpaid' : 'paid';
+    const amount = pending ? row.pendingAmount : row.paidAmount;
+    const count = pending ? row.pendingCount : row.paidCount;
+    const note = pending ? `${count} nota siap diambil Kerjo` : `${count} nota`;
+    const paidNote = pending && row.paidCount > 0
+      ? ` · <span class="commission-status-paid">${commissionStatusIcon('paid')} ${row.paidCount} nota lain</span>`
+      : '';
+    const assistantTone = window.AssistantSalesStatus?.assistantToneClass(row.userName) || 'assistant-tone-unassigned';
+    return `<div class="commission-month-row ${assistantTone}">
+      <div class="commission-month-row-top">
+        <span class="commission-month-name">${esc(row.userName)}</span>
+        <span class="commission-status commission-status-${stateKey}">${commissionStatusIcon(stateKey)}${formatRp(amount)}</span>
+      </div>
+      <div class="commission-month-note">${esc(note)}${paidNote}</div>
+    </div>`;
+  }).join('');
 }
 
 /** Caption keyboard: kartu SQ membuka detail lewat Enter atau Space seperti saat diklik. */
@@ -935,11 +1116,11 @@ function commissionMetaHtml(sq, total, isDeal) {
   const state = window.AssistantSalesStatus?.commissionState(commission);
   if (state) {
     const paidDate = state.key === 'paid' && commission.paidAt ? ` pada ${fmtDate(commission.paidAt)}` : '';
-    return `<span class="commission-status commission-status-${state.key}" title="${esc(state.description + paidDate)}"><strong>${state.label}</strong><span aria-hidden="true">·</span>${formatRp(commission.amount)}</span>`;
+    return `<span id="sq-commission-${sq.id}" class="commission-status commission-status-${state.key}" title="${esc(state.description + paidDate)}">${commissionStatusIcon(state.key)}${formatRp(commission.amount)}</span>`;
   }
   if (isDeal && total > 0) {
     const estimate = calcCommEstimate(sq.assistant_name || sq.sales_name, total);
-    return estimate ? `<span class="commission-estimate" title="Komisi belum tercatat karena Nota belum lunas">Menunggu Lunas · Estimasi ${formatRp(estimate.amount)}</span>` : '';
+    return estimate ? `<span id="sq-commission-${sq.id}" class="commission-estimate" title="Komisi belum tercatat karena Nota belum lunas">Menunggu Lunas · Estimasi ${formatRp(estimate.amount)}</span>` : '';
   }
   return '';
 }
@@ -951,7 +1132,7 @@ function commissionDetailHtml(sq, total) {
   const state = window.AssistantSalesStatus?.commissionState(commission);
   if (state) {
     const paidDate = state.key === 'paid' && commission.paidAt ? ` · ${fmtDate(commission.paidAt)}` : '';
-    return `<div class="detail-item"><div class="dl">Komisi</div><div class="dv"><span class="commission-status commission-status-${state.key}"><strong>${state.label}</strong><span aria-hidden="true">·</span>${formatRp(commission.amount)}${esc(paidDate)}</span></div></div>`;
+    return `<div class="detail-item"><div class="dl">Komisi</div><div class="dv"><span class="commission-status commission-status-${state.key}">${commissionStatusIcon(state.key)}${formatRp(commission.amount)}${esc(paidDate)}</span></div></div>`;
   }
   if (sq.status === 'DEAL' && total > 0) {
     const estimate = calcCommEstimate(sq.assistant_name || sq.sales_name, total);
@@ -999,7 +1180,9 @@ function renderSQList(list) {
       ? `dibuat asisten ${assistantName || 'belum dicatat'} untuk sales ${targetSales}`
       : `dibuat asisten ${assistantName || 'belum dicatat'}, sales tujuan belum dicatat`;
 
-    html += `<div class="sq-card ${assistantTone}" role="button" tabindex="0" aria-label="Buka detail ${esc(sq.quote_number)}, ${esc(accessibleAssignment)}" onclick="openSQDetail(${sq.id})" onkeydown="openSQCardFromKey(event,${sq.id})">
+    const commissionMeta = commissionMetaHtml(sq, total, isDeal);
+    const commissionDescription = commissionMeta ? ` aria-describedby="sq-commission-${sq.id}"` : '';
+    html += `<div class="sq-card ${assistantTone}" role="button" tabindex="0" aria-label="Buka detail ${esc(sq.quote_number)}, ${esc(accessibleAssignment)}"${commissionDescription} onclick="openSQDetail(${sq.id})" onkeydown="openSQCardFromKey(event,${sq.id})">
       <div class="sq-card-top">
         <div>
           <div class="sq-num">${esc(sq.quote_number)}</div>
@@ -1013,7 +1196,7 @@ function renderSQList(list) {
         ${sq.material_type ? `<span>${esc(sq.material_type)}</span>` : ''}
         ${total > 0 ? `<span style="color:var(--yellow);font-weight:600">${formatRp(total)}</span>` : ''}
         ${request && request.status === 'PENDING' ? `<span style="color:#f59e0b;font-weight:700">Menunggu ACC ${esc(request.target_sales_name)}</span>` : ''}
-        ${commissionMetaHtml(sq, total, isDeal)}
+        ${commissionMeta}
       </div>
     </div>`;
   });

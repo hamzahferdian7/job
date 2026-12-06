@@ -58,6 +58,11 @@ if ($submissionId <= 0) productionJsonError('submissionId tidak valid', 422);
 try {
     $pdo = getDB(false);
     enforceInternetAccess($pdo, $user);
+    if (jobWaStageUndo($pdo)) {
+        $owner = $pdo->prepare('SELECT j.sales_name FROM DesignSubmissions s JOIN JobDetails j ON j.id=s.job_order_id WHERE s.id=?');
+        $owner->execute([$submissionId]);
+        if (!jobWaStageCanManage($user,(string)$owner->fetchColumn())) productionJsonError('Hanya admin atau sales pemilik Nota yang boleh mengirim ke produksi.',403);
+    }
     $config = is_file(SETTINGS_FILE)
         ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: [])
         : [];

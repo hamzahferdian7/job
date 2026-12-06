@@ -18,10 +18,10 @@ $japiBase = $baseUrl . '/japi';
 <title>Buat Nota – Barokah CNC</title>
 <link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.3.0">
 <!-- Caption: editor crop memakai komponen yang sama dengan Dashboard agar hasil referensi seragam. -->
-<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.0.0">
+<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.1.0">
 <script src="/assets/js/vector-design.js?v=2.34.5"></script>
 <script src="/assets/js/perspective-corrector.js?v=2.34.14"></script>
-<script src="/assets/js/image-cropper.js?v=1.0.0"></script>
+<script src="/assets/js/image-cropper.js?v=1.1.0"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0e17;color:#e2e2ef;min-height:100vh;padding-bottom:60px;font-size:15px}

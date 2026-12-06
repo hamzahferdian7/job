@@ -53,5 +53,54 @@
     return null;
   }
 
-  return { assistantToneClass, resolveTargetSalesName, resolveAssistantName, commissionState };
+  /** Caption periode: panel Kerjo selalu membuka bulan kalender terakhir yang sudah selesai. */
+  function closedCommissionMonth(now = new Date()) {
+    const current = now instanceof Date ? now : new Date(now);
+    if (Number.isNaN(current.getTime())) return null;
+    const period = new Date(current.getFullYear(), current.getMonth() - 1, 1);
+    return {
+      key: `${period.getFullYear()}-${String(period.getMonth() + 1).padStart(2, '0')}`,
+      label: period.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }),
+    };
+  }
+
+  /** Caption rekap: nominal cair dan belum cair dikelompokkan per asisten tanpa mengubah data sumber. */
+  function commissionMonthSummary(commissions = [], monthKey = '') {
+    const groups = new Map();
+    commissions.forEach(commission => {
+      const earnedAt = String(commission?.earnedAt || commission?.earned_at || '');
+      if (!monthKey || earnedAt.slice(0, 7) !== monthKey) return;
+      const userName = String(commission?.userName || commission?.user_name || '').trim() || 'Belum dicatat';
+      const status = String(commission?.status || '').toLowerCase();
+      if (status !== 'earned' && status !== 'paid') return;
+      if (!groups.has(userName)) {
+        groups.set(userName, {
+          userName,
+          pendingAmount: 0,
+          pendingCount: 0,
+          paidAmount: 0,
+          paidCount: 0,
+        });
+      }
+      const row = groups.get(userName);
+      const amount = Number(commission?.amount ?? commission?.commission_amount) || 0;
+      if (status === 'earned') {
+        row.pendingAmount += amount;
+        row.pendingCount += 1;
+      } else {
+        row.paidAmount += amount;
+        row.paidCount += 1;
+      }
+    });
+    return [...groups.values()].sort((left, right) => left.userName.localeCompare(right.userName, 'id-ID'));
+  }
+
+  return {
+    assistantToneClass,
+    resolveTargetSalesName,
+    resolveAssistantName,
+    commissionState,
+    closedCommissionMonth,
+    commissionMonthSummary,
+  };
 });

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sinkron calon penawaran WhatsApp BCM
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/job
+ExecStart=/usr/bin/php %h/job/tools/sync-wa-quote-intakes.php
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=60s

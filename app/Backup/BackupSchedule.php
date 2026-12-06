@@ -41,7 +41,7 @@ final class BcmBackupSchedule
                 'label' => 'Media',
                 'description' => 'Desain, bukti transfer, audio, dan voice note yang tersimpan di server.',
                 'default' => 'daily',
-                'allowed' => ['every_12h', 'daily', 'weekly'],
+                'allowed' => ['every_12h', 'daily', 'nightly', 'weekly'],
             ],
         ];
     }
@@ -54,6 +54,7 @@ final class BcmBackupSchedule
             'every_6h' => 'Setiap 6 jam',
             'every_12h' => 'Setiap 12 jam',
             'daily' => 'Setiap hari',
+            'nightly' => 'Setiap malam (mulai 22.10 WIB)',
             'weekly' => 'Setiap minggu',
         ];
     }
@@ -124,6 +125,10 @@ final class BcmBackupSchedule
         $latest = [];
         foreach ($patterns as $type => $pattern) {
             $files = glob(rtrim($backupRoot, '/') . $pattern) ?: [];
+            // Caption: media yang terputus sebelum checksum selesai tidak dihitung sebagai cadangan.
+            if ($type === 'media') {
+                $files = array_filter($files, static fn(string $file): bool => is_file($file . '.sha256'));
+            }
             $times = array_filter(array_map('filemtime', $files), static fn($time): bool => $time !== false);
             $latest[$type] = $times ? max($times) : null;
         }
@@ -137,10 +142,25 @@ final class BcmBackupSchedule
         $due = [];
         foreach (array_keys(self::definitions()) as $type) {
             $latest = isset($latestTimes[$type]) ? (int)$latestTimes[$type] : 0;
-            if ($latest <= 0 || ($now - $latest) >= self::intervalSeconds($normalized[$type])) {
+            $frequency = $normalized[$type];
+            $isDue = $frequency === 'nightly'
+                ? self::nightlyMediaDue($latest, $now)
+                : $latest <= 0 || ($now - $latest) >= self::intervalSeconds($frequency);
+            if ($isDue) {
                 $due[] = $type;
             }
         }
         return $due;
+    }
+
+    /** Caption: satu arsip per malam. Setelah tengah malam, percobaan ulang masih memakai slot tanggal sebelumnya. */
+    private static function nightlyMediaDue(int $latest, int $now): bool
+    {
+        $local = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Asia/Jakarta'));
+        $start = $local->setTime(22, 10);
+        if ($local < $local->setTime(6, 0)) {
+            $start = $start->modify('-1 day');
+        }
+        return $local >= $start && $latest < $start->getTimestamp();
     }
 }

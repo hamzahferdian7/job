@@ -16,6 +16,7 @@ require_once dirname(__DIR__) . '/Design/CustomerDesignApproval.php';
 require_once dirname(__DIR__) . '/Design/DesignWorkflowRepository.php';
 require_once dirname(__DIR__) . '/Design/DesignDraftDeliveryService.php';
 require_once dirname(__DIR__) . '/Design/ProductionDeliveryService.php';
+require_once __DIR__ . '/MitraDepositRepository.php';
 
 /**
  * Caption bisnis: mutasi bank dan bukti WA dipertemukan atomik tanpa membuat
@@ -23,11 +24,14 @@ require_once dirname(__DIR__) . '/Design/ProductionDeliveryService.php';
  */
 final class PaymentReconciliationService
 {
-    private const SCHEMA_VERSION = '9';
+    private const SCHEMA_VERSION = '10';
     private const SCHEMA_SETTING_KEY = 'payment_reconciliation_schema_version';
+    private const ALLOCATION_REVIEW_NOTE = 'Nominal melebihi sisa tagihan. Periksa apakah transfer mencakup nota lain.';
+    private const MITRA_PROOF_CONFLICT_NOTE = 'Rekening pengirim terverifikasi sebagai Mitra, sementara bukti pelanggan juga cocok. Periksa tujuan transfer.';
     private bool $schemaReady = false;
     private readonly BrimoListenerRepository $listeners;
     private readonly DesignWorkflowRepository $designWorkflow;
+    private readonly MitraDepositRepository $mitraDeposits;
     private const ACTIVE_JOB_STATUSES = [
         'DP_MASUK',
         'PROSES_DESAIN',
@@ -45,6 +49,7 @@ final class PaymentReconciliationService
     {
         $this->listeners = new BrimoListenerRepository($pdo);
         $this->designWorkflow = new DesignWorkflowRepository($pdo);
+        $this->mitraDeposits = new MitraDepositRepository($pdo);
     }
 
     /** Caption token: konfigurasi kosong ditolak agar webhook tidak pernah terbuka tanpa sengaja. */
@@ -116,9 +121,17 @@ final class PaymentReconciliationService
         }
         try {
             $versionStatement->execute([self::SCHEMA_SETTING_KEY]);
-            if ((string)($versionStatement->fetchColumn() ?: '') === self::SCHEMA_VERSION) {
+            $currentVersion = (string)($versionStatement->fetchColumn() ?: '');
+            if ($currentVersion === self::SCHEMA_VERSION) {
                 $this->listeners->assumeSchemaReady();
                 $this->schemaReady = true;
+                return;
+            }
+            $this->mitraDeposits->ensureSchema();
+            // Caption: versi 9 tinggal menambah tautan deposit, tanpa menjalankan ulang backfill pembayaran lama.
+            if ($currentVersion === '9') {
+                $this->writeSchemaVersion();
+                $this->listeners->assumeSchemaReady();
                 return;
             }
             $this->listeners->ensureSchema();
@@ -241,16 +254,21 @@ SQL);
         if (!in_array('uq_payments_proof_inbox', $paymentIndexes, true)) {
             $this->pdo->exec('CREATE UNIQUE INDEX uq_payments_proof_inbox ON Payments (proof_inbox_id)');
         }
-            $schemaVersion = $this->pdo->prepare(<<<'SQL'
+            $this->writeSchemaVersion();
+        } finally {
+            $this->pdo->query("SELECT RELEASE_LOCK('dashboard-bcm-payment-schema')");
+        }
+    }
+
+    private function writeSchemaVersion(): void
+    {
+        $schemaVersion = $this->pdo->prepare(<<<'SQL'
 INSERT INTO Settings (`key`, value, createdAt, updatedAt)
 VALUES (?, ?, NOW(), NOW())
 ON DUPLICATE KEY UPDATE value=VALUES(value), updatedAt=NOW()
 SQL);
-            $schemaVersion->execute([self::SCHEMA_SETTING_KEY, self::SCHEMA_VERSION]);
-            $this->schemaReady = true;
-        } finally {
-            $this->pdo->query("SELECT RELEASE_LOCK('dashboard-bcm-payment-schema')");
-        }
+        $schemaVersion->execute([self::SCHEMA_SETTING_KEY, self::SCHEMA_VERSION]);
+        $this->schemaReady = true;
     }
 
     /** Caption BRImo: teks mentah selalu diarsipkan; hanya hasil kredit yang pasti masuk mesin pencocokan. */
@@ -292,6 +310,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 SQL);
             $isCredit = ($parsed['is_credit'] ?? false) === true;
             $softDeleted = ($parsed['soft_delete'] ?? false) === true;
+            $transactionAt = $isCredit
+                ? BrimoNotificationParser::creditClock($input['raw_text'], $input['timestamp'])
+                : $input['timestamp'];
             $stmt->execute([
                 $input['source'],
                 (int)$listener['id'],
@@ -303,7 +324,7 @@ SQL);
                 $fingerprint,
                 $parsed['amount'],
                 $parsed['transaction_type'],
-                $input['timestamp'],
+                $transactionAt,
                 $input['raw_text'],
                 $parsed['parse_method'],
                 $parsed['parse_confidence'],
@@ -332,6 +353,7 @@ SQL);
     /** Caption whitelist: nomor tanpa penawaran/job aktif berhenti sebelum file disimpan atau OCR dipanggil. */
     public function receiveWhatsapp(array $input, ?array $uploadedFile = null): array
     {
+        if (!empty($input['is_group'])) return ['accepted' => false, 'status' => 'IGNORED', 'reason' => 'Pesan grup diabaikan.'];
         $this->ensureSchema();
         if (($input['direction'] ?? '') !== 'in') {
             return ['accepted' => false, 'status' => 'IGNORED', 'reason' => 'Pesan keluar tidak diproses.'];
@@ -443,7 +465,8 @@ SQL);
                 $mediaHash,
                 $transferReference ?: null,
                 $amount,
-                true
+                true,
+                $ocrTransactionAt ?: null
             );
             if ($duplicate) {
                 $this->registerProofDelivery($duplicate, $input, $preFingerprint);
@@ -511,6 +534,7 @@ SQL);
     /** Caption preflight: gateway dapat memeriksa whitelist sebelum mengirim salinan gambar dan memicu OCR. */
     public function whatsappEligibility(array $input): array
     {
+        if (!empty($input['is_group'])) return ['eligible' => false, 'reason' => 'Pesan grup diabaikan.', 'target_count' => 0];
         $this->ensureSchema();
         if (($input['direction'] ?? '') !== 'in') {
             return ['eligible' => false, 'reason' => 'Pesan keluar tidak diproses.', 'target_count' => 0];
@@ -683,7 +707,19 @@ SQL);
                 return ['matched' => false, 'ambiguous' => true];
             }
 
+            // Caption: sekalipun bukti WA masuk lebih dulu, rekening sumber Mitra harus diperiksa sebelum mengisi ledger pelanggan.
+            if ($this->mitraDeposits->verifiedSender($banks[0]) !== null) {
+                $this->holdProofsForMitraReview([$proofId]);
+                $this->markBanksAmbiguous([(int)$banks[0]['id']], self::MITRA_PROOF_CONFLICT_NOTE);
+                $this->pdo->commit();
+                return ['matched' => false, 'ambiguous' => true];
+            }
+
             $result = $this->finalizeMatch($banks[0], $proof);
+            if (!empty($result['review_required'])) {
+                $this->pdo->commit();
+                return ['matched' => false, 'ambiguous' => true];
+            }
             $notifyJobId = (int)$result['job_id'];
             $this->pdo->commit();
         } catch (Throwable $error) {
@@ -719,6 +755,14 @@ SQL);
                 return ['matched' => false];
             }
 
+            // Caption: satu mutasi BRImo masuk satu ledger, dengan pemeriksaan rekening Mitra di dalam lock yang sama.
+            $sender = $this->mitraDeposits->verifiedSender($bank);
+            if ($sender !== null) {
+                $result = $this->reconcileVerifiedMitra($bank, $sender);
+                $this->pdo->commit();
+                return $result;
+            }
+
             $proofs = $this->candidateProofs($bank, true);
             $proofs = array_values(array_filter($proofs, fn(array $proof): bool => $this->targetStillEligible($proof)));
             if (!$proofs) {
@@ -734,6 +778,10 @@ SQL);
             }
 
             $result = $this->finalizeMatch($bank, $proofs[0]);
+            if (!empty($result['review_required'])) {
+                $this->pdo->commit();
+                return ['matched' => false, 'ambiguous' => true];
+            }
             $notifyJobId = (int)$result['job_id'];
             $this->pdo->commit();
         } catch (Throwable $error) {
@@ -805,6 +853,7 @@ SQL)->fetch(PDO::FETCH_ASSOC) ?: [];
 
         $transactions = $this->pdo->query(<<<SQL
 SELECT bt.*, j.order_number, j.customer_name, j.status AS job_status,
+       md.mitra_name, md.mitra_payment_id,
        bl.sales_name AS listener_sales_name,
        p.id AS payment_id, p.proof_url, p.created_at AS payment_created_at,
        CASE WHEN p.id IS NULL THEN NULL ELSE (
@@ -813,6 +862,7 @@ SELECT bt.*, j.order_number, j.customer_name, j.status AS job_status,
        ) END AS payment_sequence
 FROM BankTransactions bt
 LEFT JOIN BrimoListeners bl ON bl.id=bt.listener_id
+LEFT JOIN BrimoMitraDeposits md ON md.bank_transaction_id=bt.id
 LEFT JOIN JobDetails j ON j.id=bt.matched_job_id
 LEFT JOIN Payments p ON p.id=bt.matched_payment_id
 {$where}
@@ -900,6 +950,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             'proofs' => $proofs,
             'ledger' => $ledger,
             'listeners' => $this->listeners->list($salesScope),
+            'mitra_partners' => $salesScope === null ? $this->mitraDeposits->activePartners() : [],
             'match_window_minutes' => PAYMENT_MATCH_WINDOW_MINUTES,
             'generated_at' => date('Y-m-d H:i:s'),
         ];
@@ -960,7 +1011,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /** Caption pilihan bank: admin mengesahkan job dari mutasi kredit lalu server mengikat bukti yang tepat secara atomik. */
-    public function assignBankTarget(int $bankId, int $proofId, string $targetType, int $targetId): array
+    public function assignBankTarget(int $bankId, int $proofId, string $targetType, int $targetId, bool $confirmOverpayment = false): array
     {
         $this->ensureSchema();
         if ($bankId <= 0 || $proofId <= 0 || $targetId <= 0 || !in_array($targetType, ['JOB', 'QUOTE'], true)) {
@@ -1051,7 +1102,7 @@ SQL);
             $proof['status'] = 'WAITING_BANK';
             $bank['status'] = 'UNMATCHED';
 
-            $result = $this->finalizeMatch($bank, $proof);
+            $result = $this->finalizeMatch($bank, $proof, $confirmOverpayment, true);
             $notifyJobId = (int)$result['job_id'];
             $this->pdo->commit();
         } catch (Throwable $error) {
@@ -1067,6 +1118,107 @@ SQL);
         $row['payment_position'] = $result['payment_position'] ?? null;
         $row['design_dispatch'] = $designDispatch;
         return $row;
+    }
+
+    /** Caption deposit Mitra: lock yang sama dengan pembayaran Nota menjamin satu tujuan untuk tiap mutasi. */
+    public function assignMitraDeposit(int $bankId, int $partnerId, string $actor): array
+    {
+        if ($bankId <= 0 || $partnerId <= 0 || trim($actor) === '') {
+            throw new PaymentReconciliationException('Pilihan mutasi atau akun Mitra tidak valid.', 422);
+        }
+        $this->ensureSchema();
+        $this->acquireLock();
+        try {
+            $this->pdo->beginTransaction();
+            $stmt = $this->pdo->prepare('SELECT * FROM BankTransactions WHERE id=? FOR UPDATE');
+            $stmt->execute([$bankId]);
+            $bank = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$bank || $bank['source'] !== 'brimo' || $bank['transaction_type'] !== 'CR' || !$bank['listener_id']
+                || (float)$bank['amount'] <= 0 || !in_array($bank['status'], ['UNMATCHED', 'AMBIGUOUS'], true)
+                || $bank['matched_payment_id'] || $bank['matched_job_id']) {
+                throw new PaymentReconciliationException('Mutasi BRImo tidak tersedia untuk deposit Mitra.', 409);
+            }
+            if ($this->mitraConflictingProofIds($bank)) {
+                throw new PaymentReconciliationException('Ada bukti pelanggan yang cocok. Periksa antrean bukti sebelum mencatat deposit.', 409);
+            }
+
+            $deposit = $this->recordMitraDeposit($bank, $partnerId, $actor, 'Deposit Mitra disahkan admin dari mutasi BRImo.');
+            $this->pdo->commit();
+            return ['id' => $bankId, 'status' => 'MATCHED'] + $deposit;
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $error;
+        } finally {
+            $this->releaseLock();
+        }
+    }
+
+    /** Caption: bukti pelanggan, nama yang berbeda, atau riwayat deposit serupa membutuhkan keputusan admin. */
+    private function reconcileVerifiedMitra(array $bank, array $sender): array
+    {
+        $bankId = (int)$bank['id'];
+        $proofIds = $this->mitraConflictingProofIds($bank);
+        if ($proofIds) {
+            $this->holdProofsForMitraReview($proofIds);
+            $this->markBanksAmbiguous([$bankId], self::MITRA_PROOF_CONFLICT_NOTE);
+            return ['matched' => false, 'ambiguous' => true];
+        }
+        if ($sender['holder_conflict']) {
+            $this->markBanksAmbiguous([$bankId], 'Nama pengirim BRImo berbeda dari nama pada rekening Mitra terverifikasi.');
+            return ['matched' => false, 'ambiguous' => true];
+        }
+
+        $note = 'Deposit Mitra otomatis dari rekening pengirim BRImo •••• ' . $sender['last4']
+            . ' (verifikasi #' . (int)$sender['id'] . ').';
+        try {
+            $deposit = $this->recordMitraDeposit($bank, (int)$sender['user_id'], 'Otomatis BRImo', $note);
+            return ['matched' => true] + $deposit;
+        } catch (PaymentReconciliationException $error) {
+            if ($error->httpStatus !== 409) throw $error;
+            $this->markBanksAmbiguous([$bankId], $error->getMessage());
+            return ['matched' => false, 'ambiguous' => true];
+        }
+    }
+
+    /** Caption: admin dan pencocokan otomatis memeriksa seluruh antrean berpotensi cocok dari waktu dan nominal bank. */
+    private function mitraConflictingProofIds(array $bank): array
+    {
+        $window = (int)PAYMENT_MATCH_WINDOW_MINUTES;
+        $stmt = $this->pdo->prepare(<<<SQL
+SELECT id FROM PaymentProofInbox
+WHERE status IN ('WAITING_BANK','AMBIGUOUS') AND duplicate_of_proof_id IS NULL
+  AND ocr_amount=? AND (target_sales_key=? OR target_sales_key IS NULL)
+  AND match_at BETWEEN DATE_SUB(?, INTERVAL {$window} MINUTE) AND DATE_ADD(?, INTERVAL {$window} MINUTE)
+FOR UPDATE
+SQL);
+        $stmt->execute([$bank['amount'], $bank['listener_sales_key'], $bank['transaction_at'], $bank['transaction_at']]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Caption: lepaskan pilihan otomatis agar admin bisa menilai ulang dari snapshot kandidat yang sudah disimpan. */
+    private function holdProofsForMitraReview(array $ids): void
+    {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->pdo->prepare(<<<SQL
+UPDATE PaymentProofInbox
+SET target_type=NULL, target_id=NULL, source_quote_id=NULL,
+    status='AMBIGUOUS', match_note=?, updated_at=NOW()
+WHERE id IN ({$placeholders}) AND status IN ('WAITING_BANK','AMBIGUOUS')
+SQL);
+        $stmt->execute([self::MITRA_PROOF_CONFLICT_NOTE, ...$ids]);
+    }
+
+    /** Caption: ledger Mitra dan status bank berubah bersama, baik dengan persetujuan admin maupun rekening terverifikasi. */
+    private function recordMitraDeposit(array $bank, int $partnerId, string $actor, string $note): array
+    {
+        $deposit = $this->mitraDeposits->record($bank, $partnerId, $actor);
+        $stmt = $this->pdo->prepare(<<<'SQL'
+UPDATE BankTransactions SET status='MATCHED', matched_at=NOW(), match_note=?
+WHERE id=? AND status IN ('UNMATCHED','AMBIGUOUS')
+SQL);
+        $stmt->execute([$note, $bank['id']]);
+        if ($stmt->rowCount() !== 1) throw new RuntimeException('Status mutasi berubah saat mencatat deposit.');
+        return $deposit;
     }
 
     /** Caption pemulihan Trash: setor tunai dikembalikan sebagai arsip diabaikan, bukan kandidat pembayaran pelanggan. */
@@ -1297,13 +1449,16 @@ SQL);
 SELECT * FROM PaymentProofInbox
 WHERE sender_phone=? AND status='AMBIGUOUS' AND target_id IS NULL
   AND candidate_snapshot_json IS NOT NULL
+  AND COALESCE(match_note,'') NOT IN (?,?)
   AND received_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
   {$proofConstraint}
 ORDER BY received_at DESC, id DESC
 LIMIT 1
 FOR UPDATE
 SQL);
-            $stmt->execute($expectedProofId !== null ? [$phone, $expectedProofId] : [$phone]);
+            $parameters = [$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE];
+            if ($expectedProofId !== null) $parameters[] = $expectedProofId;
+            $stmt->execute($parameters);
             $proof = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$proof) {
                 $this->pdo->commit();
@@ -1386,6 +1541,14 @@ SQL);
             return $row;
         }
 
+        if (($row['match_note'] ?? '') === self::ALLOCATION_REVIEW_NOTE) {
+            $row['reply_text'] = 'Nominal transfer melebihi sisa tagihan. Admin akan memeriksa alokasinya.';
+            return $row;
+        }
+        if (($row['match_note'] ?? '') === self::MITRA_PROOF_CONFLICT_NOTE) {
+            $row['reply_text'] = 'Admin akan memeriksa tujuan transfer ini.';
+            return $row;
+        }
         $row['reply_text'] = ($row['status'] ?? '') === 'AMBIGUOUS'
             ? PaymentAmbiguity::waitingReply((float)$proof['ocr_amount'], $selected)
                 . "\nMutasi BRImo ganda ditemukan dan perlu diperiksa admin."
@@ -1407,7 +1570,8 @@ SQL);
     /** Caption balasan ambigu: retry provider mengulang daftar yang sama tanpa OCR atau row baru. */
     private function withAmbiguityReply(array $proof, bool $invalidChoice = false): array
     {
-        if (($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id'])) return $proof;
+        if (($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id'])
+            || in_array($proof['match_note'] ?? '', [self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE], true)) return $proof;
         $candidates = json_decode((string)($proof['candidate_snapshot_json'] ?? ''), true);
         if (!is_array($candidates)) $candidates = [];
         $proof['reply_text'] = PaymentAmbiguity::prompt(
@@ -1442,11 +1606,12 @@ SQL);
 SELECT * FROM PaymentProofInbox
 WHERE sender_phone=? AND status='AMBIGUOUS' AND target_id IS NULL
   AND candidate_snapshot_json IS NOT NULL
+  AND COALESCE(match_note,'') NOT IN (?,?)
   AND received_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
 ORDER BY received_at DESC, id DESC
 LIMIT 1
 SQL);
-        $stmt->execute([$phone]);
+        $stmt->execute([$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
@@ -1465,12 +1630,26 @@ SQL);
     }
 
     /** Caption finalisasi: payment, mutasi, bukti, ringkasan job, dan outbox disahkan dalam transaksi yang sama. */
-    private function finalizeMatch(array $bank, array $proof): array
+    private function finalizeMatch(array $bank, array $proof, bool $confirmOverpayment = false, bool $adminSelection = false): array
     {
         $bankSalesKey = trim((string)($bank['listener_sales_key'] ?? ''));
         $proofSalesKey = trim((string)($proof['target_sales_key'] ?? ''));
         if ($bankSalesKey === '' || $proofSalesKey === '' || !hash_equals($bankSalesKey, $proofSalesKey)) {
             throw new RuntimeException('Rekening BRImo tidak sama dengan pemilik sales pada Nota.');
+        }
+        if (!$this->targetStillEligible($proof)) {
+            throw new PaymentReconciliationException('Target pembayaran berubah. Muat ulang daftar dan periksa kembali.', 409);
+        }
+        // Caption: pemilihan target tunggal tidak membuktikan bahwa seluruh transfer ditujukan untuk tagihannya.
+        if (round((float)$bank['amount'], 2) > round((float)$proof['current_remaining_amount'], 2) && !$confirmOverpayment) {
+            $note = self::ALLOCATION_REVIEW_NOTE;
+            if ($adminSelection) throw new PaymentReconciliationException($note, 409);
+            $this->pdo->prepare(
+                "UPDATE PaymentProofInbox SET target_type=NULL, target_id=NULL, source_quote_id=NULL, "
+                . "status='AMBIGUOUS', match_note=?, updated_at=NOW() WHERE id=? AND status='WAITING_BANK'"
+            )->execute([$note, (int)$proof['id']]);
+            $this->markBanksAmbiguous([(int)$bank['id']], $note);
+            return ['review_required' => true];
         }
         $jobId = 0;
         $autoDesignEventKey = '';
@@ -1507,6 +1686,8 @@ SQL);
         }
 
         $proofUrl = trim((string)($proof['attachment_url'] ?? '')) ?: null;
+        $matchDescription = ($adminSelection ? 'Disahkan admin dari mutasi BRImo #' : 'Cocok otomatis dengan mutasi BRImo #')
+            . (int)$bank['id'];
         $allocation = recordPaymentWithAllocation(
             $this->pdo,
             $jobId,
@@ -1514,7 +1695,7 @@ SQL);
             'transfer',
             $proofUrl,
             'Rekonsiliasi BRImo',
-            'Cocok otomatis dengan mutasi BRImo #' . (int)$bank['id'],
+            $matchDescription,
             false,
             false
         );
@@ -1751,7 +1932,7 @@ SQL)->execute([$jobId]);
     {
         if (($proof['target_type'] ?? '') === 'QUOTE') {
             $stmt = $this->pdo->prepare(
-                'SELECT status, converted_jo_id, sales_name, assist_for_sales FROM SalesQuotations WHERE id=? LIMIT 1 FOR UPDATE'
+                'SELECT status, converted_jo_id, sales_name, assist_for_sales, total_price, diskon FROM SalesQuotations WHERE id=? LIMIT 1 FOR UPDATE'
             );
             $stmt->execute([(int)$proof['target_id']]);
             $quote = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1759,23 +1940,28 @@ SQL)->execute([$jobId]);
             $salesName = trim((string)($quote['assist_for_sales'] ?? ''))
                 ?: trim((string)($quote['sales_name'] ?? ''));
             if (!hash_equals((string)($proof['target_sales_key'] ?? ''), \salesIdentityKey($salesName))) return false;
-            if (($quote['status'] ?? '') === 'PENAWARAN') return true;
+            if (($quote['status'] ?? '') === 'PENAWARAN') {
+                $proof['current_remaining_amount'] = max(0.0, (float)$quote['total_price'] - (float)$quote['diskon']);
+                return $proof['current_remaining_amount'] > 0;
+            }
             $jobId = (int)($quote['converted_jo_id'] ?? 0);
             if ($jobId <= 0) return false;
             $proof['target_type'] = 'JOB';
             $proof['target_id'] = $jobId;
         }
         if (($proof['target_type'] ?? '') !== 'JOB') return false;
-        $stmt = $this->pdo->prepare('SELECT status, is_paid, sales_name FROM JobDetails WHERE id=? LIMIT 1 FOR UPDATE');
+        $stmt = $this->pdo->prepare('SELECT status, is_paid, sales_name, total_price, diskon FROM JobDetails WHERE id=? LIMIT 1 FOR UPDATE');
         $stmt->execute([(int)$proof['target_id']]);
         $job = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $job
+        if (!($job
             && in_array((string)$job['status'], self::ACTIVE_JOB_STATUSES, true)
             && (int)($job['is_paid'] ?? 0) === 0
             && hash_equals(
                 (string)($proof['target_sales_key'] ?? ''),
                 \salesIdentityKey((string)($job['sales_name'] ?? ''))
-            );
+            ))) return false;
+        $proof['current_remaining_amount'] = max(0.0, \paymentNetTotal($job) - \paymentPaidSum($this->pdo, (int)$proof['target_id']));
+        return $proof['current_remaining_amount'] > 0;
     }
 
     /** Caption kandidat bank: tombol pilih hanya muncul pada mutasi sah yang memiliki bukti ambigu dengan nominal, waktu, dan rekening sama. */
@@ -1943,7 +2129,8 @@ SQL);
         string $mediaHash,
         ?string $referenceNumber,
         float $amount,
-        bool $forUpdate = false
+        bool $forUpdate = false,
+        ?string $printedAt = null
     ): ?array {
         $reference = PaymentProofOcr::referenceNumber((string)$referenceNumber) ?? '';
         $hash = strtolower(trim($mediaHash));
@@ -1967,7 +2154,27 @@ SQL);
             . ") ORDER BY (status='MATCHED') DESC, (status<>'DELETED') DESC, id ASC LIMIT 1{$lock}"
         );
         $stmt->execute($params);
-        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        $exact = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($exact) return $exact;
+        if ($printedAt === null || $reference === '' || $amount <= 0) return null;
+
+        // Caption: variasi OCR harus bertemu nominal, pengirim, dan jam tercetak yang sama, atau satu menit pada jam chat lama.
+        $similar = $this->pdo->prepare(<<<SQL
+SELECT * FROM PaymentProofInbox
+WHERE sender_phone=? AND ocr_amount=? AND duplicate_of_proof_id IS NULL AND transfer_reference IS NOT NULL
+  AND (
+      (match_time_source='OCR' AND match_at=?)
+      OR (match_time_source='MESSAGE' AND match_at BETWEEN ? AND DATE_ADD(?, INTERVAL 60 SECOND))
+  )
+ORDER BY (status='MATCHED') DESC, (status<>'DELETED') DESC, id ASC
+{$lock}
+SQL);
+        $similar->execute([$phone, $amount, $printedAt, $printedAt, $printedAt]);
+        $matches = array_values(array_filter(
+            $similar->fetchAll(PDO::FETCH_ASSOC),
+            static fn(array $row): bool => PaymentProofOcr::referenceMatchesWithOcrVariation((string)$row['transfer_reference'], $reference)
+        ));
+        return count($matches) === 1 ? $matches[0] : null;
     }
 
     /** Caption jejak kirim: setiap message_id dicatat satu kali lalu penghitung bukti kanonis dihitung ulang dari delivery. */

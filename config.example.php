@@ -19,7 +19,11 @@ return [
     'JOB_HOLIDAY_TOKEN' => '',
     'JOB_HOLIDAY_TOKEN_FILE' => '/home/barokah/.barokah-credentials/izin-cepat-job-holiday.token',
     'CASHFLOW_JOB_SYNC_KEY' => '',
+    // Caption konsumsi: endpoint ini hanya dipanggil server Job melalui jaringan lokal.
+    'KERJO_CONSUMPTION_URL' => 'http://127.0.0.1:3009/api/integrations/job/consumption',
     'WA_API_KEY' => '',
+    // Caption: aktifkan setelah tabel undo dipasang dan gateway WA memakai versi yang mencatat ID pesan.
+    'JOB_WA_STAGE_UNDO' => 'false',
     'MITRA_IMAGE_API_KEY' => '',
     'BUFFER_API_KEY' => '',
     'BUFFER_ORGANIZATION_ID' => '',

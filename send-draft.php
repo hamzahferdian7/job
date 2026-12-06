@@ -173,6 +173,16 @@ try {
     jsonErr('DB error: ' . $e->getMessage(), 500);
 }
 enforceInternetAccess($pdo, $payload);
+$draftUndo = jobWaStageUndo($pdo);
+
+// Caption: pengiriman tambahan hanya boleh dibuat admin atau sales pemilik Nota.
+if ($draftUndo) {
+    $authJob = $pdo->prepare('SELECT sales_name FROM JobDetails WHERE id=?');
+    $authJob->execute([$jobOrderId]);
+    if (!jobWaStageCanManage($payload,(string)$authJob->fetchColumn())) {
+        jsonErr('Hanya admin atau sales pemilik Nota yang boleh mengirim draft.',403);
+    }
+}
 
 // Caption layanan bersama: kiriman grup manual memakai jalur yang sama dengan rekonsiliasi DP otomatis.
 if ($recipient['mode'] === 'group') {
@@ -210,8 +220,16 @@ $stmt->execute([$jobOrderId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job order tidak ditemukan', 404);
 
-if ($job['status'] !== 'DP_MASUK') {
+if ($job['status'] !== 'DP_MASUK' && !($draftUndo && $job['status'] === 'PROSES_DESAIN')) {
     jsonErr('Order ini bukan status DP_MASUK, status saat ini: ' . $job['status']);
+}
+$draftStageId = null;
+if ($draftUndo) {
+    try {
+        $draftStageId = $draftUndo->open($jobOrderId,'PROSES_DESAIN',additional:true);
+    } catch (Throwable $error) {
+        jsonErr($error->getMessage(),409);
+    }
 }
 
 // Caption: grup tetap menolak draft tanpa referensi agar tombol disabled tidak
@@ -325,6 +343,9 @@ $messagePayload = $referenceMedia
         'message' => $outgoingText,
         '_strict_session' => true,
     ];
+if ($draftUndo) {
+    $messagePayload = $draftUndo->track($draftStageId, 'draft_' . $deliveryRoute['mode'], $messagePayload, !$deliveryRoute['manual_forward']);
+}
 $r1 = sendWaToGrup(
     $WA_BOT_URL,
     $WA_API_KEY,
@@ -360,11 +381,17 @@ try {
     } else {
         $historyNote = 'Kirim ke Joko (Desainer BCM) via WA sales/admin pemilik nota (' . $salesLabel . ')';
     }
-    $upd = $pdo->prepare("UPDATE JobDetails SET status=?, updatedAt=NOW() WHERE id=? AND status='DP_MASUK'");
-    $upd->execute([$newStatus, $jobOrderId]);
-    if ($upd->rowCount() < 1) {
+    if ($draftUndo) {
+        $advanced = $draftUndo->enter($draftStageId,$actor,$historyNote);
+    } else {
+        $upd = $pdo->prepare("UPDATE JobDetails SET status=?, updatedAt=NOW() WHERE id=? AND status='DP_MASUK'");
+        $upd->execute([$newStatus, $jobOrderId]);
+        $advanced = $upd->rowCount() === 1;
+    }
+    if (!$advanced) {
+        if ($draftUndo && !$draftUndo->isActive($draftStageId)) jsonErr('Paket draft sudah dibatalkan atau tahap Nota berubah.',409);
         jsonOk([
-            'message' => 'Status sudah diproses sebelumnya.',
+            'message' => $draftUndo ? 'Paket WA diproses pada tahap Proses Desain.' : 'Status sudah diproses sebelumnya.',
             'already_changed' => true,
             'pdf_sent' => $pdfSent,
             'wa_recipient' => $recipient['name'],
@@ -377,9 +404,11 @@ try {
             'reference_buffered' => $referenceBuffered,
         ]);
     }
-    $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
+    if (!$draftUndo) {
+        $pdo->prepare("INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
                    VALUES (?,?,?,?,?,NOW())")
         ->execute([$jobOrderId, $job['status'], $newStatus, $actor, $historyNote]);
+    }
     notifySSE('job_changed', ['action' => 'status', 'id' => $jobOrderId, 'status' => $newStatus]);
     enqueueJobIntegrationSync($pdo, $jobOrderId, true, false);
     shopNotifyWaGroupForJob($pdo, $jobOrderId, 'status', [
@@ -387,6 +416,7 @@ try {
         'to_status' => $newStatus,
         'actor' => $actor,
         'note' => $historyNote,
+        'wa_stage_id' => $draftStageId,
     ]);
 } catch (PDOException $e) {
     jsonErr('Pesan WA terkirim tapi gagal update status: ' . $e->getMessage(), 502);

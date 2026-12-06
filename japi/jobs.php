@@ -263,6 +263,9 @@ if ($method === 'GET') {
         $histStmt = $pdo->prepare("SELECT * FROM JobOrderHistories WHERE job_order_id = ? ORDER BY id ASC");
         $histStmt->execute([$id]);
         $job['history'] = $histStmt->fetchAll();
+        if (jobWaStageCanManage($jwt,(string)$job['sales_name']) && ($undoView = jobWaStageUndo($pdo))) {
+            $job['wa_stage_history'] = $undoView->publicRows($id);
+        }
         echo json_encode(redactDeliveryLocation($job, $jwt));
     } else {
         $limit          = max(1, min((int)($_GET['limit'] ?? 500), 1000));
@@ -350,12 +353,15 @@ if ($method === 'GET') {
                     $params[] = $fromFilter . ' 00:00:00';
                 }
             }
+            // Caption urutan histori: kandidat Selesai dipilih dari pembaruan terbaru sebelum LIMIT diterapkan.
+            $orderBy = $statusFilter === 'SELESAI'
+                ? 'jd.updatedAt DESC, jd.id DESC'
+                : "CASE WHEN jd.deadline IS NOT NULL AND jd.deadline < CURDATE() THEN 0 ELSE 1 END ASC,
+                      jd.deadline ASC, jd.id DESC";
             $sql = "SELECT {$select},
                        (SELECT MIN(h.createdAt) FROM JobOrderHistories h WHERE h.job_order_id = jd.id AND h.to_status = 'SIAP_JEMPUT') AS siap_jemput_at
                     FROM JobDetails jd WHERE " . implode(' AND ', $where) . "
-                    ORDER BY
-                      CASE WHEN jd.deadline IS NOT NULL AND jd.deadline < CURDATE() THEN 0 ELSE 1 END ASC,
-                      jd.deadline ASC, jd.id DESC
+                    ORDER BY {$orderBy}
                     LIMIT {$limit}";
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
@@ -894,6 +900,18 @@ if ($method === 'PUT') {
         if (!$isAdmin && $action === 'advance' && jobStatusRequiresDxf($newStatus) && !jobHasActiveDxf($pdo, $id)) {
             jsonErr('Tidak bisa masuk Antri Cutting: file DXF belum terhubung ke nota ini.', 422);
         }
+        $waUndo = $action === 'demote' && (\App\WhatsApp\JobStageUndo::STAGES[$fromStatus] ?? null) === $newStatus
+            && ($isAdmin || ($isSales && $isOwner)) ? jobWaStageUndo($pdo) : null;
+        if ($waUndo) {
+            $undone = $waUndo->demote($id,$fromStatus,$newStatus,$actor);
+            if ($undone) {
+                notifySSE('job_changed',['action'=>'status','id'=>$id,'status'=>$newStatus]);
+                enqueueJobIntegrationSync($pdo,$id,true,false);
+            }
+            $stmt->execute([$id]);
+            echo json_encode(redactDeliveryLocation($stmt->fetch(),$jwt));
+            exit;
+        }
         $statusSet = ($fromStatus === 'DALAM_PENGANTARAN' && $newStatus === 'SIAP_JEMPUT')
             ? 'status=?, delivery_tracking_active=0, updatedAt=NOW()'
             : 'status=?, updatedAt=NOW()';
@@ -962,6 +980,20 @@ if ($method === 'PUT') {
         jsonErr('Status perjalanan hanya dapat diubah melalui aplikasi driver', 422);
     }
     $isSales = hasPermission($jwt, ['job_finance']);
+    $editUndo = null;
+    if (isset($body['status']) && $body['status'] !== $job['status'] && ($isAdmin || ($isSales && $isOwner)) && ($stageUndo = jobWaStageUndo($pdo))) {
+        $currentIndex = array_search($job['status'],STATUSES,true);
+        $targetIndex = array_search($body['status'],STATUSES,true);
+        if ($currentIndex !== false && $targetIndex !== false && $targetIndex < $currentIndex) {
+            $crossed = array_slice(STATUSES,$targetIndex + 1,$currentIndex - $targetIndex);
+            if (array_intersect($crossed,array_keys(\App\WhatsApp\JobStageUndo::STAGES))) {
+                if ((\App\WhatsApp\JobStageUndo::STAGES[$job['status']] ?? null) !== $body['status']) {
+                    jsonErr('Turunkan status satu tahap untuk membatalkan paket WA dengan tepat.',422);
+                }
+                $editUndo = $stageUndo;
+            }
+        }
+    }
 
     // Sales wajib memakai alur pembayaran + konfirmasi jemput saat menyelesaikan job.
     // Ini mencegah perubahan status langsung yang melewati pencatatan serah-terima.
@@ -1046,7 +1078,7 @@ if ($method === 'PUT') {
     $sets = []; $vals = [];
     $intFields = ['qty_total', 'priority_order'];
     foreach ($allowed as $f) {
-        if (array_key_exists($f, $body)) {
+        if (array_key_exists($f, $body) && !($f === 'status' && $editUndo)) {
             $sets[] = "`$f` = ?";
             $v = $body[$f];
             if (in_array($f, $intFields)) {
@@ -1070,7 +1102,7 @@ if ($method === 'PUT') {
         $vals[] = $body['design_file'] === '' ? null : $body['design_file'];
     }
 
-    if (!$sets && $requestedPaid === null) jsonErr('Tidak ada field yang diupdate');
+    if (!$sets && $requestedPaid === null && !$editUndo) jsonErr('Tidak ada field yang diupdate');
     $manualStatusNote = 'Update manual';
     if (isset($body['status']) && $body['status'] !== $job['status'] && $job['status'] === 'SVG_TO_DXF' && $body['status'] === 'ANTRI_CUTTING') {
         $candidateJob = $job;
@@ -1116,11 +1148,14 @@ if ($method === 'PUT') {
         try {
             // Caption atomik: data Nota, ledger, outbox, dan replay disahkan bersamaan.
             $pdo->beginTransaction();
+            if ($editUndo && !$editUndo->demote($id,$job['status'],$body['status'],$actor)) {
+                throw new RuntimeException('Status Nota sudah berubah. Muat ulang sebelum menurunkannya.');
+            }
 	        $pdo->prepare("UPDATE JobDetails SET " . implode(', ', $sets) . " WHERE id = ?")
 	            ->execute($vals);
 
         $approvedStatuses = ['SVG_TO_DXF','ANTRI_CUTTING','PROSES_CUTTING','FINISHING','QC','SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'];
-        if (isset($body['status']) && $body['status'] !== $job['status'] && in_array((string)$body['status'], $approvedStatuses, true)) {
+        if (!$editUndo && isset($body['status']) && $body['status'] !== $job['status'] && in_array((string)$body['status'], $approvedStatuses, true)) {
             try {
                 designImageBackfillApprovedFromLatest($pdo, $id, $job);
             } catch (Exception $e) { /* non-fatal */ }
@@ -1169,7 +1204,7 @@ if ($method === 'PUT') {
 	        recalcJobPayment($pdo, $id);
 	    }
 
-	    if (isset($body['status']) && $body['status'] !== $job['status']) {
+	    if (!$editUndo && isset($body['status']) && $body['status'] !== $job['status']) {
 	        addHistory($pdo, $id, $job['status'], $body['status'], $actor, $manualStatusNote);
 	    }
 
@@ -1192,7 +1227,7 @@ if ($method === 'PUT') {
 
     // Caption realtime: browser diberi event setelah mutasi utama dan enqueue selesai.
     notifySSE('job_changed', ['action' => 'updated', 'id' => $id]);
-    if (isset($body['status']) && $body['status'] !== $job['status']) {
+    if (!$editUndo && isset($body['status']) && $body['status'] !== $job['status']) {
         shopNotifyWaGroupForJob($pdo, $id, 'status', [
             'from_status' => $job['status'],
             'to_status' => $body['status'],

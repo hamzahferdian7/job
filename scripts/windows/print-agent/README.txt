@@ -4,11 +4,13 @@ BCM PRINT AGENT - CARA PAKAI
 2. Klik dua kali "INSTALL DAN JALANKAN.bat".
 3. Izinkan instalasi Python/SumatraPDF bila Windows meminta izin.
 4. Installer akan memeriksa token, HTTPS, Edge, printer default, dan koneksi dashboard.
-5. Pastikan status aplikasi menjadi TERHUBUNG.
-6. Buka Job Dashboard lalu pilih Cetak > Kirim ke Printer Kantor.
+5. Installer menyalin BCM Print Agent.vbs ke Startup Windows dan memverifikasi salinannya.
+6. Pastikan status aplikasi menjadi TERHUBUNG.
+7. Buka Job Dashboard lalu pilih Cetak > Kirim ke Printer Kantor.
 
 Caption troubleshooting: bila status merah, klik Buka Log pada aplikasi.
 Lokasi aplikasi lokal: %LOCALAPPDATA%\BCM Print Agent
+Lokasi startup: buka Run, ketik shell:startup, lalu pastikan BCM Print Agent.vbs ada.
 Status SELESAI berarti proses Print Agent selesai. Ambil hasil di printer;
 kartu proses pada perangkat pengirim dapat ditutup dengan tombol silang.
 Error seperti kertas habis, macet, atau printer offline akan tampil pada agent

@@ -61,6 +61,13 @@ final class WebhookInput
             ?? $data['sender']
             ?? '';
         $phone = self::phone(self::text($sender, 64));
+        // Caption: beberapa provider menaruh asal grup di envelope meski sender berisi nomor anggota.
+        $isGroup = filter_var($payload['is_group'] ?? $payload['isGroup'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || self::text($payload['group_id'] ?? $payload['groupId'] ?? '', 80) !== '';
+        foreach ([$key['remoteJid'] ?? '', $payload['from'] ?? '', $sender,
+            $payload['event_id'] ?? $payload['message_id'] ?? $payload['id'] ?? ''] as $identity) {
+            $isGroup = $isGroup || preg_match('/@g\.us(?:$|_)/i', self::text($identity, 190)) === 1;
+        }
 
         $messageText = self::text(
             $payload['message']
@@ -125,6 +132,7 @@ final class WebhookInput
                 190
             ) ?: null,
             'direction' => $direction,
+            'is_group' => $isGroup,
             'sender_phone' => $phone,
             'message_type' => $messageType,
             'message_text' => $messageText,
@@ -140,7 +148,9 @@ final class WebhookInput
     /** Caption nomor: pencocokan memakai identitas penuh format 62 agar pelanggan tidak tertukar. */
     public static function phone(string $phone): string
     {
-        $phone = preg_replace('/@.+$/', '', trim($phone));
+        $phone = trim($phone);
+        if (str_contains($phone, '@') && !preg_match('/^\d+@(?:c\.us|s\.whatsapp\.net)$/i', $phone)) return '';
+        $phone = preg_replace('/@.+$/', '', $phone);
         $digits = preg_replace('/\D+/', '', (string)$phone);
         if (str_starts_with($digits, '0')) $digits = '62' . substr($digits, 1);
         elseif (str_starts_with($digits, '8')) $digits = '62' . $digits;

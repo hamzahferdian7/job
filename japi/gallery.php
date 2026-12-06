@@ -9,6 +9,7 @@
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/design-image-lib.php';
 require_once dirname(__DIR__) . '/app/Gallery/GalleryOrderSearch.php';
+require_once dirname(__DIR__) . '/app/Gallery/GalleryThumbnail.php';
 
 use App\Gallery\GalleryOrderSearch;
 
@@ -52,23 +53,6 @@ function gallerySafeImage(?string $path): ?string {
     if (!$full || !$designRoot || strpos($full, $designRoot . DIRECTORY_SEPARATOR) !== 0) return null;
     if (!is_file($full)) return null;
     return $urlPath;
-}
-
-function galleryThumbUrl(string $urlPath, int $maxSize = 640): string {
-    $full = realpath(JOB_ROOT . $urlPath);
-    if (!$full || !is_file($full)) return $urlPath;
-
-    $mtime = (int)filemtime($full);
-    $size = (int)filesize($full);
-    $sig = hash_hmac('sha256', $urlPath . '|' . $mtime . '|' . $size . '|' . $maxSize, JWT_SECRET);
-
-    return '/japi/gallery-thumb.php?' . http_build_query([
-        'src' => $urlPath,
-        'mtime' => $mtime,
-        'size' => $size,
-        'w' => $maxSize,
-        'sig' => $sig,
-    ]);
 }
 
 function galleryRequireAccess(PDO $pdo, array $jwt): array {

@@ -14,7 +14,7 @@
     })();
   </script>
   <!-- Caption tampilan: CSS khusus menjaga monitor keuangan terisolasi dari halaman produksi. -->
-  <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.4">
+  <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.6">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke data rekonsiliasi</a>
@@ -82,7 +82,7 @@
       <button class="metric metric-unmatched" type="button" data-status="UNMATCHED">
         <span class="metric-label">Belum cocok</span>
         <strong id="countUnmatched">…</strong>
-        <span>Mutasi menunggu bukti</span>
+        <span>Mutasi belum cocok</span>
       </button>
       <button class="metric metric-ambiguous" type="button" data-status="AMBIGUOUS">
         <span class="metric-label">Perlu diperiksa</span>
@@ -118,7 +118,7 @@
               <th scope="col">Nominal</th>
               <th scope="col">Rekening dan pembacaan</th>
               <th scope="col">Status</th>
-              <th scope="col">Mapping Nota</th>
+              <th scope="col">Nota atau Mitra</th>
               <th scope="col">Notifikasi mentah</th>
               <th scope="col">Aksi</th>
             </tr>
@@ -217,9 +217,36 @@
         <div id="proofChoiceList" class="proof-choice-list"></div>
       </fieldset>
       <p class="dialog-help">Sistem tetap memeriksa nominal, waktu, dan rekening BRImo sebelum mencatat pembayaran.</p>
+      <div id="overpaymentConfirmation" hidden>
+        <label class="proof-choice">
+          <input type="checkbox" id="confirmOverpayment">
+          <span id="overpaymentExplanation"></span>
+        </label>
+      </div>
+      <p id="proofChoiceError" class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
         <button class="button button-secondary" id="cancelProofChoiceButton" type="button">Batal</button>
         <button class="button button-primary" id="confirmProofChoiceButton" type="submit">Cocokkan pembayaran</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="mitraDepositDialog" class="proof-dialog" aria-labelledby="mitraDepositHeading">
+    <form id="mitraDepositForm">
+      <h2 id="mitraDepositHeading">Catat deposit Mitra</h2>
+      <p id="mitraDepositContext" class="dialog-context"></p>
+      <p id="mitraDepositSource" class="bank-source"></p>
+      <label class="filter-control mitra-account">Akun Mitra
+        <select id="mitraDepositPartner" required></select>
+      </label>
+      <label class="proof-choice">
+        <input id="mitraDepositConfirmed" type="checkbox" required>
+        <span>Saya sudah memeriksa sumber dana dan memastikan transfer ini adalah deposit untuk Mitra yang dipilih.</span>
+      </label>
+      <p id="mitraDepositError" class="dialog-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="cancelMitraDepositButton" type="button">Batal</button>
+        <button class="button button-primary" id="saveMitraDepositButton" type="submit">Catat deposit</button>
       </div>
     </form>
   </dialog>
@@ -258,6 +285,6 @@
   </dialog>
 
   <!-- Caption interaksi: modul mandiri memusatkan fetch, state, tema, dan reflow tabel. -->
-  <script src="/assets/js/payment-reconciliation.js?v=1.9.4" defer></script>
+  <script src="/assets/js/payment-reconciliation.js?v=1.9.7" defer></script>
 </body>
 </html>

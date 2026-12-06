@@ -10,6 +10,20 @@ final class BrimoNotificationParser
 {
     private const MIN_AI_CONFIDENCE = 0.85;
 
+    /** Caption notifikasi susulan: waktu yang tercetak pada kredit lebih akurat daripada waktu notifikasi muncul di HP. */
+    public static function creditClock(string $text, string $notificationAt): string
+    {
+        if (!preg_match('/\bmasuk\s+ke\s+rekening\s+[0-9x* .-]+\s+pada\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\b/iu', $text, $parts)) {
+            return $notificationAt;
+        }
+        [, $day, $month, $year, $hour, $minute, $second] = $parts;
+        if (!checkdate((int)$month, (int)$day, (int)$year) || (int)$hour > 23 || (int)$minute > 59 || (int)$second > 59) {
+            return $notificationAt;
+        }
+        $transactionAt = "$year-$month-$day $hour:$minute:$second";
+        return strtotime($transactionAt) <= strtotime($notificationAt) + 60 ? $transactionAt : $notificationAt;
+    }
+
     /** Caption hasil: notifikasi yang tidak pasti tetap boleh diarsipkan, tetapi tidak boleh masuk pencocokan. */
     public function parse(array $input, ?callable $fallback = null): array
     {

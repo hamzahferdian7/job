@@ -8,6 +8,8 @@ Scheduler memeriksa jadwal setiap jam dan membandingkan interval pilihan dengan 
 
 Pilihan jadwal dijaga sesuai risiko data: SQL dapat dipilih setiap 3, 6, 12 jam, atau harian; Config setiap 6, 12 jam, harian, atau mingguan; Source, Integrasi, dan Media setiap 12 jam, harian, atau mingguan. Arsip yang belum pernah dibuat dianggap langsung jatuh tempo. Interval SQL mingguan sengaja tidak tersedia untuk menjaga data keuangan.
 
+Media juga punya pilihan `Setiap malam (mulai 22.10 WIB)`, yang aktif di server BCM sejak 5 Desember 2026. Scheduler mulai memeriksa Media pada 22.10 WIB. Jika belum ada arsip untuk malam itu, scheduler dapat mencobanya lagi pada pemeriksaan berikutnya sebelum 06.00 WIB. Arsip Media tanpa berkas `.sha256` tidak menentukan jadwal berikutnya. Di luar slot malam, jadwal otomatis ini menunggu malam berikutnya, termasuk setelah server menyala kembali pada siang hari.
+
 | Kelompok | Isi | Tujuan Google Drive |
 |---|---|---|
 | Database | `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, `whatsapp`; termasuk trigger, event, routine, dan data teks | `SQL/` |

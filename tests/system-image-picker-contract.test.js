@@ -34,6 +34,11 @@ for (const id of [
 assert.match(dashboard, /id="agendaFiles"[^>]*accept="image\/\*,application\/pdf,[^"]+"/);
 assert.match(dashboard, /id="payProofFile"[\s\S]{0,450}document\.getElementById\('payProofFile'\)\.click\(\)/);
 assert.match(dashboard, /id="qtRefImages"[\s\S]{0,420}document\.getElementById\('qtRefImages'\)\.click\(\)/);
+/** Caption posisi: tombol pemilih tetap satu dan berada di baris yang sama dengan thumbnail terakhir. */
+assert.equal((dashboard.match(/id="qtRefImages"/g) || []).length, 1);
+assert.match(dashboard, /id="qtRefImages"[^>]*\bmultiple\b[^>]*\bhidden\b/);
+assert.match(dashboard, /id="qtRefPreview"[^>]*>\s*<div class="qt-reference-tail">\s*<button type="button"[^>]*aria-label="Tambah gambar referensi"/);
+assert.match(dashboard, /\(index === _sqRefImages\.length - 1 \? addButton : tail\)\.before\(tile\)/);
 assert.doesNotMatch(dashboard, /id="fotoQCPreview"[^>]*onclick=/);
 assert.doesNotMatch(dashboard, /id="(?:agendaCamera|ocrCamera|ocrGaleri|payProofGallery|payProofCamera|buktiPelunasanCamera|qtOcrCamera|qtOcrGaleri|qtRefCamera|qtRefGaleri)"/);
 
@@ -80,3 +85,6 @@ assert.match(designReferenceUpload, /finfo_file/);
 assert.match(designReferenceUpload, /getimagesize/);
 
 console.log('system-image-picker-contract: chooser native, pengecualian kamera, dan validasi gambar terlindungi');
+
+// Caption konsumsi: kontrak tombol bukti baru ikut gerbang chooser sistem utama.
+require('./consumption-reminder-contract.test.js');

@@ -6,6 +6,7 @@
  *
  * GET  /japi/commissions/                           → List komisi (filter: user_id, period, status)
  * GET  /japi/commissions/?summary=1&month=2026-11 → Ringkasan bulanan per user untuk Kerjo
+ * Tambahkan paid_history=1 untuk menyertakan riwayat pencairan semua periode.
  * GET  /japi/commissions/?summary=1&period=2026-W09 → Ringkasan mingguan kompatibel n8n
  * GET  /japi/commissions/?export=1&month=2026-11  → CSV download bulanan
  * GET  /japi/commissions/?config=1                  → List commission config per user
@@ -199,9 +200,23 @@ if ($method === 'GET') {
         }
         unset($row);
 
+        $history = [];
+        if (isset($_GET['paid_history'])) {
+            // Status paid mencakup pencairan historis yang tanggal pastinya tidak tercatat.
+            $history['paid_history'] = $pdo->query(
+                "SELECT user_id, user_name, COUNT(*) AS paid_history_count,
+                        SUM(commission_amount) AS paid_history_amount
+                 FROM Commissions
+                 WHERE status = 'paid'
+                 GROUP BY user_id, user_name
+                 ORDER BY user_name"
+            )->fetchAll();
+        }
+
         echo json_encode([
             'success' => true,
             ...$responsePeriod,
+            ...$history,
             'caption' => 'Komisi Penjualan',
             'data' => $rows,
         ]);
@@ -256,6 +271,13 @@ if ($method === 'GET') {
     } elseif (!empty($_GET['user_id'])) {
         $where .= " AND user_id = ?";
         $vals[] = (int)$_GET['user_id'];
+    } elseif (isset($_GET['assistant_only'])) {
+        // Caption portal: ringkasan Asisten tidak boleh tercampur komisi Sales atau Admin.
+        $where .= " AND EXISTS (
+            SELECT 1 FROM DashboardUsers commission_user
+            WHERE commission_user.id = Commissions.user_id
+              AND commission_user.permissions LIKE '%\"job_asisten_sales\"%'
+        )";
     }
     if (!empty($_GET['month'])) {
         $range = commissionMonthRange(trim($_GET['month']));

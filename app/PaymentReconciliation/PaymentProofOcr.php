@@ -204,6 +204,14 @@ final class PaymentProofOcr
         return strlen($normalized) >= 5 && strlen($normalized) <= 64 ? $normalized : null;
     }
 
+    /** Caption OCR: kemiripan hanya untuk referensi panjang dengan satu aksara yang mudah tertukar. */
+    public static function referenceMatchesWithOcrVariation(string $first, string $second): bool
+    {
+        if (strlen($first) < 12 || strlen($first) !== strlen($second) || levenshtein($first, $second) !== 1) return false;
+        $characters = ['O' => '0', 'I' => '1', 'L' => '1', 'S' => '5', 'B' => '8', 'Z' => '2'];
+        return strtr($first, $characters) === strtr($second, $characters);
+    }
+
     /** Caption proses lokal: argumen array mencegah path gambar diterjemahkan sebagai perintah shell. */
     private function runTesseract(string $path): ?string
     {

@@ -1,0 +1,108 @@
+--- a/app.js
++++ b/app.js
+@@ -46,6 +46,7 @@
+ } = require('./src/media/status-video-upload');
+ const { fetchRemoteStatusVideo, parseRemoteUrl } = require('./src/media/remote-status-video');
+ const { BufferStatusMirrorService } = require('./src/integrations/buffer-status-mirror');
++const { createJobStageUndo } = require('./src/integrations/job-stage-undo');
+ const {
+     buildPaymentWebhookPayload,
+     paymentSenderFromContactMap,
+@@ -68,6 +69,18 @@
+ const io         = new Server(httpServer, { cors: { origin: '*' } });
+ const port       = process.env.PORT || 3000;
+ const execFileAsync = promisify(execFile);
++const jobStageUndo = process.env.WA_JOB_STAGE_BRIDGE
++    ? createJobStageUndo({
++        bridgePath: process.env.WA_JOB_STAGE_BRIDGE,
++        spoolPath: path.join(__dirname, 'data', 'job-stage-wa-events'),
++        outboundClient: getOutboundClient,
++    })
++    : null;
++if (jobStageUndo) {
++    setInterval(() => {
++        jobStageUndo.tick().catch(error => console.error('[job-stage-wa] Worker:', error.message));
++    }, 4000).unref();
++}
+ 
+ app.use(bodyParser.json({ limit: '50mb' }));
+ app.use(bodyParser.urlencoded({ extended: true }));
+@@ -1682,9 +1695,21 @@
+     });
+ 
+     c.on('message_revoke_everyone', async (after, before) => {
++        // Caption: hanya kejadian pada salinan keluar milik sesi ini dapat mengubah status Nota.
++        const ownId = messageSerializedId(before) || messageProtocolSerializedId(after) || messageSerializedId(after);
++        if (jobStageUndo && ownId?.startsWith('true_') && after?.fromMe === true && (!before || before.fromMe === true)) {
++            jobStageUndo.receipt(sessionId, ownId).catch(error => console.error('[job-stage-wa] Revoke:', error.message));
++        }
+         await handleRevokedMessage(sessionId, state, after, before, 'everyone');
+     });
+ 
++    c.on('message_ack', (message, ack) => {
++        const id = messageSerializedId(message);
++        if (jobStageUndo && message.fromMe && id?.startsWith('true_') && (ack >= 1 || ack === -1)) {
++            jobStageUndo.ack(sessionId, id, ack).catch(error => console.error('[job-stage-wa] ACK:', error.message));
++        }
++    });
++
+     c.on('message_revoke_me', async (message) => {
+         await handleRevokedMessage(sessionId, state, message, message, 'me');
+     });
+@@ -2047,16 +2072,17 @@
+     return item;
+ }
+ 
+-async function sendOutboundText(sessionId, number, message) {
++async function sendOutboundText(sessionId, number, message, canSend = null) {
+     const usedSession = sessionId || 'main';
+     const useClient = await getOutboundClient(usedSession);
+     if (!useClient) throw new Error(`WhatsApp session ${usedSession} is not ready yet`);
+     const chatId = await resolveChatId(useClient, number);
+     rememberPendingThreadTarget(usedSession, chatId, number);
+-    await useClient.sendMessage(chatId, message, { linkPreview: false, sendSeen: false });
++    if (canSend && !await canSend()) return null;
++    return useClient.sendMessage(chatId, message, { linkPreview: false, sendSeen: false });
+ }
+ 
+-async function sendOutboundMedia(sessionId, payload) {
++async function sendOutboundMedia(sessionId, payload, canSend = null) {
+     const usedSession = sessionId || 'main';
+     const useClient = await getOutboundClient(usedSession);
+     if (!useClient) throw new Error(`WhatsApp session ${usedSession} is not ready yet`);
+@@ -2103,7 +2129,8 @@
+         sendOpts.isViewOnce = true;
+     }
+ 
+-    await useClient.sendMessage(chatId, media, sendOpts);
++    if (canSend && !await canSend()) return null;
++    return useClient.sendMessage(chatId, media, sendOpts);
+ }
+ 
+ /** Caption: upload dari Chat Web sudah divalidasi terpisah sebelum menyentuh transport WhatsApp. */
+@@ -3085,6 +3112,25 @@
+     }
+ });
+ 
++/** Caption: paket Nota memakai antrean Dashboard saja agar cancel dan retry berbagi token. */
++app.post('/job-wa/:operation', async (req, res) => {
++    const { api_key, number, message, mediaUrl, caption, filename, sendAsDocument, fromSession, _job_wa_token } = req.body;
++    if (!api_key || !validApiKeys.has(api_key)) return res.status(401).json({ message: 'Invalid API Key' });
++    if (!jobStageUndo) return res.status(503).json({ error: 'Bridge undo WA belum aktif' });
++    const operation = req.params.operation;
++    if (!/^[a-f0-9]{32}$/.test(_job_wa_token || '') || !number || !fromSession
++        || (operation === 'send-message' ? !message : operation !== 'send-media' || !mediaUrl)) {
++        return res.status(422).json({ error: 'Paket Nota WA tidak valid' });
++    }
++    const result = await jobStageUndo.dispatch({
++        token: _job_wa_token, session: fromSession, number,
++        send: canSend => operation === 'send-media'
++            ? sendOutboundMedia(fromSession, { number, mediaUrl, caption, filename, sendAsDocument }, canSend)
++            : sendOutboundText(fromSession, number, message, canSend),
++    });
++    return res.status(result.code).json(result.body);
++});
++
+ /** Caption: versi WhatsApp Web baru dapat menghapus fungsi gating status;
+  * fallback false mempertahankan payload lama tanpa memodifikasi dependency. */
+ async function ensureStatusSendCompatibility(client) {

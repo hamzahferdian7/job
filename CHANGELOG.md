@@ -1,5 +1,19 @@
 # Log Pembaruan Dashboard BCM
 
+## 2.34.16
+
+6 Desember 2026
+
+### Undo WhatsApp dan Pembaruan Alur Job
+
+- Undo WhatsApp aktif untuk Draft Desain ke grup dan Joko, Ditinjau Pelanggan, Kirim ke Produksi, dan Siap Jemput. Menurunkan status membatalkan antrean dan mencoba menarik pesan. Hapus untuk semua orang dapat memundurkan Nota jika tahap dan revisinya masih aktif. Hasil per pesan tampil di Riwayat Status dan Antrean WA.
+- WA Intake menampung rincian permintaan WhatsApp untuk ditinjau sales sebelum dibuat menjadi Penawaran.
+- Editor crop referensi dapat menambahkan teks, menggesernya, dan mengubah ukuran dengan cubit di HP. Kursor desktop kembali memakai kursor sistem selama dialog crop terbuka.
+- Judul dan tombol aksi Penawaran tetap terjangkau saat isi formulir bergulir di layar pendek.
+- Daftar Nota aktif tetap terlihat di luar rentang histori. Galeri memakai thumbnail dan pemindaian DXF dibatasi ke penyimpanan lokal.
+- Ringkasan komisi Asisten Sales dan histori pencairan diperjelas. Rekonsiliasi BRImo menambahkan penanganan setoran Mitra, dan akses cetak Nota dari akun finishing mengikuti tahap pekerjaan.
+- Backup media menggunakan jadwal malam dan memeriksa keberhasilan cadangan sebelum menghitung slot harian sebagai selesai.
+
 ## 2.34.15
 
 29 November 2026

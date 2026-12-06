@@ -24,7 +24,8 @@ tetap berada di:
 4. Klik dua kali `INSTALL DAN JALANKAN.bat`.
 5. Installer menyalin runtime ke `%LOCALAPPDATA%\BCM Print Agent`, memasang
    Python 3.12 dan SumatraPDF lewat `winget` bila belum tersedia, serta membuat
-   startup otomatis untuk agent dan watchdog pada akun Windows tersebut.
+   `BCM Print Agent.vbs` di runtime lokal lalu menyalin dan memverifikasinya di
+   folder Startup akun Windows tersebut.
 6. Installer memeriksa token, koneksi HTTPS, Edge, SumatraPDF, daftar printer,
    printer default, dan API Dashboard sebelum mengaktifkan autostart.
 7. Pastikan jendela agent menunjukkan `TERHUBUNG` dan nama printer default.
@@ -32,6 +33,10 @@ tetap berada di:
 Selama instalasi, CMD menampilkan enam tahap beserta hasilnya. Jangan tutup
 jendela ketika tahap masih berjalan; bila gagal, ikuti petunjuk merah yang tampil
 atau foto pesan tersebut untuk troubleshooting.
+
+Untuk memeriksa autostart, tekan `Win+R`, ketik `shell:startup`, lalu pastikan
+`BCM Print Agent.vbs` tersedia. Installer sekarang berhenti dengan pesan merah
+jika folder Startup tidak ditemukan, file gagal disalin, atau checksum berbeda.
 
 Microsoft Edge wajib tersedia pada komputer kantor dan umumnya sudah menjadi
 bawaan Windows 10/11. Bila Python atau SumatraPDF belum ada, installer mencoba

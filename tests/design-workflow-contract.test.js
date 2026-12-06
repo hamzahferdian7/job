@@ -32,7 +32,7 @@ assert.match(payment, /dispatchQueuedDesign[\s\S]+?finishAttempt\(\$eventKey, fa
 assert.match(repository, /retryableAttemptKeys/);
 assert.match(payment, /design_dispatch_checked/);
 assert.match(reconciliationUi, /design_dispatch_accepted/);
-assert.match(payment, /private const SCHEMA_VERSION = '9'/);
+assert.match(payment, /private const SCHEMA_VERSION = '10'/);
 assert.match(draft, /status='PROSES_DESAIN'[\s\S]+?status='DP_MASUK'/);
 assert.match(draft, /accepted\(\$mediaResult\)/);
 assert.match(draft, /'mediaUrl'\s*=>\s*\$referenceMedia\['media_url'\]/);

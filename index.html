@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/assets/css/vector-design.css?v=2.34.0">
 <link rel="stylesheet" href="/assets/css/perspective-corrector.css?v=1.3.0">
 <!-- Caption: editor bersama menjaga crop referensi konsisten pada Nota dan Penawaran. -->
-<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.0.0">
+<link rel="stylesheet" href="/assets/css/image-cropper.css?v=1.1.0">
 <!-- Caption: gaya galeri dipisah agar perubahan layout sisa bahan mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/material-remnants.css?v=2.4.9">
 <!-- Caption: pegangan urut dipisah agar perilaku mouse, sentuh, dan keyboard mudah diuji. -->
@@ -28,6 +28,8 @@
 <link rel="stylesheet" href="/assets/css/design-notifications.css?v=1.0.0">
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.32.1">
+<link rel="stylesheet" href="/assets/css/wa-quote-intake.css?v=1.0.5">
+<script src="/assets/js/wa-quote-intake.js?v=1.0.3"></script>
 <!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
 <link rel="stylesheet" href="/assets/css/dashboard-passkeys.css?v=1.2.1">
 <script src="/assets/js/dashboard-passkeys.js?v=1.1.1"></script>
@@ -45,7 +47,7 @@
 <!-- Caption: PDF referensi memakai ukuran produksi dan foto yang sama dengan preview Polygon. -->
 <script src="/assets/js/reference-pdf.js?v=2.34.14"></script>
 <script src="/assets/js/perspective-corrector.js?v=2.34.14"></script>
-<script src="/assets/js/image-cropper.js?v=1.0.0"></script>
+<script src="/assets/js/image-cropper.js?v=1.1.0"></script>
 <script src="/assets/js/draft-size-download.js?v=2.34.13"></script>
 <script src="/assets/js/dxf-viewer-parser.js?v=2.23.2"></script>
 <script src="/assets/js/review-voucher-ui.js?v=1.0.0"></script>
@@ -224,12 +226,13 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 .donut-center .dc-val { font-size: 2.2rem; font-weight: 700; }
 .donut-center .dc-lbl { font-size: .75rem; color: var(--text3); }
 .chart-legend { font-size: .8rem; display: flex; flex-direction: column; gap: 6px; }
-.chart-legend .legend-sq-group, .chart-legend .legend-jo-left, .chart-legend .legend-jo-right { display: contents; }
+.chart-legend .legend-sq-group, .chart-legend .legend-jo-left, .chart-legend .legend-jo-right, .chart-legend .legend-jo-only { display: contents; }
 /* 2-kolom legend aktif ketika chart sudah stack (donut+kalender vertikal) — ikut breakpoint utama 900px */
 @media (max-width: 900px) {
   .chart-legend { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; row-gap: 2px; }
-  .chart-legend .legend-sq-group { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; }
-  .chart-legend .legend-divider { grid-column: 1 / -1; }
+  /* Saat salah satu kolom kosong, kelompok yang tersisa memakai lebar penuh. */
+  .chart-legend .legend-sq-group, .chart-legend .legend-jo-only { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; }
+  .chart-legend .legend-divider, .chart-legend .legend-empty { grid-column: 1 / -1; }
   .chart-legend .legend-jo-left { grid-column: 1; display: flex; flex-direction: column; gap: 2px; position: relative; }
   .chart-legend .legend-jo-right { grid-column: 2; display: flex; flex-direction: column; gap: 2px; position: relative; }
   /* Dua garis pemisah vertikal di tengah antar kolom */
@@ -304,8 +307,18 @@ html.light .cal-load-status.is-error { color:#b91c1c; }
 
 /* Job list panel - shown when clicking legend/calendar */
 .job-list-panel { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--bg3); margin-bottom: 20px; animation: modalIn .2s; box-shadow: var(--shadow); }
-.job-list-header { padding: 12px 20px; border-bottom: 1px solid var(--bg3); display: flex; justify-content: space-between; align-items: center; }
-.job-list-header h3 { font-size: .9rem; }
+.job-list-header { padding: 12px 20px; border-bottom: 1px solid var(--bg3); display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.job-list-header h3 { flex: 0 1 auto; min-width: 0; font-size: .9rem; }
+/* Caption pencarian: kontrol baru hadir hanya untuk daftar panjang dan tetap menyisakan tombol Tutup. */
+.job-list-tools { display:flex; flex:1 1 28rem; min-width:0; align-items:center; justify-content:flex-end; gap:10px; }
+.job-list-search { display:flex; flex:1 1 22rem; min-width:12rem; max-width:46rem; align-items:center; }
+/* Caption aksesibilitas: label tetap terbaca setelah placeholder hilang saat mengetik. */
+.job-list-search-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.job-list-search-input { width:100%; min-width:0; min-height:44px; padding:8px 11px; border:1px solid var(--text3); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; font-size:.82rem; }
+.job-list-search-input::placeholder { color:var(--text2); opacity:1; }
+.job-list-search-input:focus-visible,.job-list-tools > .btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.job-list-search-status { flex:0 0 auto; min-width:5.5rem; color:var(--text2); font-size:.7rem; text-align:right; }
+.job-list-tools > .btn { min-height:44px; }
 .job-list-body { max-height: 50vh; overflow-y: auto; }
 /* Caption state daftar: loading, kosong, dan error tetap terbaca pada dua tema. */
 .job-list-state { padding: 28px; color: var(--text2); text-align: center; }
@@ -313,6 +326,7 @@ html.light .cal-load-status.is-error { color:#b91c1c; }
 .job-list-state .btn { min-height: 44px; }
 html.light .job-list-state.is-error { color: #b91c1c; }
 .job-item { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--bg3); transition: background .15s; cursor: pointer; }
+.job-item[hidden] { display:none !important; }
 .job-item:hover { background: rgba(59,130,246,.06); }
 .job-item:last-child { border-bottom: none; }
 .job-item .ji-color { width: 4px; height: 32px; border-radius: 3px; flex-shrink: 0; }
@@ -333,6 +347,11 @@ html.light .job-list-state.is-error { color: #b91c1c; }
 .job-item.cnc-item { opacity: .85; }
 .job-item.cnc-item .ji-color { border: 1px dashed var(--text3); background: transparent !important; }
 @media (max-width: 600px) {
+  .job-list-header { align-items:stretch; flex-wrap:wrap; padding:10px 12px; gap:8px; }
+  .job-list-header h3 { flex-basis:100%; }
+  .job-list-tools { flex-basis:100%; }
+  .job-list-search { min-width:0; max-width:none; }
+  .job-list-search-status { display:none; }
   .job-item.job-item-dp { gap: 8px; padding: 10px 12px; align-items: stretch; }
   .job-item.job-item-dp .ji-color { align-self: center; height: 42px; }
   .job-item.job-item-dp .ji-main { flex: 1 1 auto; min-width: 0; padding-right: 2px; }
@@ -445,11 +464,49 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
 .modal-close:hover { color: var(--text); }
 .modal-body { padding: 0 24px 24px; max-height: 70vh; overflow: auto; }
 .modal-body > *:first-child { margin-top: 24px; }
-/* Caption: modal Pengaturan memakai tab geser dan area isi fleksibel agar Buffer nyaman di desktop maupun HP. */
-.settings-modal { display:flex;flex-direction:column;max-width:900px;max-height:calc(100vh - 80px);max-height:calc(100dvh - 80px);overflow:hidden; }
+/* Caption: ruang kerja Pengaturan mengikuti dua sumbu viewport dan menyisakan zona aman perangkat. */
+.modal-overlay:has(> .settings-modal) {
+  --settings-gutter-inline:clamp(8px,1.75vw,36px);
+  --settings-gutter-block:clamp(8px,1.8vh,22px);
+  height:100vh;
+  height:100dvh;
+  padding:max(var(--settings-gutter-block),env(safe-area-inset-top)) max(var(--settings-gutter-inline),env(safe-area-inset-right)) max(var(--settings-gutter-block),env(safe-area-inset-bottom)) max(var(--settings-gutter-inline),env(safe-area-inset-left)) !important;
+  overflow:hidden;
+}
+.settings-modal { display:flex;flex-direction:column;width:100%;height:100%;max-width:none;min-width:0;min-height:0;overflow:hidden; }
+.settings-modal .modal-header { flex:0 0 auto;gap:12px;padding:6px clamp(12px,2.3vw,32px); }
+.settings-modal .modal-header .modal-close { min-width:44px;min-height:44px; }
 .settings-tabs { display:flex;flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--bg3);scrollbar-width:thin;-webkit-overflow-scrolling:touch; }
-.settings-tabs .settab { flex:0 0 auto;min-height:42px;border-top:0;border-left:0;border-right:0;white-space:nowrap; }
-.settings-modal #settingsContent { flex:1 1 auto;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain; }
+.settings-tabs .settab { flex:0 0 auto;min-height:44px;border-top:0;border-left:0;border-right:0;white-space:nowrap; }
+.settings-modal :is(.modal-close,.settab,.settings-profile-account button,.settings-profile-account input):focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.settings-modal .settab:focus-visible { outline-offset:-3px; }
+.settings-modal #settingsContent { flex:1 1 auto;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px; }
+/* Caption: dua tugas profil mendapat kolom sendiri di layar lebar, dengan panjang input tetap nyaman dibaca. */
+.settings-profile { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));align-items:start;gap:clamp(.75rem,2vw,1.5rem);max-width:72rem;margin-inline:auto; }
+.settings-profile:not(:has(> .bcm-passkey-settings:not([hidden]))) { max-width:36rem; }
+.settings-profile > :is(.settings-profile-account,.bcm-passkey-settings) { min-width:0;margin-top:0;padding:clamp(.75rem,2vw,1.25rem);border:1px solid var(--bg3);border-radius:var(--radius);background:var(--bg2); }
+.settings-profile-account { display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem; }
+.settings-profile-account h3 { font-size:1rem; }
+.settings-profile-account :is(input,button) { min-height:44px; }
+.settings-profile-account input { width:100%;min-width:0;border-color:var(--text3); }
+.settings-profile-account .btn-primary { justify-self:start;background:var(--accent2); }
+.settings-profile-password-note { padding-top:.75rem;border-top:1px solid var(--bg3); }
+/* Caption WhatsApp: tujuan kirim dan template berbagi layar, lalu bertumpuk saat ruang menyempit. */
+.wa-settings-layout { --wa-settings-error:#fca5a5;display:grid;grid-template-columns:minmax(0,clamp(22rem,36%,38rem)) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start; }
+html.light .wa-settings-layout { --wa-settings-error:#b91c1c; }
+.wa-settings-layout > section { min-width:0; }
+.wa-settings-layout h3 { margin:0 0 10px;font-size:1rem; }
+.wa-settings-copy { color:var(--text2);font-size:.82rem;line-height:1.45;overflow-wrap:anywhere; }
+p.wa-settings-copy { margin-bottom:14px; }
+.wa-settings-error { color:var(--wa-settings-error); }
+.wa-settings-group-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center; }
+.wa-settings-group-row input { width:100%;min-width:0;font-family:monospace; }
+.wa-settings-layout :is(button,input:not([type=checkbox])) { min-height:44px; }
+.wa-settings-layout :is(input:not([type=checkbox]),textarea,.btn-ghost) { border-color:var(--text3); }
+.wa-settings-layout :is(input,textarea,summary):focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.wa-settings-layout .btn-primary { background:var(--accent2); }
+.wa-settings-template-field { display:block;width:100%;min-width:0;box-sizing:border-box;resize:vertical;background:var(--bg2);border:1px solid var(--bg3);color:var(--text);border-radius:5px;padding:8px; }
+@media (max-width:56rem) { .wa-settings-layout { grid-template-columns:minmax(0,1fr); } }
 /* Caption: panel backup menonjolkan jalur Server ke PC kantor ke Drive, sedangkan opsi teknis tetap tersedia sebagai fallback. */
 .backup-panel { display:grid;gap:12px;min-width:0; }
 .backup-loading,.backup-load-error { margin:0;padding:24px;border:1px solid var(--bg3);border-radius:10px;background:var(--bg);color:var(--text2);font-size:.82rem;line-height:1.5;text-align:center; }
@@ -677,10 +734,9 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 .buffer-audio-play.is-playing { border-color:var(--green);color:var(--green); }
 
 @media (max-width:640px) {
-  .settings-modal { width:100%;max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);border-radius:10px; }
-  .settings-modal .modal-header { padding:12px 14px; }
+  .settings-modal { border-radius:10px; }
   .settings-tabs { padding:0 6px; }
-  .settings-tabs .settab { min-height:40px;padding:8px 11px;font-size:.76rem; }
+  .settings-tabs .settab { padding:8px 11px;font-size:.76rem; }
   .settings-modal #settingsContent { padding:0 10px 16px !important; }
   .settings-modal #settingsContent > *:first-child { margin-top:12px; }
   .buffer-settings { gap:10px; }
@@ -793,6 +849,16 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 .job-status-right { grid-column: 2; order: 1; }
 .job-status-extra { grid-column: 1 / -1; order: 2; }
 .job-action-row-dp-manage .btn-soft-violet { grid-column: 1 / -1; }
+/* Caption: jejak WA membungkus label panjang di panel yang sudah memiliki ruang gulir sendiri. */
+.wa-stage-activity { margin-block: .5rem 1rem; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.wa-stage-activity ul { padding-inline-start: 1.15rem; margin-block: .45rem 0; }
+.wa-stage-activity li { margin-block: .32rem; }
+.job-status-history-toggle {
+  width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; padding: 0; border: 0; background: none; color: var(--text);
+  text-align: start; font: inherit; cursor: pointer;
+}
+.job-status-history-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .job-detail-modal-produksi .job-detail-actions {
   flex-direction: row;
   align-items: center;
@@ -923,6 +989,51 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 }
 .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
 .form-group textarea { resize: vertical; min-height: 60px; }
+/* Caption form SQ: batasi lebar kolom oleh kartu, dengan header dan aksi tetap terlihat saat isi bergulir. */
+.modal-overlay:has(> .quotation-form-modal) {
+  --qt-top-gap: max(12px, env(safe-area-inset-top));
+  --qt-bottom-gap: max(12px, env(safe-area-inset-bottom));
+  padding-block: var(--qt-top-gap) var(--qt-bottom-gap) !important;
+}
+.quotation-form-modal {
+  display: flex; flex-direction: column;
+  max-height: calc(100dvh - var(--qt-top-gap) - var(--qt-bottom-gap));
+}
+.quotation-form-modal > :is(.modal-header, .modal-footer) { flex: none; }
+.quotation-form-modal > .modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; }
+.quotation-form-modal .form-grid > .form-group { min-width: 0; }
+/* Caption referensi SQ: foto terakhir dan tombol tambah pindah baris bersama saat ruang habis. */
+.qt-reference-strip, .qt-reference-tail { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.qt-reference-strip { padding: 10px; border-radius: 6px; background: var(--bg3); }
+.qt-reference-tail { flex-wrap: nowrap; }
+.qt-reference-label { color: var(--text2); font-size: .78rem; font-weight: 500; }
+.qt-reference-empty, .qt-reference-status { color: var(--text2); font-size: .8rem; overflow-wrap: anywhere; }
+.btn.qt-reference-add {
+  flex: none; min-width: 44px; min-height: 44px; justify-content: center; padding: 4px 10px;
+  border-color: currentColor; background: var(--bg2); color: var(--cyan); font-size: 1.4rem; line-height: 1;
+}
+.btn.qt-reference-add:hover, .btn.qt-reference-add:active { background: var(--cyan-bg); }
+.qt-reference-thumbnail { position: relative; flex: none; }
+.qt-reference-view {
+  display: block; width: 80px; height: 80px; padding: 0; overflow: hidden;
+  border: 1px solid var(--text2); border-radius: 5px; background: var(--bg2); cursor: pointer;
+}
+.qt-reference-view img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.qt-reference-remove {
+  position: absolute; top: -8px; right: -8px; display: flex; justify-content: flex-end;
+  align-items: flex-start; width: 44px; height: 44px; padding: 3px; border: 0;
+  background: transparent; cursor: pointer;
+}
+.qt-reference-remove span {
+  display: grid; min-width: 22px; min-height: 22px; place-items: center; border: 1px solid var(--red);
+  border-radius: 50%; background: var(--red-bg); color: var(--text); font: 700 1rem/1 system-ui;
+}
+.qt-reference-remove:hover span, .qt-reference-remove:active span { border-color: currentColor; }
+.qt-reference-strip button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+/* Caption kontras: ikon tambah dan fokus harus terbaca juga pada warna sistem. */
+@media (forced-colors: active) {
+  .qt-reference-strip button:focus-visible { outline-color: Highlight; }
+}
 /* Caption: data pelanggan dikelompokkan agar pasangan field mobile dapat diatur tanpa mengubah layout desktop. */
 .customer-fields-grid { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; min-width:0; }
 .customer-fields-grid > .form-group { min-width:0; }
@@ -1854,6 +1965,86 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 	    transform: translateX(-130%) !important;
 	  }
 	}
+	/* Caption konsumsi: kartu hanya terangkat saat tindakan admin sudah jatuh tempo atau pemeriksaan gagal. */
+	#consumptionReminderHost { position:fixed; right:18px; bottom:56px; z-index:900; width:min(380px,calc(100vw - 28px)); pointer-events:none; }
+	.consumption-reminder { pointer-events:auto; overflow:hidden; border:1px solid color-mix(in srgb,var(--yellow) 58%,var(--bg3)); border-top:4px solid var(--yellow); border-radius:12px; background:var(--bg2); box-shadow:0 16px 42px rgba(0,0,0,.36); animation:consumptionReminderIn .22s ease-out both; }
+	.consumption-reminder.is-error { border-color:color-mix(in srgb,var(--red) 62%,var(--bg3)); border-top-color:var(--red); }
+	.consumption-reminder-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:14px 16px 10px; }
+	.consumption-reminder h2 { margin:0; color:var(--text); font-size:1rem; line-height:1.35; }
+	.consumption-reminder p { margin:5px 0 0; color:var(--text2); font-size:.8rem; line-height:1.45; }
+	.consumption-reminder-amount { padding:0 16px 12px; color:var(--yellow); font-variant-numeric:tabular-nums; font-size:1.45rem; font-weight:800; }
+	.consumption-reminder-meta { display:grid; grid-template-columns:1fr 1fr; gap:1px; margin:0 16px 12px; overflow:hidden; border:1px solid var(--bg3); border-radius:8px; background:var(--bg3); }
+	.consumption-reminder-meta span { min-width:0; padding:8px 10px; background:var(--bg); color:var(--text2); font-size:.72rem; line-height:1.35; }
+	.consumption-reminder-actions { display:flex; gap:8px; padding:12px 16px 14px; border-top:1px solid var(--bg3); background:color-mix(in srgb,var(--bg) 62%,var(--bg2)); }
+	.consumption-reminder-actions .btn { min-height:44px; flex:1; }
+	.consumption-reminder button:focus-visible,
+	.consumption-payment-modal button:focus-visible,
+	.consumption-payment-modal input:focus-visible,
+	.consumption-settings button:focus-visible,
+	.consumption-settings input:focus-visible,
+	.consumption-settings select:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+	.consumption-proof-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
+	.consumption-proof-picker { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:12px; border:1px solid var(--bg3); border-radius:10px; background:var(--bg); }
+	.consumption-proof-preview { min-width:0; color:var(--text2); font-size:.78rem; line-height:1.45; overflow-wrap:anywhere; }
+	.consumption-proof-preview img { display:block; width:76px; height:76px; margin-bottom:6px; border:1px solid var(--bg3); border-radius:8px; object-fit:cover; }
+	.consumption-proof-status { min-height:20px; margin-top:8px; color:var(--text2); font-size:.76rem; }
+	.consumption-proof-status.is-error { color:var(--red); }
+	.consumption-payment-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+	.consumption-payment-summary div { padding:10px; border:1px solid var(--bg3); border-radius:8px; background:var(--bg); }
+	.consumption-payment-summary span { display:block; color:var(--text3); font-size:.68rem; }
+	.consumption-payment-summary strong { display:block; margin-top:4px; color:var(--text); font-size:.8rem; font-variant-numeric:tabular-nums; }
+	/* Caption panel konsumsi: satu slot untuk pemicu aktif, dengan nominal rata kanan agar rincian mudah dibandingkan. */
+	.consumption-settings,.consumption-settings-form { display:grid; min-width:0; gap:14px; }
+	.consumption-settings-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr) auto; gap:12px; }
+	.consumption-settings .form-group { min-width:0; margin:0; }
+	.consumption-settings-grid [hidden] { display:none; }
+	.consumption-settings-grid :is(input,select),.consumption-money-field input { min-height:44px; }
+	.consumption-settings-grid :is(input,select),.consumption-payment-modal .consumption-money-field input { border-color:var(--text3); }
+	.consumption-money-field { position:relative; }
+	.consumption-money-field > span { position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); color:var(--text2); font-size:.8rem; pointer-events:none; }
+	.consumption-money-field input { width:100%; padding-inline-start:2.55rem; font-variant-numeric:tabular-nums; }
+	.consumption-settings-note,.consumption-accumulation,.consumption-history { padding:12px; border:1px solid var(--bg3); border-radius:8px; background:var(--bg); }
+	.consumption-settings-copy { color:var(--text2); font-size:.82rem; line-height:1.5; overflow-wrap:anywhere; }
+	.consumption-settings-grid .btn-primary { min-height:44px; align-self:end; justify-content:center; background:var(--accent2); }
+	.consumption-settings-grid .btn-primary:hover { background:#1d4ed8; }
+	.consumption-settings-form:has(#consumptionSettingsStatus:empty) { row-gap:0; }
+	.consumption-summary-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+	.consumption-accumulation-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 14px; }
+	.consumption-settings h4 { font-size:.95rem; }
+	.consumption-accumulation-total { font-size:1.2rem; }
+	.consumption-accumulation :is(strong,li span) { font-variant-numeric:tabular-nums; }
+	.consumption-accumulation-list { list-style:none; padding:0; margin-top:8px; }
+	.consumption-accumulation-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; gap:4px 14px; align-items:baseline; padding:7px 0; border-top:1px solid var(--bg3); }
+	.consumption-accumulation-list li strong:last-child { text-align:end; white-space:nowrap; }
+	.consumption-accumulation-list li strong:first-child { overflow-wrap:anywhere; }
+	.consumption-accumulation-summary { padding-top:8px; margin-top:3px; border-top:1px solid var(--bg3); }
+	/* Caption riwayat: hanya daftar yang bergulir agar judul dan navigasi tetap terlihat sejajar dengan akumulasi. */
+	.consumption-history { display:flex; flex-direction:column; }
+	.consumption-history > :not(.consumption-history-list) { flex-shrink:0; }
+	.consumption-history-list { flex:1 1 0; block-size:0; min-block-size:6rem; list-style:none; margin-top:6px; overflow-y:auto; }
+	.consumption-history-list:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	.consumption-history-list li { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; padding:7px 0; border-top:1px solid var(--bg3); }
+	.consumption-history-list time,.consumption-history-amount { font-size:.85rem; font-weight:700; }
+	.consumption-history-amount { font-variant-numeric:tabular-nums; white-space:nowrap; margin-inline-start:auto; }
+	.consumption-history-nav { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-top:6px; }
+	.consumption-history-nav[hidden] { display:none; }
+	.consumption-history-nav button { min-height:44px; border-color:var(--text3); }
+	.consumption-history-nav button[aria-disabled="true"] { border-style:dashed; cursor:default; }
+	@media (max-width:56rem) {
+	  .consumption-settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+	  .consumption-summary-grid { grid-template-columns:minmax(0,1fr); }
+	  .consumption-history-list { flex:0 1 auto; block-size:auto; min-block-size:0; max-block-size:clamp(7rem,44dvh,16rem); }
+	}
+	@keyframes consumptionReminderIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+	@media (max-width:640px) {
+	  #consumptionReminderHost { right:14px; bottom:56px; left:14px; width:auto; }
+	  .consumption-reminder-meta,.consumption-payment-summary,.consumption-settings-grid { grid-template-columns:1fr; }
+	  .consumption-reminder-actions { flex-direction:column-reverse; }
+	  .consumption-proof-picker { grid-template-columns:1fr; }
+	  .consumption-accumulation-list li { grid-template-columns:minmax(0,1fr) auto; gap:3px 6px; }
+	  .consumption-accumulation-list li strong:first-child { grid-column:1/-1; }
+	}
+	@media (prefers-reduced-motion:reduce) { .consumption-reminder { animation:none; } }
 </style>
 <!-- Caption tampilan: polish bersama menambah kedalaman dan motion tanpa mengubah alur dashboard. -->
 <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
@@ -1920,7 +2111,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <button id="btnReviewVouchers" onclick="showReviewVouchers();closeSettingsMenu()" style="display:none;color:#facc15">⭐ Voucher Ulasan</button>
         <!-- Caption rekonsiliasi: admin dan sales membuka monitor keuangan tanpa memuatnya saat startup Dashboard. -->
         <button id="btnPaymentReconciliation" onclick="window.open('/payment-reconciliation/','_blank');closeSettingsMenu()" style="display:none;color:#38bdf8">Rekonsiliasi BRImo</button>
-        <button id="btnBufferPublish" onclick="openSettings('buffer');closeSettingsMenu()" style="display:none;color:#22c55e">Buffer Publish</button>
+        <!-- Caption: pengaturan per fitur diakses melalui tab agar menu roda gigi tidak memuat pintasan ganda. -->
         <button onclick="openSettings();closeSettingsMenu()">⚙ Pengaturan</button>
         <button id="btnChangelog" onclick="showChangelog();closeSettingsMenu()" style="display:none">📋 Log Pembaruan</button>
         <button onclick="logout()" style="color:var(--red)">⏻ Keluar</button>
@@ -2005,6 +2196,8 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 
 <div class="print-progress-stack" id="printProgressStack" aria-live="polite"></div>
 <div class="toast-container" id="toasts"></div>
+<!-- Caption pengingat: host kosong menjaga kartu konsumsi tetap terpisah dari data dan layout dashboard. -->
+<div id="consumptionReminderHost" aria-live="polite"></div>
 
 <!-- View-As Banner (admin melihat sebagai role lain) -->
 <div id="viewAsBanner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:var(--orange);color:#000;text-align:center;padding:5px 16px;font-size:13px;font-weight:600">
@@ -2328,7 +2521,7 @@ const STATUSES = [
   { id: 'FINISHING',      label: 'Finishing',             badge: 'finishing', pct: 75,  color: '#06b6d4', icon: '\u{1F527}' },
   { id: 'QC',             label: 'Quality Control',      badge: 'qc',       pct: 85,  color: '#3b82f6', icon: '\u{1F50D}' },
   { id: 'SIAP_JEMPUT',    label: 'Siap Jemput / Antar',  badge: 'pickup',   pct: 93,  color: '#6366f1', icon: '\u{1F4E6}' },
-  { id: 'DALAM_PENGANTARAN', label: 'Dalam Pengantaran', badge: 'delivery', pct: 97, color: '#0ea5e9', icon: '\u{1F69A}', hideWhenZero: true },
+  { id: 'DALAM_PENGANTARAN', label: 'Dalam Pengantaran', badge: 'delivery', pct: 97, color: '#0ea5e9', icon: '\u{1F69A}' },
   { id: 'SELESAI',        label: 'Selesai',              badge: 'selesai',  pct: 100, color: '#a855f7', icon: '\u{2705}' },
 ];
 const PRIORITIES = [
@@ -2341,8 +2534,10 @@ const MATERIALS = ['Stainless Steel','Plat Baja Hitam','Galvanis','Titanium','La
 const API_SQ = JAPI + '/salesquotations';
 const API_JOB_REQUESTS = JAPI + '/assistant-job-requests.php';
 const API_CUSTOMER_REQUESTS = JAPI + '/customer-requests.php';
+const API_WA_QUOTE_INTAKES = JAPI + '/wa-quote-intakes.php';
 const SQ_STATUSES = [
   { id: 'SQ_CUSTOMER_REQUEST', dbId: null, label: 'Form Pelanggan', color: '#38bdf8', icon: '\u{1F4E8}' },
+  { id: 'SQ_WA_INTAKE', dbId: null, label: 'WA Intake', color: '#028675' },
   { id: 'SQ_PENAWARAN', dbId: 'PENAWARAN', label: 'Penawaran',  color: '#ec4899', icon: '\u{1F4CB}' },
   { id: 'SQ_JOB_REQUEST', dbId: null, label: 'Pengajuan Job',  color: '#f59e0b', icon: '\u{1F4E5}' },
   { id: 'SQ_EXPIRED',   dbId: 'EXPIRED',   label: 'Expired',    color: '#6b7280', icon: '\u{23F0}' },
@@ -3253,22 +3448,68 @@ function waPendingFooterHtml(hasItems) {
     <button type="button" class="btn btn-ghost" onclick="closePendingModal()">Tutup</button>`;
 }
 
+/** Caption: status pengiriman memakai bukti WA; respons server saja belum berarti sampai ke perangkat. */
+function waStageActivityHtml(rows, showOrder = false) {
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const parts = {
+    draft_grup: 'Draft ke grup desain', draft_direct: 'Draft ke Joko', draft_joko: 'Draft ke Joko',
+    draft_sales_handoff: 'Titipan draft ke sales', draft_main_handoff: 'Titipan draft ke WA Utama',
+    preview_pelanggan: 'Preview ke pelanggan', preview_titipan: 'Titipan preview ke sales',
+    produksi_instruksi: 'Instruksi ke grup produksi', produksi_svg: 'SVG ke grup produksi',
+    qc_grup: 'Foto QC ke grup produksi', qc_pelanggan: 'Foto QC ke pelanggan',
+    qc_titipan: 'Titipan foto QC ke sales', qc_nota: 'Salinan Nota ke pelanggan', qc_sales_offline: 'Pemberitahuan ke sales',
+    shop_notifikasi: 'Pemberitahuan ke grup Shop', shop_penerima_tambahan: 'Penerima tambahan Shop'
+  };
+  const states = {
+    pending: 'Menunggu kirim', inflight: 'Sedang dikirim', cancelled: 'Antrean dibatalkan',
+    retract: 'Menunggu penarikan', revoked: 'Ditarik untuk semua orang', failed: 'Gagal ditarik',
+    uncertain: 'Hasil kirim perlu diperiksa'
+  };
+  return `<section class="wa-stage-activity" aria-label="Riwayat pesan WA Nota">
+    <strong>Riwayat pesan WA Nota</strong><ul>${rows.map(row => {
+      const receipts = { '-1': 'WhatsApp gagal mengirim', 1: 'Diterima server WA' };
+      const status = row.state === 'sent'
+        ? (Number(row.ack) >= 2 ? 'Sampai ke perangkat' : receipts[row.ack] || 'Menunggu konfirmasi WA')
+        : states[row.state] || 'Perlu diperiksa';
+      const order = showOrder ? `${esc(row.order_number || '')} · ` : '';
+      const sender = row.session_id ? ` · ${esc(row.session_id === 'main' ? 'WA Utama' : row.session_id)}` : '';
+      return `<li>${order}${esc(parts[row.part] || 'Pesan terkait tahap')}${sender} · <strong>${esc(status)}</strong>${row.last_error ? ` · ${esc(row.last_error)}` : ''}</li>`;
+    }).join('')}</ul></section>`;
+}
+
+/** Caption: judul riwayat tetap satu kontrol dengan indikator dan status aksesibilitas yang sinkron. */
+function toggleJobStatusHistory(button) {
+  const panel = document.getElementById(button.getAttribute('aria-controls'));
+  if (!panel) return;
+  const opened = panel.hidden;
+  panel.hidden = !opened;
+  button.setAttribute('aria-expanded', String(opened));
+  button.querySelector('span').textContent = opened ? '▲' : '▼';
+}
+
+function waStageUndoPrompt(status) {
+  return ['PROSES_DESAIN', 'REVIEW_DESAIN', 'SVG_TO_DXF', 'SIAP_JEMPUT'].includes(status)
+    ? '\n\nPaket WhatsApp tahap ini akan ditarik jika ID pesannya tercatat.'
+    : '';
+}
+
 function renderPendingModal(data) {
   const modal = document.getElementById('waPendingModal');
   if (!modal) return;
   const items = data?.pending || [];
   const body = modal.querySelector('[data-wa-pending-body]');
+  const stageActivity = waStageActivityHtml(data?.jobStageActivity, true);
   modal.querySelector('[data-wa-pending-health]').innerHTML = waPendingHealthHtml(data);
   modal.querySelector('[data-wa-pending-footer]').innerHTML = waPendingFooterHtml(items.length > 0);
   if (!items.length) {
-    body.innerHTML = `<div class="wa-pending-state-panel" role="status">
+    body.innerHTML = `${stageActivity}<div class="wa-pending-state-panel" role="status">
       <strong>Antrean WhatsApp kosong</strong>
       <p>Kiriman baru akan muncul di sini saat sesi yang berhak mengirim sedang tidak tersedia.</p>
     </div>`;
     return;
   }
   body.innerHTML = `<div class="wa-pending-summary" role="status"><span><strong>${items.length} kiriman</strong> menunggu diproses</span><span>Isi di bawah adalah data yang akan dikirim</span></div>
-    <div class="wa-pending-list">${items.map(item => waPendingCardHtml(item, data)).join('')}</div>`;
+    <div class="wa-pending-list">${items.map(item => waPendingCardHtml(item, data)).join('')}</div>${stageActivity}`;
 }
 
 function renderPendingModalError(error) {
@@ -3438,10 +3679,9 @@ function drawDonut(breakdown, total) {
   const nyasarCnc = cncJobs.filter(cj => !cj.client_name && (cj.createdAt || '').startsWith(_todayStr));
   // Filter file nyasar sesuai range aktif (mtime)
   const _filteredNyasar = _filterNyasarByRange(_fiberData.unmatched || []);
-  const nyasarCount = _filteredNyasar.length + nyasarCnc.length;
-  // Hanya tambahkan nyasar ke denominator jika role ini bisa melihat nyasar
-  // Jika tidak, donut harus penuh berdasarkan job yang ditampilkan
-  const grandTotal = showNyasarLegend ? (total + nyasarCount) : total;
+  // File nyasar hanya masuk legenda dan hitungan donut untuk role yang bisa membuka antreannya.
+  const nyasarCount = showNyasarLegend ? _filteredNyasar.length + nyasarCnc.length : 0;
+  const grandTotal = total + nyasarCount;
 
   const canvas = document.getElementById('donutChart');
   const ctx = canvas.getContext('2d');
@@ -3456,10 +3696,8 @@ function drawDonut(breakdown, total) {
   if (grandTotal === 0) {
     ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--donut-bg').trim() || '#334155'; ctx.lineWidth = lineWidth; ctx.stroke();
-    document.getElementById('chartLegend').innerHTML = '<div style="color:var(--text3);font-size:.78rem;text-align:center;padding:20px">Belum ada data</div>';
-    return;
   }
-  let legendHtml = '', startAngle = -Math.PI / 2;
+  let startAngle = -Math.PI / 2;
 
   // Count non-zero segments for gap calculation
   const activeSegs = [...(showSQ ? SQ_STATUSES : []), ...STATUSES].filter(s => (breakdown[s.id] || 0) > 0).length
@@ -3475,74 +3713,62 @@ function drawDonut(breakdown, total) {
     startAngle += sliceAngle;
   };
 
-  // SQ legend FIRST (admin & finance only) — flow: Penawaran → DP Masuk → ... → Selesai
+  // Caption akses legenda: baris berisi maupun nol tetap dapat dibuka lewat keyboard atau sentuhan.
+  const legendAction = (label, action) => `role="button" tabindex="0" aria-label="Buka ${label}" onclick="${action}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${action}}"`;
+  let sqHtml = '';
+  // Hitungan nol disembunyikan. Indikator dipertahankan bila hitungan masih dimuat atau gagal.
   if (showSQ) {
-    legendHtml += '<div class="legend-sq-group">';
     SQ_STATUSES.forEach(s => {
       const hasKnownCount = Object.prototype.hasOwnProperty.call(breakdown, s.id);
       const count = hasKnownCount ? (Number(breakdown[s.id]) || 0) : 0;
       const isPending = !hasKnownCount && _sqSummaryState.pending.includes(s.id);
-      const hasError = !hasKnownCount && _sqSummaryState.errors.includes(s.id);
-      if (s.id === 'SQ_JOB_REQUEST' && (!hasKnownCount || count === 0)) return;
-      const countText = hasKnownCount ? String(count) : (isPending ? '&hellip;' : (hasError ? '!' : '0'));
-      const stateTitle = isPending
-        ? `Sedang memuat jumlah ${s.label}`
-        : (hasError ? `Jumlah ${s.label} gagal dimuat` : '');
-      const keyboardAction = `role="button" tabindex="0" aria-label="Buka ${s.label}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showJobsByStatus('${s.id}')}"`;
-      if (count === 0) {
-        legendHtml += `<div class="legend-item" data-status="${s.id}" ${keyboardAction} onclick="showJobsByStatus('${s.id}')"${stateTitle ? ` title="${stateTitle}"` : ''}><div class="legend-dot" style="background:${s.color};opacity:.3"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:${hasError ? 'var(--red)' : 'var(--text3)'}"${isPending ? ' role="status" aria-label="Sedang memuat"' : ''}>${countText}</span></div>`;
-        return;
-      }
-      drawSeg(s.color, count);
-      legendHtml += `<div class="legend-item" data-status="${s.id}" ${keyboardAction} onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label" style="color:var(--green)">${s.label}</span><span class="legend-count" style="color:var(--text)">${count}</span></div>`;
+      const hasError = count <= 0 && _sqSummaryState.errors.includes(s.id);
+      const hasItems = count > 0;
+      if (!hasItems && !isPending && !hasError) return;
+      const countText = hasItems ? String(count) : (hasError ? '!' : '&hellip;');
+      const stateTitle = hasError ? `Jumlah ${s.label} gagal dimuat` : (isPending ? `Sedang memuat jumlah ${s.label}` : '');
+      const labelColor = s.id === 'SQ_WA_INTAKE' ? 'var(--text)' : 'var(--sq-legend-label, var(--green))';
+      const countColor = hasItems ? 'var(--text)' : (hasError ? 'var(--sq-legend-error, var(--red))' : 'var(--text2)');
+      if (hasItems) drawSeg(s.color, count);
+      sqHtml += `<div class="legend-item" data-status="${s.id}" ${legendAction(s.label, `showJobsByStatus('${s.id}')`)}${stateTitle ? ` title="${stateTitle}"` : ''}><div class="legend-dot" style="background:${s.color}${hasItems ? '' : ';opacity:.3'}"></div><span class="legend-label" style="color:${labelColor}">${s.label}</span><span class="legend-count" style="color:${countColor}"${stateTitle ? ` role="status" aria-label="${stateTitle}"` : ''}>${countText}</span></div>`;
     });
-    legendHtml += '</div>';
-    legendHtml += '<div class="legend-divider" style="border-top:1px solid var(--bg3);margin:4px 0"></div>';
   }
 
+  // Caption legenda JO: antrean tetap terlihat saat kosong. Dalam Pengantaran hanya muncul saat ada job yang diantar.
   // JO statuses — split ke 2 kolom: pre-cutting (kiri) & cutting+ (kanan)
   // Kolom kiri: sampai ANTRI_CUTTING + File Nyasar. Kolom kanan: PROSES_CUTTING dan seterusnya
   const leftStatuses = ['DP_MASUK','PROSES_DESAIN','REVIEW_DESAIN','SVG_TO_DXF','ANTRI_CUTTING'];
   let leftHtml = '', rightHtml = '';
   STATUSES.forEach(s => {
-    const count = breakdown[s.id] || 0;
-    if (s.hideWhenZero && count === 0) return;
+    const count = Number(breakdown[s.id]) || 0;
+    if (s.id === 'DALAM_PENGANTARAN' && count === 0) return;
     const isMine = myStatuses.includes(s.id);
-    let itemHtml;
-    if (count === 0) {
-      itemHtml = `<div class="legend-item" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color};opacity:.3"></div><span class="legend-label" style="color:${isMine ? 'var(--green)' : 'var(--text3)'}">${s.label}</span><span class="legend-count" style="color:var(--text3)">0</span></div>`;
-    } else {
-      drawSeg(s.color, count);
-      itemHtml = `<div class="legend-item" data-status="${s.id}" onclick="showJobsByStatus('${s.id}')"><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label" style="color:${isMine ? 'var(--green)' : 'var(--text3)'}">${s.label}</span><span class="legend-count" style="color:${isMine ? 'var(--text)' : 'var(--text3)'}">${count}</span></div>`;
-    }
+    if (count > 0) drawSeg(s.color, count);
+    const itemHtml = `<div class="legend-item" data-status="${s.id}" ${legendAction(s.label, `showJobsByStatus('${s.id}')`)}><div class="legend-dot" style="background:${s.color}"></div><span class="legend-label" style="color:${isMine ? 'var(--green)' : 'var(--text2)'}">${s.label}</span><span class="legend-count" style="color:${isMine ? 'var(--text)' : 'var(--text2)'}">${count}</span></div>`;
     if (leftStatuses.includes(s.id)) leftHtml += itemHtml;
     else rightHtml += itemHtml;
 
-    // Sisipkan File Nyasar tepat setelah ANTRI_CUTTING (di kolom kiri)
+    // Caption File Nyasar: role yang berhak selalu melihat jumlahnya, termasuk nol.
     if (s.id === 'ANTRI_CUTTING' && showNyasarLegend) {
-      if (nyasarCount > 0) {
-        // Arc warna flip-flop: toggle tiap 500ms
-        const _nc = _nyasarFlip ? '#22c55e' : '#6b7280';
-        drawSeg(_nc, nyasarCount);
-        // Gunakan inline style (bukan CSS animation) agar legend selalu sinkron dengan donut
-        leftHtml += `<div class="legend-item" style="cursor:pointer" onclick="showNyasarFiles()">
-          <div class="legend-dot" style="background:${_nc}"></div>
-          <span class="legend-label" style="color:${_nc}">⚠️ File Nyasar</span>
-          <span class="legend-count" style="color:${_nc}">${nyasarCount}</span>
-        </div>`;
-      } else {
-        leftHtml += `<div class="legend-item" style="cursor:pointer" onclick="showNyasarFiles()">
-          <div class="legend-dot" style="background:#6b7280;opacity:.25"></div>
-          <span class="legend-label" style="color:var(--text3)">⚠️ File Nyasar</span>
-          <span class="legend-count" style="color:var(--text3)">0</span>
-        </div>`;
-      }
+      const nyasarColor = nyasarCount > 0 && _nyasarFlip ? '#22c55e' : '#6b7280';
+      if (nyasarCount > 0) drawSeg(nyasarColor, nyasarCount);
+      leftHtml += `<div class="legend-item" ${legendAction('File Nyasar', 'showNyasarFiles()')}>
+        <div class="legend-dot" style="background:${nyasarColor}"></div>
+        <span class="legend-label">⚠️ File Nyasar</span>
+        <span class="legend-count" style="color:var(--text)">${nyasarCount}</span>
+      </div>`;
     }
   });
-  legendHtml += '<div class="legend-jo-left">' + leftHtml + '</div>';
-  legendHtml += '<div class="legend-jo-right">' + rightHtml + '</div>';
-
-  document.getElementById('chartLegend').innerHTML = legendHtml;
+  let jobHtml = '';
+  if (leftHtml && rightHtml) {
+    jobHtml = `<div class="legend-jo-left">${leftHtml}</div><div class="legend-jo-right">${rightHtml}</div>`;
+  } else if (leftHtml || rightHtml) {
+    jobHtml = `<div class="legend-jo-only">${leftHtml || rightHtml}</div>`;
+  }
+  const sqGroup = sqHtml ? `<div class="legend-sq-group">${sqHtml}</div>` : '';
+  const divider = sqHtml && jobHtml ? '<div class="legend-divider" style="border-top:1px solid var(--bg3);margin:4px 0"></div>' : '';
+  document.getElementById('chartLegend').innerHTML = (sqGroup + divider + jobHtml)
+    || '<div class="legend-empty" role="status" style="color:var(--text2);text-align:center;padding:12px">Belum ada status untuk ditampilkan.</div>';
 
   // Mulai animasi arc nyasar jika ada file nyasar
   if (nyasarCount > 0) {
@@ -5005,11 +5231,13 @@ async function loadStats() {
         apiFetch(`${API_JOB_REQUESTS}?stats=1`),
         // Caption inbox aktif: Form Pelanggan yang belum diproses tetap dihitung walau melewati rentang histori.
         apiFetch(`${API_CUSTOMER_REQUESTS}?stats=1`),
+        apiFetch(`${API_WA_QUOTE_INTAKES}?stats=1`),
       ]).then(results => {
         if (loadRevision !== _statsLoadRevision || currentRange !== requestedRange) return;
         const sqStats = results[0].status === 'fulfilled' ? results[0].value : null;
         const requestStats = results[1].status === 'fulfilled' ? results[1].value : null;
         const customerStats = results[2].status === 'fulfilled' ? results[2].value : null;
+        const waIntakeStats = results[3].status === 'fulfilled' ? results[3].value : null;
         const summaryValues = { ...previousSummaryValues };
         const summaryErrors = [];
         if (sqStats?.breakdown) {
@@ -5025,6 +5253,8 @@ async function loadStats() {
         // Caption badge formulir: kegagalan request tidak boleh disamarkan menjadi angka nol.
         if (customerStats) summaryValues.SQ_CUSTOMER_REQUEST = parseInt(customerStats.count || 0, 10) || 0;
         else summaryErrors.push('SQ_CUSTOMER_REQUEST');
+        if (waIntakeStats) summaryValues.SQ_WA_INTAKE = Number(waIntakeStats.count) || 0;
+        else summaryErrors.push('SQ_WA_INTAKE');
         _sqSummaryState = {
           rangeKey: summaryRangeKey,
           values: summaryValues,
@@ -5905,9 +6135,6 @@ function renderHeader() {
   // Caption monitor pembayaran: data sensitif hanya dibuka oleh admin dan sales.
   const _btnPaymentReconciliation = document.getElementById('btnPaymentReconciliation');
   if (_btnPaymentReconciliation) _btnPaymentReconciliation.style.display = (isAdmin || isSales) ? '' : 'none';
-  // Buffer Publish: admin only
-  const _btnBF = document.getElementById('btnBufferPublish');
-  if (_btnBF) _btnBF.style.display = isAdmin ? '' : 'none';
   // Log pembaruan: admin only
   const _btnCL = document.getElementById('btnChangelog');
   if (_btnCL) _btnCL.style.display = isAdmin ? '' : 'none';
@@ -5915,6 +6142,509 @@ function renderHeader() {
   const _tvRef = document.getElementById('tvRefreshBtn');
   if (_tvRef) _tvRef.style.display = isProduksi ? '' : 'none';
   document.title = rl.label + ' - Barokah CNC Madura';
+}
+
+const API_CONSUMPTION = JAPI + '/consumption.php';
+const consumptionNumber = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0, useGrouping: true });
+let _consumptionStatus = null;
+let _consumptionSkipped = false;
+let _consumptionReadRevision = 0;
+let _consumptionProofFile = null;
+let _consumptionProofUrl = '';
+let _consumptionRequestId = '';
+let _consumptionReturnFocus = null;
+
+/** Caption rupiah: hanya bilangan bulat dan pemisah ribuan yang diterima agar tempelan desimal tidak mengubah nominal. */
+function parseConsumptionRupiah(value) {
+  const digits = value.trim().replace(/^rp\s*/i, '');
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(digits)) return NaN;
+  return Number(digits.replace(/\./g, ''));
+}
+
+function formatConsumptionRupiah(amount) {
+  return `${amount < 0 ? '-' : ''}RP ${consumptionNumber.format(Math.abs(amount))}`;
+}
+
+function formatConsumptionMoneyInput(input) {
+  const amount = parseConsumptionRupiah(input.value);
+  if (Number.isSafeInteger(amount)) input.value = consumptionNumber.format(amount);
+}
+
+function consumptionMoneyField(id, amount) {
+  return `<div class="consumption-money-field">
+    <span id="${id}Currency" aria-label="Rupiah">RP</span>
+    <input id="${id}" name="${id}" type="text" inputmode="numeric" aria-describedby="${id}Currency" value="${consumptionNumber.format(amount)}" onblur="formatConsumptionMoneyInput(this)" required>
+  </div>`;
+}
+
+function consumptionDateLabel(value) {
+  if (!value) return '-';
+  const parsed = new Date(`${value}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  });
+}
+
+function consumptionTriggerLabel(status) {
+  if (status.dueReason === 'nominal') return `Mencapai batas ${formatConsumptionRupiah(status.config.nominalThreshold)}`;
+  return `Tanggal rekap ${consumptionDateLabel(status.dueDate)}`;
+}
+
+/** Caption pengingat: kartu hanya dirender untuk admin asli dan tetap kosong saat belum jatuh tempo. */
+function renderConsumptionReminder(status) {
+  const host = document.getElementById('consumptionReminderHost');
+  if (!host) return;
+  if (getJobRole() !== 'job_admin' || _isViewAsMode || _consumptionSkipped || !status?.due) {
+    host.innerHTML = '';
+    return;
+  }
+  host.innerHTML = `<section class="consumption-reminder" role="region" aria-labelledby="consumptionReminderTitle">
+    <div class="consumption-reminder-head">
+      <div>
+        <h2 id="consumptionReminderTitle">Konsumsi karyawan jatuh tempo</h2>
+        <p>${esc(consumptionTriggerLabel(status))}</p>
+      </div>
+    </div>
+    <div class="consumption-reminder-amount">${formatConsumptionRupiah(status.amountDue)}</div>
+    <div class="consumption-reminder-meta">
+      <span><strong>${Number(status.totalAttendanceDays || 0).toLocaleString('id-ID')}</strong> hari hadir</span>
+      <span><strong>${Number(status.employeeCount || 0).toLocaleString('id-ID')}</strong> karyawan</span>
+      <span>Mulai<br><strong>${consumptionDateLabel(status.startDate)}</strong></span>
+      <span>Sampai<br><strong>${consumptionDateLabel(status.endDate)}</strong></span>
+    </div>
+    <div class="consumption-reminder-actions">
+      <button class="btn btn-ghost" type="button" onclick="skipConsumptionReminder()">Lewati dulu</button>
+      <button class="btn btn-primary" type="button" onclick="openConsumptionPaymentModal()">Bayar konsumsi</button>
+    </div>
+  </section>`;
+}
+
+function renderConsumptionReminderError(message) {
+  const host = document.getElementById('consumptionReminderHost');
+  if (!host || getJobRole() !== 'job_admin' || _isViewAsMode || _consumptionSkipped) return;
+  host.innerHTML = `<section class="consumption-reminder is-error" role="alert" aria-labelledby="consumptionReminderErrorTitle">
+    <div class="consumption-reminder-head">
+      <div>
+        <h2 id="consumptionReminderErrorTitle">Pengingat konsumsi belum dapat diperiksa</h2>
+        <p>${esc(message || 'Koneksi ke Kerjo gagal. Coba periksa kembali.')}</p>
+      </div>
+    </div>
+    <div class="consumption-reminder-actions">
+      <button class="btn btn-ghost" type="button" onclick="skipConsumptionReminder()">Lewati dulu</button>
+      <button class="btn btn-primary" type="button" onclick="loadConsumptionReminder({force:true})">Coba lagi</button>
+    </div>
+  </section>`;
+}
+
+/** Caption status: pemeriksaan tab dan kartu berbagi satu GET, dengan revisi baru setelah pengaturan atau pembayaran tersimpan. */
+async function loadConsumptionReminder({ force = false, panel } = {}) {
+  if (getJobRole() !== 'job_admin' || _isViewAsMode) return;
+  if (_consumptionSkipped && !force && !panel) return;
+  if (force) _consumptionSkipped = false;
+  const revision = _consumptionReadRevision;
+  if (panel?.isConnected) panel.innerHTML = '<p class="consumption-settings-copy" role="status">Memuat akumulasi dari Kerjoo…</p>';
+  try {
+    const status = await apiFetch(`${API_CONSUMPTION}?revision=${revision}`, { cache: 'no-store' });
+    if (revision !== _consumptionReadRevision) return;
+    _consumptionStatus = status;
+    renderConsumptionReminder(status);
+    if (panel?.isConnected) renderConsumptionAccumulation(panel, status);
+  } catch (error) {
+    if (revision !== _consumptionReadRevision) return;
+    if (panel?.isConnected) {
+      panel.innerHTML = `<p class="consumption-settings-copy" role="alert">Akumulasi gagal dimuat. ${esc(error.message)} Buka kembali tab Konsumsi untuk mencoba lagi.</p>`;
+    } else {
+      renderConsumptionReminderError(error.message);
+    }
+  }
+}
+
+/** Caption skip: state hanya hidup di halaman ini sehingga pengingat muncul lagi setelah aplikasi dibuka ulang. */
+function skipConsumptionReminder() {
+  _consumptionSkipped = true;
+  const host = document.getElementById('consumptionReminderHost');
+  if (host) host.innerHTML = '';
+}
+
+function newConsumptionRequestId() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  return `req_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+}
+
+function cleanupConsumptionProof() {
+  if (_consumptionProofUrl) URL.revokeObjectURL(_consumptionProofUrl);
+  _consumptionProofUrl = '';
+  _consumptionProofFile = null;
+}
+
+function renderConsumptionProofPreview() {
+  const preview = document.getElementById('consumptionProofPreview');
+  const picker = document.getElementById('consumptionProofButton');
+  if (!preview || !picker) return;
+  picker.textContent = _consumptionProofFile ? 'Ganti bukti' : '+ Bukti Pembayaran Tunai';
+  if (!_consumptionProofFile) {
+    preview.innerHTML = '<span>Belum ada bukti. Pilih foto uang tunai atau nota.</span>';
+    return;
+  }
+  preview.innerHTML = `<img src="${attrEsc(_consumptionProofUrl)}" alt="Pratinjau bukti pembayaran tunai"><span>${esc(_consumptionProofFile.name)}</span><br>
+    <button class="btn btn-ghost btn-sm" type="button" onclick="removeConsumptionProof()" style="min-height:44px;margin-top:8px">Hapus bukti</button>`;
+}
+
+/** Caption chooser sistem: klik input terjadi langsung dalam gesture tombol tanpa dialog perantara. */
+function openConsumptionProofPicker() {
+  document.getElementById('consumptionProofInput')?.click();
+}
+
+function setConsumptionProofStatus(message, error = false) {
+  const status = document.getElementById('consumptionProofStatus');
+  if (!status) return;
+  status.textContent = message || '';
+  status.classList.toggle('is-error', error);
+}
+
+function handleConsumptionProofInput(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowed.includes(file.type)) {
+    input.value = '';
+    setConsumptionProofStatus('Format bukti harus foto JPG, PNG, atau WEBP.', true);
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    input.value = '';
+    setConsumptionProofStatus('Ukuran bukti maksimal 8MB.', true);
+    return;
+  }
+  cleanupConsumptionProof();
+  _consumptionProofFile = file;
+  _consumptionProofUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
+  setConsumptionProofStatus('Bukti siap dikirim bersama pembayaran.');
+  renderConsumptionProofPreview();
+}
+
+function removeConsumptionProof() {
+  cleanupConsumptionProof();
+  const input = document.getElementById('consumptionProofInput');
+  if (input) input.value = '';
+  setConsumptionProofStatus('Bukti dihapus. Pilih bukti lain sebelum membayar.');
+  renderConsumptionProofPreview();
+}
+
+/** Caption fokus modal: Tab tetap di pembayaran dan Escape menutup tanpa membuang halaman admin. */
+function trapConsumptionPaymentFocus(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeModal();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const modal = document.querySelector('.consumption-payment-modal');
+  const controls = [...(modal?.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),[href],[tabindex]:not([tabindex="-1"])') || [])]
+    .filter(control => control.offsetParent !== null);
+  if (!controls.length) return;
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function openConsumptionPaymentModal() {
+  const status = _consumptionStatus;
+  if (!status?.due) {
+    toast('Status konsumsi sedang diperbarui', 'info');
+    loadConsumptionReminder({ force: true });
+    return;
+  }
+  cleanupConsumptionProof();
+  _consumptionRequestId = newConsumptionRequestId();
+  _consumptionReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  openModal(`<form class="modal consumption-payment-modal" role="dialog" aria-modal="true" aria-labelledby="consumptionPaymentTitle" aria-describedby="consumptionPaymentDescription" onkeydown="trapConsumptionPaymentFocus(event)" onsubmit="submitConsumptionPayment(event)">
+    <div class="modal-header">
+      <div>
+        <h2 id="consumptionPaymentTitle">Bayar konsumsi karyawan</h2>
+        <p id="consumptionPaymentDescription" style="margin:5px 0 0;color:var(--text3);font-size:.78rem">Transaksi akan langsung dicatat sebagai pengeluaran di Cashflow.</p>
+      </div>
+      <button class="modal-close" type="button" onclick="closeModal()" aria-label="Tutup pembayaran konsumsi">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="consumption-payment-summary">
+        <div><span>Periode</span><strong>${consumptionDateLabel(status.startDate)} sampai ${consumptionDateLabel(status.endDate)}</strong></div>
+        <div><span>Hari hadir</span><strong>${Number(status.totalAttendanceDays || 0).toLocaleString('id-ID')}</strong></div>
+        <div><span>Hak terhitung</span><strong>${formatConsumptionRupiah(status.amountDue)}</strong></div>
+      </div>
+      <div class="form-group">
+        <label for="consumptionPaymentAmount">Jumlah dibayar</label>
+        ${consumptionMoneyField('consumptionPaymentAmount', status.amountDue)}
+        <small class="consumption-settings-copy">Jika jumlah berbeda, selisih dibawa ke perhitungan berikutnya.</small>
+      </div>
+      <div class="form-group">
+        <label>Bukti pembayaran tunai</label>
+        <div class="consumption-proof-picker">
+          <div id="consumptionProofPreview" class="consumption-proof-preview"><span>Belum ada bukti. Pilih foto uang tunai atau nota.</span></div>
+          <button id="consumptionProofButton" class="btn btn-ghost" type="button" onclick="openConsumptionProofPicker()" style="min-height:44px">+ Bukti Pembayaran Tunai</button>
+          <input id="consumptionProofInput" class="consumption-proof-input" type="file" accept="image/*" tabindex="-1" onchange="handleConsumptionProofInput(this)">
+        </div>
+        <div id="consumptionProofStatus" class="consumption-proof-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" type="button" onclick="closeModal()">Batal</button>
+      <button id="consumptionPaySubmit" class="btn btn-primary" type="submit">Simpan pembayaran</button>
+    </div>
+  </form>`, true);
+  requestAnimationFrame(() => document.getElementById('consumptionPaymentAmount')?.focus());
+}
+
+function consumptionFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Bukti tidak dapat dibaca dari perangkat'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Caption submit: tombol dikunci dan request id dipertahankan agar retry tidak menggandakan transaksi. */
+async function submitConsumptionPayment(event) {
+  event.preventDefault();
+  const amountInput = document.getElementById('consumptionPaymentAmount');
+  const amount = parseConsumptionRupiah(amountInput.value);
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1_000_000_000) {
+    setConsumptionProofStatus(`Masukkan jumlah tunai antara ${formatConsumptionRupiah(1)} dan ${formatConsumptionRupiah(1_000_000_000)}.`, true);
+    amountInput.focus();
+    return;
+  }
+  if (!_consumptionProofFile) {
+    setConsumptionProofStatus('Pilih bukti pembayaran tunai terlebih dahulu.', true);
+    document.getElementById('consumptionProofButton')?.focus();
+    return;
+  }
+  const button = document.getElementById('consumptionPaySubmit');
+  button.disabled = true;
+  button.textContent = 'Mencatat ke Cashflow...';
+  try {
+    const proofData = await consumptionFileDataUrl(_consumptionProofFile);
+    await apiFetch(`${API_CONSUMPTION}?action=pay`, {
+      method: 'POST',
+      body: JSON.stringify({
+        requestId: _consumptionRequestId,
+        amount,
+        proofName: _consumptionProofFile.name,
+        proofData,
+      }),
+    });
+    cleanupConsumptionProof();
+    closeModal();
+    _consumptionStatus = null;
+    _consumptionReadRevision += 1;
+    document.getElementById('consumptionReminderHost').innerHTML = '';
+    toast('Pengeluaran konsumsi tercatat di Cashflow', 'success', 6000);
+    void loadConsumptionReminder({ force: true, panel: document.getElementById('consumptionAccumulation') });
+    void loadConsumptionHistory(document.getElementById('consumptionHistory'), 1);
+  } catch (error) {
+    setConsumptionProofStatus(`Pembayaran belum tersimpan: ${error.message}`, true);
+    button.disabled = false;
+    button.textContent = 'Simpan pembayaran';
+  }
+}
+
+/** Caption pemicu: sembunyikan dan nonaktifkan opsi lain agar tidak ikut validasi atau tersimpan. */
+function toggleConsumptionTriggerFields(select) {
+  for (const field of select.form.querySelectorAll('[data-consumption-trigger]')) {
+    field.hidden = field.dataset.consumptionTrigger !== select.value;
+    field.querySelector('input').disabled = field.hidden;
+  }
+}
+
+/** Caption rincian: tarif, jatah per orang, dan saldo berasal dari perhitungan Kerjoo yang sama dengan kartu admin. */
+function renderConsumptionAccumulation(panel, status) {
+  const { items, config, calculatedAmount, carryAmount, amountDue, due, startDate, endDate } = status;
+  const rate = formatConsumptionRupiah(config.dailyRate);
+  const rows = items.map(employee => `<li>
+    <strong>${esc(employee.personnelName)}</strong>
+    <span class="consumption-settings-copy">${consumptionNumber.format(employee.attendanceDays)} hari × ${rate}</span>
+    <strong>${formatConsumptionRupiah(employee.amount)}</strong>
+  </li>`).join('');
+  const hasPeriod = startDate <= endDate;
+  panel.innerHTML = `<div class="consumption-accumulation-head">
+    <h4>Akumulasi konsumsi</h4>
+    <strong class="consumption-accumulation-total">${formatConsumptionRupiah(amountDue)}</strong>
+  </div>
+  <p class="consumption-settings-copy">${hasPeriod ? `${esc(consumptionDateLabel(startDate))} sampai ${esc(consumptionDateLabel(endDate))} · ` : ''}${due ? 'Jatuh tempo' : 'Belum jatuh tempo'}</p>
+  ${rows ? `<ul class="consumption-accumulation-list" aria-label="Perhitungan per karyawan">${rows}</ul>` : `<p class="consumption-settings-copy">${hasPeriod ? 'Belum ada data kehadiran karyawan untuk periode ini.' : 'Periode berikutnya belum dimulai.'}</p>`}
+  ${carryAmount ? `<p class="consumption-accumulation-summary consumption-settings-copy">Subtotal kehadiran ${formatConsumptionRupiah(calculatedAmount)} · Selisih sebelumnya ${formatConsumptionRupiah(carryAmount)}</p>` : ''}`;
+}
+
+/** Caption tanggal bayar: transaksi dekat tengah malam tetap masuk tanggal WIB meski perangkat memakai zona lain. */
+function renderConsumptionHistory(panel, history) {
+  const { page, pageCount, items } = history;
+  const list = panel.querySelector('[data-consumption-history-list]');
+  const nav = panel.querySelector('.consumption-history-nav');
+  list.innerHTML = items.map(({ paidAt, startDate, endDate, paidAmount }) => `<li>
+    <div>
+      <time datetime="${attrEsc(paidAt)}">${new Date(paidAt).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' })}</time>
+      <p class="consumption-settings-copy">Periode ${esc(consumptionDateLabel(startDate))} sampai ${esc(consumptionDateLabel(endDate))}</p>
+    </div>
+    <strong class="consumption-history-amount">${formatConsumptionRupiah(paidAmount)}</strong>
+  </li>`).join('');
+  list.hidden = !items.length;
+  list.scrollTop = 0;
+  panel.querySelector('[data-consumption-history-empty]').hidden = Boolean(items.length);
+  nav.hidden = pageCount <= 1;
+  nav.querySelector('[data-history-page]').textContent = `Halaman ${page} dari ${pageCount}`;
+  const [newer, older] = nav.querySelectorAll('button');
+  newer.value = page - 1;
+  older.value = page + 1;
+  newer.setAttribute('aria-disabled', String(page <= 1));
+  older.setAttribute('aria-disabled', String(page >= pageCount));
+}
+
+/** Caption ganti halaman: pertahankan baris terakhir saat gagal agar admin masih dapat membaca riwayat yang terbuka. */
+async function loadConsumptionHistory(panel, page) {
+  if (!panel?.isConnected || panel.dataset.loading) return;
+  const status = panel.querySelector('[data-consumption-history-status]');
+  panel.dataset.loading = '1';
+  status.hidden = false;
+  status.textContent = 'Memuat riwayat pembayaran…';
+  try {
+    const history = await apiFetch(`${API_CONSUMPTION}?historyPage=${page}`, { cache: 'no-store' });
+    if (!panel.isConnected) return;
+    renderConsumptionHistory(panel, history);
+    status.hidden = true;
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = `Riwayat gagal dimuat. ${error.message}`;
+  } finally {
+    delete panel.dataset.loading;
+  }
+}
+
+function changeConsumptionHistoryPage(button) {
+  if (button.getAttribute('aria-disabled') === 'true') return;
+  void loadConsumptionHistory(button.closest('.consumption-history'), Number(button.value));
+}
+
+/** Caption setting: state loading, error, dan isi nyata tampil di panel yang sama agar mudah ditelusuri. */
+async function renderConsumptionSettings() {
+  const element = document.getElementById('settingsContent');
+  if (!element) return;
+  if (getJobRole() !== 'job_admin' || _isViewAsMode) {
+    element.innerHTML = '<div role="alert" style="color:var(--red)">Hanya admin asli yang dapat mengatur konsumsi.</div>';
+    return;
+  }
+  element.innerHTML = '<div class="consumption-settings-note consumption-settings-copy" role="status">Memuat pengaturan konsumsi…</div>';
+  const loading = element.firstElementChild;
+  try {
+    const { config, paymentHistory, nextStartDate, trackingStartDate } = await apiFetch(`${API_CONSUMPTION}?settings=1`, { cache: 'no-store' });
+    if (!loading.isConnected) return;
+    const isNominal = config.triggerMode === 'nominal';
+    const monthlyDayHelp = 'Tanggal 29 sampai 31 menyesuaikan akhir bulan.';
+    element.innerHTML = `<section class="consumption-settings" aria-labelledby="consumptionSettingsTitle">
+      <div>
+        <h3 id="consumptionSettingsTitle" style="margin:0 0 5px">Pengeluaran konsumsi karyawan</h3>
+        <p class="consumption-settings-copy">Jatah mengikuti hari hadir di Kerjoo. Perubahan jatah berlaku untuk periode yang belum dibayar.</p>
+      </div>
+      <form class="consumption-settings-form" onsubmit="saveConsumptionSettings(event)">
+        <div class="consumption-settings-grid">
+          <div class="form-group">
+            <label for="consumptionDailyRate">Jatah per orang per hari</label>
+            ${consumptionMoneyField('consumptionDailyRate', config.dailyRate)}
+          </div>
+          <div class="form-group">
+            <label for="consumptionTriggerMode">Pemicu pengingat</label>
+            <select id="consumptionTriggerMode" name="consumptionTriggerMode" onchange="toggleConsumptionTriggerFields(this)">
+              <option value="period" ${isNominal ? '' : 'selected'}>Per periode bulanan</option>
+              <option value="nominal" ${isNominal ? 'selected' : ''}>Saat mencapai nominal</option>
+            </select>
+          </div>
+          <div class="form-group" data-consumption-trigger="period" ${isNominal ? 'hidden' : ''}>
+            <label for="consumptionMonthlyDay">Tanggal rekap bulanan</label>
+            <input id="consumptionMonthlyDay" name="consumptionMonthlyDay" type="number" min="1" max="31" step="1" inputmode="numeric" value="${Number(config.monthlyDay)}" title="${attrEsc(monthlyDayHelp)}" aria-describedby="consumptionMonthlyDayHelp" ${isNominal ? 'disabled' : ''} required>
+            <span id="consumptionMonthlyDayHelp" hidden>${esc(monthlyDayHelp)}</span>
+          </div>
+          <div class="form-group" data-consumption-trigger="nominal" ${isNominal ? '' : 'hidden'}>
+            <label for="consumptionNominalThreshold">Batas nominal</label>
+            ${consumptionMoneyField('consumptionNominalThreshold', config.nominalThreshold)}
+          </div>
+          <button id="consumptionSettingsSave" class="btn btn-primary" type="submit">Simpan pengaturan</button>
+        </div>
+        <p id="consumptionSettingsStatus" class="consumption-settings-copy" role="status"></p>
+      </form>
+      <p class="consumption-settings-note consumption-settings-copy">
+        Perhitungan aktif mulai <strong>${esc(consumptionDateLabel(nextStartDate || trackingStartDate))}</strong>.
+      </p>
+      <div class="consumption-summary-grid">
+        <div id="consumptionAccumulation" class="consumption-accumulation" aria-live="polite"></div>
+        <section class="consumption-history" id="consumptionHistory" aria-labelledby="consumptionHistoryTitle">
+          <h4 id="consumptionHistoryTitle">Riwayat pembayaran konsumsi</h4>
+          <p class="consumption-settings-copy" data-consumption-history-empty hidden>Belum ada pembayaran konsumsi.</p>
+          <ul class="consumption-history-list" data-consumption-history-list tabindex="0" aria-label="Daftar pembayaran konsumsi" hidden></ul>
+          <div class="consumption-history-nav" role="group" aria-label="Halaman riwayat" hidden>
+            <button class="btn btn-ghost" type="button" onclick="changeConsumptionHistoryPage(this)">Lebih baru</button>
+            <span class="consumption-settings-copy" data-history-page role="status"></span>
+            <button class="btn btn-ghost" type="button" onclick="changeConsumptionHistoryPage(this)">Lebih lama</button>
+          </div>
+          <p class="consumption-settings-copy" data-consumption-history-status role="status" hidden></p>
+        </section>
+      </div>
+    </section>`;
+    toggleConsumptionTriggerFields(element.querySelector('#consumptionTriggerMode'));
+    const historyPanel = element.querySelector('#consumptionHistory');
+    if (paymentHistory) renderConsumptionHistory(historyPanel, paymentHistory);
+    else void loadConsumptionHistory(historyPanel, 1);
+    void loadConsumptionReminder({ panel: element.querySelector('#consumptionAccumulation') });
+  } catch (error) {
+    if (!loading.isConnected) return;
+    element.innerHTML = `<div class="consumption-settings-note consumption-settings-copy" role="alert">
+      <strong>Pengaturan konsumsi gagal dimuat.</strong> ${esc(error.message)} Buka kembali tab Konsumsi untuk mencoba lagi.
+    </div>`;
+  }
+}
+
+/** Caption simpan: nominal dikirim sebagai angka, dan opsi pemicu tersembunyi mempertahankan nilai terakhir di server. */
+async function saveConsumptionSettings(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('#consumptionSettingsSave');
+  const status = form.querySelector('#consumptionSettingsStatus');
+  if (button.disabled) return;
+  const { consumptionDailyRate, consumptionTriggerMode, consumptionMonthlyDay, consumptionNominalThreshold } = form.elements;
+  const payload = { triggerMode: consumptionTriggerMode.value };
+  const moneyFields = [['dailyRate', consumptionDailyRate, 1_000_000]];
+  if (payload.triggerMode === 'nominal') moneyFields.push(['nominalThreshold', consumptionNominalThreshold, 1_000_000_000]);
+  else payload.monthlyDay = Number(consumptionMonthlyDay.value);
+  for (const [key, input, max] of moneyFields) {
+    const amount = parseConsumptionRupiah(input.value);
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > max) {
+      const label = input.labels[0].textContent;
+      status.textContent = `${label} harus antara ${formatConsumptionRupiah(1)} dan ${formatConsumptionRupiah(max)}.`;
+      input.focus();
+      return;
+    }
+    formatConsumptionMoneyInput(input);
+    payload[key] = amount;
+  }
+  button.disabled = true;
+  button.textContent = 'Menyimpan…';
+  status.textContent = '';
+  try {
+    await apiFetch(API_CONSUMPTION, { method: 'PUT', body: JSON.stringify(payload) });
+    status.textContent = 'Pengaturan tersimpan.';
+    _consumptionReadRevision += 1;
+    void loadConsumptionReminder({ panel: document.getElementById('consumptionAccumulation') });
+  } catch (error) {
+    status.textContent = `Pengaturan gagal disimpan. ${error.message}`;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Simpan pengaturan';
+  }
 }
 
 async function init() {
@@ -6015,6 +6745,11 @@ async function init() {
   renderRangeSelector();
   await loadStats();
   document.getElementById('loadingOverlay').style.display = 'none';
+
+  // Caption konsumsi: pemeriksaan kartu berjalan setelah dashboard terlihat dan hanya untuk admin asli.
+  if (getJobRole() === 'job_admin' && !_isViewAsMode) {
+    scheduleDashboardBackgroundTask(() => loadConsumptionReminder(), 120);
+  }
 
   // Caption prioritas background: snapshot Nota aktif memulai antrean pertama
   // sesudah splash hilang agar panel status siap sebelum master data yang lebih berat.
@@ -7010,6 +7745,8 @@ async function showJobsByStatus(statusId, filterMine) {
   activeStatusFilter = statusId;
   activeJobListContext = statusId === 'SQ_CUSTOMER_REQUEST'
     ? { type: 'customer-requests' }
+    : statusId === 'SQ_WA_INTAKE'
+    ? { type: 'wa-quote-intakes' }
     : statusId === 'SQ_JOB_REQUEST'
     ? { type: 'assistant-job-requests' }
     : statusId === 'SQ_EXTERNAL_JOB'
@@ -7021,6 +7758,10 @@ async function showJobsByStatus(statusId, filterMine) {
 
   if (statusId === 'SQ_CUSTOMER_REQUEST') {
     await showCustomerRequests();
+    return;
+  }
+  if (statusId === 'SQ_WA_INTAKE') {
+    await showWaQuoteIntakes();
     return;
   }
   if (statusId === 'SQ_JOB_REQUEST') {
@@ -7059,6 +7800,41 @@ function getJobsForStatus(statusId, filterMine = false, sourceRows = jobs) {
   return { st, matchedJobs };
 }
 
+const JOB_LIST_SEARCH_THRESHOLD = 10;
+
+/** Caption pencarian: normalisasi aksen membuat nama, nomor Nota, sales, dan bahan dapat dicari bersama. */
+function normalizeJobListSearch(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('id-ID')
+    .trim();
+}
+
+/** Caption indeks pencarian: atribut pasif menjaga filter lokal cepat tanpa request pada setiap ketikan. */
+function jobListSearchKey(...values) {
+  return normalizeJobListSearch(values.flat(2).filter(value => value !== null && value !== undefined).join(' '));
+}
+
+/** Caption hasil pencarian: setiap kata wajib cocok agar pencarian nama dan nomor tetap presisi. */
+function filterJobList(input) {
+  const panel = input?.closest('.job-list-panel');
+  if (!panel) return;
+  const terms = normalizeJobListSearch(input.value).split(/\s+/).filter(Boolean);
+  const rows = Array.from(panel.querySelectorAll('[data-job-search]'));
+  let visible = 0;
+  rows.forEach(row => {
+    const matches = terms.every(term => String(row.dataset.jobSearch || '').includes(term));
+    row.hidden = !matches;
+    if (matches) visible += 1;
+  });
+  const status = panel.querySelector('.job-list-search-status');
+  if (status) status.textContent = terms.length ? `${visible} dari ${rows.length}` : '';
+  const empty = panel.querySelector('.job-list-search-empty');
+  if (empty) empty.hidden = !terms.length || visible > 0;
+  if (activeJobListContext) activeJobListContext.searchQuery = input.value;
+}
+
 /** Caption umpan balik lazy-load: panel status langsung terlihat walau lookup
  * ringkas masih menunggu giliran PHP-FPM. */
 function renderJobListLoading(title, color) {
@@ -7071,8 +7847,12 @@ function renderJobListLoading(title, color) {
 }
 
 async function renderStatusJobList(statusId, filterMine = false, opts = {}) {
+  const previousSearchQuery = activeJobListContext?.type === 'status'
+    && activeJobListContext.statusId === statusId
+    ? activeJobListContext.searchQuery || ''
+    : '';
   activeStatusFilter = statusId;
-  activeJobListContext = { type: 'status', statusId, filterMine: !!filterMine };
+  activeJobListContext = { type: 'status', statusId, filterMine: !!filterMine, searchQuery: opts.searchQuery ?? previousSearchQuery };
   document.querySelectorAll('.legend-item').forEach(el => el.classList.toggle('active', el.dataset.status === statusId));
   const st = getStatus(statusId);
   const title = filterMine ? `${st.icon} ${st.label} (Saya)` : `${st.icon} ${st.label}`;
@@ -7088,7 +7868,8 @@ async function renderStatusJobList(statusId, filterMine = false, opts = {}) {
     renderJobListLoading(title, st.color);
   }
   try {
-    const rows = await fetchDashboardJobSlice({ status: statusId }, { force: !!opts.force });
+    // Caption kapasitas histori: daftar Selesai memuat batas API penuh agar pencarian tidak kehilangan Nota ke-501 dan seterusnya.
+    const rows = await fetchDashboardJobSlice({ status: statusId, limit: statusId === 'SELESAI' ? 1000 : 500 }, { force: !!opts.force });
     if (activeJobListContext?.type !== 'status' || activeJobListContext.statusId !== statusId) return;
     const { matchedJobs } = getJobsForStatus(statusId, filterMine, rows);
     renderJobList(title, st.color, matchedJobs, [], { ...opts, preserveScroll: renderedLocal || !!opts.preserveScroll });
@@ -7123,6 +7904,9 @@ async function showJobsByDate(dateStr, opts = {}) {
 function renderJobList(title, color, jobList, cncList, opts = {}) {
   const panel = document.getElementById('jobListPanel');
   const prevScrollTop = panel?.querySelector('.job-list-body')?.scrollTop || 0;
+  const previousSearchInput = panel?.querySelector('.job-list-search-input');
+  const searchHadFocus = previousSearchInput === document.activeElement;
+  const preservedSearchQuery = previousSearchInput?.value ?? opts.searchQuery ?? activeJobListContext?.searchQuery ?? '';
   const agendaList = opts.agendaList || [];
   const deadlineToneClass = title.includes('Terlambat') ? ' job-list-panel-overdue'
     : title.includes('Hampir Deadline') ? ' job-list-panel-near'
@@ -7130,16 +7914,21 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
   // CNC tanpa client_name = nyasar, jangan tampilkan di sini
   const displayCnc = cncList.filter(cj => cj.client_name);
   cncList = displayCnc;
+  const totalItems = jobList.length + cncList.length + agendaList.length;
+  const searchHtml = totalItems > JOB_LIST_SEARCH_THRESHOLD
+    ? `<label class="job-list-search"><span class="job-list-search-label">Cari</span><input class="job-list-search-input" type="search" value="${attrEsc(preservedSearchQuery)}" placeholder="Cari nama, nomor Nota, sales, atau bahan" autocomplete="off" spellcheck="false" oninput="filterJobList(this)"></label><span class="job-list-search-status" role="status" aria-live="polite"></span>`
+    : '';
 
   let html = `<div class="job-list-panel${deadlineToneClass}">
     <div class="job-list-header">
-      <h3 style="color:${color}">${title} <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${jobList.length + cncList.length + agendaList.length})</span></h3>
-      <button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button>
+      <h3 style="color:${color}">${title} <span style="color:var(--text3);font-weight:400;font-size:.8rem">(${totalItems})</span></h3>
+      <div class="job-list-tools">${searchHtml}<button class="btn btn-ghost btn-sm" onclick="closeJobList()">Tutup</button></div>
     </div><div class="job-list-body">`;
 
   if (jobList.length === 0 && cncList.length === 0 && agendaList.length === 0) {
     html += '<div style="padding:24px;text-align:center;color:var(--text3)">Tidak ada job di status ini</div>';
   }
+  if (searchHtml) html += '<div class="job-list-state job-list-search-empty" role="status" hidden>Tidak ada Nota yang cocok dengan pencarian.</div>';
 
 	  jobList.forEach(j => {
 	    const st = getStatus(j.status);
@@ -7164,7 +7953,8 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
               j.delivery_method === 'DELIVERY' ? (j.status === 'SIAP_JEMPUT' ? 'Siap Diantar' : 'Diantar') : 'Dijemput'
 	    ].filter(Boolean).map(esc).join(' &middot; ');
 	    const designSendState = jobDesignSendState(j);
-	    html += `<div class="job-item${j.status === 'DP_MASUK' ? ' job-item-dp' : ''}" onclick="openDetailFromCard(event,${j.id})" onpointerenter="prefetchJobDetail(${j.id})" onfocusin="prefetchJobDetail(${j.id})">
+	    const searchKey = jobListSearchKey(j.order_number, j.customer_name, j.customer_phone, j.customer_address, j.job_name, j.material_type, j.sales_name, j.status);
+	    html += `<div class="job-item${j.status === 'DP_MASUK' ? ' job-item-dp' : ''}" data-job-search="${attrEsc(searchKey)}" onclick="openDetailFromCard(event,${j.id})" onpointerenter="prefetchJobDetail(${j.id})" onfocusin="prefetchJobDetail(${j.id})">
 	      <div class="ji-color" style="background:${st.color}"></div>
 	      <div class="ji-main">
 	        <div class="ji-title">${esc(j.customer_name || j.job_name || '-')}${j.customer_address ? `<span style="font-weight:400;color:var(--text3);font-size:.76rem"> · ${esc(j.customer_address)}</span>` : ''}</div>
@@ -7200,7 +7990,8 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
     const st = getStatus('CAL_AGENDA');
     const overdue = isAgendaOverdue(a);
     const done = a.status === 'DONE';
-    html += `<div class="job-item" onclick="openCalendarAgendaDetail(${a.id})">
+    const searchKey = jobListSearchKey(a.customer_name, a.customer_phone, a.work_name, a.created_by_name, a.status);
+    html += `<div class="job-item" data-job-search="${attrEsc(searchKey)}" onclick="openCalendarAgendaDetail(${a.id})">
       <div class="ji-color" style="background:${done ? 'var(--green)' : st.color}"></div>
       <div class="ji-main">
         <div class="ji-title">${esc(a.customer_name || '-')}</div>
@@ -7220,7 +8011,8 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
     const fp = (cj.filepath || '').replace(/\\/g, '/');
     const dir = fp ? fp.substring(0, fp.lastIndexOf('/')) : '';
     const thumb = cj.preview_image ? `<div onclick="event.stopPropagation();openLightbox('${API_BASE}${cj.preview_image}')" style="width:56px;height:56px;border-radius:6px;background:var(--bg3);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;border:1px solid var(--bg4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span style="font-size:9px;font-weight:700;color:var(--cyan)">DXF</span></div>` : '';
-    html += `<div class="job-item cnc-item" onclick="openCncDetail(${cj.id})" style="display:flex;align-items:center;gap:10px">
+    const searchKey = jobListSearchKey(cj.filename, cj.client_name, cj.material, cj.thickness, cj.status, dir);
+    html += `<div class="job-item cnc-item" data-job-search="${attrEsc(searchKey)}" onclick="openCncDetail(${cj.id})" style="display:flex;align-items:center;gap:10px">
       ${thumb}
       <div style="flex:1;min-width:0">
         <div class="ji-title">${esc(cj.filename || 'File CNC')}</div>
@@ -7236,6 +8028,14 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
 
   html += '</div></div>';
   panel.innerHTML = html;
+  const searchInput = panel.querySelector('.job-list-search-input');
+  if (searchInput) {
+    filterJobList(searchInput);
+    if (searchHadFocus) {
+      searchInput.focus({ preventScroll: true });
+      searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+    }
+  }
   if (opts.preserveScroll) {
     const body = panel.querySelector('.job-list-body');
     if (body) body.scrollTop = prevScrollTop;
@@ -7266,7 +8066,7 @@ function refreshOpenJobList() {
 
   const ctx = activeJobListContext;
   if (ctx.type === 'status') {
-    renderStatusJobList(ctx.statusId, !!ctx.filterMine, { preserveScroll: true });
+    renderStatusJobList(ctx.statusId, !!ctx.filterMine, { preserveScroll: true, searchQuery: ctx.searchQuery || '' });
     return;
   }
   if (ctx.type === 'sq-status') {
@@ -7275,6 +8075,10 @@ function refreshOpenJobList() {
   }
   if (ctx.type === 'customer-requests') {
     showCustomerRequests({ preserveScroll: true });
+    return;
+  }
+  if (ctx.type === 'wa-quote-intakes') {
+    showWaQuoteIntakes({ preserveScroll: true });
     return;
   }
   if (ctx.type === 'assistant-job-requests') {
@@ -9729,7 +10533,8 @@ function getPickerImageFiles(input, label = 'Gambar', options = {}) {
   const message = invalid
     ? `${label} harus berupa JPG, PNG, atau WebP${options.allowGif ? ', atau GIF' : ''}.`
     : `${label} maksimal ${Math.round(maxBytes / 1024 / 1024)} MB.`;
-  toast(message, 'error');
+  if (options.reportError) options.reportError(message);
+  else toast(message, 'error');
   return [];
 }
 
@@ -12045,6 +12850,11 @@ function cleanupModalSideEffects() {
   if (!document.getElementById('customerCameraViewer') && typeof stopCustomerCameraViewer === 'function') {
     stopCustomerCameraViewer();
   }
+  if (!document.querySelector('.consumption-payment-modal') && typeof cleanupConsumptionProof === 'function') {
+    cleanupConsumptionProof();
+    if (_consumptionReturnFocus?.isConnected) _consumptionReturnFocus.focus();
+    _consumptionReturnFocus = null;
+  }
 }
 function closeLightbox(fromHistory = false) {
   const lightboxes = document.querySelectorAll('.lightbox');
@@ -12342,7 +13152,7 @@ async function demoteStatus(id) {
   const lockKey = `demote:${id}:${job.status}`;
   if (!claimActionLock(lockKey, 'Status job ini sedang diproses...')) return;
   try {
-    if (!confirm(`Turunkan status dari "${curLabel}" ke "${prevLabel}"?`)) return;
+    if (!confirm(`Turunkan status dari "${curLabel}" ke "${prevLabel}"?${waStageUndoPrompt(job.status)}`)) return;
     try {
       const res = await apiFetch(`${API}/${id}/demote`, { method: 'PUT', body: JSON.stringify({ expected_status: job.status }) });
       const st = getStatus(res.status);
@@ -12358,7 +13168,7 @@ async function demoteStatus(id) {
 
 /**
  * Caption: segitiga status di luar kartu memberi super admin jalur darurat
- * yang hanya mengubah status, tanpa mengirim WA maupun memeriksa syarat tahap.
+ * yang melewati syarat tahap dan tidak membuat kiriman WA baru.
  */
 async function adminBypassStatus(id, action) {
   if (getJobRole() !== 'job_admin') {
@@ -12378,7 +13188,8 @@ async function adminBypassStatus(id, action) {
       ? 'SIAP_JEMPUT'
       : STATUSES[targetIndex].id);
   const targetLabel = getStatus(targetStatus).label;
-  if (!confirm(`Super Admin: ${direction} status langsung ke "${targetLabel}"?\n\nAksi ini tidak mengirim WhatsApp dan tidak membuat antrean WA.`)) return;
+  const waNotice = action === 'demote' ? waStageUndoPrompt(job.status) : '';
+  if (!confirm(`Super Admin: ${direction} status langsung ke "${targetLabel}"?${waNotice}\n\nAksi ini tidak mengirim pesan WhatsApp baru.`)) return;
 
   const lockKey = `admin-bypass:${id}:${job.status}:${action}`;
   if (!claimActionLock(lockKey, 'Bypass status sedang diproses...')) return;
@@ -12653,7 +13464,10 @@ async function openDetail(id) {
   const svgToDxfIdx = detailStatuses.findIndex(s => s.id === 'SVG_TO_DXF');
   const historyEntries = j.history || [];
   const timelineShowUpdatedAt = getJobRole() === 'job_admin';
-  tlHtml = `<div class="timeline"><h3 onclick="document.getElementById('tlBody_${j.id}')?.style.setProperty('display', document.getElementById('tlBody_${j.id}').style.display==='none'?'block':'none');this.querySelector('.tl-toggle').textContent = document.getElementById('tlBody_${j.id}').style.display==='none'?'▼':'▲';" style="cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between">Riwayat Status <span class="tl-toggle" style="font-size:.8rem;color:var(--accent);font-weight:600">▼</span></h3><div id="tlBody_${j.id}" style="display:none">`;
+  tlHtml = `<div class="timeline"><h3><button type="button" class="job-status-history-toggle" aria-expanded="false" aria-controls="tlBody_${j.id}" onclick="toggleJobStatusHistory(this)">Riwayat Status <span aria-hidden="true">▼</span></button></h3><div id="tlBody_${j.id}" hidden>`;
+  tlHtml += waStageActivityHtml(j.wa_stage_history);
+  const lastUndoNote = [...historyEntries].reverse().find(event => event.note?.startsWith('Undo ') || event.note?.startsWith('Pesan tahap lama ditarik'));
+  if (lastUndoNote && canSeeFinance()) tlHtml += `<p class="wa-stage-activity">${esc(lastUndoNote.note)}</p>`;
   detailStatuses.forEach((s, i) => {
     const entry = historyEntries.find(h => h.to_status === s.id);
     const isDone = i < currentIdx;
@@ -15039,7 +15853,11 @@ function printTypeOptionsForJob(job) {
   }
   if (role === 'job_finance' && isMyJob(job)) add('nota');
   if (role === 'job_produksi' && canManageStatus(job?.status)) add('gambar_teknik');
-  if (role === 'job_finishing' && canManageStatus(job?.status)) add('checklist_qc');
+  if (role === 'job_finishing' && canManageStatus(job?.status)) {
+    add('checklist_qc');
+    // Caption izin finishing: Nota harga hanya dibuka setelah alur produksi benar-benar Selesai.
+    if (job?.status === 'SELESAI') add('nota');
+  }
   if (readyToDeliver) add('surat_jalan');
 
   return orderPrintChoicesForJob(job, choices);
@@ -16015,6 +16833,7 @@ async function rejectCustomerRequest(id) {
 let qtItems = [createOrderItem()];
 let editingSQId = null;
 let pendingCustomerRequestId = 0;
+let pendingWaIntake = null;
 let _qtPasteHandler = null;
 let _sqRefImages = []; // array of data-URL strings for Referensi / Motif
 let _buktiPelunasanFile = null; // File object for bukti pembayaran
@@ -16022,7 +16841,8 @@ let _buktiPelunasanFile = null; // File object for bukti pembayaran
 function openQuotationModal(sq, options = {}) {
   // Caption: prefill form pelanggan adalah SQ baru, bukan edit memakai ID request.
   pendingCustomerRequestId = Number(options.customerRequestId || 0);
-  editingSQId = sq && !pendingCustomerRequestId ? sq.id : null;
+  pendingWaIntake = options.waIntake || null;
+  editingSQId = sq && !pendingCustomerRequestId && !pendingWaIntake ? sq.id : null;
   let qtMotif = 'standar';
   if (sq) {
     try {
@@ -16046,16 +16866,17 @@ function openQuotationModal(sq, options = {}) {
     : '<div class="form-group"></div>';
   const deliveryMethodSQ = sq?.delivery_method === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
   const isEdit = !!editingSQId;
-  const title = pendingCustomerRequestId ? 'Beri Harga dari Form Pelanggan' : (isEdit ? 'Edit Surat Penawaran' : 'Buat Surat Penawaran');
-  openModal(`<div class="modal" style="max-width:820px">
+  const title = pendingWaIntake ? 'Beri Harga dari WA Intake'
+    : pendingCustomerRequestId ? 'Beri Harga dari Form Pelanggan' : (isEdit ? 'Edit Surat Penawaran' : 'Buat Surat Penawaran');
+  openModal(`<div class="modal quotation-form-modal" style="max-width:820px">
     <div class="modal-header"><h2>&#128196; ${title}</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
     <div class="modal-body">
       <div class="form-grid">
         <div class="form-group full"><div style="display:flex;gap:8px;align-items:center"><label style="flex:1">Data Pelanggan</label><button type="button" class="btn btn-ghost btn-xs" onclick="pickContact()">&#128222; Ambil dari Kontak</button></div></div>
         <div class="customer-fields-grid">
           <div class="form-group customer-name-field" style="position:relative"><label>Nama Pelanggan <span class="req-star">*</span> <span id="qtResellerBadge" style="display:none;background:rgba(234,179,8,.15);color:#eab308;font-size:.65rem;padding:2px 8px;border-radius:10px;font-weight:700">⭐ RESELLER</span></label><input id="qtName" value="${esc(sq?.customer_name || '')}" class="req-field" oninput="_clientAutocomplete(this,'qtName','qtPhone','qtAddress')" onblur="setTimeout(()=>_closeClientDrop(),150);touchField(this)" autocomplete="off"><div id="qtNameDrop" class="client-drop"></div><div class="req-warning">Wajib diisi</div></div>
-          <div class="form-group customer-phone-field"><label>No. Telepon <span class="req-star">*</span></label><input id="qtPhone" value="${esc(sq?.customer_phone || '')}" class="req-field" inputmode="numeric" oninput="formatPhone(this)" onblur="formatPhone(this)" placeholder="08xx → otomatis 628xx"><div class="req-warning">Wajib diisi</div></div>
-          <div class="form-group full customer-address-field"><label>Alamat <span class="req-star">*</span></label><input id="qtAddress" value="${esc(sq?.customer_address || '')}" class="req-field" onblur="touchField(this)"><div class="req-warning">Wajib diisi</div></div>
+          <div class="form-group customer-phone-field"><label>No. Telepon ${pendingWaIntake ? '' : '<span class="req-star">*</span>'}</label><input id="qtPhone" value="${esc(sq?.customer_phone || '')}" class="${pendingWaIntake ? '' : 'req-field'}" inputmode="numeric" oninput="formatPhone(this)" onblur="formatPhone(this)" placeholder="${pendingWaIntake ? 'Isi untuk kirim SQ via WA' : '08xx → otomatis 628xx'}">${pendingWaIntake ? '' : '<div class="req-warning">Wajib diisi</div>'}</div>
+          <div class="form-group full customer-address-field"><label>Alamat ${pendingWaIntake ? '' : '<span class="req-star">*</span>'}</label><input id="qtAddress" value="${esc(sq?.customer_address || '')}" class="${pendingWaIntake ? '' : 'req-field'}" onblur="touchField(this)">${pendingWaIntake ? '' : '<div class="req-warning">Wajib diisi</div>'}</div>
           <div class="form-group"><label>Sales yang Nangani</label><input id="qtSalesName" value="${esc(defSalesNameSQ)}" ${getJobRole() !== 'job_admin' ? 'readonly style="opacity:.7"' : ''}></div>
           ${assistantFieldSQ}
         </div>
@@ -16085,6 +16906,7 @@ function openQuotationModal(sq, options = {}) {
               <button type="button" class="btn btn-ghost btn-xs" onclick="openPriceModal()">Daftar Harga /m\u00B2</button>
             </div>
           </div>
+          ${pendingWaIntake ? '<p id="waIntakePricingNotice" class="wa-intake-price-warning" role="status" hidden></p>' : ''}
           <div class="items-table-wrap item-order-table-wrap" tabindex="0" role="region" aria-label="Tabel ukuran dan harga, geser ke samping untuk melihat semua kolom">
           <table class="items-table item-order-table">
             <thead><tr></tr></thead>
@@ -16127,21 +16949,24 @@ function openQuotationModal(sq, options = {}) {
 	        <div class="form-group"><label>Diskon (Rp)</label><input id="qtDiskon" type="text" inputmode="numeric" value="${sq?.diskon ? Number(sq.diskon).toLocaleString('id-ID') : ''}" oninput="formatDiskonInput(this);calcQtTotal()" placeholder="0"></div>
         <div class="form-group" style="display:flex;align-items:flex-end;justify-content:flex-end"><div style="font-size:1rem;font-weight:700;text-align:right">Grand Total: <span id="qtGrandTotal" style="color:var(--yellow)">Rp 0</span></div></div>
         <div class="form-group full"><label>Catatan</label><textarea id="qtNotes" placeholder="Catatan tambahan...">${esc(sq?.notes || '')}</textarea></div>
-        <div class="form-group full">
-          <label>Referensi / Motif <span style="font-weight:400;font-size:.75rem;color:var(--text3)">(foto referensi gambar)</span></label>
-          <div id="qtRefPreview" style="display:flex;flex-wrap:wrap;gap:8px;min-height:56px;background:var(--bg3);padding:8px;border-radius:6px;border:1px solid var(--bg3);margin-bottom:6px"></div>
-          <input type="file" id="qtRefImages" accept="image/*,application/pdf" multiple onchange="addQtRefImages(this)" style="display:none">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qtRefImages').click()" style="color:var(--cyan);min-height:44px">Pilih gambar referensi</button>
+        <div class="form-group full" role="group" aria-labelledby="qtRefLabel">
+          <div id="qtRefLabel" class="qt-reference-label">Referensi / Motif</div>
+          <input type="file" id="qtRefImages" accept="image/*,application/pdf" multiple onchange="addQtRefImages(this)" hidden>
+          <div id="qtRefPreview" class="qt-reference-strip">
+            <div class="qt-reference-tail">
+              <button type="button" class="btn btn-ghost qt-reference-add" aria-label="Tambah gambar referensi" title="Tambah gambar referensi" onclick="document.getElementById('qtRefImages').click()"><span aria-hidden="true">+</span></button>
+            </div>
+            <span class="qt-reference-empty">Belum ada gambar referensi</span>
           </div>
+          <p class="qt-reference-status" role="status" aria-live="polite"></p>
         </div>
       </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal()">Batal</button>
       ${isEdit && sq.status === 'PENAWARAN' ? '<button class="btn btn-success" onclick="convertSQtoNota('+sq.id+')">&#128221; Jadikan Nota</button>' : ''}
-      <button class="btn btn-primary" id="btnSaveSQ" onclick="saveSQ()">&#128190; ${isEdit ? 'Update' : 'Simpan'}</button>
-      <button class="btn btn-ghost" onclick="previewPrint('quotation')">&#128424; Cetak</button>
+      <button class="btn btn-primary${pendingWaIntake ? ' wa-intake-action' : ''}" id="btnSaveSQ" onclick="saveSQ()">${pendingWaIntake ? 'Simpan SQ' : isEdit ? '&#128190; Update' : '&#128190; Simpan'}</button>
+      ${pendingWaIntake ? '' : '<button class="btn btn-ghost" onclick="previewPrint(\'quotation\')">&#128424; Cetak</button>'}
     </div>
   </div>`, true);
   // Init referensi images
@@ -16209,14 +17034,27 @@ async function _sqPasteFallbackRef(file) {
   }
 }
 
-function onQtMaterialChange() { renderQtRows(); }
-function onQtBahanChange() { qtItems.forEach((_, i) => autoQtPrice(i)); renderQtRows(); }
+function onQtMaterialChange() {
+  if (pendingWaIntake) qtItems.forEach((_, index) => autoQtPrice(index));
+  renderQtRows();
+}
+function onQtBahanChange() {
+  qtItems.forEach((_, i) => autoQtPrice(i));
+  renderQtRows();
+}
+
+/** Caption tarif intake: jika Daftar Harga belum berhasil dimuat atau material belum dipilih, biarkan tarif diisi sales. */
+function lookupQtPrice(material, item) {
+  if (pendingWaIntake && (!_priceDBLoaded || !material)) return 0;
+  return lookupPrice(material, parseFloat(item.tebal), getItemPriceTipe(item.opsi), getMotifLevel());
+}
 
 function renderQtRows() {
   const tbody = document.getElementById('qtRows');
   if (!tbody) return;
   const mat = document.getElementById('qtMaterial')?.value || '';
   const bahan = document.getElementById('qtBahan')?.value || 'perusahaan';
+  if (pendingWaIntake) renderWaIntakePricingNotice(bahan);
   // Caption: Penawaran memakai aturan sumber bahan yang sama persis dengan Nota.
   qtItems.forEach(item => syncEditableShapeTotals(item, bahan));
   const showOpsi = bahan === 'campuran';
@@ -16233,16 +17071,16 @@ function renderQtRows() {
   }
 
   tbody.innerHTML = qtItems.map((item, i) => {
-    const tipe = getItemPriceTipe(item.opsi);
     const stair = isStairItem(item);
     const polygon = isPolygonItem(item);
-    const defPrice = item.harga_m2 || itemM2Price(item) || (parseFloat(item.tebal) ? lookupPrice(mat, parseFloat(item.tebal), tipe, getMotifLevel()) : '') || '';
+    let defPrice = item.harga_m2 || itemM2Price(item);
+    if (!defPrice && parseFloat(item.tebal)) defPrice = lookupQtPrice(mat, item);
     if (defPrice && !item.harga_m2) item.harga_m2 = defPrice;
     let pcsPrice = itemPcsPrice(item);
-    if ((stair || polygon) && defPrice) {
+    if ((stair || polygon || pendingWaIntake) && defPrice) {
       pcsPrice = Math.round(itemAreaM2(item) * parseFloat(defPrice));
       item.harga_pcs = pcsPrice;
-      item.total = Math.round(pcsPrice * itemQty(item));
+      item.total = Math.round(pcsPrice * (pendingWaIntake ? (parseInt(item.qty, 10) || 0) : itemQty(item)));
     }
     const _m2Color = localStorage.getItem('m2_field_color') || 'var(--text3)';
     const pCls = allP ? 'dim-filled' : '';
@@ -16261,7 +17099,7 @@ function renderQtRows() {
       <td class="col-length ${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
       <td class="col-height ${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
       <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateQtLive(${i},'tebal',this.value)" onblur="updateQtItem(${i},'tebal',this.value);autoQtPrice(${i});handleTebalApplyAll(${i},this.value,'sq')" placeholder="mm"></td>
-      <td class="col-qty"><input type="number" value="${item.qty || 1}" min="1" oninput="updateQtLive(${i},'qty',this.value)" onblur="updateQtItem(${i},'qty',this.value)"></td>
+      <td class="col-qty"><input type="number" aria-label="Jumlah item ${i + 1}" value="${item.qty || (pendingWaIntake ? '' : 1)}" min="1" oninput="updateQtLive(${i},'qty',this.value)" onblur="updateQtItem(${i},'qty',this.value)"></td>
       ${showOpsi ? `<td class="col-opsi"><select onchange="updateQtItem(${i},'opsi',this.value);autoQtPrice(${i})"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
       <td class="col-fixed col-pcs" style="text-align:right;padding:2px 3px;font-size:.73rem">${formatCurrency(pcsPrice)}</td>
       <td class="col-total row-total">${formatCurrency(item.total || 0)}</td>
@@ -16340,17 +17178,17 @@ function removeQtRow(i) {
 }
 
 async function addQtRefImages(input) {
-  const selectedFiles = getPickerImageFiles(input, 'Gambar referensi');
+  const status = input.closest('.form-group').querySelector('.qt-reference-status');
+  const selectedFiles = getPickerImageFiles(input, 'Gambar referensi', {
+    reportError: message => { status.textContent = message; },
+  });
   if (!selectedFiles.length) return;
   input.value = '';
+  status.textContent = '';
   const files = await cropReferenceFiles(selectedFiles, 'Crop referensi Penawaran');
-  if (!files) return;
-  const prev = document.getElementById('qtRefPreview');
-  // Tampilkan loading sementara
-  const loadEl = document.createElement('span');
-  loadEl.style.cssText = 'color:var(--text3);font-size:.78rem;padding:4px';
-  loadEl.textContent = 'Mengupload...';
-  if (prev) prev.appendChild(loadEl);
+  if (!files || !input.isConnected) return;
+  status.textContent = 'Mengunggah gambar...';
+  const errors = [];
 
   for (const file of files) {
     try {
@@ -16362,30 +17200,41 @@ async function addQtRefImages(input) {
         body: fd,
       });
       const d = await res.json();
+      // Caption unggah: hasil dari kartu lama tidak boleh masuk ke penawaran yang baru dibuka.
+      if (!input.isConnected) return;
       if (!res.ok) throw new Error(d.error || 'Upload gagal');
       _sqRefImages.push(d.path);
     } catch(e) {
-      toast('Gagal upload gambar: ' + e.message, 'error');
+      if (!input.isConnected) return;
+      errors.push(e.message);
     }
   }
   renderQtRefImages();
+  status.textContent = errors.length ? 'Gagal mengunggah gambar. ' + errors.join(' ') : '';
 }
 
+/** Caption preview: pertahankan tombol pemilih di DOM saat thumbnail diperbarui agar fokus tidak hilang. */
 function renderQtRefImages() {
   const cont = document.getElementById('qtRefPreview');
   if (!cont) return;
-  if (!_sqRefImages.length) {
-    cont.innerHTML = '<span style="color:var(--text3);font-size:.78rem;padding:4px">Belum ada gambar referensi</span>';
-    return;
-  }
-  cont.innerHTML = _sqRefImages.map((src, i) => {
-    const imgSrc = src.startsWith('/') ? src : src; // path server atau URL lama
-    return `<div style="position:relative;display:inline-block">
-      <img src="${imgSrc}" style="height:80px;width:80px;object-fit:cover;border-radius:5px;border:1px solid var(--bg3);cursor:pointer" onclick="openLightbox('${imgSrc}')">
-      <button type="button" onclick="removeQtRefImage(${i})"
-        style="position:absolute;top:-5px;right:-5px;background:var(--red);color:#fff;border:none;border-radius:50%;width:18px;height:18px;font-size:.7rem;line-height:1;cursor:pointer">&#215;</button>
-    </div>`;
-  }).join('');
+  const tail = cont.querySelector('.qt-reference-tail');
+  const addButton = tail.querySelector('.qt-reference-add');
+  cont.querySelector('.qt-reference-empty').hidden = _sqRefImages.length > 0;
+  cont.querySelectorAll('.qt-reference-thumbnail').forEach(tile => tile.remove());
+  _sqRefImages.forEach((src, index) => {
+    const tile = document.createElement('div');
+    tile.className = 'qt-reference-thumbnail';
+    tile.innerHTML = `
+      <button type="button" class="qt-reference-view" aria-label="Lihat gambar referensi ${index + 1}"><img src="${attrEsc(src)}" alt=""></button>
+      <button type="button" class="qt-reference-remove" aria-label="Hapus gambar referensi ${index + 1}"><span aria-hidden="true">×</span></button>`;
+    tile.querySelector('.qt-reference-view').addEventListener('click', () => openLightbox(attrEsc(src)));
+    tile.querySelector('.qt-reference-remove').addEventListener('click', () => {
+      removeQtRefImage(index);
+      const nextRemove = cont.querySelectorAll('.qt-reference-remove')[Math.min(index, _sqRefImages.length - 1)];
+      (nextRemove || addButton).focus();
+    });
+    (index === _sqRefImages.length - 1 ? addButton : tail).before(tile);
+  });
 }
 
 /** Caption: galeri motif terpisah, sehingga penghapusan tidak menyentuh foto kerja +Mal. */
@@ -16396,9 +17245,8 @@ function removeQtRefImage(index) {
 function autoQtPrice(i) {
   const mat = document.getElementById('qtMaterial')?.value || '';
   const it = qtItems[i]; if (!it) return;
-  const tipe = getItemPriceTipe(it.opsi);
-  const price = lookupPrice(mat, parseFloat(it.tebal), tipe, getMotifLevel());
-  if (price) { it.harga_m2 = price; updateQtItem(i, 'harga_m2', price); }
+  const price = lookupQtPrice(mat, it);
+  if (price || pendingWaIntake) updateQtItem(i, 'harga_m2', price);
 }
 /** Caption: harga yang sedang diketik disalin ke model sebelum urutan baris atau dokumen disimpan. */
 function syncMainItemPriceInputs(formType) {
@@ -16444,8 +17292,17 @@ function validateQt() {
   const phone = document.getElementById('qtPhone')?.value.trim();
   const addr = document.getElementById('qtAddress')?.value.trim();
   if (!name) { toast('Nama pelanggan wajib diisi', 'error'); document.getElementById('qtName')?.focus(); return false; }
-  if (!phone) { toast('No. telepon wajib diisi', 'error'); document.getElementById('qtPhone')?.focus(); return false; }
-  if (!addr) { toast('Alamat wajib diisi', 'error'); document.getElementById('qtAddress')?.focus(); return false; }
+  // Caption: LID bisa masuk SQ sebagai calon dari chat, tetapi pengiriman SQ tetap meminta nomor HP.
+  if (!phone && !pendingWaIntake) { toast('No. telepon wajib diisi', 'error'); document.getElementById('qtPhone')?.focus(); return false; }
+  if (!addr && !pendingWaIntake) { toast('Alamat wajib diisi', 'error'); document.getElementById('qtAddress')?.focus(); return false; }
+  if (pendingWaIntake) {
+    const missingQty = qtItems.findIndex(item => !Number.isInteger(Number(item.qty)) || Number(item.qty) < 1);
+    if (missingQty >= 0) {
+      toast(`Isi jumlah untuk item ${missingQty + 1}.`, 'error');
+      document.querySelectorAll('#qtRows .col-qty input')[missingQty]?.focus();
+      return false;
+    }
+  }
   if (!validateDeliveryForm('qt')) return false;
   const stairError = stairProfileValidationError(qtItems);
   if (stairError) { toast(stairError, 'error'); return false; }
@@ -16501,6 +17358,10 @@ async function saveSQ() {
     toast('Isi harga terlebih dahulu sebelum menyimpan form pelanggan sebagai SQ.', 'error');
     return;
   }
+  if (pendingWaIntake && total - getDiskonValue('qtDiskon') <= 0) {
+    toast('Isi harga item dan pastikan Grand Total positif.', 'error');
+    return;
+  }
 
   const qtTotal = qtItems.reduce((s, it) => s + (parseInt(it.qty) || 0), 0);
   const body = {
@@ -16518,6 +17379,10 @@ async function saveSQ() {
   };
   // Caption: ID sumber membuat penyimpanan SQ sekaligus menutup request secara atomik di server.
   if (!editingSQId && pendingCustomerRequestId) body.customer_request_id = pendingCustomerRequestId;
+  if (!editingSQId && pendingWaIntake) {
+    body.wa_intake_id = pendingWaIntake.id;
+    body.wa_intake_revision = pendingWaIntake.revision;
+  }
 
   // Caption: satu klik hanya boleh mengirim satu SQ agar nomor penawaran tidak bentrok akibat klik ganda.
   const saveButton = document.getElementById('btnSaveSQ');
@@ -16527,22 +17392,25 @@ async function saveSQ() {
 
   try {
     const sourceCustomerRequestId = pendingCustomerRequestId;
+    const sourceWaIntake = pendingWaIntake;
     const url = editingSQId ? `${API_SQ}/${editingSQId}` : API_SQ;
     const method = editingSQId ? 'PUT' : 'POST';
     const data = await apiFetch(url, { method, body: JSON.stringify(body) });
     closeModal();
     pendingCustomerRequestId = 0;
-    toast(data.already_converted ? 'Form pelanggan ini sudah menjadi SQ.' : (editingSQId ? 'Quotation berhasil diupdate!' : 'Quotation berhasil disimpan!'));
+    pendingWaIntake = null;
+    toast(data.already_converted ? 'Permintaan ini sudah menjadi SQ.' : (editingSQId ? 'Quotation berhasil diupdate!' : 'Quotation berhasil disimpan!'));
     await Promise.all([loadSQList(), loadCustomerRequests(), loadStats()]);
-    refreshOpenJobList();
+    if (sourceWaIntake && activeJobListContext?.type === 'wa-quote-intake-detail') showWaQuoteIntakes();
+    else refreshOpenJobList();
     // Auto-save client jika nomor baru
-    if (!editingSQId && phone && name && !data.already_converted) {
+    if (!editingSQId && phone && name && !sourceWaIntake && !data.already_converted) {
       fetch(`${API_CLIENTS}?upsert=1`, { method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
         body: JSON.stringify({ name, phone, address: addr })
       }).catch(() => {});
     }
-    if (sourceCustomerRequestId && data.id) setTimeout(() => openSQDetail(Number(data.id)), 120);
+    if ((sourceCustomerRequestId || sourceWaIntake) && data.id) setTimeout(() => openSQDetail(Number(data.id)), 120);
   } catch (e) {
     toast('Gagal menyimpan SQ: ' + e.message, 'error');
   } finally {
@@ -18444,12 +19312,13 @@ async function showChangelog() {
 function openSettings(initialTab = 'profile') {
   const isAdmin = currentUser && currentUser.role === 'ADMIN';
   const jobRole = getJobRole();
+  const canManageConsumption = jobRole === 'job_admin' && !_isViewAsMode;
   // Caption akses SOP: Admin melihat semua, sedangkan role operasional melihat tugasnya sendiri.
   const canSeeSop = ['job_admin', 'job_finance', 'job_produksi', 'job_finishing'].includes(jobRole);
-  openModal(`<div class="modal settings-modal">
+  openModal(`<div class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="dashboardSettingsTitle">
     <div class="modal-header">
-      <h2>&#9881; Pengaturan</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="dashboardSettingsTitle">&#9881; Pengaturan</h2>
+      <button type="button" class="modal-close" onclick="closeModal()" aria-label="Tutup pengaturan">&times;</button>
     </div>
     <div class="settings-tabs" role="tablist" aria-label="Menu pengaturan">
       <button class="btn btn-ghost settab" id="tabProfile" onclick="switchSettingsTab('profile')" style="border-radius:0;border-bottom:2px solid var(--accent);color:var(--accent)">Profil Saya</button>
@@ -18459,10 +19328,10 @@ function openSettings(initialTab = 'profile') {
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWhatsapp" onclick="switchSettingsTab(\'whatsapp\')" style="border-radius:0;border-bottom:2px solid transparent">&#128241; WhatsApp</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWakeuangan" onclick="switchSettingsTab(\'wakeuangan\')" style="border-radius:0;border-bottom:2px solid transparent">💼 WA Sales</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabTemplates" onclick="switchSettingsTab(\'templates\')" style="border-radius:0;border-bottom:2px solid transparent">&#128444; Template Cetak</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabMsgtemplates" onclick="switchSettingsTab(\'msgtemplates\')" style="border-radius:0;border-bottom:2px solid transparent">&#128172; Pesan Otomatis</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPrices" onclick="switchSettingsTab(\'prices\')" style="border-radius:0;border-bottom:2px solid transparent">&#128176; Daftar Harga</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPricingbeta" onclick="switchSettingsTab(\'pricingbeta\')" style="border-radius:0;border-bottom:2px solid transparent">&#129513; Simulasi Harga</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabKomisi" onclick="switchSettingsTab(\'komisi\')" style="border-radius:0;border-bottom:2px solid transparent">💰 Komisi</button>' : ''}
+      ${canManageConsumption ? '<button class="btn btn-ghost settab" id="tabConsumption" onclick="switchSettingsTab(\'consumption\')" style="border-radius:0;border-bottom:2px solid transparent">Konsumsi</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBuffer" onclick="switchSettingsTab(\'buffer\')" style="border-radius:0;border-bottom:2px solid transparent">Buffer</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabAnnouncements" onclick="switchSettingsTab(\'announcements\')" style="border-radius:0;border-bottom:2px solid transparent">📣 Pengumuman</button>' : ''}
       ${isAdmin ? '<button class="btn btn-ghost settab" id="tabHolidays" onclick="switchSettingsTab(\'holidays\')" style="border-radius:0;border-bottom:2px solid transparent">📅 Libur</button>' : ''}
@@ -18502,11 +19371,11 @@ function switchSettingsTab(tab) {
   else if (tab === 'whatsapp') renderWaSettingsTab();
   else if (tab === 'wakeuangan') renderWaKeuanganTab();
   else if (tab === 'templates') renderTemplatesTab();
-  else if (tab === 'msgtemplates') renderMsgTemplatesTab();
   else if (tab === 'prices') renderPricesTab();
   else if (tab === 'pricingbeta') renderPricingBetaTab();
   else if (tab === 'shop') renderShopTab();
   else if (tab === 'komisi') renderKomisiTab();
+  else if (tab === 'consumption') renderConsumptionSettings();
   else if (tab === 'buffer') renderBufferTab();
   else if (tab === 'announcements') window.BcmTvAnnouncements?.renderSettings();
   else if (tab === 'holidays') renderHolidaysTab();
@@ -19449,18 +20318,19 @@ async function applyPricingBetaToStable() {
   } catch(e) { toast('Gagal memakai simulasi: ' + (e.message || e), 'error'); }
 }
 
-// ── Pesan Otomatis Tab ────────────────────────────────────────────────────
-async function renderMsgTemplatesTab() {
-  const el = document.getElementById('settingsContent');
+/** Caption template: muat ulang panel pesan saja agar isian tujuan WhatsApp tetap tersedia. */
+async function renderMsgTemplatesPanel(el) {
+  if (!el?.isConnected) return;
   BcmSettingsSkeleton.render(el, { variant: 'form', label: 'Memuat template pesan otomatis' });
   let templates;
   try {
     const res = await apiFetch(API_MSG_TEMPLATES);
     templates = res.templates || {};
   } catch (e) {
-    el.innerHTML = '<p style="color:var(--red);padding:16px">Gagal memuat: ' + esc(e.message) + '</p>';
+    if (el.isConnected) el.innerHTML = `<p class="wa-settings-error" role="alert">Gagal memuat template pesan otomatis. ${esc(e.message)}</p>`;
     return;
   }
+  if (!el.isConnected) return;
 
   const VAR_LABELS = {
     '{nomor_order}':    'nomor order', '{nama_pelanggan}': 'nama pelanggan',
@@ -19472,7 +20342,7 @@ async function renderMsgTemplatesTab() {
     '{svg_info}':       'info file SVG untuk produksi',
   };
 
-  let cards = Object.entries(templates).map(([key, tpl]) => {
+  const cards = Object.entries(templates).map(([key, tpl]) => {
     const varBadges = (tpl.vars || []).map(v =>
       `<code style="font-size:.7rem;background:var(--bg3);padding:2px 5px;border-radius:3px;margin:2px;display:inline-block" title="${VAR_LABELS[v]||v}">${v}</code>`
     ).join('');
@@ -19480,30 +20350,27 @@ async function renderMsgTemplatesTab() {
     return `
     <div style="border:1px solid var(--bg3);border-radius:8px;padding:14px;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-        <strong style="flex:1;font-size:.9rem">${esc(tpl.label)}</strong>
+        <label for="msgTpl_${attrEsc(key)}" style="flex:1;font-size:.9rem;font-weight:700">${esc(tpl.label)}</label>
         ${isCustom ? '<span style="font-size:.7rem;padding:2px 6px;background:#1d4037;color:#4ade80;border-radius:4px">Diedit</span>' : ''}
       </div>
-      <div style="font-size:.72rem;color:var(--text3);margin-bottom:6px">Variabel: ${varBadges}</div>
-      <textarea id="msgTpl_${key}" rows="5" style="width:100%;box-sizing:border-box;font-family:monospace;font-size:.78rem;resize:vertical;background:var(--bg2);border:1px solid var(--bg3);color:var(--text);border-radius:5px;padding:8px">${esc(tpl.text)}</textarea>
+      <div class="wa-settings-copy" style="margin-bottom:6px">Variabel: ${varBadges}</div>
+      <textarea id="msgTpl_${attrEsc(key)}" class="wa-settings-template-field" rows="5">${esc(tpl.text)}</textarea>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-        <button class="btn btn-primary btn-sm" onclick="saveMsgTemplate('${key}')">💾 Simpan</button>
-        ${isCustom ? `<button class="btn btn-ghost btn-sm" onclick="resetMsgTemplate('${key}', this)" title="Reset ke teks default" style="color:var(--text3)">↩ Reset Default</button>` : ''}
+        <button class="btn btn-primary btn-sm" onclick="saveMsgTemplate('${key}')">Simpan template</button>
+        ${isCustom ? `<button class="btn btn-ghost btn-sm" onclick="resetMsgTemplate('${key}')">Pulihkan bawaan</button>` : ''}
       </div>
     </div>`;
   }).join('');
 
   el.innerHTML = `
-    <div>
-      <p style="font-size:.8rem;color:var(--text3);margin-bottom:14px">
-        Edit teks pesan WA otomatis yang dikirim sistem. Variabel dalam <code>{kurung kurawal}</code> akan diganti otomatis. Jangan hapus variabel yang Anda butuhkan.
-      </p>
-      ${cards}
-    </div>`;
+    <p class="wa-settings-copy">Sistem mengisi variabel seperti <code>{nomor_order}</code> saat mengirim pesan.</p>
+    ${cards || '<p class="wa-settings-copy">Belum ada template pesan otomatis.</p>'}`;
 }
 
 async function saveMsgTemplate(key) {
   const ta = document.getElementById('msgTpl_' + key);
   if (!ta) return;
+  const panel = ta.closest('#waMessageTemplates');
   const text = ta.value;
   try {
     await apiFetch(API_MSG_TEMPLATES, {
@@ -19511,13 +20378,13 @@ async function saveMsgTemplate(key) {
       body: JSON.stringify({ templates: { [key]: { text } } })
     });
     toast('Template "' + key + '" berhasil disimpan');
-    renderMsgTemplatesTab();
+    renderMsgTemplatesPanel(panel);
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
 
-async function resetMsgTemplate(key, btn) {
+async function resetMsgTemplate(key) {
+  const panel = document.getElementById('waMessageTemplates');
   if (!confirm('Reset template ke teks default? Perubahan kustom akan hilang.')) return;
-  const ta = document.getElementById('msgTpl_' + key);
   // Kirim text kosong → server akan hapus dari saved → kembali ke default
   try {
     await apiFetch(API_MSG_TEMPLATES, {
@@ -19525,7 +20392,7 @@ async function resetMsgTemplate(key, btn) {
       body: JSON.stringify({ templates: { [key]: { text: '' } } })
     });
     toast('Template "' + key + '" direset ke default');
-    renderMsgTemplatesTab();
+    renderMsgTemplatesPanel(panel);
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
 
@@ -19692,17 +20559,19 @@ async function saveEditTemplate(type, dbId) {
 function renderProfileTab() {
   const isAdmin = currentUser.role === 'ADMIN';
   document.getElementById('settingsContent').innerHTML = `
-    <div style="max-width:400px">
-      <div class="form-group"><label>Nama</label><input type="text" id="profName" value="${currentUser.name || ''}"></div>
-      <div class="form-group"><label>Username</label><input type="text" id="profUsername" value="${currentUser.username || ''}"></div>
-      ${!isAdmin ? `
-      <hr style="border-color:var(--bg3);margin:16px 0">
-      <p style="font-size:.8rem;color:var(--text3);margin-bottom:12px">Kosongkan password jika tidak ingin mengubah</p>
-      <div class="form-group"><label>Password Lama</label><input type="password" id="profCurPass" autocomplete="current-password"></div>
-      <div class="form-group"><label>Password Baru</label><input type="password" id="profNewPass" autocomplete="new-password"></div>
-      <div class="form-group"><label>Konfirmasi Password</label><input type="password" id="profConfPass" autocomplete="new-password"></div>
-      ` : ''}
-      <button class="btn btn-primary" onclick="saveProfile()" style="margin-top:8px">Simpan Profil</button>
+    <div class="settings-profile">
+      <section class="settings-profile-account" aria-labelledby="settingsProfileTitle">
+        <h3 id="settingsProfileTitle">Profil Saya</h3>
+        <div class="form-group"><label for="profName">Nama</label><input type="text" id="profName" value="${attrEsc(currentUser.name || '')}"></div>
+        <div class="form-group"><label for="profUsername">Username</label><input type="text" id="profUsername" value="${attrEsc(currentUser.username || '')}"></div>
+        ${!isAdmin ? `
+        <p class="bcm-login-note settings-profile-password-note">Kosongkan password jika tidak ingin mengubahnya.</p>
+        <div class="form-group"><label for="profCurPass">Password Lama</label><input type="password" id="profCurPass" autocomplete="current-password"></div>
+        <div class="form-group"><label for="profNewPass">Password Baru</label><input type="password" id="profNewPass" autocomplete="new-password"></div>
+        <div class="form-group"><label for="profConfPass">Konfirmasi Password</label><input type="password" id="profConfPass" autocomplete="new-password"></div>
+        ` : ''}
+        <button type="button" class="btn btn-primary" onclick="saveProfile()">Simpan Profil</button>
+      </section>
       ${!_isViewAsMode ? `
       <section class="bcm-passkey-settings" id="bcmPasskeySettings" aria-labelledby="bcmPasskeyTitle" hidden>
         <h3 id="bcmPasskeyTitle">Passkey</h3>
@@ -21092,63 +21961,73 @@ async function copyToUSB(usbPath) {
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
 }
 
-// ===== WA SETTINGS TAB =====
-async function renderWaSettingsTab() {
-  const el = document.getElementById('settingsContent');
+/** Caption tab WhatsApp: masing-masing panel memuat dan menyimpan datanya sendiri. */
+function renderWaSettingsTab() {
+  const element = document.getElementById('settingsContent');
+  element.innerHTML = `<div class="wa-settings-layout">
+    <section aria-labelledby="waDestinationTitle">
+      <h3 id="waDestinationTitle">Tujuan notifikasi WhatsApp</h3>
+      <div id="waDestinations"></div>
+    </section>
+    <section aria-labelledby="waMessageTemplatesTitle">
+      <h3 id="waMessageTemplatesTitle">Pesan Otomatis</h3>
+      <div id="waMessageTemplates"></div>
+    </section>
+  </div>`;
+  void renderWaDestinations(element.querySelector('#waDestinations'));
+  void renderMsgTemplatesPanel(element.querySelector('#waMessageTemplates'));
+}
+
+async function renderWaDestinations(el) {
   BcmSettingsSkeleton.render(el, { variant: 'form', label: 'Memuat pengaturan WhatsApp' });
   try {
     const res = await fetch('/wa-settings.php', { headers: { 'Authorization': 'Bearer ' + TOKEN } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Gagal memuat');
+    if (!el.isConnected) return;
 
     el.innerHTML = `
-    <div style="max-width:520px">
-      <p style="color:var(--text3);font-size:.85rem;margin-bottom:16px">
-        Masukkan ID Grup WhatsApp atau nomor HP (format: 628xxxxxx) untuk tujuan pengiriman notifikasi.
-        Bisa diisi nomor pribadi untuk keperluan testing.
+      <p class="wa-settings-copy">
+        Masukkan ID grup WhatsApp atau nomor HP (format 628xxxxxx). Nomor pribadi juga bisa dipakai untuk menguji pengiriman.
       </p>
       <div class="form-group">
-        <label>&#128241; ID Grup / Nomor WA Desainer</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <label for="waGrupDesain">&#128241; ID Grup / Nomor WA Desainer</label>
+        <div class="wa-settings-group-row">
           <input type="text" id="waGrupDesain" value="${esc(data.grup_desain || '')}"
-            placeholder="Contoh: 6281234567890 atau 120363xxxxxx@g.us"
-            style="font-family:monospace;flex:1">
-          <button class="btn btn-ghost" style="white-space:nowrap;padding:6px 12px;font-size:.8rem" onclick="testWaGroup('desain')">&#128172; Test</button>
+            placeholder="Contoh: 628xxxxxxxxxx atau 120363xxxxxx@g.us">
+          <button class="btn btn-ghost btn-sm" aria-label="Uji pengiriman ke Desainer" onclick="testWaGroup('desain')">Test</button>
         </div>
-        <small style="color:var(--text3)">Notifikasi Draft Desain akan dikirim ke sini saat status DP_MASUK.</small>
+        <small class="wa-settings-copy">Notifikasi Draft Desain akan dikirim ke sini saat status DP_MASUK.</small>
         <div id="waTestDesain" style="margin-top:4px;font-size:.85rem"></div>
       </div>
       <div class="form-group">
-        <label>&#127912; ID Grup / Nomor WA Desainer BCM</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <label for="waDesainerBcm">&#127912; ID Grup / Nomor WA Desainer BCM</label>
+        <div class="wa-settings-group-row">
           <input type="text" id="waDesainerBcm" value="${esc(data.desainer_bcm || '')}"
-            placeholder="Contoh: 6285236812882 atau 120363xxxxxx@g.us"
-            style="font-family:monospace;flex:1">
-          <button class="btn btn-ghost" style="white-space:nowrap;padding:6px 12px;font-size:.8rem" onclick="testWaGroup('bcm')">&#128172; Test</button>
+            placeholder="Contoh: 628xxxxxxxxxx atau 120363xxxxxx@g.us">
+          <button class="btn btn-ghost btn-sm" aria-label="Uji pengiriman ke Desainer BCM" onclick="testWaGroup('bcm')">Test</button>
         </div>
-        <small style="color:var(--text3)">Tujuan tombol segitiga DP Masuk saat memilih kirim ke Joko/Desainer BCM.</small>
+        <small class="wa-settings-copy">Tujuan tombol segitiga DP Masuk saat memilih kirim ke Joko/Desainer BCM.</small>
         <div id="waTestBcm" style="margin-top:4px;font-size:.85rem"></div>
       </div>
       <div class="form-group">
-        <label>&#128679; ID Grup / Nomor WA Produksi</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <label for="waGrupProduksi">&#128679; ID Grup / Nomor WA Produksi</label>
+        <div class="wa-settings-group-row">
           <input type="text" id="waGrupProduksi" value="${esc(data.grup_produksi || '')}"
-            placeholder="Contoh: 6281234567890 atau 120363xxxxxx@g.us"
-            style="font-family:monospace;flex:1">
-          <button class="btn btn-ghost" style="white-space:nowrap;padding:6px 12px;font-size:.8rem" onclick="testWaGroup('produksi')">&#128172; Test</button>
+            placeholder="Contoh: 628xxxxxxxxxx atau 120363xxxxxx@g.us">
+          <button class="btn btn-ghost btn-sm" aria-label="Uji pengiriman ke Produksi" onclick="testWaGroup('produksi')">Test</button>
         </div>
-        <small style="color:var(--text3)">Untuk notifikasi ke tim produksi.</small>
+        <small class="wa-settings-copy">Untuk notifikasi ke tim produksi.</small>
         <div id="waTestProduksi" style="margin-top:4px;font-size:.85rem"></div>
       </div>
       <div class="form-group">
-        <label>&#128722; ID Grup / Nomor WA Shop</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <label for="waGrupShop">&#128722; ID Grup / Nomor WA Shop</label>
+        <div class="wa-settings-group-row">
           <input type="text" id="waGrupShop" value="${esc(data.grup_shop || '')}"
-            placeholder="ID grup/nomor khusus Shop"
-            style="font-family:monospace;flex:1">
-          <button class="btn btn-ghost" style="white-space:nowrap;padding:6px 12px;font-size:.8rem" onclick="testWaGroup('shop')">&#128172; Test</button>
+            placeholder="ID grup/nomor khusus Shop">
+          <button class="btn btn-ghost btn-sm" aria-label="Uji pengiriman ke Shop" onclick="testWaGroup('shop')">Test</button>
         </div>
-        <small style="color:var(--text3)">Notifikasi Shop dikirim saat checkout, ditinjau pelanggan, siap jemput, dan selesai. Grup produksi tetap memakai pengaturan produksi.</small>
+        <small class="wa-settings-copy">Notifikasi Shop dikirim saat checkout, ditinjau pelanggan, siap jemput, dan selesai. Grup produksi tetap memakai pengaturan produksi.</small>
         <div id="waTestShop" style="margin-top:4px;font-size:.85rem"></div>
       </div>
       <div class="form-group" style="border:1px solid var(--bg3);border-radius:8px;padding:12px;background:var(--bg2)">
@@ -21157,33 +22036,32 @@ async function renderWaSettingsTab() {
             style="width:18px;height:18px;accent-color:var(--accent)">
           <span>Kirim file SVG ke grup produksi</span>
         </label>
-        <small style="color:var(--text3);display:block;margin-top:6px">Jika dimatikan, instruksi dan preview tetap dikirim. Nama file serta lokasi SVG akan ditulis di pesan produksi.</small>
+        <small class="wa-settings-copy" style="display:block;margin-top:6px">Jika dimatikan, instruksi dan preview tetap dikirim. Nama file serta lokasi SVG akan ditulis di pesan produksi.</small>
       </div>
       <hr style="border-color:var(--bg3);margin:16px 0">
       <details>
         <summary style="cursor:pointer;color:var(--text2);font-size:.85rem">&#9881; Pengaturan Lanjutan (WA Bot)</summary>
         <div style="margin-top:12px">
           <div class="form-group">
-            <label>URL WA Bot</label>
+            <label for="waWaBotUrl">URL WA Bot</label>
             <input type="text" id="waWaBotUrl" value="${esc(data.wa_bot_url || '')}" style="font-family:monospace">
           </div>
           <div class="form-group">
-            <label>API Key WA Bot</label>
+            <label for="waApiKey">API Key WA Bot</label>
             <input type="text" id="waApiKey" value="${esc(data.wa_api_key || '')}" style="font-family:monospace">
           </div>
           <div class="form-group">
-            <label>Base URL Server (untuk link PDF)</label>
+            <label for="waBaseUrl">Base URL Server (untuk link PDF)</label>
             <input type="text" id="waBaseUrl" value="${esc(data.base_url || '')}" style="font-family:monospace">
-            <small style="color:var(--text3)">URL yang bisa diakses oleh WA bot untuk mengambil file PDF draft.</small>
+            <small class="wa-settings-copy">URL yang bisa diakses oleh WA bot untuk mengambil file PDF draft.</small>
           </div>
         </div>
       </details>
       <div style="margin-top:20px;display:flex;gap:10px">
-        <button class="btn btn-primary" onclick="saveWaSettings()">&#10003; Simpan</button>
-      </div>
-    </div>`;
+        <button class="btn btn-primary" onclick="saveWaSettings()">Simpan pengaturan WhatsApp</button>
+      </div>`;
   } catch (e) {
-    el.innerHTML = `<span style="color:var(--red)">&#10007; ${e.message}</span>`;
+    if (el.isConnected) el.innerHTML = `<p class="wa-settings-error" role="alert">Gagal memuat tujuan WhatsApp. ${esc(e.message)}</p>`;
   }
 }
 
@@ -21344,6 +22222,7 @@ function initSSE() {
 
   // Caption: kiriman pelanggan baru langsung memperbarui badge dan inbox pemilik link.
   _sseSource.addEventListener('customer_request_changed', () => scheduleRealtimeRefresh(['customer', 'stats']));
+  _sseSource.addEventListener('wa_quote_intake_changed', () => scheduleRealtimeRefresh(['stats']));
 
   _sseSource.addEventListener('assistant_job_request_changed', () => scheduleRealtimeRefresh(['assistant', 'stats']));
 
@@ -23059,10 +23938,10 @@ async function testWaGroup(target) {
     if (res.ok && data.success) {
       resultEl.innerHTML = `<span style="color:var(--green)">&#10003; ${esc(data.message)}</span>`;
     } else {
-      resultEl.innerHTML = `<span style="color:var(--red)">&#10007; ${esc(data.error || 'Gagal')}</span>`;
+      resultEl.innerHTML = `<span class="wa-settings-error">&#10007; ${esc(data.error || 'Gagal')}</span>`;
     }
   } catch (e) {
-    resultEl.innerHTML = `<span style="color:var(--red)">&#10007; ${esc(e.message)}</span>`;
+    resultEl.innerHTML = `<span class="wa-settings-error">&#10007; ${esc(e.message)}</span>`;
   }
 }
 

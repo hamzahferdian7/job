@@ -130,7 +130,8 @@ try {
                 (int)($body['bank_id'] ?? 0),
                 (int)($body['proof_id'] ?? 0),
                 strtoupper(trim((string)($body['target_type'] ?? ''))),
-                (int)($body['target_id'] ?? 0)
+                (int)($body['target_id'] ?? 0),
+                ($body['confirm_overpayment'] ?? false) === true
             );
             if (function_exists('notifySSE')) {
                 notifySSE('payment_reconciliation_changed', [
@@ -138,6 +139,24 @@ try {
                     'bank_id' => (int)($body['bank_id'] ?? 0),
                     'proof_id' => (int)($body['proof_id'] ?? 0),
                     'status' => $result['status'] ?? 'MATCHED',
+                ]);
+            }
+            reconciliationJson(['success' => true, 'result' => $result]);
+        }
+        if ($action === 'assign_mitra_deposit') {
+            if (($body['confirmed_source'] ?? false) !== true) {
+                reconciliationJson(['error' => 'Pastikan sumber dana dan tujuan deposit sudah diperiksa.'], 422);
+            }
+            $result = $service->assignMitraDeposit(
+                (int)($body['bank_id'] ?? 0),
+                (int)($body['mitra_user_id'] ?? 0),
+                (string)($jwt['username'] ?? $jwt['name'] ?? '')
+            );
+            if (function_exists('notifySSE')) {
+                notifySSE('payment_reconciliation_changed', [
+                    'source' => 'dashboard',
+                    'bank_id' => $result['id'],
+                    'status' => $result['status'],
                 ]);
             }
             reconciliationJson(['success' => true, 'result' => $result]);

@@ -9,6 +9,7 @@ if (php_sapi_name() !== 'cli') exit;
 
 $jobId      = (int)($argv[1] ?? 0);
 $waSession  = trim((string)($argv[2] ?? '')) ?: 'main';
+$waToken = trim((string)($argv[3] ?? ''));
 if (!$jobId) exit;
 
 // Delay 60 detik
@@ -47,11 +48,14 @@ if (str_starts_with($customerPhone, '0')) $customerPhone = '62' . substr($custom
 
 // Sesi dibuat strict agar foto pelanggan tetap berasal dari WA pemilik order.
 // Jika sesi sedang offline, helper menyimpannya ke antrean alih-alih menghilangkan kiriman.
-sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+$customerPayload = [
     'number' => $customerPhone,
     'mediaUrl' => $photoUrl,
     'caption' => $caption,
     '_strict_session' => true,
     // Caption: marker ini menjaga jadwal tetap aktual bila kiriman masuk antrean offline.
     '_ready_pickup_job_id' => $jobId,
-], 'Foto QC pelanggan siap jemput ' . $job['order_number'], $waSession);
+];
+// Caption: pakai token dari jadwal asli agar worker lama tidak mengirim foto pada siklus QC yang baru.
+if ($waToken !== '') $customerPayload['_job_wa_token'] = $waToken;
+sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $customerPayload, 'Foto QC pelanggan siap jemput ' . $job['order_number'], $waSession);

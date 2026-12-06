@@ -10,6 +10,10 @@
   const INITIAL_INSET = 0.04;
   const MAX_OUTPUT_EDGE = 4096;
   const MAX_OUTPUT_PIXELS = 20_000_000;
+  const MIN_TEXT_SIZE = 0.035;
+  const DEFAULT_TEXT_SIZE = 0.09;
+  const MAX_TEXT_SIZE = 0.28;
+  const MAX_TEXT_LENGTH = 80;
 
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -45,6 +49,18 @@
       && selection.y + selection.height >= 1 - tolerance;
   }
 
+  /** Caption teks: ukuran dan posisi dinormalisasi agar hasil simpan sama pada HP maupun desktop. */
+  function normalizeTextOverlay(overlay) {
+    const text = String(overlay?.text || '').trim().slice(0, MAX_TEXT_LENGTH);
+    if (!text) return null;
+    return {
+      text,
+      x: clamp(Number(overlay?.x) || 0, 0, 1),
+      y: clamp(Number(overlay?.y) || 0, 0, 1),
+      size: clamp(Number(overlay?.size) || DEFAULT_TEXT_SIZE, MIN_TEXT_SIZE, MAX_TEXT_SIZE),
+    };
+  }
+
   function outputType(file) {
     const type = String(file?.type || '').toLowerCase();
     if (type === 'image/png') return { mime: 'image/png', extension: 'png', quality: undefined };
@@ -67,9 +83,57 @@
     });
   }
 
+  /** Caption teks: outline gelap menjaga tulisan putih tetap terbaca di foto terang maupun gelap. */
+  function drawText(context, overlay, x, y, fontSize, maxWidth) {
+    const safe = normalizeTextOverlay(overlay);
+    if (!safe) return null;
+    const availableWidth = Math.max(40, maxWidth);
+    let fittedSize = Math.max(8, fontSize);
+    context.save();
+    context.font = `700 ${fittedSize}px system-ui, sans-serif`;
+    const initialWidth = context.measureText(safe.text).width;
+    if (initialWidth > availableWidth) {
+      fittedSize = Math.max(8, fittedSize * (availableWidth / initialWidth));
+      context.font = `700 ${fittedSize}px system-ui, sans-serif`;
+    }
+    const metrics = context.measureText(safe.text);
+    const width = Math.min(metrics.width, availableWidth);
+    const ascent = metrics.actualBoundingBoxAscent || fittedSize * 0.78;
+    const descent = metrics.actualBoundingBoxDescent || fittedSize * 0.22;
+    const padding = Math.max(5, fittedSize * 0.16);
+    const bounds = {
+      x: x - (width / 2) - padding,
+      y: y - ascent - padding,
+      width: width + (padding * 2),
+      height: ascent + descent + (padding * 2),
+    };
+    context.textAlign = 'center';
+    context.textBaseline = 'alphabetic';
+    context.lineJoin = 'round';
+    context.strokeStyle = 'rgba(2, 6, 23, .9)';
+    context.lineWidth = Math.max(2, fittedSize * 0.11);
+    context.strokeText(safe.text, x, y, availableWidth);
+    context.fillStyle = '#ffffff';
+    context.fillText(safe.text, x, y, availableWidth);
+    context.restore();
+    return bounds;
+  }
+
+  /** Caption pilihan: garis putus menandai teks aktif tanpa menutup isi foto. */
+  function drawTextSelection(context, bounds) {
+    if (!bounds) return;
+    context.save();
+    context.setLineDash([6, 4]);
+    context.strokeStyle = '#22d3ee';
+    context.lineWidth = 2;
+    context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.restore();
+  }
+
   /** Caption kualitas: sisi hasil dibatasi 4096 px agar foto besar tidak menghabiskan memori ponsel. */
-  async function createCroppedFile(file, image, selection) {
-    if (isFullSelection(selection)) return file;
+  async function createCroppedFile(file, image, selection, textOverlay = null) {
+    const safeText = normalizeTextOverlay(textOverlay);
+    if (isFullSelection(selection) && !safeText) return file;
     const source = selectionToPixels(selection, image.naturalWidth, image.naturalHeight);
     const outputScale = Math.min(
       1,
@@ -102,6 +166,18 @@
       outputWidth,
       outputHeight,
     );
+    if (safeText) {
+      const textX = ((safeText.x * image.naturalWidth) - source.x) * outputScale;
+      const textBaseline = ((safeText.y * image.naturalHeight) - source.y) * outputScale;
+      drawText(
+        context,
+        safeText,
+        textX,
+        textBaseline,
+        safeText.size * image.naturalHeight * outputScale,
+        outputWidth * 0.9,
+      );
+    }
     const blob = await canvasBlob(canvas, format.mime, format.quality);
     return new File([blob], croppedFilename(file, format.extension), {
       type: format.mime,
@@ -134,10 +210,22 @@
         </header>
         <div class="image-cropper-body">
           <p class="image-cropper-instruction">Area terang akan disimpan. Area gelap 70% akan dibuang.</p>
-          <div class="image-cropper-stage" aria-busy="true">
-            <canvas class="image-cropper-canvas" tabindex="0" aria-label="Area crop. Tarik sudut untuk mengubah ukuran, atau tarik bagian terang untuk memindahkan."></canvas>
+          <div class="image-cropper-text-tools">
+            <label for="imageCropperText">Teks pada gambar</label>
+            <div class="image-cropper-text-entry">
+              <input id="imageCropperText" class="image-cropper-text-input" type="text" maxlength="${MAX_TEXT_LENGTH}" autocomplete="off" placeholder="Ketik teks">
+              <button class="image-cropper-text-add" type="button">Tambah teks</button>
+            </div>
+            <div class="image-cropper-text-settings" hidden>
+              <label for="imageCropperTextSize">Ukuran teks <output class="image-cropper-text-size-output" for="imageCropperTextSize"></output></label>
+              <input id="imageCropperTextSize" class="image-cropper-text-size" type="range" min="${MIN_TEXT_SIZE * 100}" max="${MAX_TEXT_SIZE * 100}" step="0.5" value="${DEFAULT_TEXT_SIZE * 100}">
+              <button class="image-cropper-text-delete" type="button">Hapus teks</button>
+            </div>
           </div>
-          <p class="image-cropper-help">Tarik empat sudut atau area terang. Tombol panah menggeser, Shift + panah mengubah ukuran.</p>
+          <div class="image-cropper-stage" aria-busy="true">
+            <canvas class="image-cropper-canvas" tabindex="0" aria-label="Editor crop dan teks. Tarik sudut crop untuk mengubah ukuran, tarik area terang untuk memindahkan, atau tarik teks untuk menggesernya."></canvas>
+          </div>
+          <p class="image-cropper-help">Tarik sudut atau area terang untuk crop. Tarik teks untuk memindahkan. Di HP, cubit teks untuk mengubah ukuran.</p>
           <p class="image-cropper-status" role="status" aria-live="polite">Membuka gambar...</p>
         </div>
         <footer class="image-cropper-foot">
@@ -163,6 +251,7 @@
       dialog.setAttribute('aria-labelledby', 'imageCropperTitle');
       dialog.innerHTML = dialogMarkup();
       document.body.appendChild(dialog);
+      document.documentElement.classList.add('image-cropper-open');
 
       const title = dialog.querySelector('#imageCropperTitle');
       const filename = dialog.querySelector('#imageCropperFilename');
@@ -173,6 +262,12 @@
       const cancelButton = dialog.querySelector('.image-cropper-cancel');
       const resetButton = dialog.querySelector('.image-cropper-reset');
       const saveButton = dialog.querySelector('.image-cropper-save');
+      const textInput = dialog.querySelector('.image-cropper-text-input');
+      const textAddButton = dialog.querySelector('.image-cropper-text-add');
+      const textSettings = dialog.querySelector('.image-cropper-text-settings');
+      const textSize = dialog.querySelector('.image-cropper-text-size');
+      const textSizeOutput = dialog.querySelector('.image-cropper-text-size-output');
+      const textDeleteButton = dialog.querySelector('.image-cropper-text-delete');
       title.textContent = String(options.title || 'Crop gambar referensi');
       filename.textContent = String(file?.name || 'Gambar referensi');
 
@@ -187,7 +282,12 @@
         width: 1 - (INITIAL_INSET * 2),
         height: 1 - (INITIAL_INSET * 2),
       });
+      let textOverlay = null;
+      let textBounds = null;
+      let activeTarget = 'crop';
       let drag = null;
+      let pinch = null;
+      const activePointers = new Map();
       let resizeObserver = null;
 
       const finish = result => {
@@ -197,6 +297,10 @@
         if (objectUrl) URL.revokeObjectURL(objectUrl);
         try { if (dialog.open) dialog.close(); } catch (_) {}
         dialog.remove();
+        document.documentElement.classList.toggle(
+          'image-cropper-open',
+          Boolean(document.querySelector('.image-cropper-dialog')),
+        );
         if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
         resolve(result);
       };
@@ -208,10 +312,26 @@
         height: selection.height * frame.height,
       });
 
+      const clampTextToSelection = () => {
+        if (!textOverlay) return;
+        textOverlay.x = clamp(textOverlay.x, selection.x, selection.x + selection.width);
+        textOverlay.y = clamp(textOverlay.y, selection.y, selection.y + selection.height);
+      };
+
+      const syncTextControls = () => {
+        textSettings.hidden = !textOverlay;
+        textAddButton.textContent = textOverlay ? 'Perbarui teks' : 'Tambah teks';
+        if (!textOverlay) return;
+        textSize.value = String(textOverlay.size * 100);
+        textSizeOutput.value = `${Math.max(8, Math.round(textOverlay.size * frame.height))} px`;
+        textDeleteButton.disabled = false;
+      };
+
       const updateStatus = () => {
         if (!loadedImage || busy) return;
         const pixels = selectionToPixels(selection, loadedImage.naturalWidth, loadedImage.naturalHeight);
-        status.textContent = `Area disimpan: ${pixels.width} × ${pixels.height} px`;
+        const textStatus = normalizeTextOverlay(textOverlay) ? ', teks ikut disimpan' : '';
+        status.textContent = `Area disimpan: ${pixels.width} × ${pixels.height} px${textStatus}`;
       };
 
       const draw = () => {
@@ -235,6 +355,16 @@
         context.drawImage(loadedImage, 0, 0, frame.width, frame.height);
 
         const crop = cropBounds();
+        textBounds = textOverlay
+          ? drawText(
+            context,
+            textOverlay,
+            textOverlay.x * frame.width,
+            textOverlay.y * frame.height,
+            textOverlay.size * frame.height,
+            crop.width * 0.9,
+          )
+          : null;
         context.fillStyle = `rgba(0, 0, 0, ${OVERLAY_ALPHA})`;
         context.fillRect(0, 0, frame.width, crop.y);
         context.fillRect(0, crop.y + crop.height, frame.width, frame.height - crop.y - crop.height);
@@ -259,6 +389,8 @@
           context.lineWidth = 3;
           context.stroke();
         }
+        if (activeTarget === 'text') drawTextSelection(context, textBounds);
+        syncTextControls();
         updateStatus();
       };
 
@@ -269,6 +401,12 @@
           y: clamp(event.clientY - bounds.top, 0, bounds.height),
         };
       };
+
+      const hitText = point => Boolean(textBounds
+        && point.x >= textBounds.x - 12
+        && point.x <= textBounds.x + textBounds.width + 12
+        && point.y >= textBounds.y - 12
+        && point.y <= textBounds.y + textBounds.height + 12);
 
       const hitAction = point => {
         const crop = cropBounds();
@@ -294,6 +432,13 @@
         if (!drag) return;
         const deltaX = (point.x - drag.point.x) / frame.width;
         const deltaY = (point.y - drag.point.y) / frame.height;
+        if (drag.action === 'text' && textOverlay) {
+          textOverlay.x = drag.textOverlay.x + deltaX;
+          textOverlay.y = drag.textOverlay.y + deltaY;
+          clampTextToSelection();
+          draw();
+          return;
+        }
         const start = drag.selection;
         if (drag.action === 'move') {
           selection = normalizeSelection({
@@ -312,25 +457,75 @@
           if (drag.action.includes('s')) bottom = clamp(start.y + start.height + deltaY, top + MIN_SELECTION, 1);
           selection = normalizeSelection({ x: left, y: top, width: right - left, height: bottom - top });
         }
+        clampTextToSelection();
         draw();
       };
 
       canvas.addEventListener('pointerdown', event => {
         if (!loadedImage || busy) return;
         const point = eventPoint(event);
-        drag = { action: hitAction(point), point, selection: { ...selection } };
+        activePointers.set(event.pointerId, point);
+        if (event.pointerType === 'touch' && activePointers.size === 2
+          && textOverlay && activeTarget === 'text') {
+          const [first, second] = Array.from(activePointers.values());
+          pinch = {
+            distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+            center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+            textOverlay: { ...textOverlay },
+          };
+          drag = null;
+        } else if (hitText(point)) {
+          activeTarget = 'text';
+          drag = {
+            pointerId: event.pointerId,
+            action: 'text',
+            point,
+            textOverlay: { ...textOverlay },
+          };
+        } else {
+          activeTarget = 'crop';
+          drag = {
+            pointerId: event.pointerId,
+            action: hitAction(point),
+            point,
+            selection: { ...selection },
+          };
+        }
+        draw();
         canvas.setPointerCapture?.(event.pointerId);
         event.preventDefault();
       });
       canvas.addEventListener('pointermove', event => {
-        if (!drag) return;
-        applyDrag(eventPoint(event));
+        if (!activePointers.has(event.pointerId)) return;
+        const point = eventPoint(event);
+        activePointers.set(event.pointerId, point);
+        if (pinch && activePointers.size >= 2 && textOverlay) {
+          const [first, second] = Array.from(activePointers.values());
+          const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+          const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+          textOverlay.size = clamp(
+            pinch.textOverlay.size * (distance / pinch.distance),
+            MIN_TEXT_SIZE,
+            MAX_TEXT_SIZE,
+          );
+          textOverlay.x = pinch.textOverlay.x + ((center.x - pinch.center.x) / frame.width);
+          textOverlay.y = pinch.textOverlay.y + ((center.y - pinch.center.y) / frame.height);
+          clampTextToSelection();
+          draw();
+        } else if (drag?.pointerId === event.pointerId) {
+          applyDrag(point);
+        }
         event.preventDefault();
       });
       const stopDrag = event => {
-        if (!drag) return;
-        drag = null;
-        canvas.releasePointerCapture?.(event.pointerId);
+        activePointers.delete(event.pointerId);
+        if (pinch) {
+          pinch = null;
+          drag = null;
+        } else if (drag?.pointerId === event.pointerId) {
+          drag = null;
+        }
+        try { canvas.releasePointerCapture?.(event.pointerId); } catch (_) {}
       };
       canvas.addEventListener('pointerup', stopDrag);
       canvas.addEventListener('pointercancel', stopDrag);
@@ -339,6 +534,22 @@
         if (!loadedImage || busy || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
         const step = event.ctrlKey ? 0.02 : 0.006;
+        if (activeTarget === 'text' && textOverlay) {
+          if (event.shiftKey) {
+            const grows = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+            textOverlay.size = clamp(
+              textOverlay.size + (grows ? 0.005 : -0.005),
+              MIN_TEXT_SIZE,
+              MAX_TEXT_SIZE,
+            );
+          } else {
+            textOverlay.x += event.key === 'ArrowLeft' ? -step : (event.key === 'ArrowRight' ? step : 0);
+            textOverlay.y += event.key === 'ArrowUp' ? -step : (event.key === 'ArrowDown' ? step : 0);
+            clampTextToSelection();
+          }
+          draw();
+          return;
+        }
         if (event.shiftKey) {
           const next = { ...selection };
           if (event.key === 'ArrowLeft') next.width -= step;
@@ -351,7 +562,56 @@
           const deltaY = event.key === 'ArrowUp' ? -step : (event.key === 'ArrowDown' ? step : 0);
           selection = normalizeSelection({ ...selection, x: selection.x + deltaX, y: selection.y + deltaY });
         }
+        clampTextToSelection();
         draw();
+      });
+
+      /** Caption kontrol teks: satu objek dapat diperbarui tanpa menumpuk teks yang tidak sengaja. */
+      const applyTextInput = () => {
+        const text = String(textInput.value || '').trim().slice(0, MAX_TEXT_LENGTH);
+        if (!text) {
+          status.textContent = 'Ketik teks yang ingin ditambahkan.';
+          textInput.focus();
+          return;
+        }
+        if (textOverlay) {
+          textOverlay.text = text;
+        } else {
+          textOverlay = {
+            text,
+            x: selection.x + (selection.width / 2),
+            y: selection.y + (selection.height / 2),
+            size: DEFAULT_TEXT_SIZE,
+          };
+        }
+        activeTarget = 'text';
+        draw();
+      };
+      textAddButton.addEventListener('click', applyTextInput);
+      textInput.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        applyTextInput();
+      });
+      textInput.addEventListener('input', () => {
+        if (!textOverlay) return;
+        textOverlay.text = String(textInput.value || '').slice(0, MAX_TEXT_LENGTH);
+        draw();
+      });
+      textSize.addEventListener('input', () => {
+        if (!textOverlay) return;
+        textOverlay.size = clamp(Number(textSize.value) / 100, MIN_TEXT_SIZE, MAX_TEXT_SIZE);
+        activeTarget = 'text';
+        draw();
+      });
+      textDeleteButton.addEventListener('click', () => {
+        textOverlay = null;
+        textBounds = null;
+        activeTarget = 'crop';
+        textInput.value = '';
+        syncTextControls();
+        draw();
+        textInput.focus();
       });
 
       const cancel = () => { if (!busy) finish(null); };
@@ -370,19 +630,31 @@
       saveButton.addEventListener('click', async () => {
         if (!loadedImage || busy) return;
         busy = true;
-        saveButton.disabled = true;
-        resetButton.disabled = true;
-        cancelButton.disabled = true;
-        closeButton.disabled = true;
+        for (const control of [
+          saveButton,
+          resetButton,
+          cancelButton,
+          closeButton,
+          textInput,
+          textAddButton,
+          textSize,
+          textDeleteButton,
+        ]) control.disabled = true;
         status.textContent = 'Menyiapkan hasil crop...';
         try {
-          finish(await createCroppedFile(file, loadedImage, selection));
+          finish(await createCroppedFile(file, loadedImage, selection, textOverlay));
         } catch (error) {
           busy = false;
-          saveButton.disabled = false;
-          resetButton.disabled = false;
-          cancelButton.disabled = false;
-          closeButton.disabled = false;
+          for (const control of [
+            saveButton,
+            resetButton,
+            cancelButton,
+            closeButton,
+            textInput,
+            textAddButton,
+            textSize,
+            textDeleteButton,
+          ]) control.disabled = false;
           status.textContent = error?.message || 'Hasil crop gagal dibuat. Coba lagi.';
         }
       });
@@ -433,7 +705,10 @@
   return Object.freeze({
     OVERLAY_ALPHA,
     MIN_SELECTION,
+    MIN_TEXT_SIZE,
+    MAX_TEXT_SIZE,
     normalizeSelection,
+    normalizeTextOverlay,
     selectionToPixels,
     createCroppedFile,
     open,

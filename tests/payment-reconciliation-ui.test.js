@@ -42,6 +42,7 @@ class FakeElement {
   scrollIntoView() { this.scrolled = true; }
   showModal() { this.open = true; }
   close() { this.open = false; this.listeners.close?.(); }
+  replaceChildren(...children) { this.children = children; this.value = children[0]?.value || ''; }
   querySelector(selector) {
     if (selector === 'input[name="proof_target"]:checked' && this.selectedValue) return { value: this.selectedValue };
     return null;
@@ -59,6 +60,9 @@ const ids = [
   'ledgerPagination', 'ledgerPaginationSummary', 'ledgerMoreButton',
   'tokenDialog', 'listenerToken', 'copyTokenButton', 'closeTokenButton',
   'proofDialog', 'proofDialogContext', 'proofChoiceForm', 'proofChoiceList',
+  'overpaymentConfirmation', 'confirmOverpayment', 'overpaymentExplanation', 'proofChoiceError',
+  'mitraDepositDialog', 'mitraDepositForm', 'mitraDepositContext', 'mitraDepositSource', 'mitraDepositPartner',
+  'mitraDepositConfirmed', 'mitraDepositError', 'cancelMitraDepositButton', 'saveMitraDepositButton',
   'cancelProofChoiceButton', 'confirmProofChoiceButton',
   'deleteProofDialog', 'deleteProofContext', 'cancelDeleteProofButton',
   'softDeleteProofButton', 'permanentDeleteProofButton',
@@ -89,6 +93,7 @@ const dashboardPayload = {
   proof_summary: { waiting_bank: 1, ocr_failed: 0, ambiguous: 0, total: 1 },
   match_window_minutes: 30,
   generated_at: '2026-10-18 09:00:00',
+  mitra_partners: [{ id: 2, name: 'Mitra Uji' }],
   listeners: [{
     id: 1, device_label: 'HP BRImo WA Utama •••877', sales_name: 'Ferdian', sales_label: 'Sales 1',
     owner_name: 'M. Hamzah Ferdian N',
@@ -199,6 +204,7 @@ const context = {
   Date,
   Intl,
   Promise,
+  Option: class { constructor(text, value) { this.text = text; this.value = value; } },
   localStorage: {
     getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, String(value)),
@@ -225,6 +231,7 @@ const context = {
     let postResult = { checked: 3, matched: 1 };
     if (request.action === 'rotate_listener_token') postResult = { token: 'brimo_test_token_12345678901234567890' };
     if (request.action === 'assign_bank_target') postResult = { status: 'MATCHED' };
+    if (request.action === 'assign_mitra_deposit') postResult = { status: 'MATCHED', mitra_payment_id: 7, mitra_name: 'Mitra Uji' };
     if (request.action === 'restore_bank_transaction') postResult = { status: 'IGNORED' };
     if (request.action === 'download_listener_macro') {
       return {
@@ -376,6 +383,26 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   elements.get('proofChoiceForm').dispatch('submit', { preventDefault() {} });
   await settle();
   assert.ok(fetchCalls.some(call => String(call.options.body || '').includes('assign_bank_target')), 'Pilihan mutasi dan job harus dikirim ke API.');
+
+  elements.get('transactionsBody').dispatch('click', {
+    target: { closest: () => ({ dataset: { bankAction: 'mitra', bankId: '14' } }) },
+  });
+  assert.equal(elements.get('mitraDepositDialog').open, true);
+  assert.match(elements.get('mitraDepositSource').textContent, /Dana masuk/);
+  assert.equal(elements.get('mitraDepositPartner').value, '', 'Mitra tidak boleh dipilih otomatis.');
+  elements.get('cancelMitraDepositButton').click();
+  assert.equal(elements.get('mitraDepositDialog').open, false);
+  elements.get('transactionsBody').dispatch('click', {
+    target: { closest: () => ({ dataset: { bankAction: 'mitra', bankId: '14' } }) },
+  });
+  elements.get('mitraDepositPartner').value = '2';
+  elements.get('mitraDepositConfirmed').checked = true;
+  await elements.get('mitraDepositForm').dispatch('submit', { preventDefault() {} });
+  assert.ok(fetchCalls.some(call => {
+    const body = JSON.parse(call.options.body || '{}');
+    return body.action === 'assign_mitra_deposit' && body.bank_id === 14
+      && body.mitra_user_id === 2 && body.confirmed_source === true;
+  }), 'Pencatatan Mitra harus mengikat akun terpilih dan mutasi yang sedang diperiksa.');
 
   elements.get('transactionsBody').dispatch('click', {
     target: { closest: () => ({ dataset: { bankAction: 'restore', bankId: '6' }, disabled: false }) },

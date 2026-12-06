@@ -29,6 +29,8 @@ define('CASHFLOW_JOB_SYNC_ENABLED', getenv('CASHFLOW_JOB_SYNC_ENABLED') !== 'fal
 define('CASHFLOW_JOB_SYNC_URL', getenv('CASHFLOW_JOB_SYNC_URL') ?: 'http://127.0.0.1:3007/api/integrations.php?action=job-payment');
 define('CASHFLOW_JOB_SYNC_KEY', getenv('CASHFLOW_INTEGRATION_API_KEY') ?: (getenv('CF_INTEGRATION_API_KEY') ?: $jobCfg('CASHFLOW_JOB_SYNC_KEY', '')));
 define('CASHFLOW_JOB_SYNC_START_AT', getenv('CASHFLOW_JOB_SYNC_START_AT') ?: '2026-06-18 00:00:00');
+// Caption konsumsi: URL internal Kerjo dapat dipindah tanpa membocorkan API key ke browser.
+define('KERJO_CONSUMPTION_URL', $jobCfg('KERJO_CONSUMPTION_URL', 'http://127.0.0.1:3009/api/integrations/job/consumption'));
 // Caption: token mesin dipisah dari JWT user dan wajib berasal dari environment/config lokal.
 define('MATERIAL_REMNANT_WEBHOOK_TOKEN', $jobCfg('MATERIAL_REMNANT_WEBHOOK_TOKEN', ''));
 // Caption keamanan: webhook WA memakai token mesin terpisah; token BRImo dikelola per perangkat di database.
@@ -53,6 +55,7 @@ date_default_timezone_set('Asia/Jakarta');
 // Caption: helper jadwal dipusatkan agar kiriman langsung dan antrean WA memakai aturan yang sama.
 require_once __DIR__ . '/app/WhatsApp/ReadyPickupSchedule.php';
 require_once __DIR__ . '/app/WhatsApp/DeliverySchedule.php';
+require_once __DIR__ . '/app/WhatsApp/JobStageUndo.php';
 // Caption: pengecualian pesan pelanggan dipusatkan agar kiriman langsung dan antrean memakai aturan sama.
 require_once __DIR__ . '/app/WhatsApp/CustomerMessagePolicy.php';
 // Caption: layanan voucher ulasan dipusatkan agar pesan, aturan akun, dan nominal selalu sama.
@@ -1821,7 +1824,33 @@ function waExplicitSessionCandidates($candidates): array {
     return array_values(array_unique(array_filter($sessions, static fn(string $session): bool => $session !== '')));
 }
 
+/** Caption: aktifkan setelah gateway versi undo terpasang dan tabel sudah dimigrasikan. */
+function jobWaStageUndo(PDO $pdo): ?\App\WhatsApp\JobStageUndo {
+    $enabled = filter_var($GLOBALS['jobCfg']('JOB_WA_STAGE_UNDO', false), FILTER_VALIDATE_BOOLEAN);
+    return $enabled ? new \App\WhatsApp\JobStageUndo($pdo) : null;
+}
+
+/** Caption: endpoint baru mencegah gateway versi lama mengirim tanpa mencatat ID pesan. */
+function jobWaStageEndpoint(string $endpoint, array $payload): string {
+    if (empty($payload['_job_wa_token'])) return $endpoint;
+    return '/job-wa' . $endpoint;
+}
+
+/** Caption: aksi WA yang bisa memicu undo mengikuti kepemilikan Nota di Dashboard. */
+function jobWaStageCanManage(array $jwt, string $owner): bool {
+    $perms = $jwt['permissions'] ?? [];
+    if (is_string($perms)) $perms = json_decode($perms,true) ?: [];
+    if (!is_array($perms)) return false;
+    $actor = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
+    return in_array('job_admin',$perms,true)
+        || (in_array('job_finance',$perms,true) && $actor !== '' && strcasecmp($actor,trim($owner)) === 0);
+}
+
 function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
+    $stageToken = $payload['_job_wa_token'] ?? '';
+    if ($stageToken && !jobWaStageUndo(getDB(false))?->canQueue($stageToken)) {
+        return ['ok'=>false,'buffered'=>false,'session'=>'','error'=>'Paket WA dibatalkan atau perlu diperiksa'];
+    }
     $payloadPreferred = $payload['_preferred_session'] ?? null;
     if (!$preferredSession && $payloadPreferred) $preferredSession = (string)$payloadPreferred;
     $strictSession = !empty($payload['_strict_session']);
@@ -1859,7 +1888,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         // masih memakai session. Kirim keduanya agar semua endpoint konsisten.
         $sendPayload['session'] = $sid;
         $sendPayload['fromSession'] = $sid;
-        $ch = curl_init($botUrl . $endpoint);
+        $ch = curl_init($botUrl . jobWaStageEndpoint($endpoint, $sendPayload));
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
@@ -1875,10 +1904,14 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
 
         if ($httpCode >= 200 && $httpCode < 300) {
             $decoded = json_decode((string)$resp, true);
+            if (!empty($sendPayload['_job_wa_token']) && empty($decoded['messageId'])) {
+                return ['ok'=>false,'buffered'=>false,'session'=>$sid,'error'=>'Hasil kirim WA perlu diperiksa sebelum mencoba ulang'];
+            }
             $queued = is_array($decoded) && (($decoded['status'] ?? '') === 'queued' || !empty($decoded['queueId']));
             return ['ok' => !$queued, 'session' => $sid, 'response' => $decoded, 'buffered' => $queued];
         }
-        if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
+        if ((!empty($sendPayload['_job_wa_token']) && in_array((int)$httpCode,[403,404,409,422],true))
+            || ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg))) {
             return ['ok' => false, 'session' => $sid, 'response' => json_decode((string)$resp, true), 'buffered' => false, 'error' => $msg];
         }
         $errors[] = "Session $sid HTTP $httpCode: " . substr($msg ?: (string)$resp, 0, 200);
@@ -1894,7 +1927,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         $lastErr = substr(implode(' | ', array_slice($errors, -8)) ?: 'No WA session available', 0, 250);
         // Caption: lock dan perbandingan payload mencegah klik ulang membuat
         // antrean identik, tetapi media berbeda pada job yang sama tetap tersimpan.
-        $dedupeLock = 'wa_pending_' . substr(hash('sha256', $endpoint . "\0" . ($bufferContext ?? '') . "\0" . $encodedPayload), 0, 40);
+        $dedupeLock = 'wa_pending_' . substr(hash('sha256', $stageToken ?: $endpoint . "\0" . ($bufferContext ?? '') . "\0" . $encodedPayload), 0, 40);
         $lockStmt = $pdo->prepare('SELECT GET_LOCK(?, 3)');
         $lockStmt->execute([$dedupeLock]);
         $lockAcquired = (int)$lockStmt->fetchColumn() === 1;
@@ -1908,7 +1941,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
                  ORDER BY id DESC"
             );
             $existingStmt->execute([$endpoint, $bufferContext]);
-            $existingId = 0;
+            $existingId = $stageToken ? (jobWaStageUndo($pdo)?->pendingId($stageToken) ?? 0) : 0;
             foreach ($existingStmt->fetchAll(PDO::FETCH_ASSOC) as $pendingRow) {
                 $pendingPayload = json_decode((string)($pendingRow['payload'] ?? ''), true);
                 if (is_array($pendingPayload) && $pendingPayload == $bufferPayload) {
@@ -1917,6 +1950,7 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
                 }
             }
             if ($existingId > 0) {
+                if (!empty($payload['_job_wa_token'])) jobWaStageUndo($pdo)?->attachPending($payload['_job_wa_token'],$existingId);
                 return [
                     'ok' => false,
                     'session' => '',
@@ -1932,12 +1966,14 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
                 "INSERT INTO WaPendingMessages (endpoint, payload, context, last_error) VALUES (?, ?, ?, ?)"
             );
             $stmt->execute([$endpoint, $encodedPayload, $bufferContext, $lastErr]);
+            $pendingId = (int)$pdo->lastInsertId();
+            if (!empty($payload['_job_wa_token'])) jobWaStageUndo($pdo)?->attachPending($payload['_job_wa_token'],$pendingId);
             return [
                 'ok' => false,
                 'session' => '',
                 'response' => null,
                 'buffered' => true,
-                'pending_id' => (int)$pdo->lastInsertId(),
+                'pending_id' => $pendingId,
                 'deduplicated' => false,
                 'error' => $lastErr,
             ];
@@ -1967,6 +2003,12 @@ function retryPendingWa(PDO $pdo, int $id): array {
     $apiKey = $waConfig['wa_api_key'] ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
 
     $payload = json_decode($row['payload'], true) ?: [];
+    $stageToken = $payload['_job_wa_token'] ?? '';
+    if ($stageToken && jobWaStageUndo($pdo) && !jobWaStageUndo($pdo)->canQueue($stageToken)) {
+        $reason = 'Paket WA dibatalkan atau perlu diperiksa';
+        $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")->execute([$reason,$id]);
+        return ['ok'=>false,'skipped'=>true,'error'=>$reason];
+    }
     // Caption: retry lama dibatalkan sebelum menyentuh WA bot bila pelanggan sudah dikecualikan.
     if (customerMessagePendingBlocked($row, $payload)) {
         $reason = 'Dibatalkan: Helmi tidak menerima Nota atau pesan ulasan';
@@ -2005,7 +2047,7 @@ function retryPendingWa(PDO $pdo, int $id): array {
         $sendPayload['api_key'] = $apiKey;
         $sendPayload['session'] = $sid;
         $sendPayload['fromSession'] = $sid;
-        $ch = curl_init($botUrl . $row['endpoint']);
+        $ch = curl_init($botUrl . jobWaStageEndpoint($row['endpoint'], $sendPayload));
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($sendPayload),
@@ -2019,8 +2061,19 @@ function retryPendingWa(PDO $pdo, int $id): array {
         curl_close($ch);
 
         if ($httpCode >= 200 && $httpCode < 300) {
+            if (!empty($sendPayload['_job_wa_token']) && empty(json_decode((string)$resp,true)['messageId'])) {
+                $msg = 'Hasil kirim WA perlu diperiksa';
+                $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")->execute([$msg,$id]);
+                return ['ok'=>false,'error'=>$msg,'permanent'=>true];
+            }
             $pdo->prepare("UPDATE WaPendingMessages SET status='sent', sent_at=NOW(), attempts=attempts+1, last_error=NULL WHERE id=?")->execute([$id]);
             return ['ok' => true, 'session' => $sid];
+        }
+        if (!empty($sendPayload['_job_wa_token']) && (int)$httpCode === 409) {
+            $reply = json_decode((string)$resp,true);
+            $cancelled = ($reply['state'] ?? '') === 'blocked' || ($reply['state'] ?? '') === 'cancelled';
+            $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")->execute([$msg,$id]);
+            return ['ok'=>$cancelled,'skipped'=>$cancelled,'error'=>$msg,'permanent'=>true];
         }
         if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
             $pdo->prepare("UPDATE WaPendingMessages SET status='failed', attempts=attempts+1, last_error=? WHERE id=?")->execute([substr($msg, 0, 250), $id]);
@@ -2524,7 +2577,7 @@ function shopWaNotifyTargetsForJob(PDO $dashboardPdo, int $jobId): array {
     }
 }
 
-function shopSendWaToNotifyTargets(PDO $dashboardPdo, int $jobId, string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null): array {
+function shopSendWaToNotifyTargets(PDO $dashboardPdo, int $jobId, string $botUrl, string $apiKey, string $endpoint, array $payload, string $context = '', ?string $preferredSession = null, ?int $waStageId = null): array {
     $targets = shopWaNotifyTargetsForJob($dashboardPdo, $jobId);
     $sent = 0;
     $buffered = 0;
@@ -2534,6 +2587,7 @@ function shopSendWaToNotifyTargets(PDO $dashboardPdo, int $jobId, string $botUrl
         $sendPayload = $payload;
         $sendPayload['number'] = $target;
         if ($preferredSession) $sendPayload['_strict_session'] = true;
+        if ($waStageId) $sendPayload = jobWaStageUndo($dashboardPdo)?->track($waStageId,'shop_penerima_tambahan',$sendPayload,false) ?? $sendPayload;
         $r = sendWaToGrup($botUrl, $apiKey, $endpoint, $sendPayload, trim($context . ' ' . $target), $preferredSession);
         if (!empty($r['ok'])) $sent++;
         elseif (!empty($r['buffered'])) $buffered++;
@@ -3120,17 +3174,22 @@ function shopNotifyWaGroupForJob(PDO $dashboardPdo, int $jobId, string $event, a
         $mediaUrl = shopWaCompletedPhotoUrl($dashboardPdo, $job);
     }
     if ($mediaUrl !== '') {
-        $result = sendWaToGrup($botUrl, $apiKey, '/send-media', [
+        $shopWaEndpoint = '/send-media';
+        $shopWaPayload = [
             'number' => $target,
             'mediaUrl' => $mediaUrl,
             'caption' => $message,
-        ], 'Shop WA ' . $event . ' ' . ($job['order_number'] ?? ('#' . $jobId)), $preferredSession);
+        ];
     } else {
-        $result = sendWaToGrup($botUrl, $apiKey, '/send-message', [
+        $shopWaEndpoint = '/send-message';
+        $shopWaPayload = [
             'number' => $target,
             'message' => $message,
-        ], 'Shop WA ' . $event . ' ' . ($job['order_number'] ?? ('#' . $jobId)), $preferredSession);
+        ];
     }
+    $shopStage = (int)($meta['wa_stage_id'] ?? 0);
+    if ($shopStage) $shopWaPayload = jobWaStageUndo($dashboardPdo)?->track($shopStage,'shop_notifikasi',$shopWaPayload,false) ?? $shopWaPayload;
+    $result = sendWaToGrup($botUrl, $apiKey, $shopWaEndpoint, $shopWaPayload, 'Shop WA ' . $event . ' ' . ($job['order_number'] ?? ('#' . $jobId)), $preferredSession);
 
     $status = !empty($result['ok']) ? 'sent' : (!empty($result['buffered']) ? 'buffered' : 'failed');
     try {

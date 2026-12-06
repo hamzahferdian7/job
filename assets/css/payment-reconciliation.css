@@ -241,7 +241,8 @@ a { color: var(--accent); }
 .listener-token { display: block; max-height: 160px; margin: 20px 0; padding: 14px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--page); color: var(--text); overflow-wrap: anywhere; user-select: all; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-.proof-dialog { width: min(680px, calc(100% - 32px)); max-height: min(760px, calc(100dvh - 32px)); padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: var(--text); }
+/* Caption: batas persen mengikuti blok viewport dialog ketika skala tampilan atau tinggi jendela berubah. */
+.proof-dialog { width: min(680px, calc(100% - 32px)); max-height: min(760px, calc(100% - 32px)); padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: var(--text); }
 .proof-dialog::backdrop { background: rgb(3 7 18 / 72%); }
 .proof-dialog form { padding: clamp(20px, 4vw, 32px); }
 .proof-dialog h2 { margin: 0; }
@@ -254,6 +255,14 @@ a { color: var(--accent); }
 .proof-choice input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
 .proof-choice strong, .proof-choice small { display: block; overflow-wrap: anywhere; }
 .proof-choice small { margin-top: 3px; color: var(--muted); line-height: 1.4; }
+.proof-choice { min-height: 44px; }
+.mitra-account { margin-block: 1rem; min-width: 0; }
+#mitraDepositDialog { width: min(34rem, calc(100% - 32px)); }
+.bank-source { overflow-wrap: anywhere; line-height: 1.45; color: var(--text); }
+.bank-deposit-button { min-height: 44px; }
+.dialog-error { color: var(--danger-control); line-height: 1.4; }
+.dialog-error:empty { margin: 0; }
+.proof-dialog .dialog-actions { margin-top: 14px; }
 .dialog-help { color: var(--muted); font-size: .82rem; line-height: 1.5; }
 .delete-choice-copy { display: grid; gap: 10px; margin: 0 0 22px; }
 .delete-choice-copy p { margin: 0; color: var(--muted); line-height: 1.5; }

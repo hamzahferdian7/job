@@ -53,14 +53,44 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;fo
 .btn-sm{padding:6px 14px;font-size:.78rem;border-radius:6px}
 .btn-ghost{background:transparent;border:1px solid var(--bg3);color:var(--text2)}
 
-.main{padding:20px;max-width:900px;margin:0 auto}
-.section-title{font-size:.78rem;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin:20px 0 10px}
-.section-title:first-child{margin-top:0}
+.main{
+  --job-list-width:clamp(900px,74vw,1120px);
+  --job-list-gutter:clamp(10px,2.5vw,20px);
+  max-inline-size:var(--job-list-width);
+  margin-inline:auto;
+  padding-block:var(--job-list-gutter) max(var(--job-list-gutter),env(safe-area-inset-bottom));
+  padding-inline:max(var(--job-list-gutter),env(safe-area-inset-left),env(safe-area-inset-right));
+}
+
+/* Header memakai warna donat secara utuh, sedangkan latar panel menjaga kartu Nota mudah dipindai. */
+.job-status-group{
+  border:1px solid color-mix(in srgb,var(--status-color) 64%,var(--bg2));
+  border-radius:var(--radius);
+  background:color-mix(in srgb,var(--status-color) 10%,var(--bg2));
+}
+.job-status-group + .job-status-group{margin-block-start:clamp(14px,2vw,22px)}
+.job-status-header{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px 12px;
+  padding:10px clamp(10px,1.8vw,16px);
+  border-radius:calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background:var(--status-color);
+  color:#111827;
+}
+.job-status-header h2{font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
+.job-status-count{font-size:.82rem;font-weight:650;font-variant-numeric:tabular-nums}
+.job-status-items{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:clamp(8px,1.3vw,14px)}
+#jobList :is(.empty-state,.loading-text){color:var(--text2)}
 
 /* ── Job cards ── */
-.job-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .2s}
+.job-card{display:block;width:100%;appearance:none;background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .2s}
 .job-card:hover{border-color:var(--accent)}
-.job-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.job-card:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+body.light .job-card:focus-visible{outline-color:#1d4ed8}
+.job-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.job-card-top>div:first-child{flex:1 1 220px;min-width:0}
 .job-num{font-weight:700;font-size:.9rem}
 .job-name{color:var(--text2);font-size:.82rem;margin-top:2px}
 .badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.7rem;font-weight:600}
@@ -305,6 +335,107 @@ body::after{display:none!important}
   .btn:hover,.btn-theme:hover,.dxf-part .btn-choose:hover,.btn-add-part:hover,.job-card:hover,.gallery-card:hover,.drop-area:hover{transform:none!important;box-shadow:none!important}
   .job-card:hover::before,.gallery-card:hover::before{transform:translateX(-130%)!important}
 }
+/* Kotak nama memakai sisi luar saat cukup ruang dan bergabung dengan status di layar sempit. */
+.job-card-wrap{position:relative;min-width:0}
+.job-card-wrap .job-card{margin-bottom:0}
+/* Garis kartu mengikuti warna header grup dan diperdalam pada tema terang agar tepinya tetap jelas. */
+.job-status-group .job-card{border-color:var(--status-color)}
+body.light .job-status-group .job-card{border-color:color-mix(in srgb,var(--status-color) 62%,#111827)}
+.job-card-status{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.handler-callout{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;border:1px solid color-mix(in srgb,var(--handler-box) 70%,#fff 30%);border-radius:7px;background:var(--handler-box);color:#f0fdf4;font-size:.72rem;font-weight:750;line-height:1.2;overflow-wrap:anywhere;text-align:center}
+.handler-callout-irfan{--handler-box:#166534}
+.handler-callout-designer-bcm{--handler-box:#991b1b;color:#fff1f2}
+.handler-callout-side{display:none}
+.job-card-previews{display:none}
+/* Catatan menunjuk ke kartu dan membawa baris baru yang ditulis pembuat nota. */
+.job-order-note{
+  --note-surface:#273349;
+  --note-border:#7189ae;
+  position:relative;
+  inline-size:fit-content;
+  max-inline-size:min(100%,24rem);
+  margin:8px 0 0 auto;
+  padding:8px 10px;
+  border:1px solid var(--note-border);
+  border-radius:7px;
+  background:var(--note-surface);
+  color:#e8eaf0;
+  font-size:.78rem;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+body.light .job-order-note{
+  --note-surface:#e8f0fb;
+  --note-border:#55729e;
+  color:#24324a;
+}
+.job-order-note::before{
+  content:'';
+  position:absolute;
+  inset-block-start:-5px;
+  inset-inline-end:20px;
+  width:8px;
+  height:8px;
+  border:solid var(--note-border);
+  border-width:1px 0 0 1px;
+  background:var(--note-surface);
+  transform:rotate(45deg);
+}
+.job-order-note-title{display:block;margin-bottom:3px}
+.job-order-note-text{display:block;white-space:pre-wrap}
+@media(width < 1180px){
+  .job-card-top>div:first-child{flex-basis:7.25rem;overflow-wrap:anywhere}
+  .job-card-status{max-width:100%;margin-inline-start:auto;flex-wrap:wrap}
+}
+@media(min-width:1180px){
+  .handler-callout-inline{display:none}
+  .handler-callout-side{display:inline-flex;position:absolute;right:calc(100% + 13px);top:50%;transform:translateY(-50%);min-height:32px;min-width:92px;max-width:calc((100vw - var(--job-list-width)) / 2);padding:6px 10px;box-shadow:0 5px 14px rgba(0,0,0,.22);z-index:2}
+  .handler-callout-side::after{content:'';position:absolute;left:100%;top:50%;transform:translateY(-50%);border:7px solid transparent;border-left-color:var(--handler-box)}
+
+  /* Catatan panjang ikut menentukan tinggi baris, sehingga kotak antarnota tidak bertumpuk. */
+  .job-card-wrap:has(>.job-order-note){
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 0;
+    align-items:center;
+  }
+  .job-order-note{
+    inline-size:max-content;
+    max-inline-size:min(16rem,calc((100vw - var(--job-list-width)) / 2 - 10px));
+    margin:0 0 0 13px;
+  }
+  .job-order-note::before{
+    inset-block-start:50%;
+    inset-inline-start:-5px;
+    inset-inline-end:auto;
+    border-width:0 0 1px 1px;
+    transform:translateY(-50%) rotate(45deg);
+  }
+
+  /* Kolom pratinjau memakai ruang di antara ringkasan nota dan status. */
+  .job-card:has(.job-card-preview:not([hidden])){
+    display:grid;
+    grid-template-columns:minmax(0,1fr) min(32%,16rem) auto;
+    grid-template-areas:"summary previews status" "meta previews ." "notice previews .";
+    column-gap:clamp(10px,1.3vw,20px);
+    align-items:start;
+  }
+  .job-card:has(.job-card-preview:not([hidden])) .job-card-top{display:contents}
+  .job-card-summary{grid-area:summary;min-width:0;overflow-wrap:anywhere}
+  .job-card-status{grid-area:status}
+  .job-card-top>*,.job-card-previews{position:relative;z-index:1}
+  .job-meta{grid-area:meta}
+  .job-card .review-box,.job-card .revisi-box{grid-area:notice}
+  .job-card-previews:has(.job-card-preview:not([hidden])){
+    grid-area:previews;
+    align-self:center;
+    display:flex;
+    justify-content:flex-end;
+    gap:8px;
+  }
+  .job-card-preview{flex:0 1 7.5rem;min-width:0}
+  .job-card-preview img{display:block;width:100%;aspect-ratio:8/5;object-fit:contain;background:var(--bg);border:1px solid var(--bg4);border-radius:6px}
+  .job-card-preview-label{display:block;margin-top:4px;color:var(--text2);font-size:.72rem;line-height:1.25;overflow-wrap:anywhere}
+}
 </style>
 <!-- Caption tampilan: polish bersama menjaga portal Desainer selaras dengan dashboard utama. -->
 <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
@@ -337,18 +468,18 @@ body::after{display:none!important}
   </div>
 
   <div class="main">
-    <div id="jobList"><div class="loading-text">Memuat order...</div></div>
+    <div id="jobList"><div class="loading-text" role="status">Memuat order...</div></div>
   </div>
 </div>
 
 <!-- MODAL DETAIL + SUBMIT -->
-<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+<div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="if(event.target===this)closeModal()" onkeydown="if(event.key==='Escape')closeModal()">
   <div class="modal">
     <div class="modal-header">
       <h2 id="modalTitle">Detail Order</h2>
       <div class="modal-header-actions">
         <button id="galleryMusicBtn" class="gallery-music-btn" type="button" onclick="toggleGalleryMusic(event)" style="display:none"></button>
-        <button class="modal-close" onclick="closeModal()">×</button>
+        <button type="button" class="modal-close" aria-label="Tutup detail order" onclick="closeModal()">×</button>
       </div>
     </div>
     <div class="modal-body" id="modalBody"></div>
@@ -396,6 +527,7 @@ let designImageMode = 'normal';
 let processedDesignImageMode = 'normal';
 let svgText = null;
 let svgFileName = '';
+let modalReturnFocus = null;
 
 // Decode JWT payload untuk ambil can_import_dxf (tidak tergantung dsn_user di localStorage)
 function decodeJwt(t) {
@@ -491,10 +623,17 @@ async function checkForChanges() {
 }
 
 // ── Load Jobs ─────────────────────────────────────────────────────────────
+/** Warna dan urutan grup mengikuti tiga status desain di STATUSES pada Dashboard BCM. */
+const DESIGNER_STATUS_GROUPS = [
+  { id: 'PROSES_DESAIN', label: 'Proses Desain', color: '#f97316' },
+  { id: 'REVIEW_DESAIN', label: 'Ditinjau Pelanggan', color: '#eab308' },
+  { id: 'SVG_TO_DXF', label: 'Convert SVG → DXF', color: '#84cc16' },
+];
+
 let _jobsLoaded = false;
 async function loadJobs() {
   const el = document.getElementById('jobList');
-  if (!_jobsLoaded) el.innerHTML = '<div class="loading-text">Memuat order...</div>';
+  if (!_jobsLoaded) el.innerHTML = '<div class="loading-text" role="status">Memuat order...</div>';
   try {
     const r = await fetch('/designer-jobs.php', {headers:{'Authorization':'Bearer '+token}});
     if (r.status === 401 || r.status === 403) {
@@ -502,6 +641,7 @@ async function loadJobs() {
       if (err.error === 'internet_blocked') { showWifiBlock(); return; }
       doLogout(); return;
     }
+    if (!r.ok) throw new Error('Gagal memuat daftar order.');
     const d = await r.json();
     _jobsLoaded = true;
     renderJobs(d.jobs || []);
@@ -511,33 +651,26 @@ async function loadJobs() {
       if (rh.ok) { const dh = await rh.json(); _lastJobsHash = dh.hash; }
     } catch(e2) {}
   } catch(e) {
-    if (!_jobsLoaded) el.innerHTML = '<div class="empty-state">⚠️ Gagal memuat data</div>';
+    if (!_jobsLoaded) el.innerHTML = '<div class="empty-state" role="alert">Gagal memuat daftar order. Muat ulang halaman untuk mencoba lagi.</div>';
   }
 }
 
+/** Satu bagian per status menjaga judul, jumlah, dan daftar Nota tetap terkait saat dibaca. */
 function renderJobs(jobs) {
   const el = document.getElementById('jobList');
-  if (!jobs.length) {
-    el.innerHTML = '<div class="empty-state">✅<p>Tidak ada order yang perlu dikerjakan saat ini.</p></div>';
-    return;
-  }
-  const proses = jobs.filter(j => j.status === 'PROSES_DESAIN');
-  const review = jobs.filter(j => j.status === 'REVIEW_DESAIN');
-  const convert = jobs.filter(j => j.status === 'SVG_TO_DXF');
-  let html = '';
-  if (proses.length) {
-    html += `<div class="section-title">✏️ Proses Desain (${proses.length})</div>`;
-    proses.forEach(j => { html += jobCardHtml(j); });
-  }
-  if (review.length) {
-    html += `<div class="section-title" style="color:var(--yellow)">👁️ Ditinjau Pelanggan (${review.length})</div>`;
-    review.forEach(j => { html += jobCardHtml(j); });
-  }
-  if (convert.length) {
-    html += `<div class="section-title" style="color:var(--red)">⚙️ Convert SVG → DXF (${convert.length})</div>`;
-    convert.forEach(j => { html += jobCardHtml(j); });
-  }
-  el.innerHTML = html;
+  const groups = DESIGNER_STATUS_GROUPS.map(({ id, label, color }) => {
+    const groupJobs = jobs.filter(job => job.status === id);
+    if (!groupJobs.length) return '';
+    const headingId = `designer-status-${id.toLowerCase()}`;
+    return `<section class="job-status-group" aria-labelledby="${headingId}" style="--status-color:${color}">
+      <header class="job-status-header">
+        <h2 id="${headingId}">${label}</h2>
+        <span class="job-status-count">${groupJobs.length} order</span>
+      </header>
+      <div class="job-status-items">${groupJobs.map(jobCardHtml).join('')}</div>
+    </section>`;
+  }).join('');
+  el.innerHTML = groups || '<div class="empty-state" role="status">Tidak ada order yang perlu dikerjakan saat ini.</div>';
 }
 
 function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
@@ -1072,12 +1205,41 @@ function fmtNum(n) {
   return f % 1 === 0 ? f.toString() : f.toString();
 }
 
+/** Caption kartu: identitas server dibatasi agar warna penanggung jawab tidak tertukar. */
+function designerHandler(job) {
+  const key = job?.designer_handler_key === 'designer-bcm' ? 'designer-bcm' : 'irfan';
+  const fallbackLabel = key === 'designer-bcm' ? 'Desainer BCM' : 'Irfan';
+  const fallbackDisplay = key === 'designer-bcm' ? 'Desainer BCM (Joko)' : 'Irfan';
+  return {
+    key,
+    label: job?.designer_handler_label || fallbackLabel,
+    display: job?.designer_handler_display || fallbackDisplay,
+  };
+}
+
+/** Media query pada source mencegah unduhan pratinjau ketika kartu dibuka dari HP. */
+function designerJobPreviews(job) {
+  const previews = [
+    [job.reference_thumb_url || designerReferenceImages(job)[0], 'Referensi'],
+    [job.approved_thumb_url, 'Desain Disetujui'],
+  ].filter(([src]) => src);
+  if (!previews.length) return '';
+  return `<span class="job-card-previews">${previews.map(([src, label]) => `<span class="job-card-preview">
+    <picture>
+      <source media="(min-width: 1180px)" srcset="${attrEsc(src.trim().replace(/\s/g, encodeURIComponent))}">
+      <img alt="" loading="lazy" decoding="async" onerror="this.closest('.job-card-preview').hidden = true">
+    </picture>
+    <span class="job-card-preview-label">${label}</span>
+  </span>`).join('')}</span>`;
+}
+
 function jobCardHtml(j) {
   const size = JSON.parse(j.size || '{}');
   const items = size.items || [];
   const thick = j.thickness ? parseFloat(j.thickness)+'mm' : '';
   const isRevisi = j.status === 'SVG_TO_DXF';
   const isReview = j.status === 'REVIEW_DESAIN';
+  const handler = designerHandler(j);
   const badgeClass = isRevisi ? 'badge-revisi' : isReview ? 'badge-review' : 'badge-proses';
   const badgeLabel = isRevisi ? '🔄 REVISI' : isReview ? '👁️ DITINJAU' : 'PROSES DESAIN';
   const revisiBox = isRevisi && j.revisi_msg
@@ -1086,22 +1248,39 @@ function jobCardHtml(j) {
   const reviewBox = isReview
     ? `<div class="review-box"><strong>⏳ Sedang ditinjau pelanggan</strong>Menunggu persetujuan konsumen — masih berpeluang revisi</div>`
     : '';
-  return `<div class="job-card" onclick="openModal(${j.id})">
-    <div class="job-card-top">
-      <div>
-        <div class="job-num">${esc(j.order_number)}</div>
-        <div class="job-name">${esc(j.job_name || j.customer_name)}</div>
+  const cardLabel = `Buka ${j.order_number || 'order'}, ditangani ${handler.display}`;
+  // Sumber catatan sama dengan bidang Catatan Order di detail.
+  const orderNote = typeof j.notes === 'string' ? j.notes.trim() : '';
+  const orderNoteId = `job-order-note-${Number(j.id)}`;
+  // Satu nama dipakai di kedua posisi. Pembaca layar mendapat nama dari tombol kartu.
+  const handlerCallout = position => `<span class="handler-callout handler-callout-${handler.key} handler-callout-${position}" aria-hidden="true">${esc(handler.label)}</span>`;
+  return `<div class="job-card-wrap">
+    ${handlerCallout('side')}
+    <button type="button" class="job-card" onclick="openModal(${j.id})" aria-label="${attrEsc(cardLabel)}"${orderNote ? ` aria-describedby="${orderNoteId}"` : ''}>
+      <div class="job-card-top">
+        <div class="job-card-summary">
+          <div class="job-num">${esc(j.order_number)}</div>
+          <div class="job-name">${esc(j.job_name || j.customer_name)}</div>
+        </div>
+        <span class="job-card-status">
+          ${handlerCallout('inline')}
+          <span class="badge ${badgeClass}">${badgeLabel}</span>
+        </span>
       </div>
-      <span class="badge ${badgeClass}">${badgeLabel}</span>
-    </div>
-    <div class="job-meta">
-      <span>👤 ${esc(j.customer_name)}</span>
-      ${j.material_type ? `<span>🔧 ${esc(j.material_type)}${thick ? ' '+thick : ''}</span>` : ''}
-      ${j.deadline ? `<span>📅 ${fmtDate(j.deadline)}</span>` : ''}
-      <span>📐 ${items.length} item</span>
-    </div>
-    ${revisiBox}
-    ${reviewBox}
+      <div class="job-meta">
+        <span>👤 ${esc(j.customer_name)}</span>
+        ${j.material_type ? `<span>🔧 ${esc(j.material_type)}${thick ? ' '+thick : ''}</span>` : ''}
+        ${j.deadline ? `<span>📅 ${fmtDate(j.deadline)}</span>` : ''}
+        <span>📐 ${items.length} item</span>
+      </div>
+      ${designerJobPreviews(j)}
+      ${revisiBox}
+      ${reviewBox}
+    </button>
+    ${orderNote ? `<div class="job-order-note" id="${orderNoteId}">
+      <strong class="job-order-note-title">Catatan Order</strong>
+      <span class="job-order-note-text">${esc(orderNote)}</span>
+    </div>` : ''}
   </div>`;
 }
 
@@ -1116,7 +1295,9 @@ async function openModal(jobId) {
   document.querySelector('#modalOverlay .modal')?.classList.remove('gallery-modal');
   const musicBtn = document.getElementById('galleryMusicBtn');
   if (musicBtn) musicBtn.style.display = 'none';
+  modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   document.getElementById('modalOverlay').classList.add('open');
+  requestAnimationFrame(() => document.querySelector('#modalOverlay .modal-close')?.focus());
 
   // Fetch fresh job data
   let job = null;
@@ -1390,6 +1571,8 @@ function closeModal() {
     sb.onclick = submitDesign;
     sb.textContent = '📤 Kirim ke Grup Desain';
   }
+  if (modalReturnFocus?.isConnected) modalReturnFocus.focus();
+  modalReturnFocus = null;
 }
 
 // ── File Handlers ─────────────────────────────────────────────────────────

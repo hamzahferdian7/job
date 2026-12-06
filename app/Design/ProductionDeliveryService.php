@@ -96,30 +96,36 @@ SQL);
             $storage = $this->prepareSvgStorage($submission, $salesName);
             $text = $this->buildInstruction($submission, $storage['display_path']);
             $jpgUrl = \designImageUrl($submission, 'http://127.0.0.1:3003');
+            $undo = \jobWaStageUndo($this->pdo);
+            $stageId = $undo?->open($jobId,'SVG_TO_DXF',$submissionId);
             if ($jpgUrl) {
+                $instruction = [
+                    'number' => $group,
+                    'mediaUrl' => $jpgUrl,
+                    'caption' => $text,
+                    '_strict_session' => true,
+                ];
+                if ($undo) $instruction = $undo->track($stageId,'produksi_instruksi',$instruction);
                 $mainResult = ($this->sender)(
                     $botUrl,
                     $apiKey,
                     '/send-media',
-                    [
-                        'number' => $group,
-                        'mediaUrl' => $jpgUrl,
-                        'caption' => $text,
-                        '_strict_session' => true,
-                    ],
+                    $instruction,
                     'Instruksi produksi bergambar ' . (string)$submission['order_number'],
                     $preferredSession
                 );
             } else {
+                $instruction = [
+                    'number' => $group,
+                    'message' => $text,
+                    '_strict_session' => true,
+                ];
+                if ($undo) $instruction = $undo->track($stageId,'produksi_instruksi',$instruction);
                 $mainResult = ($this->sender)(
                     $botUrl,
                     $apiKey,
                     '/send-message',
-                    [
-                        'number' => $group,
-                        'message' => $text,
-                        '_strict_session' => true,
-                    ],
+                    $instruction,
                     'Instruksi produksi tanpa gambar ' . (string)$submission['order_number'],
                     $preferredSession
                 );
@@ -134,18 +140,20 @@ SQL);
             $svgAccepted = false;
             if ($sendSvg) {
                 $session = trim((string)($mainResult['session'] ?? '')) ?: $preferredSession;
+                $svg = [
+                    'number' => $group,
+                    'mediaUrl' => 'http://127.0.0.1:3003' . (string)$submission['svg_path'],
+                    'caption' => (string)$submission['order_number'],
+                    'filename' => $storage['filename'],
+                    'sendAsDocument' => true,
+                    '_strict_session' => true,
+                ];
+                if ($undo) $svg = $undo->track($stageId,'produksi_svg',$svg);
                 $svgResult = ($this->sender)(
                     $botUrl,
                     $apiKey,
                     '/send-media',
-                    [
-                        'number' => $group,
-                        'mediaUrl' => 'http://127.0.0.1:3003' . (string)$submission['svg_path'],
-                        'caption' => (string)$submission['order_number'],
-                        'filename' => $storage['filename'],
-                        'sendAsDocument' => true,
-                        '_strict_session' => true,
-                    ],
+                    $svg,
                     'SVG produksi ' . (string)$submission['order_number'],
                     $session
                 );
@@ -158,26 +166,36 @@ SQL);
                 $svgAccepted = true;
             }
 
-            $update = $this->pdo->prepare(
-                "UPDATE JobDetails SET status='SVG_TO_DXF', updatedAt=NOW() WHERE id=? AND status='REVIEW_DESAIN'"
-            );
-            $update->execute([$jobId]);
-            if ($update->rowCount() !== 1) {
-                throw new DesignWorkflowException('Status Nota berubah saat pengiriman produksi berlangsung.', 409);
-            }
-
             $approvedPath = \designImageSourcePath($submission);
-            \designImageMarkApprovedSubmission($this->pdo, $jobId, $submissionId, $approvedPath);
-            $this->workflow->markApproved($submissionId, $approvalExternalId);
             $historyNote = $approvalExternalId
                 ? 'Pelanggan menyetujui via WhatsApp; desain dikirim ke grup produksi'
                 : 'Dikirim ke grup produksi';
-            $history = $this->pdo->prepare(<<<'SQL'
+            if ($undo) {
+                $advanced = $undo->enter($stageId,trim($actor) ?: 'system',$historyNote,
+                    function () use ($jobId,$submissionId,$approvedPath,$approvalExternalId): void {
+                        // Caption: kolom sudah dimigrasikan sebelum transaksi agar approval ikut atomik.
+                        $this->pdo->prepare('UPDATE JobDetails SET approved_submission_id=?,foto_approved=COALESCE(?,foto_approved) WHERE id=?')
+                            ->execute([$submissionId,\designImageNormalizePublicPath($approvedPath),$jobId]);
+                        $this->workflow->markApproved($submissionId,$approvalExternalId);
+                    });
+            } else {
+                $update = $this->pdo->prepare(
+                    "UPDATE JobDetails SET status='SVG_TO_DXF', updatedAt=NOW() WHERE id=? AND status='REVIEW_DESAIN'"
+                );
+                $update->execute([$jobId]);
+                $advanced = $update->rowCount() === 1;
+                if ($advanced) {
+                    \designImageMarkApprovedSubmission($this->pdo, $jobId, $submissionId, $approvedPath);
+                    $this->workflow->markApproved($submissionId, $approvalExternalId);
+                    $history = $this->pdo->prepare(<<<'SQL'
 INSERT INTO JobOrderHistories
     (job_order_id, from_status, to_status, changed_by, note, createdAt)
 VALUES (?, 'REVIEW_DESAIN', 'SVG_TO_DXF', ?, ?, NOW())
 SQL);
-            $history->execute([$jobId, trim($actor) ?: 'system', $historyNote]);
+                    $history->execute([$jobId, trim($actor) ?: 'system', $historyNote]);
+                }
+            }
+            if (!$advanced) throw new DesignWorkflowException('Status Nota berubah saat pengiriman produksi berlangsung.', 409);
             \notifySSE('job_changed', ['action' => 'status', 'id' => $jobId, 'status' => 'SVG_TO_DXF']);
             \enqueueJobIntegrationSync($this->pdo, $jobId, true, false);
             \shopNotifyWaGroupForJob($this->pdo, $jobId, 'status', [
@@ -185,6 +203,7 @@ SQL);
                 'to_status' => 'SVG_TO_DXF',
                 'actor' => trim($actor) ?: 'system',
                 'note' => $historyNote,
+                'wa_stage_id' => $stageId,
             ]);
 
             return [

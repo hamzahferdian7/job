@@ -18,6 +18,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .filter-bar input,.filter-bar select{background:var(--bg);border:1px solid var(--bg3);color:var(--text);padding:8px 12px;border-radius:6px;font-size:.82rem}
 .filter-bar input{flex:1;min-width:150px}
+.filter-date-separator{color:var(--text3);font-size:.8rem}
 .btn{padding:8px 16px;border:none;border-radius:6px;font-size:.82rem;font-weight:600;cursor:pointer}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--bg3)}
@@ -45,7 +46,65 @@ tr:hover{background:rgba(59,130,246,.08)}
 .job-row:hover{background:rgba(59,130,246,.06)}
 .job-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
 .empty{text-align:center;color:var(--text3);padding:32px;font-size:.85rem}
-@media(max-width:600px){.container{padding:10px}.stat-box .val{font-size:1rem}}
+.ranking-table{word-break:normal}
+.ranking-rank{text-align:center}
+th.ranking-rank{width:40px}
+.ranking-mobile-customer{display:none}
+td.ranking-amount{text-align:right;font-weight:700;color:var(--yellow);white-space:nowrap}
+/* Di layar sempit, gabungkan sel nama dan alamat agar nama bisa berlanjut di bawah alamat. */
+@media (max-width:600px), (max-width:950px) and (max-height:500px) and (pointer:coarse){
+  .container{padding:10px}
+  .stat-box .val{font-size:1rem}
+  /* Pencarian menempati baris sendiri agar rentang tanggal dan aksinya bisa dipindai bersama. */
+  .ranking-filter-card{padding:8px}
+  .filter-bar{gap:4px;margin-bottom:0}
+  .filter-bar input,.filter-bar .btn{min-height:44px}
+  .filter-bar #searchInput{flex:1 0 100%;min-width:0}
+  .filter-bar input[type=date]{
+    flex:1 0 min(100%,6.5em);
+    min-width:0;
+    padding-inline:4px;
+    font-size:.75rem;
+  }
+  .filter-bar input[type=date]::-webkit-calendar-picker-indicator{margin:0;padding:0}
+  .filter-bar .btn{min-width:44px;padding-inline:6px;font-size:.75rem}
+  .filter-date-separator{color:var(--text2);font-size:.75rem}
+  .ranking-mobile-optional,.ranking-desktop-customer,.ranking-desktop-address{display:none}
+  .ranking-table{
+    --ranking-address-width:clamp(86px,max(21vw,5.375rem),min(42vw,7.1875rem));
+    table-layout:fixed;
+  }
+  .ranking-table .ranking-rank{width:34px;padding-inline:3px}
+  .ranking-address-heading{width:var(--ranking-address-width)}
+  #ranking-customer-heading{padding-right:4px}
+  .ranking-amount{width:clamp(88px,26vw,122px)}
+  .ranking-table th,td.ranking-amount{overflow-wrap:anywhere}
+  td.ranking-amount{white-space:normal}
+  .ranking-mobile-customer{display:table-cell}
+  .ranking-mobile-flow{display:flow-root}
+  /* Kata utuh pindah baris. Kata tunggal yang terlalu lebar tersedia lengkap saat detail dibuka. */
+  .ranking-mobile-flow,.ranking-mobile-address{overflow:hidden;overflow-wrap:normal;text-overflow:ellipsis}
+  .ranking-mobile-address{
+    float:right;
+    width:calc(var(--ranking-address-width) - 16px);
+    margin-left:8px;
+    font-size:.75rem;
+    color:var(--text2);
+  }
+}
+/* Di lebar 360 px ke bawah, seluruh kolom tanggal membuka kalender bawaan tanpa menyisakan ruang ikon. */
+@media (max-width:360px){
+  .filter-bar input[type=date]{position:relative}
+  .filter-bar input[type=date]::-webkit-datetime-edit{padding:0}
+  .filter-bar input[type=date]::-webkit-calendar-picker-indicator{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    opacity:0;
+    cursor:pointer;
+  }
+}
 
 /* ── Visual polish: ranking motion layer ── */
 :root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(59,130,246,.32);--laser-cyan:rgba(6,182,212,.22);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(59,130,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.32),0 0 0 1px rgba(255,255,255,.055)}
@@ -116,12 +175,12 @@ body::after{display:none!important}
   <div class="stat-row" id="statsRow"></div>
 
   <!-- Filter -->
-  <div class="card">
+  <div class="card ranking-filter-card">
     <div class="filter-bar">
-      <input type="text" id="searchInput" placeholder="Cari nama atau nomor HP..." oninput="debounceSearch()">
-      <input type="date" id="dateFrom" onchange="loadRanking()">
-      <span style="color:var(--text3);font-size:.8rem">s/d</span>
-      <input type="date" id="dateTo" onchange="loadRanking()">
+      <input type="text" id="searchInput" aria-label="Cari nama atau nomor HP" placeholder="Cari nama atau nomor HP..." oninput="debounceSearch()">
+      <input type="date" id="dateFrom" aria-label="Tanggal awal" onchange="loadRanking()">
+      <span class="filter-date-separator">s/d</span>
+      <input type="date" id="dateTo" aria-label="Tanggal akhir" onchange="loadRanking()">
       <button class="btn btn-primary" onclick="loadRanking()">Filter</button>
       <button class="btn btn-ghost" onclick="resetFilter()">Reset</button>
     </div>
@@ -130,15 +189,15 @@ body::after{display:none!important}
   <!-- Table -->
   <div class="card" style="padding:0;overflow:hidden">
     <div style="overflow-x:auto">
-      <table>
+      <table class="ranking-table">
         <thead>
           <tr>
-            <th style="width:40px;text-align:center">#</th>
-            <th>Pelanggan</th>
-            <th>HP</th>
-            <th>Alamat</th>
-            <th style="text-align:center">Nota</th>
-            <th style="text-align:right">Total Omset</th>
+            <th class="ranking-rank">#</th>
+            <th id="ranking-customer-heading" scope="col">Pelanggan</th>
+            <th class="ranking-mobile-optional">HP</th>
+            <th id="ranking-address-heading" class="ranking-address-heading" scope="col">Alamat</th>
+            <th class="ranking-mobile-optional" style="text-align:center">Nota</th>
+            <th class="ranking-amount" style="text-align:right">Total Omset</th>
           </tr>
         </thead>
         <tbody id="tableBody"><tr><td colspan="6" class="empty">Memuat...</td></tr></tbody>
@@ -212,13 +271,20 @@ function renderTable(data) {
     else if (rank === 3) rankCell = '<span class="rank-badge rank-3">🥉</span>';
     const resBadge = r.is_reseller ? ' ⭐' : '';
     const phone = (r.phone||'').replace(/^62/, '0');
+    const customerName = `<strong>${esc(r.name)}</strong>${resBadge}`;
+    const address = esc(r.address || '-');
     return `<tr onclick="showDetail('${esc(r.phone)}')">
-      <td style="text-align:center">${rankCell}</td>
-      <td><strong>${esc(r.name)}</strong>${resBadge}</td>
-      <td style="font-size:.75rem;color:var(--text2)">${esc(phone)}</td>
-      <td style="font-size:.75rem;color:var(--text3)">${esc(r.address||'-')}</td>
-      <td style="text-align:center;font-weight:600">${r.total_nota}</td>
-      <td style="text-align:right;font-weight:700;color:var(--yellow);white-space:nowrap">${formatRp(r.total_omset)}</td>
+      <td class="ranking-rank">${rankCell}</td>
+      <td class="ranking-desktop-customer">${customerName}</td>
+      <td class="ranking-mobile-optional" style="font-size:.75rem;color:var(--text2)">${esc(phone)}</td>
+      <td class="ranking-desktop-address" style="font-size:.75rem;color:var(--text3)">${address}</td>
+      <td class="ranking-mobile-customer" colspan="2" headers="ranking-customer-heading ranking-address-heading">
+        <div class="ranking-mobile-flow">
+          <span class="ranking-mobile-address">${address}</span>${customerName}
+        </div>
+      </td>
+      <td class="ranking-mobile-optional" style="text-align:center;font-weight:600">${r.total_nota}</td>
+      <td class="ranking-amount">${formatRp(r.total_omset).replaceAll('.', '.<wbr>')}</td>
     </tr>`;
   }).join('');
 }

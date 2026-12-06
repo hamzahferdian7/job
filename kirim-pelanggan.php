@@ -100,6 +100,8 @@ try {
     $sub = $stmt->fetch(PDO::FETCH_ASSOC);
 } catch (PDOException $e) { jsonErr('Gagal membaca submission: ' . $e->getMessage(), 500); }
 if (!$sub) jsonErr('Submission tidak ditemukan', 404);
+$previewUndo = jobWaStageUndo($pdo);
+if ($previewUndo && !jobWaStageCanManage($payload,(string)$sub['sales_name'])) jsonErr('Hanya admin atau sales pemilik Nota yang boleh mengirim preview.',403);
 if (!$sub['customer_phone']) jsonErr('Nomor HP pelanggan belum diisi di data order', 422);
 $BOT_LOCAL = 'http://127.0.0.1:3003';
 $jpgUrl = designImageUrl($sub, $BOT_LOCAL);
@@ -183,6 +185,14 @@ $caption = getMsgTemplate('preview_pelanggan', [
     'material'       => $material ?: '-',
     'deadline'       => $deadlineFmt ?: '-',
 ]);
+$previewStage = null;
+if ($previewUndo) {
+    try {
+        $previewStage = $previewUndo->open((int)$sub['job_id'],'REVIEW_DESAIN',$submissionId,newRevision:true);
+    } catch (Throwable $error) {
+        jsonErr($error->getMessage(),409);
+    }
+}
 
 // Jika WA sales pembuat order offline, jangan kirim ke customer memakai session lain.
 // Titipkan preview ke sales tersebut lewat WA aktif agar dia kirim manual dari WA-nya sendiri.
@@ -207,11 +217,13 @@ if ($isFallback) {
         . "Link preview: {$publicJpgUrl}\n\n"
         . "Silakan hubungkan kembali WA kamu di dashboard.";
 
-    $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
+    $handoffPayload = [
         'number'   => $salesPhone,
         'mediaUrl' => $jpgUrl,
         'caption'  => $manualCaption,
-    ], 'Handoff preview manual ' . $sub['order_number']);
+    ];
+    if ($previewUndo) $handoffPayload = $previewUndo->track($previewStage,'preview_titipan',$handoffPayload,false);
+    $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $handoffPayload, 'Handoff preview manual ' . $sub['order_number']);
 
     if (!($handoff['ok'] ?? false) && !($handoff['buffered'] ?? false)) {
         jsonErr('WA sales offline dan tidak ada WA aktif untuk menitipkan preview. Preview belum dikirim ke pelanggan.', 502);
@@ -236,36 +248,52 @@ if ($isFallback) {
 }
 
 // Kirim JPG ke pelanggan hanya jika session sales pembuat order siap.
-$r = curlPost($WA_BOT_URL . '/send-media', [
+$previewPayload = [
     'api_key'     => $WA_API_KEY,
     'number'      => $phone,
     'mediaUrl'    => $jpgUrl,
     'caption'     => $caption,
     'session'     => $usedSession,
     'fromSession' => $usedSession,
-]);
-if ($r['code'] !== 200) {
+];
+if ($previewUndo) $previewPayload = $previewUndo->track($previewStage,'preview_pelanggan',$previewPayload);
+$r = curlPost($WA_BOT_URL . jobWaStageEndpoint('/send-media',$previewPayload), $previewPayload);
+if ($r['code'] !== 200 || ($previewUndo && empty(json_decode((string)$r['body'],true)['messageId']))) {
     $errMsg = waErrorMessage($r['body']);
     $errCode = (stripos($errMsg, 'Nomor WhatsApp tidak ditemukan/aktif') !== false) ? 422 : 502;
     jsonErr('Gagal kirim WA ke pelanggan: ' . substr($errMsg, 0, 200), $errCode);
 }
 
 // Caption jejak pelanggan: hanya HTTP sukses dari kiriman langsung yang boleh menjadi kandidat persetujuan otomatis.
-$designWorkflow->markCustomerDelivery($submissionId, 'SENT', $usedSession);
+if (!$previewUndo) $designWorkflow->markCustomerDelivery($submissionId, 'SENT', $usedSession);
 
 // Advance status → REVIEW_DESAIN via direct DB update (non-fatal)
 try {
-    $upd = $pdo->prepare("UPDATE JobDetails SET status='REVIEW_DESAIN', updatedAt=NOW() WHERE id=? AND status='PROSES_DESAIN'");
-    $upd->execute([$sub['job_id']]);
-    if ($upd->rowCount() > 0) {
+    if ($previewUndo) {
+        $advanced = $previewUndo->enter($previewStage,(string)($payload['name'] ?? $payload['username'] ?? 'system'),
+            'Preview dikirim ke pelanggan',
+            static fn() => $designWorkflow->markCustomerDelivery($submissionId,'SENT',$usedSession));
+        if (!$advanced && !$previewUndo->isActive($previewStage)) jsonErr('Paket preview sudah dibatalkan atau tahap Nota berubah.',409);
+    } else {
+        $upd = $pdo->prepare("UPDATE JobDetails SET status='REVIEW_DESAIN', updatedAt=NOW() WHERE id=? AND status='PROSES_DESAIN'");
+        $upd->execute([$sub['job_id']]);
+        $advanced = $upd->rowCount() > 0;
+    }
+    if ($advanced) {
         notifySSE('job_changed', ['action' => 'status', 'id' => (int)$sub['job_id'], 'status' => 'REVIEW_DESAIN']);
         shopNotifyWaGroupForJob($pdo, (int)$sub['job_id'], 'status', [
             'from_status' => 'PROSES_DESAIN',
             'to_status' => 'REVIEW_DESAIN',
             'actor' => $payload['name'] ?? $payload['username'] ?? 'system',
             'note' => 'Preview dikirim ke pelanggan',
+            'wa_stage_id' => $previewStage,
         ]);
     }
-} catch (Exception $e) { /* non-fatal */ }
+} catch (Exception $e) {
+    if ($previewUndo) {
+        error_log('[wa-stage-preview] ' . $e->getMessage());
+        jsonErr('Preview diproses WA tetapi pembaruan status Nota perlu diperiksa.',502);
+    }
+}
 
 jsonOk(['message' => 'Preview berhasil dikirim ke pelanggan.', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'customerPhone' => $phone]);
