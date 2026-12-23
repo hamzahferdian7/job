@@ -1,0 +1,20 @@
+{
+  "name": "job-dashboard-bcm",
+  "version": "1.0.0",
+  "description": "Panduan pengembangan full-stack Dashboard Job BCM sesuai kode dan kontrak proyek.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Dashboard Job BCM",
+        "shortDescription": "Pengembangan full-stack Dashboard Job",
+        "longDescription": "Telusuri dan kerjakan fitur Dashboard Job dari CSS dan JavaScript hingga API PHP, database, integrasi, dan pengujian kontrak.",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "Gunakan skill Job Fullstack untuk mengerjakan fitur Dashboard BCM dari UI sampai database.",
+          "Petakan alur detail Nota, lalu periksa kontrak performanya.",
+          "Telusuri alur pembayaran Nota dan pilih tes regresi yang relevan."
+        ]
+      }
+    }
+  }
+}

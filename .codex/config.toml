@@ -1,0 +1,3 @@
+# Aktifkan panduan Dashboard Job untuk proyek yang dipercaya di Codex.
+[plugins."job-dashboard-bcm@bcm-local"]
+enabled = true

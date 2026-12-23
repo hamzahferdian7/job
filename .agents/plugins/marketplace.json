@@ -1,0 +1,20 @@
+{
+  "name": "bcm-local",
+  "interface": {
+    "displayName": "Plugin Lokal BCM"
+  },
+  "plugins": [
+    {
+      "name": "job-dashboard-bcm",
+      "source": {
+        "source": "local",
+        "path": "./plugins/job-dashboard-bcm"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

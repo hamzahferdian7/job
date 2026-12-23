@@ -1,0 +1,11 @@
+# Backend PHP dan integrasi
+
+1. Telusuri request normal dari UI/mobile, webhook, API publik atau worker. Cocokkan metode, query/payload, parameter identitas, status HTTP dan respons yang dibaca klien. `japi/` melayani banyak endpoint Dashboard. `api/webhooks/`, `japi/webhooks/` dan file PHP root punya kontrak pemanggil sendiri.
+2. Pakai mekanisme sesi dan pemeriksaan role/ownership dari endpoint terkait. Gunakan server sebagai sumber keputusan tentang View-As, role, status Nota, akses bukti atau izin unduh. Uji lintas pemilik dengan fixture dan pastikan data sensitif tidak ikut respons publik/log.
+3. Validasi bentuk payload dan transisi status sebelum mutasi. Backend perlu memeriksa hal yang sama walau tombol frontend menyembunyikan aksi. Untuk unggahan, pertahankan validasi jenis/ukuran, pengenal dan lokasi penyimpanan; cocokkan akses unduh dan cakupan backup. Rekaman mikrofon memakai multipart biner.
+4. Pertahankan history, idempotensi dan efek samping. Baca `app/Http/MutationIdempotencyStore.php` untuk mutasi yang sudah memakainya, serta `app/Integration/JobIntegrationOutbox.php` dan `docs/INTEGRATION-OUTBOX.md` untuk integrasi Cashflow/Mitra. Gunakan worker yang berlaku untuk retry eksternal. Status selesai mengikuti hasil proses yang benar-benar terverifikasi.
+5. Bila perubahan menghasilkan SSE, periksa publisher di PHP, `sse-server.js` dan handler di `index.html`. Satu mutasi dapat memicu beberapa event. Pertahankan debounce jobs/stats dan cakupan muat ulang yang tepat.
+6. TTS dibuat oleh `dashboard-voice-tts.service`, dengan `tools/process-voice-tts.php`, `app/Audio/VoiceTtsQueue.php` dan `app/Audio/TtsAudioGenerator.php`. Request PHP-FPM hanya menyiapkan pekerjaan. Setelah deploy yang terotorisasi, periksa kesehatan worker dan slowlog PHP-FPM.
+7. Cek runtime PHP sesuai `composer.json` dan `config/php-fpm-dashboard.conf`. Dependency yang dipanggil web harus bisa dibaca dan dilintasi `www-data`. Tes perubahan folder source dan jaga file secret bermode `0660`.
+
+Untuk perubahan endpoint, periksa pemanggil lama dan pasangan state UI. Untuk perubahan worker, periksa klaim pekerjaan, retry, kegagalan eksternal dan hasil saat dua worker atau dua request berdekatan. [Peta aplikasi](peta-aplikasi.md) menunjuk file per fitur.
