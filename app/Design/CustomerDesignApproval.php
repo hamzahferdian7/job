@@ -5,10 +5,11 @@ namespace App\Design;
 /** Caption persetujuan: hanya balasan singkat dan tegas yang boleh memajukan desain ke produksi. */
 final class CustomerDesignApproval
 {
+    private const APPROVAL_WORDS = ['setuju', 'stj', 'stju'];
     private const NEGATIONS = [
-        'tidak', 'tak', 'bukan', 'kurang',
+        'tidak', 'tak', 'bukan', 'bkn', 'kurang', 'krg',
         'belum', 'belom', 'blm',
-        'gak', 'ga', 'nggak', 'ngga', 'enggak', 'tdk',
+        'gak', 'ga', 'gk', 'nggak', 'ngga', 'nggk', 'enggak', 'tdk',
         'jangan', 'jgn',
     ];
 
@@ -22,14 +23,14 @@ final class CustomerDesignApproval
         $normalized = mb_strtolower(trim($message));
         $normalized = preg_replace('/[^\p{L}\p{N}_-]+/u', ' ', $normalized) ?? '';
         $words = array_values(array_filter(preg_split('/\s+/u', trim($normalized)) ?: []));
-        $hasApproval = in_array('setuju', $words, true);
+        $hasApproval = (bool)array_intersect($words, self::APPROVAL_WORDS);
         $hasNegation = (bool)array_intersect($words, self::NEGATIONS);
         $matched = $hasApproval && !$hasNegation && count($words) <= 2;
 
         $reference = null;
         if ($matched) {
             foreach ($words as $word) {
-                if ($word !== 'setuju') {
+                if (!in_array($word, self::APPROVAL_WORDS, true)) {
                     $reference = $word;
                     break;
                 }

@@ -62,9 +62,13 @@ Penawaran tanpa referensi tetap menjadi `DP_MASUK`. Jika gateway atau buffer men
 
 Balasan pelanggan diproses otomatis hanya untuk Nota berstatus `REVIEW_DESAIN` dan revisi terakhir yang terbukti dikirim langsung ke nomor pelanggan. Handoff ke sales yang masih berstatus `MANUAL_PENDING` tidak cukup sebagai bukti pelanggan menerima desain.
 
-Pesan persetujuan wajib memuat kata utuh `setuju`, tidak peka huruf besar/kecil, dan maksimal dua kata. Contoh yang diterima untuk satu Nota adalah `SETUJU`, `saya setuju`, dan `setuju kak`. Negasi seperti `tidak setuju`, `kurang setuju`, atau `belum setuju` selalu ditolak. Bila satu nomor memiliki beberapa Nota dalam peninjauan, kata kedua harus berupa nomor order utuh, misalnya `SETUJU JO-20261117-001`.
+Pesan persetujuan maksimal dua kata dan harus memuat kata utuh `setuju`, `stj`, atau `stju` dalam kombinasi huruf besar dan kecil apa pun. Contoh yang diterima untuk satu Nota adalah `SETUJU`, `oke setuju`, `setuju mas`, dan `STJ`. Negasi seperti `tidak setuju`, `kurang setuju`, atau `blm stj` selalu ditolak. Bila satu nomor memiliki beberapa Nota dalam peninjauan, kata kedua harus berupa nomor order utuh, misalnya `SETUJU JO-20261117-001`. Pesan yang dibuat sebelum revisi dikirim tidak berlaku untuk revisi tersebut.
+
+Gateway meneruskan kandidat dari pesan teks baru di chat pribadi ke `/api/webhooks/whatsapp/` dengan `approval_only: true`. Set `WHATSAPP_JOB_APPROVAL_URL` pada layanan gateway ke URL webhook itu dan muat credential systemd `job-approval-token` yang nilainya sama dengan `WHATSAPP_PAYMENT_WEBHOOK_TOKEN` di Dashboard. Simpan token dalam konfigurasi privat server. Salinan riwayat dan edit chat tidak memicu persetujuan. Jika webhook gagal, log gateway mencatat status HTTP tanpa isi chat.
 
 Setelah persetujuan sah, sesi WA sales/admin pemilik Nota mengirim detail produksi, gambar desain approved, dan SVG ke grup produksi. Kiriman ini memakai sesi pemilik secara ketat tanpa fallback ke identitas sales lain. Status baru berubah menjadi `SVG_TO_DXF` setelah semua bagian wajib diterima gateway atau buffer.
+
+Setelah status berubah, Dashboard mengirim “Baik, kami masukkan ke Antrian cutting” lewat sesi pemilik. Jika sesi pemilik offline, WA Utama menitipkan pesan ke sales. Jika WA Utama juga offline, satu sesi aktif menitipkannya ke nomor WA Utama. Tanpa rute titipan, balasan mengantre untuk sesi pemilik. Undo status membatalkan balasan yang masih mengantre. Kegagalan balasan dicatat tanpa mengirim ulang paket produksi.
 
 ## Caption Handoff
 

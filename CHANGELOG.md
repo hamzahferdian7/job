@@ -1,5 +1,9 @@
 # Log Pembaruan Dashboard BCM
 
+## Belum dirilis
+
+- Konfirmasi WhatsApp seperti SETUJU, oke setuju, dan STJ mengirim desain ke grup produksi dan menaikkan Nota ke Convert SVG ke DXF. Setelah itu pelanggan mendapat balasan “Baik, kami masukkan ke Antrian cutting”.
+
 ## 2.34.16
 
 6 Desember 2026

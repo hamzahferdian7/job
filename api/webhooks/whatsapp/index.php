@@ -70,7 +70,8 @@ try {
 
     $result = $service->receiveWhatsapp(
         $input,
-        isset($_FILES['proof']) && is_array($_FILES['proof']) ? $_FILES['proof'] : null
+        isset($_FILES['proof']) && is_array($_FILES['proof']) ? $_FILES['proof'] : null,
+        filter_var($payload['approval_only'] ?? false, FILTER_VALIDATE_BOOLEAN)
     );
     $accepted = (bool)($result['accepted'] ?? false);
     /** Caption realtime: persetujuan desain sudah mengirim event job sendiri dan tidak boleh menyamar sebagai bukti pembayaran. */
@@ -98,6 +99,7 @@ try {
         'submission_id' => isset($result['submission_id']) ? (int)$result['submission_id'] : null,
         'reason' => $result['reason'] ?? $result['match_note'] ?? $result['last_error'] ?? null,
         'reply_text' => $result['reply_text'] ?? null,
+        'approval_reply' => $result['approval_reply'] ?? null,
     ], $accepted && empty($result['duplicate']) ? 201 : 202);
 } catch (PaymentReconciliationException $error) {
     whatsappWebhookJson(['error' => $error->getMessage()], $error->httpStatus);

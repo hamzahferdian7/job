@@ -51,9 +51,21 @@ assert.ok(payment.indexOf('CustomerDesignApproval::parse') < payment.indexOf('$t
 assert.match(payment, /\(\$approvalResult\['status'\] \?\? ''\) !== 'IGNORED'/);
 assert.match(payment, /count\(\$targets\) > 1 && \$reference !== null/);
 assert.match(payment, /latestDeliveredSubmission/);
+assert.ok(payment.indexOf('if ($approvalOnly)') < payment.indexOf('$targets = $this->activeTargets($phone)'));
+assert.match(payment, /\$input\['timestamp'\] < \(string\)\$submission\['customer_delivered_at'\]/);
+assert.match(payment, /\$queued\['submission_id'\][\s\S]{0,180}APPROVAL_STALE/);
+assert.match(webhook, /filter_var\(\$payload\['approval_only'\]/);
 assert.match(production, /_strict_session/);
 assert.match(production, /status='SVG_TO_DXF'[\s\S]+?status='REVIEW_DESAIN'/);
 assert.match(production, /markApproved/);
+// Balasan cutting menunggu perubahan status dan memakai rute identitas pemilik.
+assert.ok(production.indexOf('if (!$advanced)') < production.indexOf('$this->sendApprovalReply('));
+assert.match(production, /\$approvalReply = \$approvalExternalId\s*\? \$this->sendApprovalReply/);
+assert.match(production, /sendApprovalReply[\s\S]+draftDesignerResolveDelivery[\s\S]+Baik, kami masukkan ke Antrian cutting/);
+assert.match(production, /'message' => \$message,\s*'_strict_session' => true,[\s\S]+?'\/send-message', \$payload, "Balasan persetujuan desain/);
+assert.match(production, /->track\(\$stageId, 'balasan_persetujuan', \$payload, false\)/);
+assert.match(payment, /'approval_reply' => \$delivery\['approval_reply'\]/);
+assert.match(webhook, /'approval_reply' => \$result\['approval_reply'\]/);
 assert.match(sendProduction, /new ProductionDeliveryService/);
 assert.match(webhook, /workflow'\] \?\? ''\) !== 'design_approval'/);
 

@@ -351,7 +351,7 @@ SQL);
     }
 
     /** Caption whitelist: nomor tanpa penawaran/job aktif berhenti sebelum file disimpan atau OCR dipanggil. */
-    public function receiveWhatsapp(array $input, ?array $uploadedFile = null): array
+    public function receiveWhatsapp(array $input, ?array $uploadedFile = null, bool $approvalOnly = false): array
     {
         if (!empty($input['is_group'])) return ['accepted' => false, 'status' => 'IGNORED', 'reason' => 'Pesan grup diabaikan.'];
         $this->ensureSchema();
@@ -370,6 +370,9 @@ SQL);
                 if (($approvalResult['status'] ?? '') !== 'IGNORED') return $approvalResult;
             }
         }
+
+        // Gateway persetujuan tidak boleh mencatat bukti pembayaran dari pesan yang gagal dikenali.
+        if ($approvalOnly) return ['accepted' => false, 'workflow' => 'design_approval', 'status' => 'IGNORED'];
 
         $targets = $this->activeTargets($phone);
         if (!$targets) {
@@ -558,6 +561,23 @@ SQL);
     private function receiveDesignApproval(array $input, array $approval): array
     {
         $phone = (string)$input['sender_phone'];
+        $externalId = trim((string)($input['external_id'] ?? ''));
+        $eventIdentity = $externalId !== ''
+            ? (string)$input['provider'] . '|' . $externalId
+            : implode('|', [$phone, (string)$input['timestamp'], (string)$input['message_text']]);
+        $eventKey = 'customer_design_approval:' . hash('sha256', $eventIdentity);
+        $existing = $this->designWorkflow->attempt($eventKey);
+        if (($existing['status'] ?? '') === 'ACCEPTED') {
+            return [
+                'accepted' => true,
+                'duplicate' => true,
+                'workflow' => 'design_approval',
+                'status' => 'APPROVED',
+                'job_id' => (int)$existing['job_order_id'],
+                'submission_id' => (int)$existing['submission_id'],
+            ];
+        }
+
         $targets = $this->designWorkflow->reviewTargets($phone);
         if (!$targets) {
             return [
@@ -609,11 +629,11 @@ SQL);
             ];
         }
 
-        $externalId = trim((string)($input['external_id'] ?? ''));
-        $eventIdentity = $externalId !== ''
-            ? (string)$input['provider'] . '|' . $externalId
-            : implode('|', [$phone, (string)$input['timestamp'], (string)$input['message_text']]);
-        $eventKey = 'customer_design_approval:' . hash('sha256', $eventIdentity);
+        // Pesan terlambat tidak boleh menyetujui revisi yang baru dikirim setelah pesan itu dibuat.
+        if ((string)$input['timestamp'] < (string)$submission['customer_delivered_at']) {
+            return ['accepted' => false, 'workflow' => 'design_approval', 'status' => 'APPROVAL_STALE'];
+        }
+
         $this->designWorkflow->queueAttempt(
             'CUSTOMER_DESIGN_APPROVAL',
             $eventKey,
@@ -622,8 +642,14 @@ SQL);
             $externalId ?: null,
             ['message' => (string)$input['message_text'], 'phone' => $phone]
         );
-        $existing = $this->designWorkflow->attempt($eventKey);
-        if (($existing['status'] ?? '') === 'ACCEPTED') {
+        $queued = $this->designWorkflow->attempt($eventKey);
+        if (
+            (int)($queued['job_order_id'] ?? 0) !== (int)$job['id']
+            || (int)($queued['submission_id'] ?? 0) !== (int)$submission['id']
+        ) {
+            return ['accepted' => false, 'workflow' => 'design_approval', 'status' => 'APPROVAL_STALE'];
+        }
+        if (($queued['status'] ?? '') === 'ACCEPTED') {
             return [
                 'accepted' => true,
                 'duplicate' => true,
@@ -668,7 +694,7 @@ SQL);
             'status' => 'APPROVED',
             'job_id' => (int)$job['id'],
             'submission_id' => (int)$submission['id'],
-            'reply_text' => 'Persetujuan diterima. Desain masuk tahap Convert SVG ke DXF.',
+            'approval_reply' => $delivery['approval_reply'] ?? null,
             'production_delivery' => $delivery,
         ];
     }

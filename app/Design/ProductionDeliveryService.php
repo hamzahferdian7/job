@@ -8,6 +8,7 @@ use PDO;
 /** Caption bootstrap: unit test service tetap memakai root aplikasi tanpa memuat koneksi database global. */
 if (!defined('JOB_ROOT')) define('JOB_ROOT', dirname(__DIR__, 2));
 require_once dirname(__DIR__, 2) . '/design-image-lib.php';
+require_once dirname(__DIR__) . '/WhatsApp/QcProductionDelivery.php';
 require_once dirname(__DIR__) . '/WhatsApp/ProductionInstructionFormatter.php';
 require_once __DIR__ . '/DesignWorkflowException.php';
 require_once __DIR__ . '/DesignWorkflowRepository.php';
@@ -206,6 +207,11 @@ SQL);
                 'wa_stage_id' => $stageId,
             ]);
 
+            // Hanya persetujuan dari pelanggan yang memicu balasan setelah status Nota tersimpan.
+            $approvalReply = $approvalExternalId
+                ? $this->sendApprovalReply($botUrl, $apiKey, $preferredSession, $submission, $undo, $stageId)
+                : null;
+
             return [
                 'message' => 'Desain dikirim ke grup produksi. Status menjadi Convert SVG ke DXF.',
                 'job_id' => $jobId,
@@ -218,10 +224,64 @@ SQL);
                 'wa_session' => (string)($mainResult['session'] ?? ''),
                 'preferred_wa_session' => $preferredSession,
                 'buffered' => (bool)($mainResult['buffered'] ?? false),
+                'approval_reply' => $approvalReply,
             ];
         } finally {
             $release = $this->pdo->prepare('SELECT RELEASE_LOCK(?)');
             $release->execute([$lockName]);
+        }
+    }
+
+    /** Kegagalan balasan dicatat terpisah karena Nota dan paket produksi sudah berhasil diproses. */
+    private function sendApprovalReply(
+        string $botUrl,
+        string $apiKey,
+        string $owner,
+        array $submission,
+        ?\App\WhatsApp\JobStageUndo $undo,
+        ?int $stageId
+    ): string {
+        try {
+            $customer = \waSalesContactPhone((string)$submission['customer_phone']);
+            if ($customer === '') throw new DesignWorkflowException('Nomor pelanggan belum valid.');
+
+            try {
+                $route = \draftDesignerResolveDelivery($this->pdo, $botUrl, $apiKey, $owner, $customer, $this->config);
+            } catch (\RuntimeException) {
+                // Jika titipan tidak tersedia, antrekan balasan untuk sesi pemilik saja.
+                $route = ['session' => $owner, 'target_number' => $customer, 'manual_forward' => false];
+            }
+            $recipient = \waSalesContactPhone($route['target_number']);
+            $order = (string)$submission['order_number'];
+            $message = 'Baik, kami masukkan ke Antrian cutting';
+            if ($route['manual_forward']) {
+                if ($recipient === '' || $recipient === $customer) {
+                    throw new DesignWorkflowException('Nomor tujuan titipan balasan belum valid.');
+                }
+                $instruction = $route['mode'] === 'main_handoff'
+                    ? "Titipkan ke {$submission['sales_name']} • {$order}"
+                    : "Teruskan ke pelanggan • {$order}";
+                $message = \draftDesignerShortInstruction($instruction) . "\nPelanggan: {$customer}\n\n" . $message;
+            }
+
+            $payload = [
+                'number' => $recipient,
+                'message' => $message,
+                '_strict_session' => true,
+            ];
+            if ($undo && $stageId !== null) {
+                // Undo membatalkan balasan yang masih mengantre. Penarikan balasan saja tidak menurunkan status.
+                $payload = $undo->track($stageId, 'balasan_persetujuan', $payload, false);
+            }
+            $result = ($this->sender)(
+                $botUrl, $apiKey, '/send-message', $payload, "Balasan persetujuan desain {$order}", $route['session']
+            );
+            if (!$this->accepted($result)) throw new DesignWorkflowException('Gateway dan antrean WA menolak balasan.');
+
+            return !empty($result['buffered']) ? 'queued' : 'sent';
+        } catch (\Throwable $error) {
+            error_log('[design-approval-reply] ' . $error->getMessage());
+            return 'failed';
         }
     }
 
