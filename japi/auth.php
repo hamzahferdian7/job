@@ -26,7 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'check-a
     $payload  = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
     if (!$payload || (isset($payload['exp']) && $payload['exp'] < time())) jsonErr('Token expired', 401);
 
-    $pdo = getDB();
+    // Caption: akses WebView tanpa cookie hanya menerima sesi resmi Dashboard, dengan aturan WiFi yang sama.
+    if (($_SERVER['BCM_JOB_BEARER_GATE'] ?? '') === '1'
+        && (($payload['aud'] ?? '') !== 'bcm-dashboard' || (int)($payload['id'] ?? 0) < 1)) {
+        jsonErr('Token Dashboard diperlukan', 401);
+    }
+    $pdo = getDB(false);
     if (!checkInternetAccess($pdo, $payload)) {
         jsonErr('internet_blocked', 403);
     }

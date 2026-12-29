@@ -60,6 +60,51 @@ test('penolakan revoke tidak mencoba hapus lokal', async () => {
     assert.equal((await retractOwnMessage(client, id)).state, 'failed');
 });
 
+test('gateway BCM menarik lewat modul WA Web dan mempertahankan media', async () => {
+    const id = 'true_999-123@g.us_WAFAKE';
+    const message = { id: { fromMe: true, $1: id, remote: '999-123@g.us' }, type: 'image', t: 1760000000 };
+    const chat = {};
+    const modules = {
+        WAWebCollections: { Msg: { get: () => message }, Chat: { get: () => chat } },
+        WAWebMsgActionCapability: { canSenderRevokeMsg: () => true },
+        WAWebCmd: { Cmd: { sendRevokeMsgs: (target, payload, options) => {
+            assert.equal(target, chat);
+            assert.deepEqual(payload, { list: [message], type: 'message' });
+            assert.deepEqual(options, { clearMedia: false });
+            message.type = 'revoked';
+        } } },
+    };
+    const client = { pupPage: { evaluate: async (callback, arg) => {
+        global.window = { require: name => modules[name], Debug: { VERSION: '2.3000.0' },
+            WWebJS: { compareWwebVersions: () => true } };
+        try { return await callback(arg); } finally { delete global.window; }
+    } } };
+    assert.deepEqual(await retractOwnMessage(client, id), { state: 'revoked', timestamp: message.t });
+    assert.equal((await retractOwnMessage(client, 'true_999-123@g.us_OTHER')).state, 'failed');
+});
+
+test('arsip menandai pesan setelah WA mengonfirmasi penarikan dari Dashboard', async t => {
+    const spoolPath = await fs.mkdtemp(path.join(os.tmpdir(), 'job-wa-retract-'));
+    t.after(() => fs.rm(spoolPath, { recursive: true, force: true }));
+    const item = { token: 'simulasi', session_id: 'main', wa_id: 'true_999-123@g.us_WAFAKE' };
+    const archive = [];
+    const results = [];
+    const client = {};
+    let state = 'retry';
+    const gateway = createJobStageUndo({
+        spoolPath, outboundClient: async () => client,
+        call: async data => data.action === 'pull' ? [item] : results.push(data.state),
+        retract: async () => ({ state, timestamp: 1760000000 }),
+        onRetracted: async (...args) => archive.push(args),
+    });
+    await gateway.tick();
+    assert.deepEqual(archive, []);
+    state = 'revoked';
+    await gateway.tick();
+    assert.deepEqual(archive, [[item, { state, timestamp: 1760000000 }, client]]);
+    assert.deepEqual(results, ['retry', 'revoked']);
+});
+
 test('hasil yang tidak pasti tersimpan dan tidak membuka fallback kirim ulang', async t => {
     const spoolPath = await fs.mkdtemp(path.join(os.tmpdir(), 'job-wa-offline-'));
     t.after(() => fs.rm(spoolPath, { recursive: true, force: true }));

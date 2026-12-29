@@ -1,0 +1,8 @@
+--- bcm-job-routes.inc
++++ bcm-job-routes.inc
+@@ -10,3 +10,5 @@
+ 
++    # Teruskan unggahan Penawaran versi lama ke PHP tanpa mengubah POST atau isi gambar.
++    rewrite ^/japi/upload-sq-ref/?$ /japi/upload-sq-ref.php last;
+     rewrite ^/japi/salesquotations/([0-9]+)/?$ /japi/sq.php?id=$1 last;
+     rewrite ^/japi/salesquotations/?$ /japi/sq.php last;

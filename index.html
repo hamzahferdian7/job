@@ -27,7 +27,7 @@
 <!-- Caption: popup desain dipisah agar antrean baca, fokus keyboard, dan mobile mudah diuji. -->
 <link rel="stylesheet" href="/assets/css/design-notifications.css?v=1.0.0">
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
-<link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.32.1">
+<link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.34.16-wa">
 <link rel="stylesheet" href="/assets/css/wa-quote-intake.css?v=1.0.5">
 <script src="/assets/js/wa-quote-intake.js?v=1.0.3"></script>
 <!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
@@ -782,15 +782,12 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 .wa-session-phone { font-size: .75rem; color: var(--text3); margin-top: 2px; }
 .wa-action-btn { min-width: 126px; justify-content: center; background: var(--accent); color: #fff; font-size: .78rem; padding: 7px 14px; border-radius: 8px; }
 .wa-action-btn:hover { background: var(--accent2); }
-.wa-action-btn:disabled { opacity: .75; }
 .wa-btn-icon { width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: .7rem; line-height: 1; }
 .wa-btn-icon-qr { border: 1px solid rgba(255,255,255,.75); border-radius: 4px; font-weight: 800; letter-spacing: 0; }
-.wa-btn-icon-refresh::before { content: "\21bb"; font-size: 1rem; line-height: 1; }
-.wa-btn-icon-check::before { content: "\2713"; font-weight: 800; }
-.wa-btn-spinner { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: waSpin .75s linear infinite; flex-shrink: 0; }
-@keyframes waSpin { to { transform: rotate(360deg); } }
-.wa-reconn-qr { display: none; margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--bg3); text-align: center; }
-.wa-reconn-qr img { display: none; width: 220px; max-width: 100%; border-radius: 8px; border: 1px solid var(--bg3); background: #fff; }
+.wa-reconn-qr { display: none; margin: 0 0 12px; padding: 14px; border-radius: 8px; background: var(--bg); border: 1px solid var(--bg3); text-align: center; }
+.wa-reconn-qr img { width: 260px; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--bg3); background: #fff; }
+.wa-qr-session { margin: 0 0 6px; font-weight: 700; overflow-wrap: anywhere; }
+.wa-offline-modal [hidden] { display: none !important; }
 .wa-qr-status { font-size: .76rem; color: var(--text2); margin-bottom: 8px; }
 .wa-qr-hint { font-size: .72rem; color: var(--text3); margin: 8px 0 0; }
 .wa-row-ok { color: var(--green); font-weight: 700; padding: 8px 0; display: flex; align-items: center; gap: 8px; }
@@ -1005,6 +1002,8 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 /* Caption referensi SQ: foto terakhir dan tombol tambah pindah baris bersama saat ruang habis. */
 .qt-reference-strip, .qt-reference-tail { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .qt-reference-strip { padding: 10px; border-radius: 6px; background: var(--bg3); }
+/* Caption: sorot area saat file bisa dilepas tanpa menggeser isi formulir. */
+.qt-reference-strip.is-dragging { outline: 2px solid var(--cyan); outline-offset: -2px; }
 .qt-reference-tail { flex-wrap: nowrap; }
 .qt-reference-label { color: var(--text2); font-size: .78rem; font-weight: 500; }
 .qt-reference-empty, .qt-reference-status { color: var(--text2); font-size: .8rem; overflow-wrap: anywhere; }
@@ -2045,6 +2044,34 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
 	  .consumption-accumulation-list li strong:first-child { grid-column:1/-1; }
 	}
 	@media (prefers-reduced-motion:reduce) { .consumption-reminder { animation:none; } }
+
+/* Kartu konfirmasi mengikuti isi. Pada layar pendek, pesan bisa digulir dengan tombol tetap terlihat. */
+.job-confirm-overlay { padding: 12px; background: rgba(0,0,0,.65); backdrop-filter: none; }
+.job-confirm-card {
+  display: flex;
+  flex-direction: column;
+  max-width: 32rem;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto 0;
+  color: var(--text);
+  animation: none;
+}
+.job-confirm-message { min-height: 0; overflow: auto; padding: 16px; overflow-wrap: anywhere; }
+.job-confirm-message h2 { font-size: 1.125rem; line-height: 1.4; }
+.job-confirm-message p { margin-top: 8px; color: var(--text2); line-height: 1.5; white-space: pre-line; }
+.job-confirm-card .modal-footer { flex-shrink: 0; padding: 10px 16px; }
+.job-confirm-card .modal-footer .btn { min-height: 44px; font-size: .95rem; white-space: normal; }
+.job-confirm-card .btn-ghost { border-color: var(--text3); }
+.job-confirm-card .btn-primary { background: #1d4ed8; color: #fff; }
+.job-confirm-card .btn-primary:hover { background: #1e40af; }
+.job-confirm-card .btn:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 30rem) {
+  .job-confirm-card .modal-footer .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job-confirm-card .btn, .job-confirm-card .btn::after { transition: none; }
+}
 </style>
 <!-- Caption tampilan: polish bersama menambah kedalaman dan motion tanpa mengubah alur dashboard. -->
 <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
@@ -2762,7 +2789,7 @@ function showClientDxfAdvanceModal(job, state) {
 }
 async function skipClientDxfAdvance(id, expectedStatus) {
   if (getJobRole() !== 'job_admin') return toast('Minta admin untuk melengkapi data', 'error');
-  if (!confirm('Lewati validasi kelengkapan data custom file client dan lanjut ke Antri Cutting?')) return;
+  if (!await confirmJobAction('Lewati validasi dan lanjut ke Antri Cutting?', 'Lewati Validasi', 'Data file DXF pelanggan masih belum lengkap.')) return;
   const lockKey = `advance:${id}:${expectedStatus}:override`;
   if (!claimActionLock(lockKey, 'Status job ini sedang diproses...')) return;
   try {
@@ -2883,12 +2910,13 @@ window.fetch = async (...args) => {
 const _inflightApiMutations = new Map();
 const _inflightApiReads = new Map();
 async function apiFetch(url, opts = {}) {
-  const requestOpts = { ...opts, headers: { ...headers(), ...opts.headers } };
+  const { responseType = 'json', ...fetchOptions } = opts;
+  const requestOpts = { ...fetchOptions, headers: { ...headers(), ...fetchOptions.headers } };
   const method = String(requestOpts.method || 'GET').toUpperCase();
   const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
   // Caption single-flight baca: polling, SSE, dan klik refresh yang meminta URL
   // sama berbagi satu respons agar PHP-FPM tidak mengerjakan query identik paralel.
-  const readKey = method === 'GET' ? `${method}:${TOKEN.slice(-16)}:${url}` : '';
+  const readKey = method === 'GET' ? `${method}:${TOKEN.slice(-16)}:${url}:${responseType}` : '';
   if (readKey && _inflightApiReads.has(readKey)) {
     return _inflightApiReads.get(readKey);
   }
@@ -2924,7 +2952,7 @@ async function apiFetch(url, opts = {}) {
       error.payload = err;
       throw error;
     }
-    return res.json();
+    return responseType === 'blob' ? res.blob() : res.json();
   })();
 
   if (readKey) _inflightApiReads.set(readKey, task);
@@ -3395,14 +3423,78 @@ function waPendingCopyHtml(label, text) {
   </section>`;
 }
 
+/** Caption: token Dashboard tetap di header saat browser memuat lampiran antrean. */
+async function waPendingMediaBlob(id, download = false) {
+  const url = `/japi/wa-pending.php?action=media&id=${Number(id)}${download ? '&download=1' : ''}`;
+  return apiFetch(url, { cache: 'no-store', responseType: 'blob' });
+}
+
+/** Caption: antrean panjang memuat foto saat kartunya mendekati area gulir yang terlihat. */
+function waPendingLoadPreviews(body) {
+  if (typeof IntersectionObserver === 'undefined') return;
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!target.isConnected) {
+        observer.unobserve(target);
+        continue;
+      }
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      const image = target.querySelector('img');
+      const state = target.querySelector('[role="status"]');
+      waPendingMediaBlob(target.dataset.waPreview).then(blob => {
+        if (!target.isConnected) return;
+        const src = URL.createObjectURL(blob);
+        image.onload = () => {
+          image.hidden = false;
+          state.hidden = true;
+          URL.revokeObjectURL(src);
+        };
+        image.onerror = () => {
+          URL.revokeObjectURL(src);
+          state.textContent = 'Pratinjau foto tidak tersedia.';
+        };
+        image.src = src;
+      }).catch(() => { state.textContent = 'Pratinjau foto tidak tersedia.'; });
+    }
+  }, { root: body, rootMargin: '180px' });
+  body._waPreviewObserver?.disconnect();
+  body._waPreviewObserver = observer;
+  body.querySelectorAll('[data-wa-preview]').forEach(preview => observer.observe(preview));
+}
+
+/** Caption: dokumen menggunakan unduhan agar file aktif tidak dirender di Dashboard. */
+async function waPendingDownloadMedia(button, id) {
+  const restore = waPendingSetButtonBusy(button, 'Mengunduh…');
+  try {
+    const blob = await waPendingMediaBlob(id, true);
+    const src = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = src;
+    link.download = button.closest('section').querySelector('strong').textContent;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(src), 1000);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    restore();
+  }
+}
+
 function waPendingCardHtml(message, data) {
   const sessions = waPendingSessionMap(data);
   const attempts = Number(message.attempts || 0);
   const title = message.context || message.kind_label || 'Kiriman WhatsApp';
   const status = attempts > 0 ? `Belum terkirim · ${attempts} percobaan` : 'Menunggu sesi aktif';
   const attachment = message.media_name ? `<section class="wa-pending-attachment">
-    <span class="wa-pending-attachment-mark">${message.kind === 'document' ? 'DOC' : 'MEDIA'}</span>
-    <span><strong>${esc(message.media_name)}</strong><span>Lampiran yang akan dikirim</span></span>
+    <div class="wa-pending-attachment-info">
+      <div><span>Lampiran yang akan dikirim</span><strong>${esc(message.media_name)}</strong></div>
+      <button type="button" class="btn btn-ghost" onclick="waPendingDownloadMedia(this,${Number(message.id)})">Unduh lampiran</button>
+    </div>
+    ${message.media_preview ? `<div class="wa-pending-preview" data-wa-preview="${Number(message.id)}">
+      <img alt="${esc(message.media_name).replaceAll('"', '&quot;')}" width="480" height="270" hidden>
+      <span role="status">Memuat pratinjau foto…</span>
+    </div>` : ''}
   </section>` : '';
   const content = [
     waPendingCopyHtml('Pesan yang akan dikirim', message.message),
@@ -3428,6 +3520,7 @@ function waPendingCardHtml(message, data) {
       <div class="wa-pending-fact"><dt>Sesi pemilik</dt><dd>${esc(waPendingSessionLabel(message, sessions))}</dd></div>
     </dl>
     <div class="wa-pending-content">
+      ${message.qc_production ? '<p class="wa-pending-route-note">Saat sesi pemilik offline, sistem menitipkan foto untuk diteruskan ke grup produksi.</p>' : ''}
       ${content}
       ${error}
       <details class="wa-pending-technical">
@@ -3462,7 +3555,7 @@ function waStageActivityHtml(rows, showOrder = false) {
   };
   const states = {
     pending: 'Menunggu kirim', inflight: 'Sedang dikirim', cancelled: 'Antrean dibatalkan',
-    retract: 'Menunggu penarikan', revoked: 'Ditarik untuk semua orang', failed: 'Gagal ditarik',
+    retract: 'Menunggu penarikan', revoked: 'Ditarik untuk semua orang (dihapus)', failed: 'Gagal ditarik',
     uncertain: 'Hasil kirim perlu diperiksa'
   };
   return `<section class="wa-stage-activity" aria-label="Riwayat pesan WA Nota">
@@ -3498,6 +3591,7 @@ function renderPendingModal(data) {
   if (!modal) return;
   const items = data?.pending || [];
   const body = modal.querySelector('[data-wa-pending-body]');
+  body._waPreviewObserver?.disconnect();
   const stageActivity = waStageActivityHtml(data?.jobStageActivity, true);
   modal.querySelector('[data-wa-pending-health]').innerHTML = waPendingHealthHtml(data);
   modal.querySelector('[data-wa-pending-footer]').innerHTML = waPendingFooterHtml(items.length > 0);
@@ -3510,11 +3604,13 @@ function renderPendingModal(data) {
   }
   body.innerHTML = `<div class="wa-pending-summary" role="status"><span><strong>${items.length} kiriman</strong> menunggu diproses</span><span>Isi di bawah adalah data yang akan dikirim</span></div>
     <div class="wa-pending-list">${items.map(item => waPendingCardHtml(item, data)).join('')}</div>${stageActivity}`;
+  waPendingLoadPreviews(body);
 }
 
 function renderPendingModalError(error) {
   const modal = document.getElementById('waPendingModal');
   if (!modal) return;
+  modal.querySelector('[data-wa-pending-body]')._waPreviewObserver?.disconnect();
   modal.querySelector('[data-wa-pending-health]').innerHTML = waPendingHealthHtml(null);
   modal.querySelector('[data-wa-pending-body]').innerHTML = `<div class="wa-pending-state-panel is-error" role="alert">
     <strong>Antrean belum dapat dimuat</strong>
@@ -3528,7 +3624,9 @@ async function refreshPendingModal(showLoading = true) {
   const modal = document.getElementById('waPendingModal');
   if (!modal) return;
   if (showLoading) {
-    modal.querySelector('[data-wa-pending-body]').innerHTML = `<div class="wa-pending-state-panel" role="status" aria-live="polite">
+    const body = modal.querySelector('[data-wa-pending-body]');
+    body._waPreviewObserver?.disconnect();
+    body.innerHTML = `<div class="wa-pending-state-panel" role="status" aria-live="polite">
       <span class="wa-pending-loader" aria-hidden="true"></span>
       <strong>Memuat isi antrean</strong>
       <p>Memeriksa kiriman tertunda dan status sesi WhatsApp.</p>
@@ -3563,6 +3661,7 @@ function showPendingModal() {
 }
 
 function closePendingModal() {
+  document.querySelector('#waPendingModal [data-wa-pending-body]')?._waPreviewObserver?.disconnect();
   closeModal();
   requestAnimationFrame(() => document.getElementById('btnWaPending')?.focus());
 }
@@ -3610,7 +3709,10 @@ async function retryPending(id, button) {
   try {
     const result = await apiFetch('/japi/wa-pending.php?action=retry', { method: 'POST', body: JSON.stringify({ id }) });
     if (result.ok) {
-      toast(result.skipped ? 'Kiriman dibatalkan sesuai kebijakan pelanggan.' : 'Kiriman berhasil diproses.', 'success');
+      let message = 'Kiriman berhasil diproses.';
+      if (result.buffered) message = 'Foto QC masuk antrean gateway WhatsApp.';
+      else if (result.manual_forward) message = 'Foto QC dititipkan untuk diteruskan ke grup produksi.';
+      toast(result.skipped ? 'Kiriman dibatalkan sesuai kebijakan pelanggan.' : message, 'success');
     } else {
       toast(result.error || 'Kiriman masih tertahan karena sesi belum siap.', 'error', 5000);
     }
@@ -3626,7 +3728,11 @@ async function retryAllPending(button) {
   const restore = waPendingSetButtonBusy(button, 'Memproses...');
   try {
     const result = await apiFetch('/japi/wa-pending.php?action=retry-all', { method: 'POST' });
-    toast(`Terkirim: ${result.sent || 0}, masih tertahan: ${result.failed || 0}`, result.failed ? 'warning' : 'success', 5000);
+    const totals = [`${result.sent || 0} terkirim`, `${result.failed || 0} tertahan`];
+    if (result.forwarded) totals.push(`${result.forwarded} dititipkan`);
+    if (result.buffered) totals.push(`${result.buffered} masuk antrean gateway`);
+    if (result.skipped) totals.push(`${result.skipped} dibatalkan`);
+    toast(totals.join(' · '), result.failed ? 'warning' : 'success', 5000);
     await refreshPendingModal(false);
   } catch (error) {
     restore();
@@ -4709,19 +4815,35 @@ function playVoiceAudio(url) {
   if (!src) return null;
   const audio = getSharedVoiceAudio();
   audio.pause();
-  audio.src = src;
+  if (audio._bcmMediaUrl) {
+    URL.revokeObjectURL(audio._bcmMediaUrl);
+    audio._bcmMediaUrl = '';
+  }
   audio.volume = 1;
-  // Caption status play: alarm terjadwal menunggu browser benar-benar menerima perintah media.
-  audio._bcmPlayPromise = audio.play().then(() => {
+  const token = TOKEN;
+  // Caption: WebView TV mengambil rekaman privat dengan token, termasuk saat cookie login tidak tersedia.
+  const localVoice = src.startsWith('/voice-messages/');
+  const source = localVoice ? fetch(src, { headers: { Authorization: `Bearer ${token}` } }).then(res => {
+    if (!res.ok) throw new Error(`Rekaman belum bisa dimuat (HTTP ${res.status})`);
+    return res.blob();
+  }) : Promise.resolve(src);
+  const playback = source.then(async media => {
+    if (audio._bcmPlayPromise !== playback || TOKEN !== token) return false;
+    if (localVoice) audio._bcmMediaUrl = URL.createObjectURL(media);
+    audio.src = localVoice ? audio._bcmMediaUrl : media;
+    await audio.play();
+    if (audio._bcmPlayPromise !== playback || TOKEN !== token) return false;
     audio.dataset.unlocked = '1';
     markAudioReady(!_audioCtx || _audioCtx.state === 'running');
     return true;
   }).catch((err) => {
+    if (audio._bcmPlayPromise !== playback || TOKEN !== token) return false;
     console.warn('[voice] play failed', err);
     requestAudioUnlock('Pesan suara tertahan. Klik untuk aktifkan suara TV.');
     toast('Tekan tombol Aktifkan Suara agar pesan suara otomatis berbunyi', 'info');
     return false;
   });
+  audio._bcmPlayPromise = playback;
   return audio;
 }
 
@@ -7111,7 +7233,7 @@ async function advanceEditDxf(jobId) {
     else toast('Minta admin untuk melengkapi data', 'error');
     return;
   }
-  if (!confirm('Lanjutkan job ini ke Antri Cutting?')) return;
+  if (!await confirmJobAction('Lanjutkan job ini ke Antri Cutting?', 'Masuk Antri Cutting', job?.order_number)) return;
   const lockKey = `advance-dxf:${jobId}`;
   if (!claimActionLock(lockKey, 'Status job ini sedang diproses...')) return;
   try {
@@ -11160,7 +11282,7 @@ async function uploadPerspectiveReference(target, blob, widthCm, heightCm, shape
   const items = target === 'sq' ? qtItems : formItems;
   if (malDraftReferenceCount(items) >= 5) throw new Error('Maksimal 5 foto +Mal. Hapus baris +Mal yang tidak dipakai terlebih dahulu.');
   const fieldName = target === 'sq' ? 'image' : 'file';
-  const endpoint = target === 'sq' ? '/japi/upload-sq-ref' : '/upload-design-ref.php';
+  const endpoint = target === 'sq' ? '/japi/upload-sq-ref.php' : '/upload-design-ref.php';
   const safeSize = shapeMode === 'polygon'
     ? 'bentuk-bebas'
     : `${widthCm}x${heightCm}`.replace(/[^0-9x]+/g, '-');
@@ -12883,6 +13005,7 @@ function openModal(html, noDismiss = false) {
   });
   // Daftarkan ke history agar tombol Back HP menutup modal (bukan keluar situs)
   registerUiLayer('modal');
+  return ov;
 }
 function closeModal() {
   const overlays = document.querySelectorAll('.modal-overlay');
@@ -12906,6 +13029,57 @@ function closeAllModals() {
   cleanupModalSideEffects();
   if (count > 0) { _skipNextPopstate = true; history.go(-count); }
 }
+
+/** Kartu di halaman menggantikan dialog browser TV. Penutupan dari tombol Back juga membatalkan aksi dan melepas kunci status. */
+function confirmJobAction(title, actionLabel, detail = '') {
+  if (document.getElementById('jobConfirmTitle')) return Promise.resolve(false);
+  const opener = document.activeElement;
+  const overlay = openModal(`<section class="modal job-confirm-card" role="alertdialog" aria-modal="true"
+      aria-labelledby="jobConfirmTitle"${detail ? ' aria-describedby="jobConfirmDetail"' : ''}>
+    <div class="job-confirm-message">
+      <h2 id="jobConfirmTitle">${esc(title)}</h2>
+      ${detail ? `<p id="jobConfirmDetail">${esc(detail)}</p>` : ''}
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost">Batal</button>
+      <button type="button" class="btn btn-primary">${esc(actionLabel)}</button>
+    </div>
+  </section>`);
+  overlay.classList.add('job-confirm-overlay');
+  const [cancel, proceed] = overlay.querySelectorAll('button');
+  return new Promise(resolve => {
+    let confirmed = false;
+    const observer = new MutationObserver(() => {
+      if (overlay.isConnected) return;
+      observer.disconnect();
+      const overlays = document.querySelectorAll('.modal-overlay');
+      const topOverlay = overlays[overlays.length - 1];
+      if (opener?.isConnected && (!topOverlay || topOverlay.contains(opener))) opener.focus({ preventScroll: true });
+      resolve(confirmed);
+    });
+    observer.observe(document.body, { childList: true });
+    cancel.addEventListener('click', () => closeModal());
+    proceed.addEventListener('click', () => {
+      confirmed = true;
+      closeModal();
+    });
+    overlay.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeModal();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        (document.activeElement === cancel ? proceed : cancel).focus();
+      } else if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? cancel : proceed).focus();
+      }
+    });
+    proceed.focus();
+  });
+}
+
 // Auto-konvert koma ke titik pada semua input desimal (panjang, lebar, tebal, harga)
 document.addEventListener('input', e => {
   const el = e.target;
@@ -12981,7 +13155,7 @@ async function saveNew(sourceButton = null) {
   finally { releaseActionLock(lockKey); }
 }
 
-async function openEdit(id) {
+async function openEdit(id, { focusReference = false } = {}) {
   let j = jobs.find(x => Number(x.id) === Number(id));
   if (!j) return;
   const _role = getJobRole();
@@ -13024,6 +13198,8 @@ async function openEdit(id) {
   // Show reseller badge
   const badge = document.getElementById('resellerBadge');
   if (badge) badge.style.display = _isResellerClient ? 'inline-block' : 'none';
+  // Arahkan operator ke pemilih gambar ketika masuk dari peringatan referensi.
+  if (focusReference) document.querySelector('#fImageInput + button')?.focus();
 }
 
 async function saveEdit(id, sourceButton = null) {
@@ -13127,7 +13303,7 @@ async function advanceStatus(id) {
       }
     }
 
-    if (!confirm(`Naikkan status dari "${curLabel}" ke "${nextLabel}"?`)) return;
+    if (!await confirmJobAction(`Naikkan status dari ${curLabel} ke ${nextLabel}?`, 'Naikkan Status', job.order_number)) return;
     try {
       const res = await apiFetch(`${API}/${id}/advance`, { method: 'PUT', body: JSON.stringify({ expected_status: job.status }) });
       const st = getStatus(res.status);
@@ -13152,7 +13328,8 @@ async function demoteStatus(id) {
   const lockKey = `demote:${id}:${job.status}`;
   if (!claimActionLock(lockKey, 'Status job ini sedang diproses...')) return;
   try {
-    if (!confirm(`Turunkan status dari "${curLabel}" ke "${prevLabel}"?${waStageUndoPrompt(job.status)}`)) return;
+    const detail = [job.order_number, waStageUndoPrompt(job.status).trim()].filter(Boolean).join('\n\n');
+    if (!await confirmJobAction(`Turunkan status dari ${curLabel} ke ${prevLabel}?`, 'Turunkan Status', detail)) return;
     try {
       const res = await apiFetch(`${API}/${id}/demote`, { method: 'PUT', body: JSON.stringify({ expected_status: job.status }) });
       const st = getStatus(res.status);
@@ -13189,7 +13366,8 @@ async function adminBypassStatus(id, action) {
       : STATUSES[targetIndex].id);
   const targetLabel = getStatus(targetStatus).label;
   const waNotice = action === 'demote' ? waStageUndoPrompt(job.status) : '';
-  if (!confirm(`Super Admin: ${direction} status langsung ke "${targetLabel}"?${waNotice}\n\nAksi ini tidak mengirim pesan WhatsApp baru.`)) return;
+  const detail = [job.order_number, waNotice.trim(), 'Aksi ini tidak mengirim pesan WhatsApp baru.'].filter(Boolean).join('\n\n');
+  if (!await confirmJobAction(`Super Admin: ${direction} status langsung ke ${targetLabel}?`, 'Ubah Status', detail)) return;
 
   const lockKey = `admin-bypass:${id}:${job.status}:${action}`;
   if (!claimActionLock(lockKey, 'Bypass status sedang diproses...')) return;
@@ -13734,10 +13912,12 @@ async function openDetail(id) {
     ${j.status === 'DP_MASUK' && canManageStatus(j.status) && isMyJob(j) ? `
     <div id="warnDpMasuk_${j.id}" style="margin:0;padding:10px 16px;background:rgba(37,99,235,.12);border-top:2px solid #3b82f6;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span style="font-size:1.1rem">⚠️</span>
-      <span style="flex:1;font-size:.82rem;color:var(--text2)">${jobDesignReferenceCount(j) > 0 ? 'Kirim detail order &amp; gambar referensi ke grup WA desainer sebelum melanjutkan ke <strong>Proses Desain</strong>.' : '<strong>Gambar referensi belum dicantumkan.</strong> Edit Nota dan unggah gambar terlebih dahulu.'}</span>
+      <span style="flex:1;font-size:.82rem;color:var(--text2)">${jobDesignReferenceCount(j) > 0 ? 'Kirim detail order &amp; gambar referensi ke grup WA desainer sebelum melanjutkan ke <strong>Proses Desain</strong>.' : '<strong>Gambar referensi belum dicantumkan.</strong>'}</span>
       ${jobDesignReferenceCount(j) > 0
         ? `<button class="btn btn-sm btn-soft-orange" id="btnKirimDesain_${j.id}" onclick="confirmKirimDesainer(${j.id})" style="font-weight:600;white-space:nowrap">📤 Kirim ke Grup Desain</button>`
-        : `<button class="btn btn-sm btn-ghost" id="btnKirimDesain_${j.id}" disabled aria-disabled="true" title="Gambar referensi belum dicantumkan" style="font-weight:600;white-space:nowrap;opacity:.55">🖼 Referensi belum ada</button>`}
+        : canEditJob(j) && canSeeFinance()
+          ? `<button type="button" class="btn btn-sm btn-soft-blue" onclick="closeModal();openEdit(${j.id},{focusReference:true})" style="min-height:44px">Masukkan referensi</button>`
+          : ''}
     </div>` : ''}
     ${(j.status === 'PROSES_DESAIN' || j.status === 'REVIEW_DESAIN') ? `
     <div id="submissionsPanel_${j.id}" style="border-top:1px solid var(--bg3);padding:14px 20px">
@@ -14292,7 +14472,7 @@ async function submitImportDxf(jobId) {
 }
 
 async function unlinkDxf(jobId, filePath, filename, sourceButton = null) {
-  if (!confirm(`Lepas koneksi file DXF "${filename}" dari nota ini?\n\nFile dipindahkan ke arsip, bukan dihapus.`)) return;
+  if (!await confirmJobAction('Lepas koneksi DXF dari nota ini?', 'Lepas DXF', `${filename}\n\nFile akan dipindahkan ke arsip.`)) return;
   const lockKey = `unlink-dxf:${jobId}:${filePath}`;
   if (!claimActionLock(lockKey, 'File DXF sedang dilepas...', sourceButton, 'Melepas...')) return;
   try {
@@ -16980,6 +17160,25 @@ function openQuotationModal(sq, options = {}) {
   renderQtRows();
   renderExtraCharges('sq');
   renderQtRefImages();
+  // Caption: file yang dilepas melewati validasi dan crop yang sama dengan galeri.
+  const refInput = document.getElementById('qtRefImages');
+  const refPreview = document.getElementById('qtRefPreview');
+  refPreview.addEventListener('dragover', event => {
+    if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    refPreview.classList.add('is-dragging');
+  });
+  refPreview.addEventListener('dragleave', event => {
+    if (!refPreview.contains(event.relatedTarget)) refPreview.classList.remove('is-dragging');
+  });
+  refPreview.addEventListener('drop', event => {
+    refPreview.classList.remove('is-dragging');
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (!files.length) return;
+    event.preventDefault();
+    addQtRefImages(refInput, files);
+  });
   // Ctrl+V paste gambar → langsung OCR ke qtItems
   if (_qtPasteHandler) document.removeEventListener('paste', _qtPasteHandler);
   _qtPasteHandler = async (e) => {
@@ -17019,7 +17218,7 @@ async function _sqPasteFallbackRef(file) {
   try {
     const fd = new FormData();
     fd.append('image', file);
-    const res = await fetch('/japi/upload-sq-ref', {
+    const res = await fetch('/japi/upload-sq-ref.php', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + TOKEN },
       body: fd,
@@ -17177,40 +17376,47 @@ function removeQtRow(i) {
   renderQtRows();
 }
 
-async function addQtRefImages(input) {
+/** Caption: unggah referensi dari galeri atau seret file tanpa mencampur hasil antarformulir. */
+async function addQtRefImages(input, droppedFiles) {
   const status = input.closest('.form-group').querySelector('.qt-reference-status');
-  const selectedFiles = getPickerImageFiles(input, 'Gambar referensi', {
+  const selectedFiles = getPickerImageFiles(droppedFiles ? { files: droppedFiles } : input, 'Gambar referensi', {
     reportError: message => { status.textContent = message; },
   });
-  if (!selectedFiles.length) return;
   input.value = '';
+  if (!selectedFiles.length || input.dataset.uploading) return;
+  input.dataset.uploading = 'true';
   status.textContent = '';
-  const files = await cropReferenceFiles(selectedFiles, 'Crop referensi Penawaran');
-  if (!files || !input.isConnected) return;
-  status.textContent = 'Mengunggah gambar...';
   const errors = [];
-
-  for (const file of files) {
-    try {
-      const fd = new FormData();
-      fd.append('image', file);
-      const res = await fetch('/japi/upload-sq-ref', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + TOKEN },
-        body: fd,
-      });
-      const d = await res.json();
-      // Caption unggah: hasil dari kartu lama tidak boleh masuk ke penawaran yang baru dibuka.
-      if (!input.isConnected) return;
-      if (!res.ok) throw new Error(d.error || 'Upload gagal');
-      _sqRefImages.push(d.path);
-    } catch(e) {
-      if (!input.isConnected) return;
-      errors.push(e.message);
+  try {
+    const files = await cropReferenceFiles(selectedFiles, 'Crop referensi Penawaran');
+    if (!files || !input.isConnected) return;
+    status.textContent = 'Mengunggah gambar...';
+    for (const file of files) {
+      try {
+        const fd = new FormData();
+        fd.append('image', file);
+        const res = await fetch('/japi/upload-sq-ref.php', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + TOKEN },
+          body: fd,
+        });
+        const data = await res.json().catch(() => null);
+        if (!input.isConnected) return;
+        if (res.status === 413) throw new Error('Ukuran gambar melebihi batas unggah server.');
+        if (!res.ok || !data?.path) throw new Error(data?.error || `Server tidak menerima gambar (HTTP ${res.status}).`);
+        _sqRefImages.push(data.path);
+      } catch (error) {
+        if (!input.isConnected) return;
+        errors.push(error.message);
+      }
     }
+    renderQtRefImages();
+  } catch (error) {
+    errors.push(error.message);
+  } finally {
+    delete input.dataset.uploading;
+    if (input.isConnected) status.textContent = errors.length ? 'Gagal mengunggah gambar. ' + errors.join(' ') : '';
   }
-  renderQtRefImages();
-  status.textContent = errors.length ? 'Gagal mengunggah gambar. ' + errors.join(' ') : '';
 }
 
 /** Caption preview: pertahankan tombol pemilih di DOM saat thumbnail diperbarui agar fokus tidak hilang. */
@@ -17343,6 +17549,11 @@ function qtToNota() {
 
 // ===== SQ DATABASE FUNCTIONS =====
 async function saveSQ() {
+  // Caption: simpan setelah referensi selesai agar Penawaran memuat semua gambar yang diterima.
+  if (document.getElementById('qtRefImages')?.dataset.uploading) {
+    toast('Tunggu sampai gambar referensi selesai diunggah.', 'info');
+    return;
+  }
   if (!validateQt()) return;
   syncQtPriceInputs();
   const name = document.getElementById('qtName').value.trim();
@@ -21590,17 +21801,22 @@ async function renderBackupTab() {
     const scheduleDefinitions = scheduleData.definitions || {};
     const scheduleValues = scheduleData.schedules || {};
     const frequencyLabels = scheduleData.frequencyLabels || {};
+    const officeSchedule = scheduleData.office === true;
     const scheduleRows = scheduleOrder.map(type => {
       const definition = scheduleDefinitions[type] || {};
       const latest = localBackups.find(backup => backup.type === type);
       const latestLabel = latest?.created ? new Date(latest.created).toLocaleString('id-ID') : 'belum ada arsip';
       const options = (definition.allowed || []).map(frequency => `<option value="${esc(frequency)}" ${scheduleValues[type] === frequency ? 'selected' : ''}>${esc(frequencyLabels[frequency] || frequency)}</option>`).join('');
+      const fixedCadence = officeSchedule && ({ sql: 'Setiap 12 jam', source: 'Saat berubah' })[type];
+      const description = officeSchedule && type === 'media'
+        ? 'Media baru dan perubahan dikirim tiap pemeriksaan. Pilihan di sini mengatur arsip lokal.'
+        : definition.description || '';
       return `<div class="backup-scheduler-row backup-scheduler-row--${type}">
         <div class="backup-scheduler-copy">
           <span class="backup-type backup-type--${type}">${esc(definition.label || type)}</span>
-          <div><p>${esc(definition.description || '')}</p><span class="backup-scheduler-last">Terakhir: ${esc(latestLabel)}</span></div>
+          <div><p>${esc(description)}</p><span class="backup-scheduler-last">Terakhir: ${esc(latestLabel)}</span></div>
         </div>
-        <select id="backupSchedule-${type}" data-backup-schedule="${type}" aria-label="Jadwal backup ${esc(definition.label || type)}">${options}</select>
+        <select id="backupSchedule-${type}" data-backup-schedule="${type}" aria-label="Jadwal backup ${esc(definition.label || type)}" ${fixedCadence ? 'disabled' : ''}>${fixedCadence ? `<option value="${esc(scheduleValues[type])}">${fixedCadence}</option>` : options}</select>
       </div>`;
     }).join('');
 
@@ -21612,18 +21828,21 @@ async function renderBackupTab() {
     const healthKnown = backupHealth.status && backupHealth.status !== 'unknown';
     const healthRunning = backupHealth.status === 'running';
     const healthError = healthKnown && !healthOk && !healthRunning;
-    const healthTimeValue = backupHealth.finishedAt || backupHealth.startedAt || '';
+    const serverOk = (backupHealth.localStatus || backupHealth.status) === 'ok';
+    const deliveryStatus = backupHealth.delivery?.status;
+    const cloudVerified = healthOk && (usesOfficeGateway ? deliveryStatus === 'ok' : gdrive.connected);
+    const healthTimeValue = backupHealth.delivery?.verifiedAt || backupHealth.finishedAt || backupHealth.startedAt || '';
     const healthTime = healthTimeValue ? new Date(healthTimeValue).toLocaleString('id-ID') : 'Belum ada waktu';
-    const healthTone = healthError ? 'error' : (healthOk && !usesOfficeGateway ? 'ok' : 'pending');
-    const healthMark = healthError ? '!' : healthRunning ? '&hellip;' : (healthOk && !usesOfficeGateway ? '&#10003;' : '&rarr;');
+    const healthTone = healthError ? 'error' : (cloudVerified ? 'ok' : 'pending');
+    const healthMark = healthError ? '!' : healthRunning ? '&hellip;' : (cloudVerified ? '&#10003;' : '&rarr;');
     const healthText = healthError
       ? 'Backup terakhir bermasalah'
       : healthRunning
         ? 'Backup sedang dibuat'
-        : healthOk && usesOfficeGateway
-          ? 'Arsip lokal siap diambil PC kantor'
-          : healthOk
-            ? 'Backup cloud terverifikasi'
+        : cloudVerified
+          ? 'Backup cloud terverifikasi'
+          : healthOk && usesOfficeGateway
+            ? 'Arsip lokal siap diambil PC kantor'
             : 'Status backup belum tersedia';
     const healthMessage = backupHealth.message || 'Jalankan backup untuk membuat status pertama.';
 
@@ -21632,7 +21851,7 @@ async function renderBackupTab() {
         <div class="backup-toolbar">
           <div>
             <h3>Status pencadangan</h3>
-            <p>Arsip dibuat di server, diambil PC kantor, lalu diteruskan oleh Google Drive Desktop.</p>
+            <p>PC kantor mengambil backup dari server. File yang terverifikasi bisa dibuka di partisi Google Drive.</p>
           </div>
           <details class="backup-manual">
             <summary class="btn btn-primary btn-sm">Backup manual</summary>
@@ -21652,21 +21871,21 @@ async function renderBackupTab() {
             <strong>${healthText}</strong>
             <span>${esc(healthMessage)}</span>
           </div>
-          <div class="backup-status-time">Backup terakhir<br><strong>${healthTime}</strong></div>
+          <div class="backup-status-time">${backupHealth.delivery?.verifiedAt ? 'Verifikasi Drive terakhir' : 'Backup terakhir'}<br><strong>${healthTime}</strong></div>
         </div>
 
         <ol class="backup-route" aria-label="Jalur backup aktif">
-          <li class="${healthError ? 'is-error' : healthOk ? 'is-ok' : ''}"><strong>Server</strong><span>Membuat dan memverifikasi arsip</span></li>
-          <li class="${usesOfficeGateway && healthOk ? 'is-pending' : ''}"><strong>${usesOfficeGateway ? 'PC kantor' : 'Pengiriman cloud'}</strong><span>${usesOfficeGateway ? 'Mengambil arsip terverifikasi' : 'Memakai API langsung'}</span></li>
-          <li class="${!usesOfficeGateway && gdrive.connected && healthOk ? 'is-ok' : ''}"><strong>Google Drive</strong><span>${usesOfficeGateway ? 'Disinkronkan Drive Desktop' : 'Diverifikasi oleh aplikasi'}</span></li>
+          <li class="${serverOk ? 'is-ok' : healthError ? 'is-error' : ''}"><strong>Server</strong><span>Membuat dan memverifikasi arsip</span></li>
+          <li class="${usesOfficeGateway ? deliveryStatus === 'error' ? 'is-error' : cloudVerified ? 'is-ok' : 'is-pending' : ''}"><strong>${usesOfficeGateway ? 'PC kantor' : 'Pengiriman cloud'}</strong><span>${usesOfficeGateway ? 'Mengambil arsip terverifikasi' : 'Memakai API langsung'}</span></li>
+          <li class="${deliveryStatus === 'error' ? 'is-error' : cloudVerified ? 'is-ok' : usesOfficeGateway ? 'is-pending' : ''}"><strong>Google Drive</strong><span>Ukuran dan checksum diperiksa</span></li>
         </ol>
 
         <details class="backup-disclosure">
           <summary>Cakupan backup dan folder tujuan</summary>
           <div class="backup-disclosure-body">
             <div class="backup-scope-grid">
-              <div class="backup-scope-item"><strong>Database</strong><span>Dashboard, Shop, Mitra, antrean, Cashflow, WA ke <code>SQL/</code></span></div>
-              <div class="backup-scope-item"><strong>Media Job</strong><span>Desain, bukti transfer, audio, voice note ke <code>Media/Job/</code></span></div>
+              <div class="backup-scope-item"><strong>Folder Drive</strong><span><code>Backup BCM/</code> berisi Job, Toko, Cashflow, Mitra, dan WhatsApp</span></div>
+              <div class="backup-scope-item"><strong>Media Job</strong><span>Desain, bukti transfer, audio, voice note ke <code>Job/Media/</code></span></div>
               <div class="backup-scope-item"><strong>Media operasional</strong><span>DXF, Cashflow, dan Mitra disalin incremental ke <code>Media/</code></span></div>
               <div class="backup-scope-item"><strong>Aplikasi</strong><span>Integrasi, source, config, dan manifest ke folder masing-masing</span></div>
             </div>
@@ -21689,8 +21908,8 @@ async function renderBackupTab() {
 
         <section class="backup-scheduler" aria-labelledby="backupSchedulerTitle">
           <div class="backup-scheduler-head">
-            <div><h4 id="backupSchedulerTitle">Jadwal backup</h4><p>Tentukan interval tiap jenis. Scheduler memakai umur arsip terakhir, jadi restart server tidak membuat backup ganda.</p></div>
-            <span class="backup-scheduler-check">Dicek tiap jam</span>
+            <div><h4 id="backupSchedulerTitle">Jadwal backup</h4><p>Atur interval cadangan berkala. Jadwal dihitung dari arsip terakhir yang selesai.</p></div>
+            <span class="backup-scheduler-check">Dicek tiap 5 menit</span>
           </div>
           <div class="backup-scheduler-list">${scheduleRows}</div>
           <div class="backup-scheduler-foot">
@@ -21780,8 +21999,9 @@ async function triggerBackup(type = 'sql') {
     const data = await res.json();
     if (!data.success) throw new Error(data.error || data.message);
     let msg = 'Backup ' + label + ' berhasil: ' + data.backup.filename;
-    if (data.backup.gdrive) msg += ' (+ Google Drive)';
-    toast(msg, 'success', 5000);
+    if (data.backup.gdrive) msg += ' · Google Drive terverifikasi';
+    if (data.delivery === 'pending') msg += ' · Menunggu PC kantor';
+    toast(msg, data.delivery === 'pending' ? 'info' : 'success', 5000);
     renderBackupTab();
   } catch (e) { toast('Backup ' + label + ' gagal: ' + e.message, 'error'); }
 }
@@ -21801,7 +22021,7 @@ async function deleteBackup(filename) {
 }
 
 async function restoreBackup(filename) {
-  const isArchive = filename.endsWith('.tar.gz');
+  const isArchive = filename.endsWith('.zip') || filename.endsWith('.tar.gz');
   const typeLabel = filename.startsWith('media_') ? 'Media' : filename.startsWith('source_') ? 'Source Code' : filename.startsWith('config_') ? 'Config' : 'Database';
   const warning = isArchive
     ? `RESTORE ${typeLabel} dari "${filename}"?\n\nFile yang ada akan ditimpa dengan data dari backup ini.${filename.startsWith('source_') ? '\nBackup source saat ini akan dibuat otomatis (safety net).\nPM2 perlu di-restart setelah restore.' : ''}`
@@ -22039,8 +22259,10 @@ async function renderWaDestinations(el) {
         <small class="wa-settings-copy" style="display:block;margin-top:6px">Jika dimatikan, instruksi dan preview tetap dikirim. Nama file serta lokasi SVG akan ditulis di pesan produksi.</small>
       </div>
       <hr style="border-color:var(--bg3);margin:16px 0">
-      <details>
-        <summary style="cursor:pointer;color:var(--text2);font-size:.85rem">&#9881; Pengaturan Lanjutan (WA Bot)</summary>
+      <details id="waBotSettings">
+        <summary style="cursor:pointer;color:var(--text2);font-size:.85rem">
+          &#9881; Pengaturan Lanjutan (WA Bot) · <span id="waApiKeyStatus">${data.wa_api_key_configured ? 'API key tersimpan' : 'API key belum diisi'}</span>
+        </summary>
         <div style="margin-top:12px">
           <div class="form-group">
             <label for="waWaBotUrl">URL WA Bot</label>
@@ -22048,13 +22270,18 @@ async function renderWaDestinations(el) {
           </div>
           <div class="form-group">
             <label for="waApiKey">API Key WA Bot</label>
-            <input type="text" id="waApiKey" value="${esc(data.wa_api_key || '')}" style="font-family:monospace">
+            <input type="password" id="waApiKey" autocomplete="new-password" spellcheck="false"
+              placeholder="${data.wa_api_key_configured ? 'Isi untuk mengganti API key' : 'Tempel API key untuk Job'}"
+              style="font-family:monospace">
+            <small class="wa-settings-copy">Gunakan API key Job dari menu Integrasi API di WhatsApp Barokah.</small>
           </div>
           <div class="form-group">
             <label for="waBaseUrl">Base URL Server (untuk link PDF)</label>
             <input type="text" id="waBaseUrl" value="${esc(data.base_url || '')}" style="font-family:monospace">
             <small class="wa-settings-copy">URL yang bisa diakses oleh WA bot untuk mengambil file PDF draft.</small>
           </div>
+          <button type="button" class="btn btn-ghost" id="waApiCheckButton" onclick="checkWaApiConnection()">Tes koneksi API</button>
+          <p id="waApiCheckResult" class="wa-settings-copy" role="status" style="margin-top:8px" hidden></p>
         </div>
       </details>
       <div style="margin-top:20px;display:flex;gap:10px">
@@ -22462,24 +22689,7 @@ function waDomId(sid) {
 }
 
 function waJsArg(value) {
-  return esc(JSON.stringify(String(value ?? '')));
-}
-
-function waActionButtonHtml(label, icon = 'refresh') {
-  const iconHtml = icon === 'loading'
-    ? '<span class="wa-btn-spinner" aria-hidden="true"></span>'
-    : icon === 'qr'
-      ? '<span class="wa-btn-icon wa-btn-icon-qr" aria-hidden="true">QR</span>'
-      : icon === 'check'
-        ? '<span class="wa-btn-icon wa-btn-icon-check" aria-hidden="true"></span>'
-        : '<span class="wa-btn-icon wa-btn-icon-refresh" aria-hidden="true"></span>';
-  return `${iconHtml}<span>${esc(label)}</span>`;
-}
-
-function setWaActionButton(btn, label, icon = 'refresh', disabled = false) {
-  if (!btn) return;
-  btn.disabled = disabled;
-  btn.innerHTML = waActionButtonHtml(label, icon);
+  return attrEsc(JSON.stringify(String(value ?? '')));
 }
 
 function showWaReconnectModal(offlineSessions) {
@@ -22491,135 +22701,209 @@ function showWaReconnectModal(offlineSessions) {
     const userName = esc(s.userName || '');
     const phone = s.phone ? esc(s.phone) : '-';
     const needQr = !!s.hasQr;
-    const btnLabel = needQr ? 'Scan QR' : 'Coba Lagi';
-    const btnIcon = needQr ? 'qr' : 'refresh';
+    const btnLabel = needQr ? 'Scan QR' : 'Lihat QR';
     const sidArg = waJsArg(sid);
     return `<div id="waReconn_${domId}" class="wa-offline-row">
       <div class="wa-offline-row-main">
         <div class="wa-offline-dot" aria-hidden="true"></div>
         <div class="wa-session-info">
-          <div class="wa-session-name" title="${label}${userName ? ` - ${userName}` : ''}">${label}${userName ? ` &mdash; ${userName}` : ''}</div>
+          <div class="wa-session-name" title="${attrEsc([s.label || sid, s.userName].filter(Boolean).join(' - '))}">${label}${userName ? ` &mdash; ${userName}` : ''}</div>
           <div class="wa-session-phone">${phone}</div>
         </div>
-        <button class="btn wa-action-btn" onclick="reconnectWaSession(${sidArg}, this)">${waActionButtonHtml(btnLabel, btnIcon)}</button>
-      </div>
-      <div id="waReconnQr_${domId}" class="wa-reconn-qr">
-        <div id="waReconnQrStatus_${domId}" class="wa-qr-status">Menunggu QR...</div>
-        <img id="waReconnQrImg_${domId}" alt="QR WhatsApp ${label}" />
-        <p class="wa-qr-hint">WhatsApp &gt; Perangkat tertaut &gt; Tautkan perangkat</p>
+        <button type="button" class="btn wa-action-btn" onclick="reconnectWaSession(${sidArg}, this)"><span class="wa-btn-icon wa-btn-icon-qr" aria-hidden="true">QR</span><span>${btnLabel}</span></button>
       </div>
     </div>`;
   }).join('');
 
-  openModal(`<div class="modal wa-offline-modal">
+  openModal(`<div class="modal wa-offline-modal" role="dialog" aria-modal="true" aria-labelledby="waOfflineTitle">
     <div class="modal-header">
-      <h2>WA Offline</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="waOfflineTitle" tabindex="-1">WA Offline</h2>
+      <button type="button" class="modal-close" aria-label="Tutup" onclick="closeModal()">&times;</button>
     </div>
     <div class="modal-body">
-      <p class="wa-offline-intro">Sesi WA berikut sedang tidak terhubung.</p>
-      ${rows}
+      <div data-wa-offline-list>
+        <p class="wa-offline-intro">Sesi WA berikut sedang tidak terhubung.</p>
+        ${rows}
+      </div>
+      <section class="wa-reconn-qr" aria-label="Kode QR WhatsApp">
+        <p class="wa-qr-session" data-wa-qr-session></p>
+        <div class="wa-qr-status" data-wa-qr-status role="status"></div>
+        <img alt="Kode QR perangkat tertaut WhatsApp" hidden>
+        <p class="wa-qr-hint">Di HP, buka WhatsApp → Perangkat tertaut → Tautkan perangkat.</p>
+      </section>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" onclick="closeModal()">Tutup</button>
+      <button type="button" class="btn btn-ghost" data-wa-qr-back hidden onclick="backToWaOffline(this)">Kembali ke daftar</button>
+      <button type="button" class="btn btn-ghost" onclick="closeModal()">Tutup</button>
     </div>
   </div>`);
 }
 
-let _waReconnQrTimers = {};
+const _waReconnectMonitors = new Map();
+
 function clearWaReconnectTimers(sid = null) {
-  const ids = sid === null ? Object.keys(_waReconnQrTimers) : [sid];
-  ids.forEach(id => {
-    if (_waReconnQrTimers[id]) clearTimeout(_waReconnQrTimers[id]);
-    delete _waReconnQrTimers[id];
-  });
-}
-
-async function reconnectWaSession(sid, btn) {
-  setWaActionButton(btn, 'Memeriksa...', 'loading', true);
-  clearWaReconnectTimers(sid);
-
-  const markOk = (label) => {
-    const row = document.getElementById('waReconn_' + waDomId(sid));
-    if (row) row.innerHTML = `<div class="wa-row-ok">${esc(label)} &mdash; Terhubung</div>`;
-    checkWaStatus();
-  };
-
-  try {
-    // Cek status — mungkin sudah reconnect otomatis
-    const stRes = await fetch(`/wa-sessions.php?action=status&sessionId=${encodeURIComponent(sid)}`,
-      { headers: { 'Authorization': 'Bearer ' + TOKEN } });
-    const stData = await stRes.json();
-    if (stData.isReady) {
-      toast(`✅ ${stData.label || sid} sudah terhubung!`);
-      markOk(stData.label || sid);
-      return;
-    }
-
-    // Beri kesempatan reconnect otomatis sebentar. Kalau belum online, buka QR.
-    if (!stData.hasQr) {
-      setWaActionButton(btn, 'Mencoba ulang...', 'loading', true);
-      _waReconnQrTimers[sid] = setTimeout(async () => {
-        try {
-          const r = await fetch(`/wa-sessions.php?action=status&sessionId=${encodeURIComponent(sid)}`,
-            { headers: { 'Authorization': 'Bearer ' + TOKEN } });
-          const d = await r.json();
-          if (d.isReady) { toast(`WA ${d.label || sid} terhubung kembali!`); markOk(d.label || sid); return; }
-        } catch(e) {}
-        startQrPoll(sid, btn);
-      }, 1800);
-      return;
-    }
-
-    // Butuh QR → langsung tampilkan
-    startQrPoll(sid, btn);
-  } catch(e) {
-    toast('Gagal: ' + e.message, 'error');
-    setWaActionButton(btn, 'Coba Lagi', 'refresh', false);
+  for (const [id, stop] of _waReconnectMonitors) {
+    if (sid !== null && sid !== id) continue;
+    stop();
+    _waReconnectMonitors.delete(id);
   }
 }
 
-function startQrPoll(sid, btn) {
-  setWaActionButton(btn, 'Scan QR di bawah', 'qr', true);
-  const domId = waDomId(sid);
-  const qrPanel = document.getElementById('waReconnQr_' + domId);
-  const qrImg = document.getElementById('waReconnQrImg_' + domId);
-  const qrStatus = document.getElementById('waReconnQrStatus_' + domId);
-  if (!qrPanel) return;
-  qrPanel.style.display = 'block';
-  if (qrStatus) qrStatus.textContent = 'Menunggu QR dari bot WA...';
+// Caption: QR di Job selalu mengikuti versi dan status yang diterbitkan gateway WhatsApp.
+function monitorWaQr(sid, { panel, image, label, onStatus, onReady, onDenied, title, qrFirst = false }) {
+  const controller = new AbortController();
+  const sidQuery = encodeURIComponent(sid);
+  const options = {
+    headers: { 'Authorization': 'Bearer ' + TOKEN },
+    cache: 'no-store',
+    signal: controller.signal,
+  };
+  let timer;
+  let qrVersion;
+  let objectUrl;
 
-  const pollQr = async () => {
-    if (!document.body.contains(qrPanel)) {
-      clearWaReconnectTimers(sid);
+  function clearQr() {
+    image.hidden = true;
+    image.removeAttribute('src');
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+    qrVersion = null;
+  }
+
+  function stop() {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    clearTimeout(timer);
+    clearQr();
+  }
+
+  function active() {
+    return !controller.signal.aborted && panel.isConnected;
+  }
+
+  async function loadQr(version, state) {
+    clearQr();
+    label.textContent = 'Memuat QR terbaru…';
+    const versionQuery = version ? '&v=' + encodeURIComponent(version) : '';
+    const qr = await fetch('/wa-sessions.php?action=qr&sessionId=' + sidQuery + versionQuery, options);
+    if (!active()) return 2000;
+    if ([401, 403].includes(qr.status)) {
+      stop();
+      label.textContent = 'Akses ke QR sesi ini ditolak.';
+      onDenied?.();
+      return 2000;
+    }
+    if ([404, 409].includes(qr.status)) {
+      label.textContent = 'Menunggu QR terbaru…';
+      return 600;
+    }
+    if (!qr.ok || !qr.headers.get('content-type')?.includes('image/png')) {
+      throw new Error('Menunggu QR dari gateway WhatsApp…');
+    }
+    const blob = await qr.blob();
+    if (!active()) return 2000;
+    objectUrl = URL.createObjectURL(blob);
+    image.src = objectUrl;
+    image.hidden = false;
+    qrVersion = qr.headers.get('X-WA-QR-Version') || version;
+    label.textContent = title(state);
+    return 2000;
+  }
+
+  async function pollQr() {
+    if (!active()) {
+      stop();
       return;
     }
+    let delay = 2000;
     try {
-      const qrRes = await fetch(`/wa-sessions.php?action=qr&sessionId=${encodeURIComponent(sid)}`,
-        { headers: { 'Authorization': 'Bearer ' + TOKEN } });
-      const ct = qrRes.headers.get('content-type') || '';
-      if (ct.includes('image/png')) {
-        const blob = await qrRes.blob();
-        qrImg.src = URL.createObjectURL(blob);
-        qrImg.style.display = 'block';
-        if (qrStatus) qrStatus.textContent = 'Scan QR ini dari HP yang dipakai untuk WA.';
-        _waReconnQrTimers[sid] = setTimeout(pollQr, 4000);
+      if (qrFirst) {
+        qrFirst = false;
+        delay = await loadQr(null, {});
         return;
       }
-      const qd = await qrRes.json();
-      if (qd.status === 'connected' || qd.isReady) {
-        qrPanel.style.display = 'none';
-        toast(`${qd.label || sid} berhasil terhubung!`);
-        const row = document.getElementById('waReconn_' + domId);
-        if (row) row.innerHTML = `<div class="wa-row-ok">${esc(qd.label || sid)} &mdash; Terhubung</div>`;
-        clearWaReconnectTimers(sid);
-        checkWaStatus();
+      const response = await fetch('/wa-sessions.php?action=status&sessionId=' + sidQuery, options);
+      if (!active()) return;
+      if ([401, 403, 404].includes(response.status)) {
+        stop();
+        label.textContent = response.status === 404 ? 'Sesi WhatsApp belum tersedia.' : 'Akses ke sesi WhatsApp ini ditolak.';
+        onDenied?.();
         return;
       }
-    } catch(e) {}
-    _waReconnQrTimers[sid] = setTimeout(pollQr, 3000);
-  };
-  pollQr();
+      if (!response.ok) throw new Error('Menunggu koneksi ke gateway WhatsApp…');
+      const state = await response.json();
+      if (!active()) return;
+      onStatus?.(state);
+      if (state.isReady || state.status === 'connected') {
+        stop();
+        onReady(state);
+        return;
+      }
+
+      const version = state.hasQr && state.qrVersion ? String(state.qrVersion) : null;
+      if (!version) {
+        clearQr();
+        label.textContent = state.reason || state.statusLabel || 'Menunggu QR terbaru…';
+      } else if (version !== qrVersion) {
+        delay = await loadQr(version, state);
+      }
+    } catch (error) {
+      if (!active()) return;
+      clearQr();
+      label.textContent = 'Menunggu koneksi ke gateway WhatsApp…';
+    } finally {
+      if (active()) timer = setTimeout(pollQr, delay);
+      else stop();
+    }
+  }
+
+  clearQr();
+  panel.style.display = 'block';
+  label.textContent = 'Menunggu status sesi WhatsApp…';
+  void pollQr();
+  return stop;
+}
+
+function backToWaOffline(button) {
+  const modal = button.closest('.wa-offline-modal');
+  if (!modal) return;
+  clearWaReconnectTimers();
+  modal.querySelector('.wa-reconn-qr').style.display = 'none';
+  modal.querySelector('[data-wa-offline-list]').hidden = false;
+  modal.querySelector('#waOfflineTitle').textContent = 'WA Offline';
+  button.hidden = true;
+  const previous = document.getElementById(modal.dataset.waReturnRow);
+  (previous?.querySelector('button') || modal.querySelector('.wa-action-btn') || modal.querySelector('.modal-close')).focus();
+}
+
+function reconnectWaSession(sid, btn) {
+  const modal = btn.closest('.wa-offline-modal');
+  const row = btn.closest('.wa-offline-row');
+  if (!modal || !row) return;
+  clearWaReconnectTimers();
+  modal.dataset.waReturnRow = row.id;
+  const panel = modal.querySelector('.wa-reconn-qr');
+  const image = panel.querySelector('img');
+  const label = panel.querySelector('[data-wa-qr-status]');
+  const heading = modal.querySelector('#waOfflineTitle');
+  const back = modal.querySelector('[data-wa-qr-back]');
+  panel.querySelector('[data-wa-qr-session]').textContent = row.querySelector('.wa-session-name').textContent;
+  modal.querySelector('[data-wa-offline-list]').hidden = true;
+  heading.textContent = 'Scan QR WhatsApp';
+  back.hidden = false;
+  heading.focus();
+  const stop = monitorWaQr(sid, {
+    panel, image, label, qrFirst: true,
+    title: () => 'Pindai kode QR ini dari HP.',
+    onReady: (state) => {
+      _waReconnectMonitors.delete(sid);
+      row.innerHTML = `<div class="wa-row-ok">${esc(state.label || sid)} &mdash; Terhubung</div>`;
+      backToWaOffline(back);
+      checkWaStatus();
+    },
+    onDenied: () => _waReconnectMonitors.delete(sid),
+  });
+  _waReconnectMonitors.set(sid, stop);
 }
 
 // ── Buffer Publish ───────────────────────────────────────────────────────────
@@ -23591,7 +23875,7 @@ async function skipTikTokItem(id) {
 }
 
 // ── WA Keuangan (multi-session) ───────────────────────────────────────────────
-let _waQrPollTimer = null;
+let _stopWaSalesQr = null;
 let _waStatusPollTimer = null;
 
 /** Caption: status backend dibedakan antara recovery otomatis dan scan yang benar-benar wajib. */
@@ -23609,9 +23893,23 @@ function waSessionStatusHtml(session) {
 }
 
 function waSessionQrActionHtml(session) {
-  return (session.needsScan || session.hasQr)
-    ? `<button class="btn btn-sm btn-ghost" style="font-size:.75rem;padding:4px 8px" onclick="showWaQr('${session.sessionId}')">📷 QR</button>`
-    : '';
+  if (session.isReady) return '';
+  const label = session.hasQr ? '📷 QR' : 'Lihat status';
+  return `<button class="btn btn-sm btn-ghost" style="font-size:.75rem;padding:4px 8px" onclick="showWaQr(${waJsArg(session.sessionId)})">${label}</button>`;
+}
+
+function updateWaSessionStatusRow(session) {
+  const row = document.querySelector(`tr[data-sid="${CSS.escape(session.sessionId)}"]`);
+  const status = row?.querySelector('[data-wa-session-status]');
+  const qrAction = row?.querySelector('[data-wa-session-qr-action]');
+  const phone = row?.querySelector('[data-wa-session-phone]');
+  const handoffPhone = row?.querySelector('[data-wa-handoff-phone]');
+  if (status) status.innerHTML = waSessionStatusHtml(session);
+  if (qrAction) qrAction.innerHTML = waSessionQrActionHtml(session);
+  if (phone) phone.textContent = session.phone || '—';
+  if (session.handoffPhone && handoffPhone && !handoffPhone.value && !handoffPhone.matches(':focus')) {
+    handoffPhone.value = session.handoffPhone;
+  }
 }
 
 /** Caption: polling ringan hanya mengganti badge dan tombol QR, sehingga input admin tidak terhapus. */
@@ -23623,13 +23921,7 @@ function scheduleWaSessionStatusRefresh() {
       const res = await fetch('/wa-sessions.php?action=list', { headers: { 'Authorization': 'Bearer ' + TOKEN } });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal memperbarui status');
-      (data.sessions || []).forEach(session => {
-        const row = document.querySelector(`tr[data-sid="${session.sessionId}"]`);
-        const status = row?.querySelector('[data-wa-session-status]');
-        const qrAction = row?.querySelector('[data-wa-session-qr-action]');
-        if (status) status.innerHTML = waSessionStatusHtml(session);
-        if (qrAction) qrAction.innerHTML = waSessionQrActionHtml(session);
-      });
+      (data.sessions || []).forEach(updateWaSessionStatusRow);
     } catch(e) {}
     scheduleWaSessionStatusRefresh();
   }, 5000);
@@ -23637,6 +23929,7 @@ function scheduleWaSessionStatusRefresh() {
 
 async function renderWaKeuanganTab() {
   clearTimeout(_waStatusPollTimer);
+  _stopWaSalesQr?.();
   const el = document.getElementById('settingsContent');
   BcmSettingsSkeleton.render(el, { variant: 'table', label: 'Memuat sesi WA Sales' });
   try {
@@ -23647,49 +23940,62 @@ async function renderWaKeuanganTab() {
 
     const _isAdminWa = getJobRole() === 'job_admin';
     const rows = sessions.map(s => `
-      <tr data-sid="${s.sessionId}">
+      <tr data-sid="${esc(s.sessionId).replaceAll('"', '&quot;')}">
         <td style="padding:8px 6px;font-weight:600">${esc(s.label)}</td>
-        <td data-wa-session-status style="padding:8px 6px">
+        <td style="padding:8px 6px">
           ${_isAdminWa
-            ? `<input type="text" value="${esc(s.userName||'')}" placeholder="nama sales"
+            ? `<input type="text" value="${esc(s.userName||'').replaceAll('"', '&quot;')}" aria-label="Nama sales" placeholder="nama sales"
                 style="background:var(--bg);border:1px solid var(--bg3);border-radius:5px;padding:4px 8px;color:var(--text);font-size:.8rem;width:120px"
-                onchange="updateWaSessionUser('${s.sessionId}',this.value)">`
+                onchange="updateWaSessionUser(${waJsArg(s.sessionId)},this.value)">`
             : `<span style="font-size:.82rem">${esc(s.userName||'—')}</span>`}
         </td>
-        <td style="padding:8px 6px;font-size:.8rem;color:var(--text2)">${esc(s.phone||'—')}</td>
-        <td style="padding:8px 6px">
+        <td>
+          <span class="wa-sales-mobile-label">Perangkat tertaut</span>
+          <span data-wa-session-phone>${esc(s.phone || 'Belum terhubung')}</span>
+        </td>
+        <td>
+          ${s.canEditHandoffPhone ? `<form class="wa-sales-phone" onsubmit="saveWaHandoffPhone(event,this,${waJsArg(s.sessionId)})">
+            <label>
+              <span class="wa-sales-field-label">Nomor tujuan titipan untuk ${esc(s.label)}</span>
+              <input type="tel" name="phone" data-wa-handoff-phone value="${esc(s.handoffPhone || '').replaceAll('"', '&quot;')}" required maxlength="28" autocomplete="off">
+            </label>
+            <button type="submit" class="btn btn-ghost">Simpan</button>
+            <span class="wa-sales-phone-status" role="status"></span>
+          </form>` : `<span class="wa-sales-mobile-label">Nomor tujuan titipan</span>${esc(s.handoffPhone || (s.sessionId === 'main' ? 'WA Utama' : 'Belum diisi'))}`}
+        </td>
+        <td data-wa-session-status style="padding:8px 6px">
           ${waSessionStatusHtml(s)}
         </td>
         <td style="padding:8px 6px;text-align:center">
           ${s.sessionId === 'main' ? '<span style="font-size:.75rem;color:var(--text3)">—</span>' : `
-          <div onclick="toggleAutoNotif('${s.sessionId}',${s.autoNotifPelanggan})" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px">
+          <button type="button" class="btn btn-ghost wa-sales-auto" aria-label="Notifikasi otomatis untuk ${esc(s.label).replaceAll('"', '&quot;')}" aria-pressed="${Boolean(s.autoNotifPelanggan)}" onclick="toggleAutoNotif(${waJsArg(s.sessionId)},${Number(s.autoNotifPelanggan)})" ${_isAdminWa ? '' : 'disabled'}>
             <span style="display:inline-block;width:32px;height:18px;border-radius:9px;background:${s.autoNotifPelanggan ? 'var(--green)' : 'var(--bg4)'};position:relative;transition:.2s">
               <span style="position:absolute;top:2px;${s.autoNotifPelanggan ? 'left:16px' : 'left:2px'};width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s"></span>
             </span>
-          </div>`}
+          </button>`}
         </td>
         <td style="padding:8px 6px;white-space:nowrap">
           <span data-wa-session-qr-action>${waSessionQrActionHtml(s)}</span>
-          ${_isAdminWa && s.sessionId !== 'main' ? `<button class="btn btn-sm" style="font-size:.75rem;padding:4px 8px;background:#7f1d1d;color:#fca5a5;border:1px solid #991b1b" onclick="deleteWaSession('${s.sessionId}')">Hapus</button>` : ''}
+          ${_isAdminWa && s.sessionId !== 'main' ? `<button class="btn btn-sm" style="font-size:.75rem;padding:4px 8px;background:#7f1d1d;color:#fca5a5;border:1px solid #991b1b" onclick="deleteWaSession(${waJsArg(s.sessionId)})">Hapus</button>` : ''}
         </td>
       </tr>`).join('');
 
     el.innerHTML = `
       <div style="margin-bottom:14px">
         <p style="font-size:.82rem;color:var(--text3);margin-bottom:12px">
-          Setiap Sales bisa punya sesi WA sendiri. Saat "Kirim ke Pelanggan" diklik, sistem akan kirim
-          dari WA Sales yang membuat order. Jika offline, pesan ke pelanggan tidak dikirim lewat WA lain; sistem menitipkan instruksi ke Sales tersebut lewat WA aktif agar dikirim manual.
+          Isi nomor WhatsApp milik setiap sales. Saat sesi sales offline, WA Utama memakai nomor ini untuk menitipkan kiriman yang perlu diteruskan, seperti foto QC ke grup produksi.
         </p>
-        <table style="width:100%;border-collapse:collapse">
+        <table class="wa-sales-table" role="table" aria-label="Sesi WA Sales">
           <thead><tr style="font-size:.75rem;color:var(--text3)">
             <th style="padding:4px 6px;text-align:left">Label</th>
             <th style="padding:4px 6px;text-align:left">Nama Sales</th>
-            <th style="padding:4px 6px;text-align:left">No WA</th>
+            <th style="padding:4px 6px;text-align:left">Perangkat tertaut</th>
+            <th style="padding:4px 6px;text-align:left">Nomor tujuan titipan</th>
             <th style="padding:4px 6px;text-align:left">Status</th>
             <th style="padding:4px 6px;text-align:center">Auto Notif</th>
             <th style="padding:4px 6px;text-align:left">Aksi</th>
           </tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" style="color:var(--text3);font-size:.8rem;padding:8px">Belum ada sesi.</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="7" style="color:var(--text3);font-size:.8rem;padding:8px">Belum ada sesi.</td></tr>'}</tbody>
         </table>
       </div>
       ${_isAdminWa ? `
@@ -23719,13 +24025,37 @@ async function renderWaKeuanganTab() {
         <button class="btn btn-primary btn-sm" onclick="addWaSession()">Tambah & Scan QR</button>
       </div>` : ''}
       <div id="waQrPanel" style="margin-top:16px;display:none">
-        <div style="font-size:.82rem;color:var(--text2);margin-bottom:8px" id="waQrLabel"></div>
-        <img id="waQrImg" style="width:240px;height:240px;border-radius:8px;border:2px solid var(--bg3)">
+        <div style="font-size:.82rem;color:var(--text2);margin-bottom:8px" id="waQrLabel" role="status"></div>
+        <img id="waQrImg" alt="QR perangkat tertaut WhatsApp" hidden style="width:240px;height:240px;border-radius:8px;border:2px solid var(--bg3)">
         <p style="font-size:.78rem;color:var(--text3);margin-top:6px">Scan dari HP Sales yang bersangkutan → WhatsApp → Perangkat Tertaut</p>
       </div>`;
     scheduleWaSessionStatusRefresh();
   } catch (e) {
     el.innerHTML = `<span style="color:var(--red)">✗ ${e.message}</span>`;
+  }
+}
+
+/** Caption: simpan nomor per sesi tanpa memuat ulang tab atau menghapus isian yang sedang diedit. */
+async function saveWaHandoffPhone(event, form, sessionId) {
+  event.preventDefault();
+  const input = form.elements.phone;
+  const button = form.querySelector('button');
+  const status = form.querySelector('[role="status"]');
+  const restore = waPendingSetButtonBusy(button, 'Menyimpan…');
+  input.readOnly = true;
+  status.textContent = '';
+  try {
+    const result = await apiFetch('/wa-sessions.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'updateHandoffPhone', sessionId, phone: input.value }),
+    });
+    input.value = result.handoffPhone;
+    status.textContent = 'Nomor tersimpan.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    input.readOnly = false;
+    restore();
   }
 }
 
@@ -23773,37 +24103,21 @@ async function deleteWaSession(sid) {
 }
 
 function showWaQr(sid) {
-  clearTimeout(_waQrPollTimer);
+  _stopWaSalesQr?.();
   const panel = document.getElementById('waQrPanel');
-  const img   = document.getElementById('waQrImg');
-  const lbl   = document.getElementById('waQrLabel');
   if (!panel) return;
-  panel.style.display = 'block';
-  lbl.textContent = `Scan QR untuk sesi: ${sid}`;
-  const pollQr = async () => {
-    try {
-      const res = await fetch(`/wa-sessions.php?action=qr&sessionId=${encodeURIComponent(sid)}`,
-        { headers: { 'Authorization': 'Bearer ' + TOKEN } });
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('image/png')) {
-        const blob = await res.blob();
-        img.src = URL.createObjectURL(blob);
-        img.style.display = 'block';
-        _waQrPollTimer = setTimeout(pollQr, 4000); // keep refreshing QR
-        return;
-      }
-      const d = await res.json();
-      if (d.status === 'connected') {
-        panel.style.display = 'none';
-        toast(`✅ WA ${sid} berhasil terhubung! (${d.phone})`, 'success');
-        renderWaKeuanganTab();
-        checkWaStatus();
-        return;
-      }
-    } catch(e) {}
-    _waQrPollTimer = setTimeout(pollQr, 3000);
-  };
-  pollQr();
+  const image = document.getElementById('waQrImg');
+  const label = document.getElementById('waQrLabel');
+  _stopWaSalesQr = monitorWaQr(sid, {
+    panel, image, label,
+    title: (state) => `Pindai QR untuk ${state.label || sid}`,
+    onStatus: updateWaSessionStatusRow,
+    onReady: (state) => {
+      panel.style.display = 'none';
+      toast(`WA ${state.label || sid} berhasil terhubung!`, 'success');
+      checkWaStatus();
+    },
+  });
 }
 
 async function toggleAutoNotif(sid, current) {
@@ -23887,6 +24201,34 @@ async function _doVerifyCreds(sid) {
   }
 }
 
+async function checkWaApiConnection() {
+  const button = document.getElementById('waApiCheckButton');
+  const result = document.getElementById('waApiCheckResult');
+  const url = document.getElementById('waWaBotUrl').value.trim();
+  const key = document.getElementById('waApiKey').value.trim();
+  button.disabled = true;
+  result.hidden = false;
+  result.classList.remove('wa-settings-error');
+  result.textContent = 'Memeriksa koneksi API…';
+  try {
+    const res = await fetch('/wa-settings.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+      body: JSON.stringify({ action: 'check_connection', wa_bot_url: url, wa_api_key: key }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.success !== true) throw new Error(data?.error || 'Koneksi API gagal.');
+    const mainStatus = data.mainReady ? 'terhubung' : 'perlu ditautkan';
+    result.textContent = `API terhubung. WA Utama ${mainStatus} · ${data.readySessions}/${data.totalSessions} sesi aktif.`;
+    if (key) result.textContent += ' Simpan pengaturan untuk memakai API key ini.';
+  } catch (e) {
+    result.classList.add('wa-settings-error');
+    result.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function saveWaSettings() {
   const body = {
     grup_desain:   document.getElementById('waGrupDesain').value.trim(),
@@ -23906,8 +24248,19 @@ async function saveWaSettings() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Gagal menyimpan');
+    const keyField = document.getElementById('waApiKey');
+    const keyStatus = document.getElementById('waApiKeyStatus');
+    if (keyField && keyStatus) {
+      if (keyField.value.trim() === body.wa_api_key) keyField.value = '';
+      keyField.placeholder = data.wa_api_key_configured ? 'Isi untuk mengganti API key' : 'Tempel API key untuk Job';
+      keyStatus.textContent = data.wa_api_key_configured ? 'API key tersimpan' : 'API key belum diisi';
+    }
     toast('Pengaturan WhatsApp disimpan', 'success');
-  } catch (e) { toast(e.message, 'error'); }
+    return true;
+  } catch (e) {
+    toast(e.message, 'error');
+    return false;
+  }
 }
 
 async function testWaGroup(target) {
@@ -23928,7 +24281,10 @@ async function testWaGroup(target) {
   const resultEl = document.getElementById(resultId);
   resultEl.innerHTML = '<span style="color:var(--yellow)">Mengirim pesan test...</span>';
   try {
-    await saveWaSettings();
+    if (!await saveWaSettings()) {
+      resultEl.textContent = 'Simpan pengaturan sebelum menguji pengiriman.';
+      return;
+    }
     const res = await fetch('/wa-settings.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },

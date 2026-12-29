@@ -48,7 +48,7 @@ function draftDesignerFallbackPlan(
     }
 
     if ($ownerSession !== 'main' && in_array('main', $readySessions, true)) {
-        if ($salesPhone === '') {
+        if ($salesPhone === '' || $salesPhone === $mainPhone) {
             throw new RuntimeException('WA sales offline dan nomor WA sales belum terdaftar.');
         }
         return [
@@ -195,9 +195,9 @@ function draftDesignerResolveDelivery(
         : (string)($statuses['main']['phone'] ?? '');
     if ($mainStatusPhone !== '') draftDesignerRememberMainPhone($pdo, $mainStatusPhone);
     $cachedMainPhone = draftDesignerCachedMainPhone($pdo);
-    $resolvedMainPhone = $configuredMainPhone !== ''
-        ? $configuredMainPhone
-        : ($mainStatusPhone !== '' ? $mainStatusPhone : $cachedMainPhone);
+    $resolvedMainPhone = $mainStatusPhone !== ''
+        ? $mainStatusPhone
+        : ($configuredMainPhone !== '' ? $configuredMainPhone : $cachedMainPhone);
 
     return draftDesignerFallbackPlan(
         $ownerSession,

@@ -66,6 +66,7 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.$eval(selector, button => button.querySelector('span').textContent), '▲');
     assert.match(await page.$eval('#tlBody_13', panel => panel.textContent), /Diterima server WA/);
     assert.match(await page.$eval('#tlBody_13', panel => panel.textContent), /Sampai ke perangkat/);
+    assert.match(await page.$eval('#tlBody_13', panel => panel.textContent), /Draft ke grup desain\s*·\s*Ditarik untuk semua orang \(dihapus\)/);
     assert.match(await page.$eval('#tlBody_13', panel => panel.textContent), /Undo WA: simulasi/);
     assert.match(await page.evaluate(() => waStageUndoPrompt('PROSES_DESAIN')), /akan ditarik/);
     assert.equal(await page.evaluate(() => waStageUndoPrompt('FINISHING')), '');
@@ -91,7 +92,7 @@ const server = http.createServer((req, res) => {
           };
         });
         assert.ok(result.fits && result.closeReachable, `Panel perlu reflow pada ${width}×${height}, terang=${light}`);
-        assert.match(result.status, /Ditarik untuk semua orang/);
+        assert.match(result.status, /Ditarik untuk semua orang \(dihapus\)/);
       }
     }
     await page.setViewport({ width: 360, height: 760 });

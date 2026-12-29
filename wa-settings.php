@@ -31,6 +31,66 @@ if (!preg_match('/^Bearer\s+(.+)$/i', $auth, $m) || !($jwt = verifyJwt($m[1], JW
 }
 $pdo = getDB();
 enforceInternetAccess($pdo, $jwt);
+$permissions = $jwt['permissions'] ?? [];
+if (is_string($permissions)) $permissions = json_decode($permissions, true);
+if (!is_array($permissions) || !in_array('job_admin', $permissions, true)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Pengaturan WhatsApp hanya tersedia untuk admin.']);
+    exit;
+}
+
+// Caption: isi kredensial gateway tetap dipakai di server dan tidak dikirim ke browser.
+function waSettingsForBrowser(array $settings): array {
+    $settings['wa_api_key_configured'] = trim((string)($settings['wa_api_key'] ?? '')) !== '';
+    $settings['wa_api_key'] = '';
+    return $settings;
+}
+
+// Caption: cek autentikasi gateway melalui daftar sesi tanpa mengantrekan pesan.
+function waCheckGateway(string $url, string $key): array {
+    $url = rtrim(trim($url), '/');
+    if (!preg_match('~^http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})$~', $url, $match)
+        || (int)$match[1] > 65535) {
+        return [422, ['error' => 'Isi URL WA Bot lokal, misalnya http://127.0.0.1:8312.']];
+    }
+    if ($key === '' || strlen($key) > 256 || preg_match('/[\x00-\x20\x7f]/', $key)) {
+        return [422, ['error' => 'Isi API key WA Bot yang valid.']];
+    }
+
+    $ch = curl_init('http://127.0.0.1:' . $match[1] . '/sessions');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['X-API-Key: ' . $key, 'Accept: application/json'],
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_NOPROXY => '*',
+    ]);
+    $body = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($status === 401 || $status === 403) return [422, ['error' => 'API key ditolak oleh WA Bot.']];
+    $data = is_string($body) ? json_decode($body, true) : null;
+    if ($status !== 200 || !is_array($data['sessions'] ?? null)) {
+        return [502, ['error' => 'WA Bot belum merespons. Periksa URL dan status layanan.']];
+    }
+
+    $total = count($data['sessions']);
+    $ready = 0;
+    $canSeeMain = false;
+    $mainReady = false;
+    foreach ($data['sessions'] as $session) {
+        if (!is_array($session)) continue;
+        $isReady = ($session['isReady'] ?? false) === true;
+        if ($isReady) $ready++;
+        if (($session['sessionId'] ?? '') === 'main') {
+            $canSeeMain = true;
+            $mainReady = $isReady;
+        }
+    }
+    if (!$canSeeMain) return [422, ['error' => 'API key Job perlu akses ke sesi WA Utama (main).']];
+    return [200, ['success' => true, 'totalSessions' => $total, 'readySessions' => $ready, 'mainReady' => $mainReady]];
+}
 
 // Load defaults
 $defaults = [
@@ -55,13 +115,27 @@ if (file_exists(SETTINGS_FILE)) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    // Mask api key partially for display
-    echo json_encode($current);
+    echo json_encode(waSettingsForBrowser($current));
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
+
+    if (($body['action'] ?? '') === 'check_connection') {
+        $savedUrl = rtrim((string)$current['wa_bot_url'], '/');
+        $url = is_string($body['wa_bot_url'] ?? null) ? rtrim(trim($body['wa_bot_url']), '/') : $savedUrl;
+        $key = is_string($body['wa_api_key'] ?? null) ? trim($body['wa_api_key']) : '';
+        if ($key === '' && $url !== $savedUrl) {
+            http_response_code(422);
+            echo json_encode(['error' => 'Masukkan API key saat menguji URL WA Bot yang baru.']);
+            exit;
+        }
+        [$status, $result] = waCheckGateway($url, $key === '' ? (string)$current['wa_api_key'] : $key);
+        http_response_code($status);
+        echo json_encode($result);
+        exit;
+    }
 
     // ─── ACTION: TEST ───────────────────────────────────────────────────────
     if (($body['action'] ?? '') === 'test') {
@@ -103,22 +177,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ─── ACTION: SAVE ───────────────────────────────────────────────────────
+    $savedConnection = [$current['wa_bot_url'], $current['wa_api_key']];
     $allowed = ['grup_desain', 'desainer_bcm', 'grup_produksi', 'grup_shop', 'wa_api_key', 'wa_bot_url', 'base_url', 'openrouter_key', 'openrouter_model'];
     foreach ($allowed as $k) {
-        if (isset($body[$k])) {
-            $current[$k] = trim($body[$k]);
+        if (!isset($body[$k]) || !is_string($body[$k])) continue;
+        $value = trim($body[$k]);
+        if ($k === 'wa_api_key' && $value === '') continue;
+        $current[$k] = $value;
+    }
+    $nextConnection = [$current['wa_bot_url'], $current['wa_api_key']];
+    if ($nextConnection !== $savedConnection) {
+        $keyWasEntered = is_string($body['wa_api_key'] ?? null) && trim($body['wa_api_key']) !== '';
+        if (rtrim((string)$nextConnection[0], '/') !== rtrim((string)$savedConnection[0], '/') && !$keyWasEntered) {
+            http_response_code(422);
+            echo json_encode(['error' => 'Masukkan API key saat mengganti URL WA Bot.']);
+            exit;
+        }
+        [$status, $result] = waCheckGateway(...$nextConnection);
+        if ($status !== 200) {
+            http_response_code($status);
+            echo json_encode($result);
+            exit;
         }
     }
+
     if (array_key_exists('send_svg_to_production', $body)) {
         $boolVal = filter_var($body['send_svg_to_production'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $current['send_svg_to_production'] = ($boolVal === null) ? true : $boolVal;
     }
 
-    if (file_put_contents(SETTINGS_FILE, json_encode($current, JSON_PRETTY_PRINT)) === false) {
+    if (file_put_contents(SETTINGS_FILE, json_encode($current, JSON_PRETTY_PRINT), LOCK_EX) === false) {
         http_response_code(500); echo json_encode(['error' => 'Gagal menyimpan pengaturan']); exit;
     }
 
-    echo json_encode(array_merge(['success' => true], $current));
+    echo json_encode(array_merge(['success' => true], waSettingsForBrowser($current)));
     exit;
 }
 

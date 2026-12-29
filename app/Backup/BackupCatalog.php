@@ -90,11 +90,11 @@ final class BcmBackupCatalog
     {
         return [
             'node_modules', 'vendor', 'backups', 'designs', 'payment', 'audio',
-            'voice-messages', '.git', '.claude', '.vscode', '.idea',
+            'voice-messages', '.git', '.claude', '.vscode', '.idea', '.codex-attachments', '.cache', '.tmp', 'tmp',
             'config.local.php', 'wa-config.json', 'gdrive-config.json',
             // Caption: nama config legacy tetap dilarang masuk source walau integrasinya sudah dihapus.
-            'gdrive-oauth.json', 'tiktok-oauth.json', 'rclone.conf', '.env', '.env.*',
-            '*.sql', '*.sqlite', '*.db', '*.log', '*.tar', '*.tar.gz', '*.zip',
+            'gdrive-oauth.json', 'tiktok-oauth.json', 'rclone.conf', '.env', '.env.*', '*.pem', '*.key',
+            '*.sql', '*.sqlite', '*.sqlite3', '*.db', '*.log', '*.tar', '*.tar.gz', '*.zip', '*.tgz', '*.rar', '*.bak', '*.backup', 'Petunjuk Recovery.txt',
         ];
     }
 

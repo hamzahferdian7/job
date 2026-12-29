@@ -50,7 +50,16 @@ Grup desain adalah kanal operasional, bukan pengiriman langsung ke pelanggan ata
 3. Sesi sales lain tidak boleh menjadi fallback grup desain.
 4. Jika dua sesi itu gagal, pesan masuk antrean dengan kandidat sesi yang sama agar retry tidak berubah menjadi pengirim sales lain.
 
-Grup produksi tidak memakai fallback ini. Sesi sales pemilik nota tetap mengirim secara ketat. Jadi Rifki dapat mengirim ke grup produksi selama sesi Rifki memang anggota grup tersebut.
+Instruksi dan SVG produksi tetap memakai sesi sales pemilik nota secara ketat. Rifki dapat mengirim ke grup produksi selama sesi Rifki memang anggota grup tersebut.
+
+## Foto QC untuk grup produksi
+
+- Saat pemilik Nota aktif, sesinya mengirim foto QC langsung ke grup produksi.
+- Saat sesi sales offline, WA Utama mengirim foto dan caption asli ke **Nomor tujuan titipan** pada baris sesi sales tersebut di **Pengaturan → WA Sales**. Admin dapat menetapkan nomor ini walau sesi offline. Nomor perangkat tertaut mengisi kolom yang masih kosong.
+- Saat sesi pemilik dan WA Utama offline, sesi lain yang aktif hanya boleh menitipkan foto ke nomor WA Utama.
+- Pada kedua rute titipan grup, foto memakai caption yang persis sama dengan kiriman langsung. Setelah gateway mengonfirmasi ID foto, sesi pengirim mengirim `Teruskan ke grup produksi • {nomor_order}` sebagai chat teks terpisah ke penerima yang sama. Jika chat teks tertahan, antrean dapat mencoba chat itu sendiri. Titipan foto QC untuk pelanggan memuat petunjuk penerusan dan nomor pelanggan di bawah caption asli.
+- Jika nomor tujuan belum valid, WhatsApp menolak nomor titipan, identitas Nota belum terpetakan, atau tidak ada sesi yang siap, kiriman tetap tertahan. Percobaan berikutnya membaca nomor tujuan titipan yang tersimpan saat itu.
+- Kirim ulang menerapkan urutan yang sama pada foto QC baru dan antrean lama `Foto QC JO-…`. Antrean mempertahankan tujuan grup dan identitas pemilik awal. Hasil titipan ditampilkan sebagai titipan.
 
 ### Kiriman otomatis setelah rekonsiliasi DP
 
@@ -70,6 +79,8 @@ Setelah persetujuan sah, sesi WA sales/admin pemilik Nota mengirim detail produk
 
 Setelah status berubah, Dashboard mengirim “Baik, kami masukkan ke Antrian cutting” lewat sesi pemilik. Jika sesi pemilik offline, WA Utama menitipkan pesan ke sales. Jika WA Utama juga offline, satu sesi aktif menitipkannya ke nomor WA Utama. Tanpa rute titipan, balasan mengantre untuk sesi pemilik. Undo status membatalkan balasan yang masih mengantre. Kegagalan balasan dicatat tanpa mengirim ulang paket produksi.
 
+Gateway mengirim SVG sebagai dokumen biner dengan nama `.svg` dan mempertahankan isi file asli. Antrean SVG yang masih tertunda memakai format ini saat dikirim ulang.
+
 ## Caption Handoff
 
 Caption/instruksi handoff harus ringkas, maksimal 72 karakter pada baris pertama.
@@ -82,17 +93,20 @@ Isi draft order asli ditempatkan utuh di bawah instruksi pendek sebagai caption 
 ## Tampilan Antrean Operasional
 
 - Tombol **Antrean WA** tersedia untuk admin dan sales. Admin melihat seluruh kiriman, sedangkan sales hanya melihat kiriman yang memakai sesi miliknya.
-- Setiap kartu wajib memperlihatkan tujuan, jenis konten, sesi pemilik, pesan, caption, nama lampiran, waktu antre, jumlah percobaan, dan alasan terakhir kiriman tertahan.
+- Setiap kartu wajib memperlihatkan tujuan, jenis konten, sesi pemilik, pesan, caption, nama lampiran, waktu antre, jumlah percobaan, dan alasan terakhir kiriman tertahan. Foto raster tampil langsung di kartu. Dokumen dan media lainnya dapat diunduh jika sumber masih tersedia.
 - Browser hanya menerima ringkasan operasional yang sudah dinormalisasi. Payload mentah, API key, URL media lokal, dan marker kebijakan internal tidak boleh dikirim ke browser.
+- Akses pratinjau dan unduhan memeriksa ID antrean dengan aturan akses admin dan pemilik sesi. Dashboard membaca file dari folder media yang diizinkan atau dari data media dalam antrean. Sumber eksternal dan file yang hilang menampilkan status lampiran tidak tersedia.
 - Pesan dengan jadwal dinamis, seperti notifikasi Siap Jemput, wajib memakai perakit yang sama dengan proses retry agar pratinjau menunjukkan isi terbaru yang akan dikirim.
 - Endpoint dan ID antrean tetap tersedia di bagian **Detail troubleshooting**, tetapi tidak boleh menjadi informasi utama yang menggantikan isi kiriman.
 - Menghapus antrean wajib meminta konfirmasi dan menjelaskan bahwa kiriman tidak akan diproses otomatis lagi.
-- Perubahan tampilan ini tidak mengubah urutan fallback, tujuan akhir, kepemilikan sesi, maupun aturan identitas pengirim.
 
 ## Implementasi dan Pengujian
 
+Untuk pengiriman langsung Surat Penawaran, Dashboard menampilkan status antrean ketika gateway menerima kiriman untuk diproses kemudian. Konfirmasi kirim memerlukan ID pesan dari gateway. Kegagalan gateway dikembalikan sebagai respons JSON agar Dashboard dapat membedakan masalah nomor, akses sesi, lampiran, atau hasil kirim yang belum terkonfirmasi.
+
 - Resolver penerima: `app/WhatsApp/DesignerRecipient.php`
 - Planner dan pemeriksa fallback: `app/WhatsApp/DesignerDeliveryFallback.php`
+- Paket foto QC dan pengenalan antrean lama: `app/WhatsApp/QcProductionDelivery.php`
 - Penyusun gambar tunggal dan kolase: `app/WhatsApp/DraftReferenceMedia.php`
 - Kandidat fallback grup desain: `app/WhatsApp/GroupDeliveryFallback.php`
 - Layanan grup desain bersama: `app/Design/DesignDraftDeliveryService.php`
@@ -119,7 +133,7 @@ Lakukan syntax check PHP sebelum handoff. Jangan melakukan tes kirim nyata tanpa
 
 Draft grup/Joko, preview pelanggan, instruksi dan SVG produksi, serta foto dan pemberitahuan Siap Jemput memakai catatan siklus per Nota. Titipan dan salinan Nota otomatis ikut paket jika dibuat oleh tahap itu. Story WA, TikTok, dan file sumber di luar paket chat ini.
 
-- Dashboard menyimpan tahap mundur dan permintaan penarikan sekaligus. Pesan yang belum dikirim dibatalkan. Gateway menarik pesan yang sudah keluar hanya lewat sesi asal dan ID asli. WhatsApp dapat menolak penarikan. Status gagal tetap tampil dan gateway tidak menggantinya dengan Hapus untuk saya.
+- Dashboard menyimpan tahap mundur dan permintaan penarikan sekaligus. Pesan yang belum dikirim dibatalkan. Gateway menarik pesan yang sudah keluar hanya lewat sesi asal dan ID asli. Arsip privat menyimpan isi pesan keluar yang sudah tercatat. Tampilan chat mempertahankan baris, pengirim, dan waktu dengan penanda `(dihapus)`. WhatsApp dapat menolak penarikan. Status gagal tetap tampil dan gateway tidak menggantinya dengan Hapus untuk saya.
 - Hapus untuk semua orang dari sesi pengirim memicu undo hanya untuk pesan utama atau bagian wajib pada tahap aktif. Kejadian berulang, Hapus untuk saya, titipan, dan revisi lama tidak boleh memundurkan tahap lain.
 - Gateway menahan pengulangan otomatis jika hasil pengiriman tidak pasti. Operator dapat membandingkan status per bagian di Riwayat Status dan Antrean WA. Diterima server WA berarti WhatsApp mengakui pesan, sedangkan Sampai ke perangkat membutuhkan ACK perangkat.
 - Paket lama tanpa ID terverifikasi dan salinan hasil teruskan manual memerlukan pemeriksaan akun pengirim. Kontak antar akun tetap mengikuti kontrak fallback di atas.
@@ -127,8 +141,8 @@ Draft grup/Joko, preview pelanggan, instruksi dan SVG produksi, serta foto dan p
 Pemasangan terkoordinasi (fitur mati secara bawaan):
 
 1. Jalankan `php tools/job-wa-stage-bridge.php install` untuk membuat tabel tambahan sebelum transaksi bisnis.
-2. Pasang [paket integrasi Undo WA](../integrations/whatsapp-gateway/README.md) pada gateway, set `WA_JOB_STAGE_BRIDGE=/home/barokah/job/tools/job-wa-stage-bridge.php` pada proses WA, lalu restart pada jadwal yang disetujui.
-3. Aktifkan `JOB_WA_STAGE_UNDO=true` pada konfigurasi privat Dashboard yang bisa dibaca proses PHP web, CLI, dan pengguna gateway. Periksa daftar sesi WA dan log `[job-stage-wa]`. Opsional, uji pada job dan grup khusus dengan izin eksplisit.
+2. Pasang [paket integrasi Undo WA](../integrations/whatsapp-gateway/README.md). Layanan `whatsapp-barokah.service` memakai `WhatsApp/dashboard/server.cjs` dan `WA_JOB_STAGE_BRIDGE=/srv/bcm-job/tools/job-wa-stage-bridge.php`. Gateway generasi lama dengan `app.js` di root memakai patch terpisah.
+3. Berikan konfigurasi privat koneksi database kepada PHP CLI bridge, lalu aktifkan `JOB_WA_STAGE_UNDO=true` pada CLI bridge dan PHP web. Jalankan pengecekan bridge tanpa mengirim pesan sebelum memakai fitur. Periksa daftar sesi WA dan log `[job-stage-wa]`. Tes dengan pesan sungguhan memerlukan izin eksplisit.
 4. Untuk rollback, nonaktifkan `JOB_WA_STAGE_UNDO`. Pertahankan tabel, laporan riwayat, dan permintaan penarikan. Antrean Dashboard tetap tersimpan, dan worker terjadwal berhenti sebelum mengirim paket yang membutuhkan bridge.
 
 Tes terisolasi: `php tests/wa-stage-undo.test.php` memakai tabel MySQL sementara. Di direktori gateway, `node --test test/job-stage-undo.test.js` memakai transport WA simulasi. Saat mengubah indeks atau panel Dashboard, jalankan tes kontrak audio TV dan lakukan verifikasi bel serta voice note pada perangkat TV setelah deployment sesuai aturan proyek.

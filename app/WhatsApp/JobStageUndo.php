@@ -20,6 +20,15 @@ final class JobStageUndo
 
     public function __construct(private PDO $pdo) {}
 
+    /** Caption: verifikasi akses tabel Undo WA sebelum gateway mulai memproses antrean. */
+    public function health(): array
+    {
+        $this->query('SELECT s.id FROM JobWaStages s
+            LEFT JOIN JobWaStageMessages m ON m.stage_id=s.id
+            LEFT JOIN JobWaStageReceipts r ON r.session_id=m.session_id AND r.wa_id=m.wa_id LIMIT 0');
+        return ['ok'=>true];
+    }
+
     /** Caption: migrasi dijalankan terpisah karena DDL MySQL dapat melakukan commit implisit. */
     public function install(bool $temporary = false): void
     {
@@ -137,6 +146,14 @@ final class JobStageUndo
             $stage = $this->stage($stageId);
             $this->lockJob((int)$stage['job_id']);
             $stage = $this->stage($stageId,true);
+            if ($part === 'qc_grup') {
+                // Caption: satu foto grup per tahap mempertahankan token setelah tujuan beralih ke nomor titipan.
+                $existing = $this->query(
+                    "SELECT token FROM JobWaStageMessages WHERE stage_id=? AND part='qc_grup' ORDER BY changed_at, token LIMIT 1 FOR UPDATE",
+                    [$stageId]
+                )->fetchColumn();
+                if ($existing !== false) return (string)$existing;
+            }
             $state = $stage['cancelled'] ? 'cancelled' : 'pending';
             $this->query('INSERT IGNORE INTO JobWaStageMessages (token,stage_id,part,peer,essential,state) VALUES (?,?,?,?,?,?)',
                 [bin2hex(random_bytes(16)),$stageId,$part,$peer,(int)$essential,$state]);
@@ -154,6 +171,34 @@ final class JobStageUndo
     public function canQueue(string $token): bool
     {
         return (bool)$this->query("SELECT 1 FROM JobWaStageMessages m JOIN JobWaStages s ON s.id=m.stage_id WHERE m.token=? AND s.cancelled=0 AND m.state IN ('pending','sent')",[$token])->fetchColumn();
+    }
+
+    /** Caption: chat instruksi ikut ditarik bersama foto QC saat status Nota dikembalikan. */
+    public function trackQcProductionInstruction(string $photoToken, array $payload): ?array
+    {
+        $photo = $this->message($photoToken);
+        if (!$photo || $photo['part'] !== 'qc_grup' || $photo['state'] !== 'sent'
+            || $photo['peer'] !== self::peer((string)($payload['number'] ?? ''))) return null;
+        return $this->track((int)$photo['stage_id'], 'qc_grup_instruksi', $payload, false);
+    }
+
+    /** Caption: foto QC boleh pindah tujuan titipan selama gateway belum mengklaim kiriman. */
+    public function selectQcRecipient(string $token, string $address): bool
+    {
+        $peer = self::peer($address);
+        return $this->atomic(function () use ($token, $peer): bool {
+            $message = $this->message($token);
+            if (!$message || $message['part'] !== 'qc_grup' || $peer === '') return false;
+            $stage = $this->stage((int)$message['stage_id']);
+            $this->lockJob((int)$stage['job_id']);
+            $stage = $this->stage((int)$stage['id'], true);
+            $message = $this->message($token, true);
+            if ($stage['cancelled']) return false;
+            if ($message['peer'] === $peer) return in_array($message['state'], ['pending', 'sent'], true);
+            if ($message['state'] !== 'pending') return false;
+            $this->query('UPDATE JobWaStageMessages SET peer=?,changed_at=NOW() WHERE token=?', [$peer, $token]);
+            return true;
+        });
     }
 
     public function pendingId(string $token): int
@@ -187,6 +232,7 @@ final class JobStageUndo
             $current = $this->lockJob((int)$stage['job_id']);
             $stage = $this->stage((int)$stage['id'],true);
             $message = $this->message($token,true);
+            if ($message['peer'] !== self::peer($address)) return ['state'=>'blocked'];
             $expected = $stage['entered_id'] || $stage['replace_revision'] ? $stage['stage'] : self::STAGES[$stage['stage']];
             $history = (int)($stage['entered_id'] ?? $stage['anchor_id']);
             $sameStage = $current === $expected && $this->boundary((int)$stage['job_id']) === $history;
@@ -329,12 +375,10 @@ final class JobStageUndo
     {
         if (!str_starts_with($waId,'true_') || strlen($waId)>190) return [];
         return $this->atomic(function () use ($session,$waId): array {
+            // Caption: catat event sebelum membaca ID. Jika pengiriman belum commit, proses sent akan membaca event ini.
+            $this->query('INSERT IGNORE INTO JobWaStageReceipts (session_id,wa_id) VALUES (?,?)',[$session,$waId]);
             $message = $this->query('SELECT * FROM JobWaStageMessages WHERE session_id=? AND wa_id=?',[$session,$waId])->fetch(PDO::FETCH_ASSOC);
-            if (!$message) {
-                $this->query('INSERT IGNORE INTO JobWaStageReceipts (session_id,wa_id) VALUES (?,?)',[$session,$waId]);
-                $message = $this->query('SELECT * FROM JobWaStageMessages WHERE session_id=? AND wa_id=? FOR UPDATE',[$session,$waId])->fetch(PDO::FETCH_ASSOC);
-                if (!$message) return [];
-            }
+            if (!$message) return [];
             $stage = $this->stage((int)$message['stage_id']);
             $this->lockJob((int)$stage['job_id']);
             return $this->applyReceipt($this->stage((int)$stage['id'],true),$this->message($message['token'],true));

@@ -11,6 +11,7 @@ require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/app/WhatsApp/PendingMessagePresenter.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: private, no-store');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Authorization, Content-Type');
 header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
@@ -77,6 +78,29 @@ function waPendingRequireOwned(PDO $pdo, int $id, bool $isAdmin, ?string $salesS
     return $row;
 }
 
+// Caption: browser mengambil lampiran lewat ID antrean dan pemeriksaan akses yang sama dengan kirim ulang.
+if ($method === 'GET' && $action === 'media') {
+    $id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$id) jsonErr('ID antrean tidak valid.', 400);
+    $row = waPendingRequireOwned($pdo, $id, $isAdmin, $salesSession);
+    $payload = json_decode($row['payload'], true) ?: [];
+    $waConfig = is_file(SETTINGS_FILE) ? (json_decode(file_get_contents(SETTINGS_FILE), true) ?: []) : [];
+    $publicHost = strtolower((string)parse_url($waConfig['base_url'] ?? 'https://job.barokahcncmadura.my.id', PHP_URL_HOST));
+    $content = waPendingMediaContent(waPendingMediaSource($payload), JOB_ROOT, ['127.0.0.1', 'localhost', $publicHost]);
+    if (!$content) jsonErr('Lampiran tidak tersedia di Dashboard.', 404);
+    $download = ($_GET['download'] ?? '') === '1';
+    if (!$download && !waPendingRasterPreview($content['mime'])) jsonErr('Lampiran ini tersedia sebagai unduhan.', 415);
+    $filename = rawurlencode(waPendingMediaName($payload) ?: 'lampiran');
+    $disposition = $download ? 'attachment' : 'inline';
+    header('Content-Type: ' . ($download ? 'application/octet-stream' : $content['mime']));
+    header("Content-Disposition: {$disposition}; filename*=UTF-8''{$filename}");
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . $content['size']);
+    if (isset($content['file'])) readfile($content['file']);
+    else echo $content['bytes'];
+    exit;
+}
+
 // ─── GET: list pending + WA health ─────────────────────────────────────────
 if ($method === 'GET') {
     // Pending messages
@@ -88,7 +112,9 @@ if ($method === 'GET') {
         $displayPayload = isset($payload['_ready_pickup_job_id'])
             ? readyPickupPrepareWaPayload($pdo, $payload)
             : $payload;
-        return waPendingPresentRow($row, $displayPayload);
+        $item = waPendingPresentRow($row, $displayPayload);
+        $item['qc_production'] = waQcProductionOrder($row['endpoint'], (string)$row['context'], $payload) !== null;
+        return $item;
     }, $rows);
 
     // WA health check
@@ -145,12 +171,16 @@ if ($method === 'POST') {
     }
     if ($action === 'retry-all') {
         $rows = waPendingRowsForActor($pdo, $isAdmin, $salesSession);
-        $ok = 0; $fail = 0;
+        $ok = 0; $fail = 0; $forwarded = 0; $skipped = 0; $buffered = 0;
         foreach ($rows as $row) {
             $r = retryPendingWa($pdo, $row['id']);
-            if ($r['ok']) $ok++; else $fail++;
+            if (!$r['ok']) $fail++;
+            elseif (!empty($r['buffered'])) $buffered++;
+            elseif (!empty($r['manual_forward'])) $forwarded++;
+            elseif (!empty($r['skipped'])) $skipped++;
+            else $ok++;
         }
-        echo json_encode(['ok' => true, 'sent' => $ok, 'failed' => $fail]);
+        echo json_encode(['ok' => true, 'sent' => $ok, 'forwarded' => $forwarded, 'skipped' => $skipped, 'failed' => $fail, 'buffered' => $buffered]);
         exit;
     }
     jsonErr('action tidak valid');

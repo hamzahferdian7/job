@@ -49,13 +49,13 @@ final class BcmGoogleDriveClient
     }
 
     /** Caption: upload artefak memakai sesi resumable dan diverifikasi lagi melalui size serta MD5 cloud. */
-    public function uploadFile(string $localFile, array $directoryParts): array
+    public function uploadFile(string $localFile, array $directoryParts, ?string $remoteName = null): array
     {
         if (!is_file($localFile) || !is_readable($localFile)) {
             throw new RuntimeException('File lokal tidak ditemukan atau tidak dapat dibaca.');
         }
         $parentId = $this->ensureFolderPath($directoryParts);
-        return $this->uploadFileToParent($localFile, $parentId);
+        return $this->uploadFileToParent($localFile, $parentId, $remoteName);
     }
 
     /** Caption: directory copy hanya menambah/memperbarui file; tidak ada operasi delete ke cloud. */
@@ -160,9 +160,9 @@ final class BcmGoogleDriveClient
     }
 
     /** Caption: file dengan nama sama diperbarui agar sync ulang tidak membuat duplikat tanpa batas. */
-    private function uploadFileToParent(string $localFile, string $parentId): array
+    private function uploadFileToParent(string $localFile, string $parentId, ?string $remoteName = null): array
     {
-        $name = basename($localFile);
+        $name = $remoteName ?? basename($localFile);
         $localSize = (int)filesize($localFile);
         $localMd5 = (string)hash_file('md5', $localFile);
         $existing = $this->findChild($name, $parentId, null);

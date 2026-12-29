@@ -14,12 +14,13 @@ function verifyUndo(mixed $actual, mixed $expected, string $reason): void
 $pdo = getDB(false);
 $store = new JobStageUndo($pdo);
 // Caption: tabel sementara menutupi tabel produksi hanya di koneksi tes; seluruh Nota dan ID WA berikut sintetis.
-$pdo->exec('CREATE TEMPORARY TABLE JobDetails (id INT PRIMARY KEY, status VARCHAR(32), updatedAt DATETIME NULL, approved_submission_id INT NULL, foto_approved VARCHAR(500) NULL)');
+$pdo->exec('CREATE TEMPORARY TABLE JobDetails (id INT PRIMARY KEY, order_number VARCHAR(40), status VARCHAR(32), updatedAt DATETIME NULL, approved_submission_id INT NULL, foto_approved VARCHAR(500) NULL)');
 $pdo->exec('CREATE TEMPORARY TABLE JobOrderHistories (id INT AUTO_INCREMENT PRIMARY KEY, job_order_id INT, from_status VARCHAR(32), to_status VARCHAR(32), changed_by VARCHAR(255), note VARCHAR(255), createdAt DATETIME)');
 $pdo->exec('CREATE TEMPORARY TABLE DraftSizeAccessLinks (job_id INT PRIMARY KEY, access_code VARCHAR(40), invalidated_at DATETIME NULL, invalidated_reason VARCHAR(50))');
 $pdo->exec('CREATE TEMPORARY TABLE DesignSubmissions (id INT PRIMARY KEY,job_order_id INT,customer_delivery_state VARCHAR(24), customer_delivered_at DATETIME, customer_delivery_session VARCHAR(64))');
 $pdo->exec('CREATE TEMPORARY TABLE WaPendingMessages (id INT PRIMARY KEY, status VARCHAR(24), last_error VARCHAR(250))');
 $store->install(true);
+verifyUndo($store->health(), ['ok'=>true], 'Health bridge memeriksa tabel tanpa mengambil pekerjaan');
 
 function fixture(PDO $pdo, int $id, string $status = 'DP_MASUK'): void
 {
@@ -69,6 +70,7 @@ verifyUndo($work[$jokoWaId],'sales1','Tarik Joko dengan pengirim yang benar');
 $store->retractResult($groupToken,'revoked','');
 $store->retractResult($jokoToken,'failed','Batas waktu');
 verifyUndo(partState($pdo,$groupToken),'revoked','Konfirmasi revoke tersimpan');
+verifyUndo(count(array_filter($store->publicRows(1), static fn(array $row): bool => $row['state'] === 'revoked')),1,'Riwayat Nota tetap memuat pesan yang ditarik');
 verifyUndo(partState($pdo,$jokoToken),'failed','Penolakan WA terlihat');
 verifyUndo($pdo->query('SELECT access_code FROM DraftSizeAccessLinks WHERE job_id=1')->fetchColumn(),null,'Link draft lama dicabut');
 
@@ -161,6 +163,28 @@ verifyUndo($store->claim($notaDelayed,'sales1',$joko)['state'],'blocked','Worker
 $newPhoto = 'true_999-321@g.us_QC2';
 packagePart($store,$newQc,'qc_grup',$group,'main',$newPhoto);
 verifyUndo($store->receipt('main',$newPhoto)['status'],'QC','Penarikan QC dari HP juga mundur satu tahap');
+
+// Caption: token foto grup melacak penerima titipan yang sebenarnya dan menahan perubahan setelah klaim gateway.
+fixture($pdo,11,'QC');
+$handoffQc = $store->open(11,'SIAP_JEMPUT');
+$store->enter($handoffQc,'Admin','QC untuk titipan');
+$handoff = $store->track($handoffQc,'qc_grup',['number'=>$group])['_job_wa_token'];
+verifyUndo($store->selectQcRecipient($handoff,$joko),true,'Foto belum diklaim dapat memilih nomor titipan');
+verifyUndo($store->track($handoffQc,'qc_grup',['number'=>$group])['_job_wa_token'],$handoff,'Paket yang dibuat ulang memakai token yang sama setelah perubahan tujuan');
+verifyUndo($store->claim($handoff,'sales1',$group)['state'],'blocked','Rute langsung lama tidak dapat memakai token baru');
+verifyUndo($store->claim($handoff,'main',$joko)['state'],'claimed','Gateway menerima tujuan titipan dan token asli');
+verifyUndo($store->selectQcRecipient($handoff,$group),false,'Foto yang sedang dikirim tidak dapat mengubah tujuan');
+$instruction = ['number'=>$joko,'message'=>'Teruskan ke grup produksi'];
+verifyUndo($store->trackQcProductionInstruction($handoff,$instruction),null,'Chat instruksi menunggu foto dikonfirmasi');
+$handoffId = 'true_620001@c.us_QC_HANDOFF';
+$store->sent($handoff,'main',$handoffId,1);
+$instructionToken = $store->trackQcProductionInstruction($handoff,$instruction)['_job_wa_token'];
+verifyUndo($store->trackQcProductionInstruction($handoff,$instruction)['_job_wa_token'],$instructionToken,'Retry instruksi tetap memakai token yang sama');
+$store->claim($instructionToken,'main',$joko);
+$store->sent($instructionToken,'main','true_620001@c.us_QC_INSTRUCTION',1);
+verifyUndo($store->demote(11,'SIAP_JEMPUT','QC','Admin')['status'],'QC','Paket titipan ikut saat status dikembalikan');
+verifyUndo(partState($pdo,$handoff),'retract','Foto ditarik dari chat titipan dengan ID asli');
+verifyUndo(partState($pdo,$instructionToken),'retract','Pesan instruksi terpisah ikut ditarik');
 
 fixture($pdo,9,'PROSES_DESAIN');
 $preview = $store->open(9,'REVIEW_DESAIN',91);

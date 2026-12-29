@@ -1,6 +1,7 @@
 <?php
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/WhatsApp/SqDeliveryResult.php';
 /**
  * POST /send-sq.php  (multipart/form-data)
  * Auth: Bearer JWT
@@ -59,20 +60,6 @@ function curlPost($url, $data) {
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     return ['body' => $resp, 'code' => $code];
-}
-
-function waErrorMessage($body): string {
-    $text = (string)($body ?? '');
-    $json = json_decode($text, true);
-    if (is_array($json)) {
-        $msg = $json['error'] ?? $json['message'] ?? '';
-        if ($msg) return (string)$msg;
-    }
-    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($text)));
-    if (stripos($clean, 'cloudflare') !== false || stripos($clean, 'bad gateway') !== false) {
-        return 'Server file gambar sedang tidak bisa diakses (502 Bad Gateway). Coba ulang beberapa detik lagi.';
-    }
-    return $clean ?: 'WA bot tidak mengembalikan pesan error';
 }
 
 function dashboardUserHasPermission(PDO $pdo, string $name, string $permission): bool {
@@ -284,7 +271,8 @@ $r = curlPost($WA_BOT_URL . '/send-media', [
 ]);
 
 $sendBody = json_decode((string)$r['body'], true);
-if ($r['code'] === 202 || (is_array($sendBody) && ($sendBody['status'] ?? '') === 'queued')) {
+$delivery = waSqDeliveryResult((int)$r['code'], is_array($sendBody) ? $sendBody : [], $usedSession);
+if ($delivery['state'] === 'queued') {
     jsonOk([
         'message' => 'WA sedang tertunda. Surat penawaran disimpan di antrean WA dan akan dikirim otomatis.',
         'usedSession' => $usedSession,
@@ -296,11 +284,9 @@ if ($r['code'] === 202 || (is_array($sendBody) && ($sendBody['status'] ?? '') ==
     ]);
 }
 
-if ($r['code'] !== 200) {
+if ($delivery['state'] === 'failed') {
     @unlink($fpath); // bersihkan file jika gagal kirim
-    $errMsg = waErrorMessage($r['body']);
-    $errCode = (stripos($errMsg, 'Nomor WhatsApp tidak ditemukan/aktif') !== false) ? 422 : 502;
-    jsonErr('Gagal kirim WA: ' . substr($errMsg, 0, 200), $errCode);
+    jsonErr($delivery['message'], $delivery['status']);
 }
 
 jsonOk(['message' => 'Surat penawaran berhasil dikirim ke pelanggan.', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'phone' => $phone]);

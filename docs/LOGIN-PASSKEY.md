@@ -4,6 +4,12 @@ Masuk dengan password, lalu buka **Pengaturan → Profil Saya → Passkey**. Ber
 
 Jika HP menampilkan **Tidak ada kunci sandi tersedia**, buka Dashboard lewat alamat HTTPS resmi pada HP itu dan masuk dengan password untuk mendaftarkan passkey. Setelah pendaftaran, pastikan nama passkey terlihat di **Profil Saya** sebelum keluar.
 
+## Login di TV Produksi
+
+Sebagian browser TV mengirim token login tanpa cookie. Nginx memeriksa token tersebut lewat pemeriksaan sesi Dashboard untuk API, koneksi SSE, dan unduhan rekaman. Pemeriksaan tetap memakai aturan WiFi akun. Aset tracking tersedia sebagai skrip statis, sedangkan akses data tetap memakai pemeriksaan masing-masing endpoint.
+
+Pada server BCM, pasang `config/nginx-job-token-map.conf` pada konteks HTTP dan `config/nginx-job-token-auth.conf` pada virtual host Job. Virtual host memakai `$bcm_job_access_decision` untuk menentukan akses, meneruskan nilainya ke `$bcm_job_verify_token`, dan meneruskan `$bcm_job_auth_header` ke `$bcm_job_gate_authorization` sebelum `auth_request /__bcm_job_verify_token`. URL verifikasi hanya dapat dipakai sebagai subpermintaan internal. Uji token sah, token palsu, dan permintaan tanpa token sebelum menyelesaikan deployment.
+
 Pilih **Masuk** untuk membuka formulir password saat memakai perangkat baru atau jika verifikasi passkey gagal. Jika HP hilang, masuk dengan password di perangkat lain dan pilih **Cabut** di samping passkey terkait. Cabut mencegah login berikutnya dengan passkey tersebut. Bila masih ada kekhawatiran sesi lama sudah terbuka di HP yang hilang, hubungi admin. Ganti atau reset password membatalkan seluruh passkey lama akun. Daftarkan kembali passkey yang dibutuhkan setelah reset.
 
 ## Pemasangan

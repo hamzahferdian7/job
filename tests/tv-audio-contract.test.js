@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { createUnlockCoordinator } = require('../assets/js/tv-audio.js');
 
 /** Caption fixture: promise resume sengaja ditahan untuk membuktikan media dimulai pada gesture yang sama. */
@@ -79,11 +80,38 @@ function testDashboardContract() {
   assert.match(agents, /Kontrak audio TV wajib selalu hidup setelah pembaruan/, 'Aturan keras audio TV belum tersimpan di AGENTS.md.');
 }
 
+/** Caption fixture: WebView tanpa cookie masih bisa memuat rekaman privat dengan sesi Produksi. */
+async function testVoiceWithoutCookie() {
+  const dashboard = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const source = dashboard.slice(dashboard.indexOf('function playVoiceAudio(url) {'),
+    dashboard.indexOf('function normalizeVoiceAudioUrl(url) {'));
+  const calls = [];
+  const audio = { dataset: {}, pause() {}, async play() { calls.push(this.src); } };
+  const context = {
+    TOKEN: 'sesi-simulasi', _audioCtx: { state: 'running' },
+    normalizeVoiceAudioUrl: url => url,
+    getSharedVoiceAudio: () => audio,
+    URL: { createObjectURL: () => 'blob:suara-simulasi', revokeObjectURL() {} },
+    fetch: async (url, options) => {
+      assert.equal(url, '/voice-messages/simulasi.mp3');
+      assert.equal(options.headers.Authorization, 'Bearer sesi-simulasi');
+      return { ok: true, blob: async () => ({ type: 'audio/mpeg' }) };
+    },
+    markAudioReady: ready => calls.push(ready),
+    requestAudioUnlock: () => assert.fail('Rekaman simulasi harus dapat diputar.'),
+  };
+  vm.runInNewContext(source, context);
+  assert.equal(context.playVoiceAudio('/voice-messages/simulasi.mp3'), audio);
+  assert.equal(await audio._bcmPlayPromise, true);
+  assert.deepEqual(calls, ['blob:suara-simulasi', true]);
+}
+
 /** Caption runner: semua pagar audio dijalankan sebagai bagian npm test tanpa akses speaker nyata. */
 (async () => {
   await testParallelUnlock();
   await testPartialFailureIsNotReady();
   testDashboardContract();
+  await testVoiceWithoutCookie();
   console.log('tv-audio-contract: dua kanal, refresh versi, dan aturan agent terlindungi');
 })().catch(error => {
   console.error(error);

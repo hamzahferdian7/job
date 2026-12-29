@@ -51,7 +51,7 @@ class FakeElement {
 
 const ids = [
   'pageNotice', 'countUnmatched', 'countAmbiguous', 'countWaitingProof', 'countMatched',
-  'matchWindow', 'snapshotMeta', 'transactionsState', 'transactionsTableWrap',
+  'matchWindow', 'refreshNotice', 'adminActions', 'adminToggle', 'transactionsState', 'transactionsTableWrap',
   'transactionsBody', 'proofState', 'proofTableWrap', 'proofBody', 'ledgerState',
   'ledgerTableWrap', 'ledgerBody', 'refreshButton', 'reconcileButton', 'themeButton',
   'statusFilter', 'salesFilter', 'proofSection', 'proofHeading', 'listenersState', 'listenerList',
@@ -103,7 +103,7 @@ const dashboardPayload = {
       secondary: { session_id: 'sales1', role: 'Sales 1', phone_hint: '12285', activity_note: '' },
     },
     bank_name: 'BRI', bank_account_last4: '1531', bank_holder: 'M Hamzah Ferdian N',
-    enabled: true, configured: true, phone_last3: null, last_seen_at: '2026-10-18 08:40:00',
+    enabled: true, configured: true, phone_last3: null, last_seen_at: '2026-10-18 08:40:00', last_transaction_at: '2025-09-17 17:10:00',
   }, {
     id: 2, device_label: 'HP BRImo Marnoto', sales_name: 'Marnoto', sales_label: 'Marnoto',
     owner_name: 'Marnoto', bank_name: 'BRI', bank_account_last4: '1504', bank_holder: 'Marnoto',
@@ -292,6 +292,11 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.match(elements.get('listenerList').innerHTML, /Nomor utama[\s\S]+WA Utama · WA •••877/);
   assert.match(elements.get('listenerList').innerHTML, /Nomor kedua[\s\S]+Sales 1 · WA •••12285/);
   assert.doesNotMatch(elements.get('listenerList').innerHTML, /Sales 1 · WA •••877/);
+  // Kontak HP tidak boleh menggantikan waktu mutasi, termasuk saat rekening masih kosong.
+  assert.match(elements.get('listenerList').innerHTML, /<dt>Transaksi terakhir<\/dt><dd>[^<]*2025/);
+  assert.match(elements.get('listenerList').innerHTML, /<dt>Kontak terakhir<\/dt><dd>[^<]*2026[^<]*08[.:]35/);
+  assert.doesNotMatch(elements.get('listenerList').innerHTML, /<dd>Belum ada<\/dd>/);
+  assert.doesNotMatch(elements.get('listenerList').innerHTML, /webhook/i);
   assert.match(elements.get('listenerList').innerHTML, /Ganti & unduh setelan/);
   assert.match(elements.get('transactionsBody').innerHTML, /Pilih job/);
   assert.match(elements.get('transactionsBody').innerHTML, /Masuk Trash/);
@@ -328,7 +333,7 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.equal(elements.get('transactionsMoreButton').textContent, 'Lihat lainnya');
   assert.match(elements.get('salesFilter').innerHTML, /Ferdian/);
   assert.match(elements.get('salesFilter').innerHTML, /Marnoto/);
-  assert.equal(elements.get('reconcileButton').hidden, false, 'Admin harus melihat rekonsiliasi ulang.');
+  assert.equal(elements.get('adminActions').hidden, false, 'Admin harus melihat rekonsiliasi ulang.');
 
   elements.get('transactionsMoreButton').click();
   assert.equal(renderedRowCount(elements.get('transactionsBody')), 8, 'Lihat lainnya harus membuka sisa arus bank.');
@@ -346,15 +351,17 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   salesFilter.value = 'ALL';
   salesFilter.dispatch('change');
 
+  const menu = new FakeElement('listenerMenu');
+  menu.querySelector = () => new FakeElement('summary');
   elements.get('listenerList').dispatch('click', {
-    target: { closest: () => ({ dataset: { listenerAction: 'download', listenerId: '1', listenerConfigured: 'true', listenerName: 'Ferdian' }, disabled: false }) },
+    target: { closest: () => ({ closest: () => menu, dataset: { listenerAction: 'download', listenerId: '1', listenerConfigured: 'true', listenerName: 'Ferdian' }, disabled: false }) },
   });
   await settle();
   assert.ok(fetchCalls.some(call => String(call.options.body || '').includes('download_listener_macro')), 'Unduhan harus meminta file khusus listener ke API.');
   assert.equal(createdDownloads[0]?.download, 'MacroDroid_BRImo_Ferdian_1531.mdr', 'Browser harus memakai nama file dari server.');
 
   elements.get('listenerList').dispatch('click', {
-    target: { closest: () => ({ dataset: { listenerAction: 'rotate', listenerId: '1' } }) },
+    target: { closest: () => ({ closest: () => menu, dataset: { listenerAction: 'rotate', listenerId: '1' } }) },
   });
   await settle();
   assert.equal(elements.get('tokenDialog').open, true, 'Ganti token harus membuka dialog token sekali tampil.');
@@ -364,7 +371,7 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   elements.get('tokenDialog').close();
 
   elements.get('listenerList').dispatch('click', {
-    target: { closest: () => ({ dataset: { listenerAction: 'toggle', listenerId: '1', enabled: 'false' } }) },
+    target: { closest: () => ({ closest: () => menu, dataset: { listenerAction: 'toggle', listenerId: '1', enabled: 'false' } }) },
   });
   await settle();
   assert.ok(fetchCalls.some(call => String(call.options.body || '').includes('set_listener_enabled')), 'Kontrol status listener harus terhubung ke API.');
@@ -444,11 +451,17 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.equal(storage.get('job_theme'), 'light', 'Tema Auto harus berpindah ke Terang.');
   assert.equal(documentElement.classList.contains('light'), true);
 
+  // Ikon harus mengikuti tema aktif dan tetap menjelaskan aksi selanjutnya.
+  assert.equal(elements.get('themeButton').dataset.theme, 'light');
+  assert.match(elements.get('themeButton').getAttribute('aria-label'), /Tema Terang.*Tema Gelap/);
+
   const fetchCountBeforeRefresh = fetchCalls.filter(call => !call.options.method).length;
   elements.get('refreshButton').click();
   await settle();
   assert.equal(fetchCalls.filter(call => !call.options.method).length, fetchCountBeforeRefresh + 1, 'Muat ulang harus meminta snapshot baru.');
 
+  assert.equal(elements.get('pageNotice').textContent, '');
+  assert.equal(elements.get('refreshNotice').textContent, '');
   const filter = elements.get('statusFilter');
   filter.value = 'AMBIGUOUS';
   filter.dispatch('change');
@@ -464,11 +477,25 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.equal(elements.get('proofSection').scrolled, true);
   assert.equal(elements.get('proofHeading').focused, true);
 
+  elements.get('adminActions').open = true;
   elements.get('reconcileButton').click();
+  assert.equal(elements.get('adminActions').open, false);
+  assert.equal(elements.get('adminToggle').focused, true);
   await settle();
-  assert.ok(fetchCalls.some(call => call.options.method === 'POST'), 'Rekonsiliasi admin harus mengirim POST.');
-  assert.match(elements.get('pageNotice').textContent, /berhasil diperbarui|pasangan baru ditemukan/);
+  assert.ok(fetchCalls.some(call => call.options.method === 'POST' && JSON.parse(call.options.body).action === 'reconcile'), 'Rekonsiliasi admin harus mengirim POST.');
+  assert.match(elements.get('pageNotice').textContent, /pasangan baru ditemukan/);
   assert.equal(intervals[0].delay, 30000, 'Refresh otomatis harus memakai interval 30 detik.');
+  // Pemulihan jaringan harus menghapus peringatan tanpa menghapus hasil rekonsiliasi.
+  const originalFetch = context.fetch;
+  context.fetch = async () => { throw new Error('Koneksi terputus'); };
+  intervals[0].handler();
+  await settle();
+  assert.match(elements.get('refreshNotice').textContent, /Pembaruan otomatis gagal/);
+  context.fetch = originalFetch;
+  intervals[0].handler();
+  await settle();
+  assert.equal(elements.get('refreshNotice').textContent, '');
+  assert.match(elements.get('pageNotice').textContent, /pasangan baru ditemukan/);
   assert.match(eventSources[0].url, /^\/sse\/stream\?token=/);
   eventSources[0].emit('payment_reconciliation_changed');
   assert.equal(timeouts[0].delay, 250, 'Event realtime harus digabung dalam debounce singkat.');
@@ -485,9 +512,9 @@ const renderedRowCount = element => (element.innerHTML.match(/<tr\b/g) || []).le
   assert.equal(fetchCalls.length, hiddenFetchCount + 1, 'Tab yang kembali aktif harus langsung memuat data.');
 
   const html = fs.readFileSync(path.join(__dirname, '..', 'payment-reconciliation/index.html'), 'utf8');
-  assert.match(html, /class="back-link" href="\/"/);
-  assert.match(html, /<select id="statusFilter">/);
-  assert.match(html, /<select id="salesFilter">/);
+  assert.match(html, /class="icon-control" href="\/" aria-label="Kembali ke Dashboard BCM"/);
+  assert.match(html, /<select id="statusFilter" aria-label="Status arus bank">/);
+  assert.match(html, /<select id="salesFilter" aria-label="Rekening">/);
   assert.match(html, /<option value="DELETED">Trash<\/option>/);
   assert.match(html, /id="transactionsMoreButton"/);
   assert.match(html, /id="proofMoreButton"/);

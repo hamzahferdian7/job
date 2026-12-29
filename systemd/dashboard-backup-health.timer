@@ -1,9 +1,9 @@
 [Unit]
-Description=Check Dashboard BCM backup health every six hours
+Description=Check Dashboard BCM backup health every five minutes
 
 [Timer]
-OnBootSec=15min
-OnUnitActiveSec=6h
+OnBootSec=2min
+OnUnitActiveSec=5min
 Persistent=true
 
 [Install]

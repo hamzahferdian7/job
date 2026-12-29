@@ -26,6 +26,17 @@ Dokumen ini berlaku untuk manusia maupun AI/vibe coding.
 
 Jika aturan ini bertentangan dengan permintaan perubahan biasa, keselamatan data keuangan menang dan perubahan harus dihentikan untuk dikonfirmasi.
 
+## Deployment Dashboard Job
+
+- Kode kerja berada di `/home/barokah/job-new`. Situs `https://job.barokahcncmadura.my.id` memakai `/srv/bcm-job`. Untuk perbaikan aplikasi yang diminta langsung berlaku, lanjutkan sampai deployment dan verifikasi produksi, kecuali pemilik membatasi pekerjaan pada lokal atau pratinjau.
+- Jalankan pengujian sesuai perubahan. Bandingkan berkas tujuan dengan versi dasar dan lindungi perubahan lain di produksi. Cadangkan berkas yang akan diganti di luar direktori web. Pasang hanya berkas terkait, pertahankan kepemilikan dan izin yang sesuai, lalu perbarui referensi HTML setelah aset berversi tersedia. Jangan menyalin seluruh repositori.
+- Gunakan autentikasi sudo interaktif bila diperlukan. Jangan menyimpan kata sandi di aturan, memori, skrip, log, atau Git.
+- Cocokkan checksum berkas terpasang dengan hasil pengujian. Periksa layanan dan timer terkait, lalu verifikasi aset dari domain publik serta perilaku halaman sejauh akses mengizinkan. Hormati autentikasi. Laporkan batas verifikasi dan bedakan hasil lokal, terpasang, dan terverifikasi di situs. Jika deployment terhambat, jelaskan penyebabnya sebelum menyatakan pekerjaan selesai.
+
+## Preferensi pemilik untuk Nota Premium
+
+Jika pemilik meminta **Nota Premium**, gunakan template **Nota Premium** bawaan aplikasi **Job** (`nota_premium` di `index.html`). Berikan hasilnya dalam bentuk PDF atau gambar. Jika diminta mengirim lewat WhatsApp, kirim dokumennya sebagai lampiran.
+
 <!-- antislop:start -->
 ## antislop
 

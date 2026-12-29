@@ -15,6 +15,7 @@
     reloadQueued: false,
     loadPromise: null,
     realtimeTimer: null,
+    listenerMarkup: null,
     eventSource: null,
     seenTransactions: new Set(),
     seenProofs: new Set(),
@@ -263,7 +264,6 @@
     document.getElementById('countWaitingProof').textContent = Number(data.proof_summary?.waiting_bank || 0).toLocaleString('id-ID');
     document.getElementById('countMatched').textContent = Number(data.summary?.matched || 0).toLocaleString('id-ID');
     document.getElementById('matchWindow').textContent = Number(data.match_window_minutes || 30).toLocaleString('id-ID');
-    document.getElementById('snapshotMeta').textContent = `Snapshot ${formatDate(data.generated_at)}. Data diperbarui otomatis saat halaman aktif.`;
     document.querySelectorAll('[data-status]').forEach(button => {
       button.classList.toggle('is-active', button.dataset.status === state.status);
     });
@@ -294,7 +294,7 @@
     }
     const isAdmin = permissions.includes('job_admin');
     const list = document.getElementById('listenerList');
-    list.innerHTML = rows.map(row => {
+    const markup = rows.map(row => {
       const bankAccount = row.bank_account_last4 ? `•••• ${escapeHtml(row.bank_account_last4)}` : 'Nomor rekening belum diisi';
       const stateLabel = row.enabled
         ? (row.last_seen_at ? 'Aktif' : 'Menunggu uji')
@@ -302,15 +302,26 @@
       const stateClass = row.enabled
         ? (row.last_seen_at ? 'is-enabled' : 'is-pending')
         : (row.configured ? 'is-disabled' : 'is-unconfigured');
-      const lastSeen = row.last_seen_at ? `Terakhir menerima webhook ${formatDate(row.last_seen_at)}` : 'Belum pernah menerima webhook';
-      const rotateLabel = row.configured ? 'Ganti token HP' : 'Buat token HP';
+      // Kontak HP tetap terlihat sebelum ada mutasi, dengan label sesuai sumber waktunya.
+      const activityAt = row.last_transaction_at || row.last_seen_at;
+      const activityLabel = row.last_transaction_at ? 'Transaksi terakhir' : 'Kontak terakhir';
+      const rotateLabel = row.configured ? 'Ganti token' : 'Buat token';
       const listenerOwnerClass = ownerClass(row.sales_name);
-      const controls = isAdmin ? `<div class="listener-actions">
-        <p class="listener-install-note">File siap impor sudah berisi URL, payload, dan token rekening ini.</p>
-        <button class="button button-download" type="button" data-listener-action="download" data-listener-id="${Number(row.id)}" data-listener-configured="${row.configured ? 'true' : 'false'}" data-listener-name="${escapeHtml(row.sales_name)}">${row.configured ? 'Ganti & unduh setelan' : 'Unduh setelan MacroDroid'}</button>
-        <button class="button button-secondary" type="button" data-listener-action="rotate" data-listener-id="${Number(row.id)}">${rotateLabel} manual</button>
-        ${row.configured ? `<button class="button button-secondary" type="button" data-listener-action="toggle" data-listener-id="${Number(row.id)}" data-enabled="${row.enabled ? 'false' : 'true'}">${row.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
-      </div>` : '';
+      // Setiap menu membawa identitas rekeningnya sendiri, termasuk saat nama pemilik sama.
+      const menuLabel = escapeHtml(`Setelan BRImo ${row.owner_name || row.sales_name} ${row.bank_account_last4 || ''}`.trim());
+      const controls = isAdmin ? `<details class="listener-menu" name="listener-settings">
+        <summary class="icon-control" aria-label="${menuLabel}" title="${menuLabel}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>
+          </svg>
+        </summary>
+        <div class="listener-actions">
+          <p class="listener-install-note">${row.configured ? 'Mengganti setelan atau token akan menonaktifkan token lama.' : 'Impor setelan di HP BRImo pemilik rekening ini.'}</p>
+          <button class="button button-download" type="button" data-listener-action="download" data-listener-id="${Number(row.id)}" data-listener-configured="${row.configured ? 'true' : 'false'}" data-listener-name="${escapeHtml(row.sales_name)}">${row.configured ? 'Ganti & unduh setelan' : 'Unduh setelan MacroDroid'}</button>
+          <button class="button button-secondary" type="button" data-listener-action="rotate" data-listener-id="${Number(row.id)}">${rotateLabel} manual</button>
+          ${row.configured ? `<button class="button ${row.enabled ? 'button-danger-solid' : 'button-secondary'}" type="button" data-listener-action="toggle" data-listener-id="${Number(row.id)}" data-enabled="${row.enabled ? 'false' : 'true'}">${row.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
+        </div>
+      </details>` : '';
       return `<article class="listener-card ${listenerOwnerClass}">
         <div class="listener-card-heading">
           <div class="listener-card-identity">
@@ -318,16 +329,21 @@
             <div><p class="listener-device">${escapeHtml(row.device_label)}</p><h3>${escapeHtml(row.owner_name || row.sales_name)}</h3></div>
           </div>
           <span class="listener-state ${stateClass}">${stateLabel}</span>
+          ${controls}
         </div>
         <dl class="listener-facts">
           <div><dt>Rekening</dt><dd>${escapeHtml(row.bank_name || 'Bank belum diisi')} ${bankAccount}</dd></div>
           <div><dt>Atas nama</dt><dd>${escapeHtml(row.bank_holder || 'Belum diisi')}</dd></div>
           ${listenerIdentityFacts(row)}
-          <div><dt>Status webhook</dt><dd>${escapeHtml(lastSeen)}</dd></div>
+          ${activityAt ? `<div><dt>${activityLabel}</dt><dd>${escapeHtml(formatDate(activityAt))}</dd></div>` : ''}
         </dl>
-        ${controls}
       </article>`;
     }).join('');
+    // Polling tanpa perubahan rekening tidak boleh menutup menu atau memindahkan fokus.
+    if (state.listenerMarkup !== markup) {
+      list.innerHTML = markup;
+      state.listenerMarkup = markup;
+    }
     setSectionState('listeners', '', 'ready');
   }
 
@@ -696,10 +712,12 @@
       if (state.loadingStatus !== state.status) state.reloadQueued = true;
       return state.loadPromise;
     }
+    // Pisahkan gangguan koneksi dari hasil tindakan admin yang masih perlu dibaca.
+    const refreshNotice = document.getElementById('refreshNotice');
     const requestedStatus = state.status;
     state.loadingStatus = requestedStatus;
     if (!quiet) {
-      setNotice('Memuat snapshot terbaru.');
+      setNotice('Memuat data…');
       setSectionState('transactions', 'Memuat mutasi BRImo…');
       setSectionState('proof', 'Memuat bukti WhatsApp…');
       setSectionState('ledger', 'Memuat ledger pembayaran…');
@@ -709,7 +727,9 @@
     state.loadPromise = apiFetch(`?status=${encodeURIComponent(requestedStatus)}&limit=200`)
       .then(response => {
         if (requestedStatus !== state.status) return;
-        const data = response.data || {};
+        // Respons rusak tidak boleh mengosongkan daftar terakhir seolah pemuatan berhasil.
+        if (!Array.isArray(response?.data?.transactions)) throw new Error('Data mutasi tidak lengkap.');
+        const data = response.data;
         state.snapshot = {
           transactions: Array.isArray(data.transactions) ? data.transactions : [],
           proofs: Array.isArray(data.proofs) ? data.proofs : [],
@@ -721,11 +741,16 @@
         renderSalesFilter(data);
         renderCurrentTables();
         // Caption: refresh latar mempertahankan konfirmasi tindakan, termasuk nomor deposit yang baru dicatat.
-        if (!quiet) setNotice('Data rekonsiliasi berhasil diperbarui.');
+        refreshNotice.textContent = '';
+        if (!quiet) setNotice('');
       })
       .catch(error => {
-        setNotice(error.message, true);
+        if (requestedStatus !== state.status) return;
+        refreshNotice.textContent = quiet
+          ? 'Pembaruan otomatis gagal. Data mungkin belum terkini. Coba muat ulang.'
+          : `Gagal memuat data. ${error.message}`;
         if (!quiet) {
+          setNotice('');
           setSectionState('transactions', `Mutasi BRImo gagal dimuat: ${error.message}`, 'error');
           setSectionState('listeners', `Perangkat BRImo gagal dimuat: ${error.message}`, 'error');
           setSectionState('proof', `Bukti WhatsApp gagal dimuat: ${error.message}`, 'error');
@@ -862,9 +887,10 @@
     document.documentElement.classList.toggle('light', light);
     const labels = { auto: 'Tema Auto', light: 'Tema Terang', dark: 'Tema Gelap' };
     const button = document.getElementById('themeButton');
-    button.textContent = labels[mode];
+    button.dataset.theme = mode;
     const next = themeModes[(themeModes.indexOf(mode) + 1) % themeModes.length];
-    button.setAttribute('aria-label', `${labels[mode]}. Ubah ke ${labels[next]}.`);
+    button.title = `${labels[mode]}. Ubah ke ${labels[next]}.`;
+    button.setAttribute('aria-label', button.title);
   }
 
   function cycleTheme() {
@@ -894,10 +920,42 @@
   function bindEvents() {
     document.getElementById('themeButton').addEventListener('click', cycleTheme);
     document.getElementById('refreshButton').addEventListener('click', () => loadData());
-    document.getElementById('reconcileButton').addEventListener('click', reconcilePending);
-    document.getElementById('listenerList').addEventListener('click', event => {
+    // Tutup menu saat fokus berpindah, tetapi kembalikan fokus setelah Escape atau pemilihan aksi.
+    const admin = document.getElementById('adminActions');
+    const closeAdmin = () => {
+      admin.open = false;
+      document.getElementById('adminToggle').focus();
+    };
+    admin.addEventListener('keydown', event => {
+      if (admin.open && event.key === 'Escape') closeAdmin();
+    });
+    document.addEventListener('click', event => {
+      if (admin.open && !admin.contains(event.target)) admin.open = false;
+      document.querySelectorAll('.listener-menu[open]').forEach(menu => {
+        if (!menu.contains(event.target)) menu.open = false;
+      });
+    });
+    document.addEventListener('focusin', event => {
+      if (admin.open && !admin.contains(event.target)) admin.open = false;
+    });
+    document.getElementById('reconcileButton').addEventListener('click', () => {
+      closeAdmin();
+      return reconcilePending();
+    });
+    // Delegasi tetap berlaku saat server memperbarui daftar perangkat.
+    const listeners = document.getElementById('listenerList');
+    const closeListenerMenu = menu => {
+      menu.open = false;
+      menu.querySelector('summary').focus({ preventScroll: true });
+    };
+    listeners.addEventListener('keydown', event => {
+      const menu = event.target.closest('.listener-menu[open]');
+      if (menu && event.key === 'Escape') closeListenerMenu(menu);
+    });
+    listeners.addEventListener('click', event => {
       const button = event.target.closest('[data-listener-action]');
       if (!button) return;
+      closeListenerMenu(button.closest('.listener-menu'));
       const listenerId = Number(button.dataset.listenerId || 0);
       if (button.dataset.listenerAction === 'download') {
         downloadListenerMacro(
@@ -1002,7 +1060,7 @@
     bindEvents();
     const theme = themeModes.includes(localStorage.getItem('job_theme')) ? localStorage.getItem('job_theme') : 'auto';
     applyTheme(theme);
-    document.getElementById('reconcileButton').hidden = !permissions.includes('job_admin');
+    document.getElementById('adminActions').hidden = !token || !permissions.includes('job_admin');
     if (!token || !currentUser) {
       setNotice('Sesi Dashboard tidak ditemukan. Masuk melalui Dashboard BCM lalu buka halaman ini kembali.', true);
       setSectionState('transactions', 'Data tidak dimuat karena sesi login tidak tersedia.', 'error');

@@ -26,36 +26,41 @@ function callJobBridge(bridgePath, data) {
 /** Caption: library dapat beralih ke hapus lokal; gunakan jalur revoke saja dengan pemeriksaan pengirim. */
 async function retractOwnMessage(client, messageId) {
     return client.pupPage.evaluate(async id => {
-        const store = window.Store;
-        const message = store.Msg.get(id) || (await store.Msg.getMessagesById([id]))?.messages?.[0];
+        const { Msg, Chat } = window.Store ?? window.require('WAWebCollections');
+        const message = Msg.get(id) || (await Msg.getMessagesById([id]))?.messages?.[0];
         if (!message) return { state: 'retry', reason: 'Pesan belum ditemukan pada sesi pengirim' };
-        if (!message.id?.fromMe || message.id?._serialized !== id) {
+        if (!message.id?.fromMe || (message.id._serialized ?? message.id.$1) !== id) {
             return { state: 'failed', reason: 'ID pesan tidak cocok dengan sesi pengirim' };
         }
-        if (message.type === 'revoked') return { state: 'revoked' };
-        if (!store.MsgActionChecks.canSenderRevokeMsg(message)) {
+        if (message.type === 'revoked') return { state: 'revoked', timestamp: message.t };
+        const checks = window.Store?.MsgActionChecks ?? window.require('WAWebMsgActionCapability');
+        if (!checks.canSenderRevokeMsg(message)) {
             return { state: 'failed', reason: 'WhatsApp menolak Hapus untuk semua orang' };
         }
-        const chat = store.Chat.get(message.id.remote) || await store.Chat.find(message.id.remote);
+        const chat = Chat.get(message.id.remote) || await Chat.find(message.id.remote);
         if (!chat) return { state: 'retry', reason: 'Chat belum tersedia pada sesi pengirim' };
-        if (window.compareWwebVersions(window.Debug.VERSION, '>=', '2.3000.0')) {
-            await store.Cmd.sendRevokeMsgs(chat, { list: [message], type: 'message' }, { clearMedia: false });
+        const cmd = window.Store?.Cmd ?? window.require('WAWebCmd').Cmd;
+        const compare = window.WWebJS?.compareWwebVersions ?? window.compareWwebVersions;
+        if (compare(window.Debug.VERSION, '>=', '2.3000.0')) {
+            await cmd.sendRevokeMsgs(chat, { list: [message], type: 'message' }, { clearMedia: false });
         } else {
-            await store.Cmd.sendRevokeMsgs(chat, [message], { clearMedia: false, type: 'Sender' });
+            await cmd.sendRevokeMsgs(chat, [message], { clearMedia: false, type: 'Sender' });
         }
-        return message.type === 'revoked'
-            ? { state: 'revoked' }
+        return (Msg.get(id) ?? message).type === 'revoked'
+            ? { state: 'revoked', timestamp: message.t }
             : { state: 'retry', reason: 'Menunggu konfirmasi tarik dari WhatsApp' };
     }, messageId);
 }
 
-function createJobStageUndo({ bridgePath, spoolPath, outboundClient, call = data => callJobBridge(bridgePath, data), retract = retractOwnMessage }) {
+function createJobStageUndo({
+    bridgePath, spoolPath, outboundClient, onRetracted,
+    call = data => callJobBridge(bridgePath, data), retract = retractOwnMessage,
+}) {
     let busy = false;
     let disabled = false;
 
     /** Caption: kiriman sukses dan revoke HP harus selamat saat MySQL atau proses PHP terputus. */
     async function record(data) {
-        if (disabled) return { disabled: true };
         await fs.mkdir(spoolPath, { recursive: true, mode: 0o700 });
         const body = JSON.stringify(data);
         const name = path.join(spoolPath, createHash('sha256').update(body).digest('hex') + '.json');
@@ -115,7 +120,11 @@ function createJobStageUndo({ bridgePath, spoolPath, outboundClient, call = data
             for (const name of names.filter(name => /^[a-f0-9]{64}\.json$/.test(name)).slice(0, 30)) {
                 const file = path.join(spoolPath, name);
                 try {
-                    await call(JSON.parse(await fs.readFile(file, 'utf8')));
+                    const result = await call(JSON.parse(await fs.readFile(file, 'utf8')));
+                    if (result.disabled) {
+                        disabled = true;
+                        return;
+                    }
                     await fs.rm(file, { force: true });
                 } catch (error) {
                     if (error.code !== 'ENOENT') throw error;
@@ -126,10 +135,11 @@ function createJobStageUndo({ bridgePath, spoolPath, outboundClient, call = data
                 try {
                     const client = await outboundClient(item.session_id);
                     result = client ? await retract(client, item.wa_id) : { state: 'retry', reason: 'Sesi pengirim WA sedang offline' };
+                    if (result.state === 'revoked') await onRetracted?.(item, result, client);
                 } catch {
                     result = { state: 'retry', reason: 'WhatsApp belum mengonfirmasi penarikan' };
                 }
-                await call({ action: 'retract_result', token: item.token, ...result });
+                await call({ action: 'retract_result', token: item.token, state: result.state, reason: result.reason });
             }
         } finally {
             busy = false;
@@ -138,7 +148,7 @@ function createJobStageUndo({ bridgePath, spoolPath, outboundClient, call = data
 
     return {
         dispatch, tick,
-        receipt: (session, id) => record({ action: 'receipt', session, id }),
+        receipt: (session, id) => disabled ? Promise.resolve() : record({ action: 'receipt', session, id }),
         ack: (session, id, ack) => disabled ? Promise.resolve() : call({ action: 'ack', session, id, ack }),
     };
 }

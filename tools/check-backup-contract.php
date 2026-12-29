@@ -76,7 +76,7 @@ $schedulerUnit = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup-
 $schedulerTimer = (string)file_get_contents(JOB_DIR . '/systemd/dashboard-backup-scheduler.timer');
 if (!str_contains($schedulerUnit, 'BACKUP_REMOTE_MODE=office-gateway')
     || !str_contains($schedulerUnit, '--cron-scheduled')
-    || !str_contains($schedulerTimer, '*-*-* *:10:00')
+    || !str_contains($schedulerTimer, '*-*-* *:0/5:00')
 ) {
     $failures[] = 'Scheduler backup per jenis belum dikonfigurasi secara fail-closed.';
 }
@@ -92,7 +92,7 @@ if (!str_contains($serviceInstaller, 'disable --now dashboard-backup-dxf.timer')
 $scheduleDefinitions = BcmBackupSchedule::definitions();
 $expectContains(array_keys($scheduleDefinitions), ['sql', 'config', 'source', 'integrations', 'media'], 'Jenis jadwal backup');
 if (in_array('weekly', $scheduleDefinitions['sql']['allowed'] ?? [], true)
-    || (BcmBackupSchedule::normalize([])['sql'] ?? '') !== 'every_6h'
+    || (BcmBackupSchedule::normalize([])['sql'] ?? '') !== 'every_12h'
 ) {
     $failures[] = 'Batas aman jadwal SQL berubah.';
 }
@@ -142,6 +142,12 @@ foreach ([
     JOB_DIR . '/githooks/pre-commit',
     JOB_DIR . '/tools/verify-backup-set.php',
     JOB_DIR . '/tools/verify-media-index.php',
+    JOB_DIR . '/app/Backup/BackupZip.php',
+    JOB_DIR . '/app/Backup/OfficeBackupQueue.php',
+    JOB_DIR . '/app/Backup/OfficeBackupProducer.php',
+    JOB_DIR . '/tools/backup-office-agent.php',
+    JOB_DIR . '/tools/backup-office-server.php',
+    JOB_DIR . '/tools/restore-backup-zip.php',
 ] as $requiredFile) {
     if (!is_file($requiredFile)) $failures[] = 'File guardrail wajib hilang: ' . $requiredFile;
 }
@@ -177,6 +183,9 @@ foreach ([
     JOB_DIR . '/app/Backup/BackupCatalog.php',
     JOB_DIR . '/app/Backup/BackupSchedule.php',
     JOB_DIR . '/app/Backup/BackupService.php',
+    JOB_DIR . '/app/Backup/BackupZip.php',
+    JOB_DIR . '/app/Backup/OfficeBackupQueue.php',
+    JOB_DIR . '/app/Backup/OfficeBackupProducer.php',
     JOB_DIR . '/app/Backup/GoogleDriveOAuth.php',
     JOB_DIR . '/app/Backup/GoogleDriveClient.php',
 ] as $webFile) {

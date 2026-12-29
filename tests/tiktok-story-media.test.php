@@ -78,7 +78,17 @@ foreach ([dirname(__DIR__) . '/app', dirname(__DIR__) . '/app/TikTok'] as $direc
 }
 storyAssert(is_file($rendererPath) && (((int)fileperms($rendererPath) & 0004) === 0004), 'Renderer FFmpeg wajib dapat dibaca www-data');
 $videoDirectory = dirname(__DIR__) . '/designs/qc-photos/tiktok-videos';
-storyAssert(is_dir($videoDirectory) && (((int)fileperms($videoDirectory) & 0002) === 0002), 'Folder video TikTok wajib dapat ditulis www-data');
+// Caption tes: tiru pembuatan folder oleh Buffer dan uji tulis tanpa membuka izin untuk semua pengguna.
+if (!is_dir($videoDirectory)) {
+    storyAssert(mkdir($videoDirectory, 0750, true) || is_dir($videoDirectory), 'Folder video TikTok gagal dibuat');
+}
+$probe = $videoDirectory . '/.uji-tulis-' . bin2hex(random_bytes(12));
+try {
+    storyAssert(file_put_contents($probe, 'video') === 5, 'Proses render gagal menulis video TikTok');
+    storyAssert(file_get_contents($probe) === 'video', 'Hasil render TikTok gagal dibaca');
+} finally {
+    if (is_file($probe)) storyAssert(unlink($probe), 'File uji TikTok gagal dibersihkan');
+}
 
 // Caption tes: garis merah dan kotak detail terdeteksi tanpa memotong area motif di antaranya.
 $fixture = tempnam(sys_get_temp_dir(), 'drawing-frame-');
@@ -97,6 +107,23 @@ imagepng($image, $fixturePng);
 imagedestroy($image);
 $bounds = TikTokDrawingFrame::cropBounds($fixturePng);
 storyAssert($bounds['y'] === 21 && $bounds['height'] === 137, 'Crop Drawing wajib membuang judul serta tabel detail tanpa menyentuh motif');
+if (TikTokFfmpegRenderer::isAvailable() && function_exists('imagettftext')) {
+    $dir = sys_get_temp_dir() . '/qc-render-' . bin2hex(random_bytes(8));
+    mkdir($dir, 0700);
+    try {
+        $result = TikTokFfmpegRenderer::render('QC-TEST', [
+            ['label' => 'Hasil Produksi', 'local' => $fixturePng],
+        ], '', '', [], 4, $dir);
+        $mp4 = $result['output_path'];
+        storyAssert(filesize($mp4) > 1024, 'Foto QC tanpa lagu wajib menghasilkan MP4');
+        storyAssert(TikTokFfmpegRenderer::prepareWhatsAppStatusVideo($mp4) === $mp4,
+            'Status WA harus memakai MP4 kecil yang sama dengan Buffer');
+    } finally {
+        foreach (glob($dir . '/*') as $file) unlink($file);
+        @unlink($dir . '/.ffmpeg-render.lock');
+        rmdir($dir);
+    }
+}
 @unlink($fixturePng);
 
 echo "tiktok-story-media: preprocessing, visual FFmpeg, timeout, dan output atomik terjaga\n";

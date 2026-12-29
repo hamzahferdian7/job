@@ -113,8 +113,11 @@ SQL);
             $where = 'WHERE bl.sales_identity_key=?';
             $params[] = $salesScope;
         }
+        // Mutasi terakhir per perangkat tetap sama saat admin memfilter atau membatasi daftar.
         $statement = $this->pdo->prepare(<<<SQL
 SELECT bl.id, bl.listener_key, bl.device_label, bl.sales_identity_key, bl.sales_name,
+       (SELECT MAX(bt.transaction_at) FROM BankTransactions bt
+        WHERE bt.listener_id = bl.id AND bt.source = 'brimo' AND bt.status <> 'DELETED') AS last_transaction_at,
        bl.token_hint, bl.enabled, bl.last_seen_at, bl.created_at, bl.updated_at,
        ws.label AS sales_label, ws.session_id, ws.phone, ws.bank_name, ws.bank_account, ws.bank_holder
 FROM BrimoListeners bl
@@ -230,6 +233,7 @@ SQL);
             'configured' => trim((string)($row['token_hint'] ?? '')) !== '',
             'token_hint' => trim((string)($row['token_hint'] ?? '')) ?: null,
             'last_seen_at' => $row['last_seen_at'] ?? null,
+            'last_transaction_at' => $row['last_transaction_at'] ?? null,
             'created_at' => $row['created_at'] ?? null,
             'updated_at' => $row['updated_at'] ?? null,
         ];

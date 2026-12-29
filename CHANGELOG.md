@@ -2,7 +2,18 @@
 
 ## Belum dirilis
 
+- Backup PC kantor menata folder Google Drive per aplikasi. SQL dijadwalkan setiap 12 jam, source diperiksa setiap 5 menit, dan media baru atau berubah dikirim dalam format asli.
+- Backup source, konfigurasi, integrasi, dan media manual memakai ZIP tanpa kata sandi. Arsip lama masih dapat dipulihkan. Paket WhatsApp mencakup gateway, dashboard, dan konfigurasi untuk pemulihan.
+- Backup & Cloud menunjukkan keberhasilan setelah ukuran dan checksum file diverifikasi di Google Drive.
+
 - Konfirmasi WhatsApp seperti SETUJU, oke setuju, dan STJ mengirim desain ke grup produksi dan menaikkan Nota ke Convert SVG ke DXF. Setelah itu pelanggan mendapat balasan “Baik, kami masukkan ke Antrian cutting”.
+- Bot WhatsApp mengirim SVG sebagai dokumen dan mempertahankan file asli.
+- Browser TV yang tidak meneruskan cookie login tetap dapat membuka Dashboard Produksi, menerima pembaruan langsung, dan memuat voice note dengan token sesi.
+- Bot WhatsApp mendukung penarikan pesan Nota dua arah. Paket desain, produksi dan pelanggan mengikuti tahap Nota, sementara pesan yang ditarik tetap tercatat di riwayat chat.
+- Antrean WhatsApp menampilkan pratinjau foto dan tombol unduh lampiran.
+- WA Sales menyimpan nomor tujuan titipan per sesi. Saat sesi pemilik offline, WA Utama menitipkan foto QC ke sales pemilik Nota untuk diteruskan ke grup produksi.
+- Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
+- Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
 ## 2.34.16
 

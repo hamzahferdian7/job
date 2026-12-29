@@ -14,57 +14,59 @@
     })();
   </script>
   <!-- Caption tampilan: CSS khusus menjaga monitor keuangan terisolasi dari halaman produksi. -->
-  <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.6">
+  <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.11">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke data rekonsiliasi</a>
 
   <header class="page-header">
-    <div class="brand-block">
-      <a class="back-link" href="/">Dashboard BCM</a>
-      <div>
-        <h1>Rekonsiliasi Pembayaran</h1>
-        <p>Mutasi BRImo, bukti WhatsApp, dan ledger Nota dalam satu pemeriksaan.</p>
-      </div>
-    </div>
-    <div class="header-actions" aria-label="Aksi halaman">
-      <button class="button button-secondary" id="themeButton" type="button">Tema Auto</button>
-      <button class="button button-secondary" id="refreshButton" type="button">Muat ulang data</button>
-      <button class="button button-primary" id="reconcileButton" type="button" hidden>Rekonsiliasi ulang</button>
-    </div>
+    <!-- Ikon navigasi dan tampilan tetap bernama untuk pengguna pembaca layar. -->
+    <a class="icon-control" href="/" aria-label="Kembali ke Dashboard BCM" title="Kembali ke Dashboard BCM">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+    </a>
+    <h1>Rekonsiliasi Pembayaran</h1>
+    <button class="icon-control" id="themeButton" type="button" aria-label="Ganti tema" data-theme="auto">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="theme-auto"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></g>
+        <g class="theme-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+        <path class="theme-dark" d="M21 13A9 9 0 0 1 11 3a7 7 0 0 0 10 10Z"/>
+      </svg>
+    </button>
+    <button class="icon-control" id="refreshButton" type="button" aria-label="Muat ulang data" title="Muat ulang data">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8.5 8.5 0 1 0 0 5"/></svg>
+    </button>
+    <!-- Aksi admin dipisahkan dari muat ulang karena dapat mencatat pembayaran. -->
+    <details id="adminActions" hidden>
+      <summary class="icon-control" id="adminToggle" aria-label="Aksi admin" title="Aksi admin">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>
+        </svg>
+      </summary>
+      <button class="button button-secondary" id="reconcileButton" type="button">Rekonsiliasi ulang</button>
+    </details>
   </header>
 
   <main id="mainContent" class="page-shell">
-    <section class="status-rail" aria-labelledby="queueHeading">
-      <div>
-        <p class="section-kicker">Fokus pemeriksaan</p>
-        <h2 id="queueHeading">Transaksi yang belum menemukan pasangan</h2>
-        <p id="snapshotMeta">Memuat snapshot rekonsiliasi…</p>
-      </div>
-      <div class="filter-panel" aria-label="Filter rekonsiliasi">
-        <div class="filter-control">
-          <label for="salesFilter">Rekening</label>
-          <select id="salesFilter">
-            <option value="ALL">Semua rekening</option>
-            <option value="ferdian">Ferdian</option>
-            <option value="marnoto">Marnoto</option>
-          </select>
-        </div>
-        <div class="filter-control">
-          <label for="statusFilter">Status arus bank</label>
-          <select id="statusFilter">
-            <option value="ALL">Semua status</option>
-            <option value="UNMATCHED">Belum cocok</option>
-            <option value="MATCHED">Sudah cocok</option>
-            <option value="AMBIGUOUS">Perlu diperiksa</option>
-            <option value="IGNORED">Tidak masuk pencocokan</option>
-            <option value="DELETED">Trash</option>
-          </select>
-        </div>
+    <section class="status-rail" aria-label="Filter rekonsiliasi">
+      <div class="filter-panel">
+        <select id="salesFilter" aria-label="Rekening">
+          <option value="ALL">Semua rekening</option>
+          <option value="ferdian">Ferdian</option>
+          <option value="marnoto">Marnoto</option>
+        </select>
+        <select id="statusFilter" aria-label="Status arus bank">
+          <option value="ALL">Semua status</option>
+          <option value="UNMATCHED">Belum cocok</option>
+          <option value="MATCHED">Sudah cocok</option>
+          <option value="AMBIGUOUS">Perlu diperiksa</option>
+          <option value="IGNORED">Diabaikan</option>
+          <option value="DELETED">Trash</option>
+        </select>
       </div>
     </section>
 
-    <div id="pageNotice" class="page-notice" role="status" aria-live="polite">Menyiapkan data rekonsiliasi.</div>
+    <div id="refreshNotice" class="page-notice is-error" role="alert"></div>
+    <div id="pageNotice" class="page-notice" role="status" aria-live="polite"></div>
 
     <section class="data-section listener-section" aria-labelledby="listenersHeading">
       <div class="section-heading">
@@ -82,22 +84,18 @@
       <button class="metric metric-unmatched" type="button" data-status="UNMATCHED">
         <span class="metric-label">Belum cocok</span>
         <strong id="countUnmatched">…</strong>
-        <span>Mutasi belum cocok</span>
       </button>
       <button class="metric metric-ambiguous" type="button" data-status="AMBIGUOUS">
         <span class="metric-label">Perlu diperiksa</span>
         <strong id="countAmbiguous">…</strong>
-        <span>Kandidat tidak tunggal</span>
       </button>
       <button class="metric metric-proof" type="button" data-proof-focus="true">
         <span class="metric-label">Bukti menunggu</span>
         <strong id="countWaitingProof">…</strong>
-        <span>WhatsApp tiba lebih dulu</span>
       </button>
       <button class="metric metric-matched" type="button" data-status="MATCHED">
         <span class="metric-label">Sudah cocok</span>
         <strong id="countMatched">…</strong>
-        <span>Masuk ledger pembayaran</span>
       </button>
     </section>
 
@@ -285,6 +283,6 @@
   </dialog>
 
   <!-- Caption interaksi: modul mandiri memusatkan fetch, state, tema, dan reflow tabel. -->
-  <script src="/assets/js/payment-reconciliation.js?v=1.9.7" defer></script>
+  <script src="/assets/js/payment-reconciliation.js?v=1.9.14" defer></script>
 </body>
 </html>

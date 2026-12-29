@@ -12,10 +12,10 @@ function scheduleAssert(bool $condition, string $message): void
     }
 }
 
-// Caption: instalasi lama tanpa setting harus tetap memenuhi RPO baku enam jam dan harian.
+// Caption: instalasi lama tanpa setting harus tetap memenuhi RPO baku SQL dua belas jam dan config enam jam.
 $defaults = BcmBackupSchedule::normalize([]);
 scheduleAssert($defaults === [
-    'sql' => 'every_6h',
+    'sql' => 'every_12h',
     'config' => 'every_6h',
     'source' => 'daily',
     'integrations' => 'daily',
@@ -34,13 +34,14 @@ scheduleAssert($unsafeRejected, 'interval SQL yang tidak aman tidak ditolak');
 // Caption: scheduler menilai umur arsip aktual dan menggabungkan semua jenis yang jatuh tempo.
 $now = 2_000_000_000;
 $due = BcmBackupSchedule::dueTypes($defaults, [
-    'sql' => $now - (7 * 3600),
+    'sql' => $now - (12 * 3600),
     'config' => $now - (2 * 3600),
     'source' => $now - (25 * 3600),
     'integrations' => $now - (23 * 3600),
     'media' => null,
 ], $now);
 scheduleAssert($due === ['sql', 'source', 'media'], 'keputusan jatuh tempo tidak sesuai umur arsip');
+scheduleAssert(!in_array('sql', BcmBackupSchedule::dueTypes($defaults, ['sql' => $now - 43199], $now), true), 'SQL dibuat sebelum 12 jam');
 
 // Caption: pemeriksaan terlewat dapat dicoba ulang lewat tengah malam tanpa mengulang backup yang sudah selesai.
 $nightly = BcmBackupSchedule::validateSubmitted(array_merge($defaults, ['media' => 'nightly']));
@@ -65,10 +66,12 @@ mkdir($temporary, 0700, true);
 try {
     $sql = $temporary . '/backup_Dashboard_BCM_2026-10-11_000000.sql';
     $config = $temporary . '/config_2026-10-11_000000.tar.gz';
-    $media = $temporary . '/media_2026-10-11_000000.tar.gz';
+    $media = $temporary . '/media_2026-10-11_000000.zip';
     file_put_contents($sql, 'sql');
     file_put_contents($config, 'config');
     file_put_contents($media, 'media');
+    file_put_contents($sql . '.sha256', 'checksum fixture');
+    file_put_contents($config . '.sha256', 'checksum fixture');
     touch($sql, $now - 60);
     touch($config, $now - 120);
     touch($media, $now - 180);

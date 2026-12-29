@@ -15,6 +15,12 @@ const bank = {
 const posts = [];
 let accepted = false;
 const data = {
+  // Dua perangkat simulasi menguji pemisahan aksi tanpa menyentuh token asli.
+  listeners: [1, 2].map(id => ({
+    id, sales_name: 'Sales Uji ' + id, device_label: 'HP BRImo Uji ' + id,
+    enabled: true, configured: true, last_seen_at: '2026-01-15 17:22:18',
+    bank_name: 'BRI', bank_account_last4: '000' + id,
+  })),
   transactions: [bank, {
     ...bank, id: 22, status: 'AMBIGUOUS',
     manual_candidates: [{ id: 901, proof_id: 70, target_type: 'JOB', reference: 'JO-UJI-1', remaining_amount: 600000 }],
@@ -81,6 +87,43 @@ async function run() {
         document.body.style.zoom = z;
         document.documentElement.style.fontSize = font + '%';
       }, zoom, textSize);
+      // Di HP, empat pintasan berbagi dua baris dan semua angka tetap bisa diketuk.
+      const metrics = await page.$$eval('.metric', buttons => buttons.map(button => ({
+        top: button.offsetTop, height: button.offsetHeight, fits: button.scrollWidth <= button.clientWidth,
+      })));
+      assert.equal(metrics.length, 4);
+      assert.ok(metrics.every(item => item.height >= 44 && item.fits));
+      if (width <= 390 && textSize === 100) assert.equal(new Set(metrics.map(item => item.top)).size, 2);
+      // Setiap kartu membuka menu sendiri dan semua tombol mengarah ke rekening yang dipilih.
+      await page.click('.listener-card:first-child summary');
+      await page.click('.listener-card:last-child summary');
+      assert.equal(await page.$$eval('.listener-menu[open]', menus => menus.length), 1);
+      assert.deepEqual(await page.$$eval('.listener-menu[open] button', buttons =>
+        buttons.map(button => [button.dataset.listenerId, button.scrollWidth <= button.clientWidth])),
+        [['2', true], ['2', true], ['2', true]]);
+      // Hanya penonaktifan memakai warna bahaya, dengan area sentuh tetap utuh di HP.
+      const actions = await page.$eval('.listener-menu[open]', menu => {
+        const rotate = menu.querySelector('[data-listener-action="rotate"]');
+        const toggle = menu.querySelector('[data-listener-action="toggle"]');
+        return { sameRow: rotate.offsetTop === toggle.offsetTop, height: toggle.offsetHeight,
+          background: getComputedStyle(toggle).backgroundColor };
+      });
+      assert.equal(actions.background, 'rgb(185, 28, 28)');
+      assert.ok(actions.height >= 44);
+      if (textSize === 100 && zoom === 1) assert.ok(actions.sameRow, `Tombol terpisah pada lebar ${width}`);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.$('.listener-menu[open]'), null);
+      // Menu admin harus terjangkau tanpa memicu pencocokan saat dibuka atau ditutup.
+      await page.click('#adminToggle');
+      const menu = await page.$eval('#reconcileButton', el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 44
+          && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === el;
+      });
+      assert.ok(menu, `Menu admin terpotong pada ${width} × ${height}`);
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
+      assert.ok(await page.$eval('#adminActions', el => !el.open && document.activeElement.id === 'adminToggle'));
       await page.click(openDeposit);
       const geometry = await page.$eval('#mitraDepositDialog', dialog => {
         const rect = dialog.getBoundingClientRect();
@@ -126,6 +169,17 @@ async function run() {
     await page.click('#cancelProofChoiceButton');
     await page.click('#themeButton');
     await page.click('#themeButton');
+    // Server lokal menolak perubahan simulasi dan merekam tujuan permintaan untuk diverifikasi.
+    accepted = false;
+    await page.click('.listener-card:last-child summary');
+    await page.click('.listener-menu[open] [data-listener-action="toggle"]');
+    await page.waitForFunction(() => document.querySelector('#pageNotice').classList.contains('is-error'));
+    assert.deepEqual(posts.at(-1), { action: 'set_listener_enabled', listener_id: 2, enabled: false });
+    // Sesi tanpa hak admin tidak boleh menampilkan menu atau tombol rekonsiliasi.
+    await page.evaluateOnNewDocument(() => localStorage.setItem('job_user', JSON.stringify({ permissions: [] })));
+    await page.reload({ waitUntil: 'networkidle0' });
+    assert.ok(await page.$eval('#adminActions', el => el.hidden && !el.getClientRects().length));
+    assert.equal(await page.$('.listener-menu'), null);
     assert.deepEqual(pageErrors, []);
     console.log('Chromium BRImo: dialog, persetujuan, sukses/galat, keyboard, tema, dan 10 skenario ukuran/zoom lulus.');
   } finally {

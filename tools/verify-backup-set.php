@@ -10,6 +10,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+require_once dirname(__DIR__) . '/app/Backup/BackupZip.php';
+
 $timestamp = trim((string)($argv[1] ?? ''));
 $directory = rtrim((string)($argv[2] ?? dirname(__DIR__) . '/backups'), '/');
 if ($timestamp === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $timestamp)) {
@@ -39,6 +41,10 @@ $requiredDatabases = ['Dashboard_BCM', 'shop', 'mitra', 'JobQueue', 'Cashflow_BC
 $failures = [];
 
 foreach ($files as $type => $filename) {
+    // Caption: ZIP baru diprioritaskan; set lama tetap memakai arsip tar yang sudah ada.
+    if ($type !== 'sql' && is_file($directory . "/{$type}_{$timestamp}.zip")) {
+        $filename = "{$type}_{$timestamp}.zip";
+    }
     $path = $directory . '/' . $filename;
     $checksumPath = $path . '.sha256';
     if (!is_file($path) || filesize($path) < 1) {
@@ -58,7 +64,14 @@ foreach ($files as $type => $filename) {
         continue;
     }
 
-    if ($type !== 'sql') {
+    if (str_ends_with($filename, '.zip')) {
+        try {
+            BcmBackupZip::verify($path);
+        } catch (Throwable $error) {
+            $failures[] = "{$type}: " . $error->getMessage();
+            continue;
+        }
+    } elseif ($type !== 'sql') {
         $process = proc_open(
             ['tar', '-tzf', $path],
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'wb'], 2 => ['pipe', 'w']],

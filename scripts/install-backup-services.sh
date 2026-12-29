@@ -8,7 +8,11 @@ unit_dir="/home/barokah/.config/systemd/user"
 # Caption: PHP-FPM berjalan sebagai www-data; direktori mesin backup wajib dapat dilintasi tanpa membuka file secret.
 install -d -m 0755 "$repo_dir/app" "$repo_dir/app/Backup"
 chmod 0755 "$repo_dir/app" "$repo_dir/app/Backup"
+php -r 'if (!extension_loaded("zip") || !extension_loaded("curl")) { fwrite(STDERR, "Pasang ekstensi PHP zip dan curl sebelum memperbarui timer backup.\n"); exit(1); }'
 chmod 0644 \
+  "$repo_dir/app/Backup/BackupZip.php" \
+  "$repo_dir/app/Backup/OfficeBackupQueue.php" \
+  "$repo_dir/app/Backup/OfficeBackupProducer.php" \
   "$repo_dir/app/Backup/BackupCatalog.php" \
   "$repo_dir/app/Backup/BackupSchedule.php" \
   "$repo_dir/app/Backup/BackupService.php" \

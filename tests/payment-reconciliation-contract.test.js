@@ -110,6 +110,8 @@ assert.match(api, /restore_bank_transaction/);
 assert.match(api, /delete_proof_permanently/);
 assert.match(api, /\$salesScope = \$isAdmin \? null : salesIdentityKey/);
 assert.match(listeners, /hash\('sha256', \$token\)/);
+// Waktu transaksi berasal dari mutasi rekening sendiri di luar Trash.
+assert.match(listeners, /MAX\(bt.transaction_at\) FROM BankTransactions bt\s+WHERE bt.listener_id = bl.id AND bt.source = 'brimo' AND bt.status <> 'DELETED'\) AS last_transaction_at/);
 assert.doesNotMatch(listeners, /SET[^\n]+token\s*=/i);
 assert.match(service, /createBrimoListenerMacro/);
 assert.match(macroTemplateClass, /Templat MacroDroid masih memuat token perangkat/);
@@ -207,7 +209,9 @@ assert.match(dashboardCss, /owner-ferdian \.account-owner-name/);
 assert.match(dashboardCss, /\.listener-card\.owner-ferdian/);
 assert.match(dashboardCss, /\.listener-card\.owner-marnoto/);
 assert.match(dashboardCss, /\.listener-card-chip/);
-assert.match(dashboardCss, /\.listener-actions[^}]+margin-top: auto/);
+// Ketiga aksi mengikuti rekening dan hanya muncul saat menu kartu dibuka.
+assert.match(dashboardJs, /<details class="listener-menu"[\s\S]*?data-listener-action="download"[\s\S]*?data-listener-action="rotate"[\s\S]*?data-listener-action="toggle"[\s\S]*?<\/details>/);
+assert.match(dashboardCss, /\.listener-menu > summary[^}]+width: 44px/);
 assert.match(dashboardJs, /listener-card \$\{listenerOwnerClass\}/);
 assert.doesNotMatch(dashboardCss, /tr\.owner-ferdian[^\n{]*,[^\n{]*owner-ferdian > td[^\n{]*\{ background:/);
 assert.match(dashboardJs, /reconciliationRowClass/);

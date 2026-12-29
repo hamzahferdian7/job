@@ -247,23 +247,114 @@
   user-select: text;
 }
 
-.wa-pending-attachment {
+.wa-pending-attachment-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
 
-.wa-pending-attachment-mark {
+.wa-pending-attachment-info > div { min-width: 0; }
+.wa-pending-attachment-info .btn { cursor: pointer; }
+.wa-pending-attachment-info .btn, .wa-sales-phone .btn { border-color: var(--text2); }
+.wa-pending-route-note { margin: 0; color: var(--text2); font-size: .8rem; }
+
+/* Foto lengkap membantu operator memeriksa bukti QC sebelum meneruskan. */
+.wa-pending-preview {
   display: grid;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
   place-items: center;
-  border: 1px solid var(--cyan);
-  border-radius: 8px;
-  color: var(--cyan);
-  font-size: .7rem;
-  font-weight: 800;
+  width: min(100%, 30rem);
+  height: clamp(8rem, 38dvh, 17rem);
+  margin-top: 10px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+
+.wa-pending-preview img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+/* Kolom titipan memakai ruang desktop dan pindah ke baris penuh pada layar sempit. */
+.wa-sales-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+}
+
+.wa-sales-table td { padding: 8px 6px; overflow-wrap: anywhere; }
+.wa-sales-mobile-label { display: none; }
+.wa-sales-field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wa-sales-phone {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.wa-sales-phone input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--text3);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.wa-sales-phone-status { grid-column: 1 / -1; }
+.wa-sales-phone-status:empty { display: none; }
+.wa-sales-table .btn { min-width: 44px; min-height: 44px; }
+.wa-sales-table .btn:not(:disabled) { cursor: pointer; }
+.wa-sales-table :is(input, button):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.wa-sales-table .wa-sales-auto { display: inline-flex; align-items: center; }
+
+@media (max-width: 850px) {
+  .wa-sales-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .wa-sales-table, .wa-sales-table tbody { display: block; }
+  .wa-sales-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    border-bottom: 1px solid var(--bg3);
+    padding-block: 8px;
+  }
+  .wa-sales-table td:nth-child(4) { grid-column: 1 / -1; }
+  .wa-sales-table td:last-child { grid-column: 1 / -1; white-space: normal !important; }
+  .wa-sales-mobile-label, .wa-sales-field-label {
+    display: block;
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    margin-bottom: 4px;
+    color: var(--text2);
+  }
+  .wa-sales-phone button { align-self: end; }
+}
+
+@media (max-width: 340px) {
+  .wa-sales-table tr { grid-template-columns: minmax(0, 1fr); }
+  .wa-sales-phone { grid-template-columns: minmax(0, 1fr); }
 }
 
 .wa-pending-attachment strong {
@@ -272,9 +363,9 @@
   font-size: .8rem;
 }
 
-.wa-pending-attachment span:last-child {
+.wa-pending-attachment span {
   color: var(--text2);
-  font-size: .7rem;
+  font-size: .78rem;
 }
 
 .wa-pending-error {
@@ -414,6 +505,10 @@
   .wa-pending-modal .modal-footer {
     display: grid;
     grid-template-columns: 1fr;
+  }
+
+  .wa-pending-modal .modal-footer {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   }
 
   .wa-pending-card-actions .btn,

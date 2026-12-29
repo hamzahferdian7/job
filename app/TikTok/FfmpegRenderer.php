@@ -548,9 +548,9 @@ final class TikTokFfmpegRenderer
         }
 
         $durationSeconds = max(4, min(30, $durationSeconds));
-        $audio = self::sourceFile($audioPath, 'Audio TikTok');
+        $audio = $audioPath === '' ? '' : self::sourceFile($audioPath, 'Audio TikTok');
         $logo = $logoPath !== '' ? self::sourceFile($logoPath, 'Logo BCM') : '';
-        $timing = self::audioTiming($audio, $durationSeconds);
+        $timing = $audio === '' ? ['start' => 0, 'duration' => 0, 'loop' => false] : self::audioTiming($audio, $durationSeconds);
         $directions = [];
         foreach ($validatedStages as $stage) {
             $directions[] = $stage['label'] === 'Desain Referensi'
@@ -573,7 +573,7 @@ final class TikTokFfmpegRenderer
                 ], $stage['sources']),
                 'directions' => $directions[$index],
             ], $validatedStages, array_keys($validatedStages)),
-            'audio' => [
+            'audio' => $audio === '' ? null : [
                 'size' => (int)filesize($audio),
                 'mtime' => (int)filemtime($audio),
                 'duration' => round((float)$timing['duration'], 6),
@@ -642,7 +642,7 @@ final class TikTokFfmpegRenderer
                 array_push($command, '-loop', '1', '-framerate', (string)self::FPS, '-t', (string)$durationSeconds, '-i', $badgeAsset);
                 $badgeInput = $inputIndex++;
             }
-            array_push(
+            if ($audio !== '') array_push(
                 $command,
                 '-stream_loop', '-1',
                 '-ss', (string)$timing['start'],
@@ -704,7 +704,7 @@ final class TikTokFfmpegRenderer
                 $currentLayer = 'withbadge';
             }
             $filters[] = "[{$currentLayer}]format=yuv420p[video]";
-            $filters[] = "[{$audioInput}:a]atrim=duration={$durationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.65,afade=t=out:st="
+            if ($audio !== '') $filters[] = "[{$audioInput}:a]atrim=duration={$durationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.65,afade=t=out:st="
                 . number_format(max(0, $durationSeconds - 0.65), 2, '.', '') . ':d=0.65,volume=0.72[audio]';
             $filterGraph = implode(";\n", $filters) . "\n";
             if (file_put_contents($filterFile, $filterGraph, LOCK_EX) === false) {
@@ -716,7 +716,10 @@ final class TikTokFfmpegRenderer
                 $command,
                 '-filter_complex_script', $filterFile,
                 '-map', '[video]',
-                '-map', '[audio]',
+                ...($audio !== '' ? ['-map', '[audio]'] : ['-an'])
+            );
+            array_push(
+                $command,
                 '-r', (string)self::FPS,
                 '-c:v', 'libx264',
                 '-preset', 'veryfast',

@@ -16,7 +16,7 @@ final class BcmBackupSchedule
             'sql' => [
                 'label' => 'SQL',
                 'description' => 'Database Dashboard, toko, mitra, antrean, Cashflow, dan WhatsApp.',
-                'default' => 'every_6h',
+                'default' => 'every_12h',
                 'allowed' => ['every_3h', 'every_6h', 'every_12h', 'daily'],
             ],
             'config' => [
@@ -124,11 +124,13 @@ final class BcmBackupSchedule
         ];
         $latest = [];
         foreach ($patterns as $type => $pattern) {
-            $files = glob(rtrim($backupRoot, '/') . $pattern) ?: [];
-            // Caption: media yang terputus sebelum checksum selesai tidak dihitung sebagai cadangan.
-            if ($type === 'media') {
-                $files = array_filter($files, static fn(string $file): bool => is_file($file . '.sha256'));
+            $base = rtrim($backupRoot, '/');
+            $files = glob($base . $pattern) ?: [];
+            // Caption: ZIP dan tar lama berbagi jadwal; file baru tanpa checksum belum siap.
+            if ($type !== 'sql') {
+                $files = array_merge($files, glob($base . str_replace('.tar.gz', '.zip', $pattern)) ?: []);
             }
+            $files = array_filter($files, static fn(string $file): bool => is_file($file . '.sha256'));
             $times = array_filter(array_map('filemtime', $files), static fn($time): bool => $time !== false);
             $latest[$type] = $times ? max($times) : null;
         }

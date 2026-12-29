@@ -11,8 +11,11 @@ const runbook = fs.readFileSync(path.join(__dirname, '..', 'docs', 'BACKUP-RECOV
 assert.match(dashboard, /const deliveryMode = backupHealth\.delivery\?\.mode \|\| ''/);
 assert.match(dashboard, /const usesOfficeGateway = deliveryMode === 'office-gateway'/);
 assert.doesNotMatch(dashboard, /usesOfficeGateway\s*=\s*!gdrive\.connected/);
-assert.match(dashboard, /Arsip dibuat di server, diambil PC kantor, lalu diteruskan oleh Google Drive Desktop/);
+assert.match(dashboard, /PC kantor mengambil backup dari server/);
 assert.match(dashboard, /aria-label="Jalur backup aktif"/);
+assert.match(dashboard, /usesOfficeGateway \? deliveryStatus === 'ok'/);
+assert.match(dashboard, /filename\.endsWith\('\.zip'\) \|\| filename\.endsWith\('\.tar\.gz'\)/);
+assert.match(dashboard, /Dicek tiap 5 menit/);
 
 // Caption: ringkasan wajib berisi satu arsip terbaru untuk tiap kategori bisnis dalam urutan yang tetap.
 assert.match(dashboard, /const latestBackupTypes = \['config', 'sql', 'source', 'integrations', 'media'\]/);

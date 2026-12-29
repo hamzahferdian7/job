@@ -15,6 +15,7 @@ const styles = fs.readFileSync(path.join(root, 'assets', 'css', 'wa-pending.css'
 assert.match(api, /PendingMessagePresenter\.php/);
 assert.match(api, /readyPickupPrepareWaPayload\(\$pdo, \$payload\)/);
 assert.match(api, /waPendingPresentRow\(\$row, \$displayPayload\)/);
+assert.match(api, /\$action === 'media'[\s\S]+?waPendingRequireOwned\(\$pdo, \$id, \$isAdmin, \$salesSession\)[\s\S]+?waPendingMediaContent/);
 assert.doesNotMatch(api, /'pending'\s*=>\s*\$rows/);
 assert.match(presenter, /'destination'\s*=>\s*waPendingDestination/);
 assert.match(presenter, /'message'\s*=>\s*waPendingDisplayText/);
@@ -104,6 +105,8 @@ const sample = {
   caption: 'Caption pelanggan',
   message: '',
   media_name: 'BCM-17.jpg',
+  media_preview: true,
+  qc_production: true,
   preferred_session: 'sales1',
   strict_session: true,
 };
@@ -114,6 +117,9 @@ const card = context.waPendingTest.card(sample, data);
 assert.match(card, /Nota &lt;BCM-17&gt;/);
 assert.match(card, /Caption pelanggan/);
 assert.match(card, /BCM-17\.jpg/);
+assert.match(card, /data-wa-preview="17"/);
+assert.match(card, /Unduh lampiran/);
+assert.match(card, /sistem menitipkan foto/);
 assert.match(card, /Sales 1 · dikunci/);
 assert.doesNotMatch(card, /<h3>Nota <BCM-17><\/h3>/);
 

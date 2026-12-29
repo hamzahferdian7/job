@@ -1,12 +1,12 @@
 [Unit]
-# Caption: pemeriksaan per jam memakai umur arsip, bukan membuat semua jenis setiap jam.
-Description=Check Dashboard BCM per-type backup schedules hourly
+# Caption: pemeriksaan lima menit menangkap perubahan source tanpa mengubah jadwal config dan arsip manual.
+Description=Check Dashboard BCM backup schedules and source every five minutes
 
 [Timer]
-# Caption: menit 10 menghindari tabrakan dengan pekerjaan tepat pada pergantian jam.
-OnCalendar=*-*-* *:10:00
+# Caption: media, source, dan antrean diperiksa tanpa membuat ulang artefak yang belum jatuh tempo.
+OnCalendar=*-*-* *:0/5:00
 Persistent=true
-AccuracySec=1min
+AccuracySec=30s
 
 [Install]
 WantedBy=timers.target

@@ -19,4 +19,11 @@ if (!$finishedAt || $finishedAt < time() - (30 * 3600)) {
     exit(1);
 }
 
+// Caption: status cloud dinilai dari heartbeat PC dan bukti verifikasi, dengan antrian baru masih kuning.
+$process = proc_open([PHP_BINARY, dirname(__DIR__) . '/japi/backup.php', '--healthcheck'], [0 => ['file', '/dev/null', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+if (!is_resource($process)) exit(1);
+$result = proc_close($process);
+if ($result === 2) exit(0);
+if ($result !== 0) exit(1);
+
 echo "Backup sehat; verifikasi terakhir " . date('c', $finishedAt) . ".\n";

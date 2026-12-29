@@ -56,6 +56,7 @@ date_default_timezone_set('Asia/Jakarta');
 require_once __DIR__ . '/app/WhatsApp/ReadyPickupSchedule.php';
 require_once __DIR__ . '/app/WhatsApp/DeliverySchedule.php';
 require_once __DIR__ . '/app/WhatsApp/JobStageUndo.php';
+require_once __DIR__ . '/app/WhatsApp/QcProductionDelivery.php';
 // Caption: pengecualian pesan pelanggan dipusatkan agar kiriman langsung dan antrean memakai aturan sama.
 require_once __DIR__ . '/app/WhatsApp/CustomerMessagePolicy.php';
 // Caption: layanan voucher ulasan dipusatkan agar pesan, aturan akun, dan nominal selalu sama.
@@ -1859,6 +1860,22 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         ? [$preferredSession]
         : ($sessionCandidates ?: getWaSessionOrder($preferredSession));
     $errors = [];
+    $qcRoute = null;
+    $deliveryPayload = $payload;
+    $qcOrder = waQcProductionOrder($endpoint, $context, $payload);
+    if ($qcOrder !== null) {
+        // Caption: hanya satu sesi boleh mencoba rute QC, termasuk ketika gateway gagal setelah rute dipilih.
+        try {
+            $config = is_file(SETTINGS_FILE) ? (json_decode(file_get_contents(SETTINGS_FILE), true) ?: []) : [];
+            [$qcRoute, $deliveryPayload] = waQcProductionDelivery(
+                getDB(), $botUrl, $apiKey, (string)$preferredSession, $payload, $qcOrder, $config
+            );
+            $sessions = [$qcRoute['session']];
+        } catch (RuntimeException $error) {
+            $sessions = [];
+            $errors[] = $error->getMessage();
+        }
+    }
     foreach ($sessions as $sid) {
         // Cek session ready (timeout 5 detik agar tidak hang)
         $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
@@ -1876,9 +1893,9 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
         }
 
         // Caption: info waktu Siap Jemput dihitung ulang sesaat sebelum WA benar-benar dikirim.
-        $sendPayload = isset($payload['_ready_pickup_job_id'])
-            ? readyPickupPrepareWaPayload(getDB(), $payload)
-            : $payload;
+        $sendPayload = isset($deliveryPayload['_ready_pickup_job_id'])
+            ? readyPickupPrepareWaPayload(getDB(), $deliveryPayload)
+            : $deliveryPayload;
         unset($sendPayload['_preferred_session']);
         unset($sendPayload['_strict_session']);
         unset($sendPayload['_session_candidates']);
@@ -1908,7 +1925,18 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
                 return ['ok'=>false,'buffered'=>false,'session'=>$sid,'error'=>'Hasil kirim WA perlu diperiksa sebelum mencoba ulang'];
             }
             $queued = is_array($decoded) && (($decoded['status'] ?? '') === 'queued' || !empty($decoded['queueId']));
-            return ['ok' => !$queued, 'session' => $sid, 'response' => $decoded, 'buffered' => $queued];
+            $instruction = waQcSendProductionInstruction(
+                $botUrl, $apiKey, $qcRoute, $qcOrder, is_array($decoded) ? $decoded : null, $preferredSession, $stageToken
+            );
+            return ['ok' => !$queued, 'session' => $sid, 'response' => $decoded, 'buffered' => $queued,
+                'manual_forward' => (bool)($qcRoute['manual_forward'] ?? false),
+                'handoff_target' => !empty($qcRoute['manual_forward']) ? $qcRoute['target_number'] : null,
+                'handoff_instruction' => $instruction];
+        }
+        if (!empty($qcRoute['manual_forward']) && $httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
+            // Caption: admin dapat memperbaiki nomor titipan dari WA Sales lalu mencoba foto yang sama lagi.
+            $errors[] = 'Nomor tujuan titipan ditolak WhatsApp. Periksa nomor di Pengaturan WA Sales.';
+            break;
         }
         if ((!empty($sendPayload['_job_wa_token']) && in_array((int)$httpCode,[403,404,409,422],true))
             || ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg))) {
@@ -1996,13 +2024,35 @@ function retryPendingWa(PDO $pdo, int $id): array {
     $stmt->execute([$id]);
     $row = $stmt->fetch();
     if (!$row) return ['ok' => false, 'error' => 'Not found or already sent'];
+    $payload = json_decode($row['payload'], true) ?: [];
+    $context = (string)($row['context'] ?? '');
+    $qcInstruction = $row['endpoint'] === '/send-message' && str_starts_with($context, 'Instruksi titipan QC ');
+    if (!$qcInstruction && waQcProductionOrder($row['endpoint'], $context, $payload) === null) {
+        return retryPendingWaRow($pdo, $id, $row, $payload);
+    }
 
+    // Caption: retry tunggal dan massal tidak boleh mengirim bagian QC yang sama bersamaan.
+    $lock = 'wa_pending_qc_' . $id;
+    $acquire = $pdo->prepare('SELECT GET_LOCK(?, 0)');
+    $acquire->execute([$lock]);
+    if ((int)$acquire->fetchColumn() !== 1) return ['ok' => false, 'error' => 'Foto QC sedang diproses.'];
+    try {
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) return ['ok' => false, 'error' => 'Foto QC sudah diproses.'];
+        return retryPendingWaRow($pdo, $id, $row, json_decode($row['payload'], true) ?: []);
+    } finally {
+        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);
+    }
+}
+
+/** Caption: pengiriman awal dan retry memakai aturan QC yang sama dengan sumber antrean tetap utuh. */
+function retryPendingWaRow(PDO $pdo, int $id, array $row, array $payload): array {
     $waConfig = [];
     if (file_exists(SETTINGS_FILE)) $waConfig = json_decode(file_get_contents(SETTINGS_FILE), true) ?: [];
     $botUrl = rtrim($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001', '/');
     $apiKey = $waConfig['wa_api_key'] ?? $GLOBALS['jobCfg']('WA_API_KEY', '');
 
-    $payload = json_decode($row['payload'], true) ?: [];
     $stageToken = $payload['_job_wa_token'] ?? '';
     if ($stageToken && jobWaStageUndo($pdo) && !jobWaStageUndo($pdo)->canQueue($stageToken)) {
         $reason = 'Paket WA dibatalkan atau perlu diperiksa';
@@ -2027,6 +2077,20 @@ function retryPendingWa(PDO $pdo, int $id): array {
         ? [$preferredSession]
         : ($sessionCandidates ?: getWaSessionOrder($preferredSession));
     $errors = [];
+    $qcRoute = null;
+    $qcOrder = waQcProductionOrder($row['endpoint'], (string)($row['context'] ?? ''), $payload);
+    if ($qcOrder !== null) {
+        // Caption: antrean lama memilih ulang penerima sehingga WA Utama tetap bisa menitipkan foto setelah sales offline.
+        try {
+            [$qcRoute, $payload] = waQcProductionDelivery(
+                $pdo, $botUrl, $apiKey, (string)$preferredSession, $payload, $qcOrder, $waConfig
+            );
+            $sessions = [$qcRoute['session']];
+        } catch (RuntimeException $error) {
+            $sessions = [];
+            $errors[] = $error->getMessage();
+        }
+    }
     foreach ($sessions as $sid) {
         $stCh = curl_init("{$botUrl}/sessions/" . urlencode($sid) . "/status?api_key=" . urlencode($apiKey));
         curl_setopt_array($stCh, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
@@ -2061,13 +2125,19 @@ function retryPendingWa(PDO $pdo, int $id): array {
         curl_close($ch);
 
         if ($httpCode >= 200 && $httpCode < 300) {
-            if (!empty($sendPayload['_job_wa_token']) && empty(json_decode((string)$resp,true)['messageId'])) {
+            $reply = json_decode((string)$resp, true);
+            if (!empty($sendPayload['_job_wa_token']) && empty($reply['messageId'])) {
                 $msg = 'Hasil kirim WA perlu diperiksa';
                 $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")->execute([$msg,$id]);
                 return ['ok'=>false,'error'=>$msg,'permanent'=>true];
             }
             $pdo->prepare("UPDATE WaPendingMessages SET status='sent', sent_at=NOW(), attempts=attempts+1, last_error=NULL WHERE id=?")->execute([$id]);
-            return ['ok' => true, 'session' => $sid];
+            $instruction = waQcSendProductionInstruction(
+                $botUrl, $apiKey, $qcRoute, $qcOrder, is_array($reply) ? $reply : null, $preferredSession, $stageToken
+            );
+            return ['ok' => true, 'session' => $sid, 'manual_forward' => (bool)($qcRoute['manual_forward'] ?? false),
+                'buffered' => $qcRoute !== null && (($reply['status'] ?? '') === 'queued' || !empty($reply['queueId'])),
+                'handoff_instruction' => $instruction];
         }
         if (!empty($sendPayload['_job_wa_token']) && (int)$httpCode === 409) {
             $reply = json_decode((string)$resp,true);
@@ -2076,6 +2146,10 @@ function retryPendingWa(PDO $pdo, int $id): array {
             return ['ok'=>$cancelled,'skipped'=>$cancelled,'error'=>$msg,'permanent'=>true];
         }
         if ($httpCode >= 400 && $httpCode < 500 && isWaPermanentTargetError($msg)) {
+            if (!empty($qcRoute['manual_forward'])) {
+                $errors[] = 'Nomor tujuan titipan ditolak WhatsApp. Periksa nomor di Pengaturan WA Sales.';
+                break;
+            }
             $pdo->prepare("UPDATE WaPendingMessages SET status='failed', attempts=attempts+1, last_error=? WHERE id=?")->execute([substr($msg, 0, 250), $id]);
             return ['ok' => false, 'error' => $msg, 'permanent' => true];
         }

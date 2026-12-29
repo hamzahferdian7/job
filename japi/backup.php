@@ -36,6 +36,7 @@ define('SYSTEMD_DIR', '/home/barokah/.config/systemd/user');
 require_once JOB_DIR . '/app/Backup/GoogleDriveOAuth.php';
 require_once JOB_DIR . '/app/Backup/BackupSchedule.php';
 require_once JOB_DIR . '/app/Backup/BackupService.php';
+require_once JOB_DIR . '/app/Backup/OfficeBackupProducer.php';
 
 /** Caption: jadwal per jenis dibaca dari Settings dengan nilai baku aman untuk instalasi lama. */
 function loadBackupTypeSchedules(PDO $pdo): array {
@@ -97,25 +98,66 @@ if (php_sapi_name() === 'cli') {
     if (in_array('--cron-backup', $argv ?? [], true)) exit($backupService->runFullBackup());
     if (in_array('--cron-light', $argv ?? [], true)) exit($backupService->runLightBackup());
     if (in_array('--cron-scheduled', $argv ?? [], true)) {
+        $officeMode = getenv('BACKUP_REMOTE_MODE') === 'office-gateway';
         try {
+            if ($officeMode) {
+                $privateRoot = getenv('BACKUP_OFFICE_ROOT') ?: dirname(JOB_DIR) . '/.job-backup-office';
+                $queue = new BcmOfficeBackupQueue($privateRoot, BACKUP_ROOT . '/.office-delivery.json');
+            }
             $schedules = loadBackupTypeSchedules(getDB(false));
+            if ($officeMode) $schedules['sql'] = 'every_12h';
             $latestTimes = BcmBackupSchedule::latestArtifactTimes(BACKUP_ROOT);
             $dueTypes = BcmBackupSchedule::dueTypes($schedules, $latestTimes, time());
-            if (!$dueTypes) {
-                $cliLogger('SCHEDULER: belum ada jenis backup yang jatuh tempo.');
-                exit(0);
-            }
-            exit($backupService->runScheduledBackup($dueTypes));
+            $localTypes = $officeMode ? array_values(array_diff($dueTypes, ['source'])) : $dueTypes;
+            $result = $localTypes ? $backupService->runScheduledBackup($localTypes) : 0;
+            if (!$officeMode) exit($result);
+
+            // Caption: source per aplikasi dan media incremental ditangani PC, terpisah dari arsip lokal penuh.
+            (new BcmOfficeBackupProducer($backupService, $queue, $privateRoot))->prepare($schedules);
+            $health = $backupService->health();
+            exit($result !== 0 || ($health['status'] ?? '') === 'error' ? 1 : 0);
         } catch (Throwable $exception) {
+            if (isset($queue)) {
+                try {
+                    $queue->publishHealth(false, true);
+                } catch (Throwable $publishError) {
+                    fwrite(STDERR, $publishError->getMessage() . PHP_EOL);
+                }
+            }
             fwrite(STDERR, 'SCHEDULER GAGAL: ' . $exception->getMessage() . PHP_EOL);
             exit(1);
         }
     }
     if (in_array('--cron-dxf', $argv ?? [], true)) exit($backupService->copyExternalMedia());
     if (in_array('--sync-existing', $argv ?? [], true)) exit($backupService->syncExistingBackups());
+    if (in_array('--publish-office-update', $argv ?? [], true)) {
+        // Caption: rilis terlihat di Log Pembaruan aplikasi setelah jalur PC berhasil diverifikasi.
+        try {
+            $health = $backupService->health();
+            if (($health['status'] ?? '') !== 'ok' || ($health['delivery']['status'] ?? '') !== 'ok') {
+                throw new RuntimeException('Verifikasi PC kantor dan Google Drive diperlukan sebelum mencatat pembaruan.');
+            }
+            $version = trim((string)file_get_contents(JOB_DIR . '/VERSION'));
+            $title = 'Backup ZIP dan folder Google Drive per aplikasi';
+            $description = "- SQL dibuat setiap 12 jam dan source diperiksa setiap 5 menit.\n"
+                . "- File backup muncul otomatis di folder masing-masing aplikasi.\n"
+                . "- Source WhatsApp bisa dipulihkan dari ZIP. Status hijau muncul setelah file diverifikasi di Drive.";
+            $stmt = getDB(false)->prepare('INSERT INTO LogUpdate (version, title, description, created_at)
+                SELECT ?, ?, ?, NOW() WHERE NOT EXISTS (SELECT 1 FROM LogUpdate WHERE version = ? AND title = ?)');
+            $stmt->execute([$version, $title, $description, $version, $title]);
+            if ($stmt->rowCount()) notifySSE('changelog_changed', []);
+            echo "Log Pembaruan backup tersedia.\n";
+            exit(0);
+        } catch (Throwable $error) {
+            fwrite(STDERR, $error->getMessage() . PHP_EOL);
+            exit(1);
+        }
+    }
     if (in_array('--healthcheck', $argv ?? [], true)) {
-        echo json_encode($backupService->health(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
-        exit(($backupService->health()['status'] ?? '') === 'ok' ? 0 : 1);
+        $health = $backupService->health();
+        echo json_encode($health, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+        if (($health['status'] ?? '') !== 'ok') exit(1);
+        exit(($health['delivery']['status'] ?? 'ok') === 'ok' ? 0 : 2);
     }
 }
 
@@ -205,9 +247,13 @@ if ($method === 'GET' && isset($_GET['health'])) {
 
 // Caption: endpoint jadwal baru hanya mengubah interval; kontrak cloud dan fallback tetap terpisah.
 if (isset($_GET['backup-schedules'])) {
+    $office = is_file(BACKUP_ROOT . '/.office-delivery.json');
     if ($method === 'GET') {
+        $schedules = loadBackupTypeSchedules($pdo);
+        if ($office) $schedules['sql'] = 'every_12h';
         jsonOk([
-            'schedules' => loadBackupTypeSchedules($pdo),
+            'office' => $office,
+            'schedules' => $schedules,
             'definitions' => BcmBackupSchedule::definitions(),
             'frequencyLabels' => BcmBackupSchedule::frequencyLabels(),
         ]);
@@ -216,6 +262,7 @@ if (isset($_GET['backup-schedules'])) {
         $body = json_decode(file_get_contents('php://input'), true) ?: [];
         try {
             $schedules = BcmBackupSchedule::validateSubmitted($body['schedules'] ?? null);
+            if ($office) $schedules['sql'] = 'every_12h';
             saveBackupTypeSchedules($pdo, $schedules);
             jsonOk(['schedules' => $schedules]);
         } catch (InvalidArgumentException $exception) {
@@ -229,7 +276,7 @@ if (isset($_GET['backup-schedules'])) {
 if ($method === 'GET' && isset($_GET['download'])) {
     $filename = basename($_GET['download']);
     $filepath = $BACKUP_DIR . '/' . $filename;
-    if (!file_exists($filepath)) { header('Content-Type: application/json'); jsonErr('File tidak ditemukan', 404); }
+    if (str_starts_with($filename, '.') || !is_file($filepath) || is_link($filepath)) { header('Content-Type: application/json'); jsonErr('File tidak ditemukan', 404); }
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Content-Length: ' . filesize($filepath));
@@ -453,6 +500,7 @@ if (isset($_GET['gdrive'])) {
                     + count(glob($BACKUP_DIR . '/integrations_*.tar.gz') ?: [])
                     + count(glob($BACKUP_DIR . '/source_*.tar.gz') ?: [])
                     + count(glob($BACKUP_DIR . '/config_*.tar.gz') ?: [])
+                    + count(glob($BACKUP_DIR . '/{media,integrations,source,config}_*.zip', GLOB_BRACE) ?: [])
                     + count(glob($BACKUP_DIR . '/*.sha256') ?: [])
                     + count(glob($BACKUP_DIR . '/manifest_*.json') ?: []);
 
@@ -534,7 +582,8 @@ if (isset($_GET['usb'])) {
         $files = array_merge(
             glob($BACKUP_DIR . '/*.sql') ?: [],
             glob($BACKUP_DIR . '/*.sql.gz') ?: [],
-            glob($BACKUP_DIR . '/*.tar.gz') ?: []
+            glob($BACKUP_DIR . '/*.tar.gz') ?: [],
+            glob($BACKUP_DIR . '/*.zip') ?: []
         );
         $copied = 0;
         foreach ($files as $f) {
@@ -556,6 +605,7 @@ if ($method === 'GET') {
         glob($BACKUP_DIR . '/integrations_*.tar.gz') ?: [],
         glob($BACKUP_DIR . '/source_*.tar.gz') ?: [],
         glob($BACKUP_DIR . '/config_*.tar.gz') ?: [],
+        glob($BACKUP_DIR . '/{media,integrations,source,config,pre-restore-source}_*.zip', GLOB_BRACE) ?: [],
         glob($BACKUP_DIR . '/pre-restore_*.sql') ?: []
     );
     usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
@@ -567,6 +617,7 @@ if ($method === 'GET') {
         elseif (str_starts_with($name, 'integrations_')) $type = 'integrations';
         elseif (str_starts_with($name, 'source_'))   $type = 'source';
         elseif (str_starts_with($name, 'config_'))   $type = 'config';
+        elseif (str_starts_with($name, 'pre-restore-source_')) $type = 'source';
         elseif (str_starts_with($name, 'pre-restore_')) $type = 'pre-restore';
 
         $backups[] = [
@@ -636,7 +687,7 @@ if ($method === 'POST' && isset($_GET['restore-archive'])) {
 
     $filepath = $BACKUP_DIR . '/' . $filename;
     if (!file_exists($filepath)) jsonErr('File backup tidak ditemukan', 404);
-    if (!str_ends_with($filename, '.tar.gz')) jsonErr('File bukan archive tar.gz');
+    if (!BcmBackupZip::isArchive($filename)) jsonErr('Format arsip tidak didukung.');
 
     // Verifikasi password admin
     $adminUser = $pdo->prepare("SELECT password_hash FROM DashboardUsers WHERE id = ?");
@@ -649,78 +700,82 @@ if ($method === 'POST' && isset($_GET['restore-archive'])) {
     // Detect type from filename
     $type = 'unknown';
     if (str_starts_with($filename, 'media_'))  $type = 'media';
-    elseif (str_starts_with($filename, 'source_')) $type = 'source';
+    elseif (str_starts_with($filename, 'source_') || str_starts_with($filename, 'pre-restore-source_')) $type = 'source';
     elseif (str_starts_with($filename, 'config_')) $type = 'config';
 
     if ($type === 'unknown') jsonErr('Tipe archive tidak dikenali');
 
     $result = ['type' => $type, 'file' => $filename];
 
-    if ($type === 'media') {
-        // Caption: arsip media memuat desain, bukti pembayaran, audio, dan pesan suara.
-        $cmd = 'tar xzf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg(JOB_DIR) . ' 2>&1';
-        exec($cmd, $out, $code);
-        if ($code !== 0) jsonErr('Restore media gagal: ' . implode("\n", $out));
-        $result['message'] = 'Media (foto, desain, bukti pembayaran, audio, pesan suara) berhasil di-restore';
-    }
-
-    if ($type === 'source') {
-        // Safety: backup current source dulu
-        $safetySource = $BACKUP_DIR . '/pre-restore-source_' . date('Y-m-d_His') . '.tar.gz';
-        $excludes = '--exclude=node_modules --exclude=backups --exclude=designs --exclude=payment --exclude=audio --exclude=voice-messages --exclude=.git --exclude=.claude';
-        exec("tar czf " . escapeshellarg($safetySource) . " $excludes -C " . escapeshellarg(dirname(JOB_DIR)) . " " . basename(JOB_DIR) . " 2>&1");
-        $result['safetyBackup'] = basename($safetySource);
-
-        $cmd = 'tar xzf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg(dirname(JOB_DIR)) . ' 2>&1';
-        exec($cmd, $out, $code);
-        if ($code !== 0) jsonErr('Restore source gagal: ' . implode("\n", $out));
-        $result['message'] = 'Source code berhasil di-restore. Restart PM2 diperlukan.';
-        $result['needRestart'] = true;
-    }
-
-    if ($type === 'config') {
-        // Extract config ke temp dir, lalu copy ke lokasi asli
-        $tmpDir = sys_get_temp_dir() . '/bcm-restore-config-' . time();
-        @mkdir($tmpDir, 0755, true);
-        $cmd = 'tar xzf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg($tmpDir) . ' 2>&1';
-        exec($cmd, $out, $code);
-        if ($code !== 0) {
-            exec("rm -rf " . escapeshellarg($tmpDir));
-            jsonErr('Restore config gagal: ' . implode("\n", $out));
+    // Caption: ZIP memakai verifikasi isi, sedangkan arsip lama memakai pemeriksa tar.
+    $backupService = new BcmBackupService();
+    $extract = static function (string $destination, array $roots) use ($filename, $filepath): void {
+        if (str_ends_with($filename, '.zip')) {
+            BcmBackupZip::extract($filepath, $destination, $roots);
+            return;
+        }
+        exec('tar xzf ' . escapeshellarg($filepath) . ' -C ' . escapeshellarg($destination) . ' 2>&1', $output, $code);
+        if ($code !== 0) throw new RuntimeException('Arsip lama gagal diekstrak.');
+    };
+    try {
+        $backupService->verifyChecksumWhenPresent($filepath);
+        if ($type === 'media') {
+            $extract(JOB_DIR, BcmBackupCatalog::mediaDirectories());
+            $result['message'] = 'Media berhasil dipulihkan.';
+        }
+        if ($type === 'source') {
+            $backup = $backupService->create('source', null, false, 'pre-restore-');
+            $result['safetyBackup'] = $backup['filename'];
+            $extract(dirname(JOB_DIR), [basename(JOB_DIR)]);
+            $result['message'] = 'Source berhasil dipulihkan.';
+            $result['needRestart'] = true;
         }
 
-        // Find extracted files (inside subdirectory)
-        $extracted = glob($tmpDir . '/*', GLOB_ONLYDIR);
-        $srcDir = $extracted[0] ?? $tmpDir;
-        $restored = [];
+        if ($type === 'config') {
+            $tmpDir = sys_get_temp_dir() . '/bcm-restore-config-' . bin2hex(random_bytes(8));
+            if (!mkdir($tmpDir, 0700)) throw new RuntimeException('Folder sementara restore gagal dibuat.');
+            $extract($tmpDir, ['config']);
 
-        // Caption: restore hanya menuju path yang ada di katalog resmi, tidak mempercayai path dari archive.
-        $configMap = [];
-        $catalogFiles = BcmBackupCatalog::configurationFiles();
-        foreach (BcmBackupCatalog::systemdPatterns() as $pattern) {
-            $catalogFiles = array_merge($catalogFiles, glob($pattern) ?: []);
-        }
-        foreach (array_unique($catalogFiles) as $catalogFile) {
-            $configMap['_' . str_replace(['/', '\\'], '_', ltrim($catalogFile, '/'))] = $catalogFile;
-        }
+            // Find extracted files (inside subdirectory)
+            $extracted = glob($tmpDir . '/*', GLOB_ONLYDIR);
+            $srcDir = $extracted[0] ?? $tmpDir;
+            $restored = [];
 
-        foreach (glob($srcDir . '/*') as $f) {
-            $base = basename($f);
-            if (isset($configMap[$base])) {
-                if (copy($f, $configMap[$base])) {
-                    if (preg_match('/(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json)$/', $configMap[$base])) {
-                        @chmod($configMap[$base], 0660);
+            // Caption: restore hanya menuju path yang ada di katalog resmi, tidak mempercayai path dari archive.
+            $configMap = [];
+            $catalogFiles = BcmBackupCatalog::configurationFiles();
+            foreach (BcmBackupCatalog::systemdPatterns() as $pattern) {
+                $catalogFiles = array_merge($catalogFiles, glob($pattern) ?: []);
+            }
+            foreach (array_unique($catalogFiles) as $catalogFile) {
+                $configMap['_' . str_replace(['/', '\\'], '_', ltrim($catalogFile, '/'))] = $catalogFile;
+            }
+
+            foreach (glob($srcDir . '/*') as $f) {
+                $base = basename($f);
+                if (isset($configMap[$base])) {
+                    if (copy($f, $configMap[$base])) {
+                        if (preg_match('/(config\.local\.php|wa-config\.json|gdrive-config\.json|gdrive-oauth\.json|tiktok-oauth\.json)$/', $configMap[$base])) {
+                            @chmod($configMap[$base], 0660);
+                        }
+                        $restored[] = $configMap[$base];
                     }
-                    $restored[] = $configMap[$base];
                 }
             }
+
+            $result['message'] = 'Config berhasil di-restore: ' . count($restored) . ' file';
+            $result['restored'] = $restored;
+            $result['needRestart'] = true;
         }
 
-        exec("rm -rf " . escapeshellarg($tmpDir));
-        $result['message'] = 'Config berhasil di-restore: ' . count($restored) . ' file';
-        $result['restored'] = $restored;
-        $result['needRestart'] = true;
+    } catch (Throwable $error) {
+        $restoreError = $error->getMessage();
+    } finally {
+        if (isset($tmpDir) && is_dir($tmpDir)) {
+            exec('rm -rf ' . escapeshellarg($tmpDir));
+        }
     }
+    if (isset($restoreError)) jsonErr($restoreError);
 
     jsonOk($result);
 }
@@ -735,9 +790,17 @@ if ($method === 'POST') {
     if (!in_array($type, $valid, true)) jsonErr('Tipe backup tidak valid');
 
     try {
-        $backup = createBackupByType($type);
+        $backup = is_file($BACKUP_DIR . '/.office-delivery.json')
+            ? (new BcmBackupService())->create($type, null, false)
+            : createBackupByType($type);
         if (!empty($backup['remoteAttempted']) && empty($backup['gdrive'])) {
             jsonErr('Backup lokal tersimpan sebagai ' . $backup['filename'] . ', tetapi Google Drive gagal: ' . ($backup['remoteError'] ?? 'verifikasi cloud gagal'), 503);
+        }
+        // Caption: salinan manual baru diserahkan ke PC pada siklus berikutnya.
+        if (!$backup['remoteAttempted'] && is_file($BACKUP_DIR . '/.office-delivery.json')) {
+            $marker = $BACKUP_DIR . '/.office-manual-' . $backup['filename'];
+            if (file_put_contents($marker, "pending\n") === false) jsonErr('Backup lokal selesai, tetapi antrian PC gagal dicatat.', 503);
+            jsonOk(['backup' => $backup, 'delivery' => 'pending']);
         }
         if (empty($backup['remoteAttempted']) && gdriveBase() === null) {
             jsonErr('Backup lokal tersimpan sebagai ' . $backup['filename'] . ', tetapi Google Drive sedang nonaktif atau konfigurasi tujuannya tidak valid.', 503);
@@ -753,7 +816,8 @@ if ($method === 'DELETE') {
     $filename = basename($_GET['file'] ?? '');
     if (!$filename) jsonErr('Nama file wajib ada');
     $filepath = $BACKUP_DIR . '/' . $filename;
-    if (!file_exists($filepath)) jsonErr('File tidak ditemukan', 404);
+    if (str_starts_with($filename, '.') || !is_file($filepath) || is_link($filepath)) jsonErr('File tidak ditemukan', 404);
+    if (is_file($BACKUP_DIR . '/.office-manual-' . $filename)) jsonErr('File masih menunggu dikirim ke PC kantor.', 409);
     unlink($filepath);
     jsonOk(['deleted' => $filename]);
 }

@@ -11,6 +11,8 @@ assert.match(dashboard, /const _inflightApiReads = new Map\(\)/);
 assert.match(dashboard, /if \(readKey && _inflightApiReads\.has\(readKey\)\)[\s\S]{0,100}return _inflightApiReads\.get\(readKey\)/);
 assert.match(dashboard, /_inflightApiReads\.set\(readKey, task\)/);
 assert.match(dashboard, /finally[\s\S]{0,250}_inflightApiReads\.delete\(readKey\)/);
+assert.match(dashboard, /const readKey = method === 'GET'[^\n]+\$\{responseType\}/);
+assert.match(dashboard, /waPendingMediaBlob\([\s\S]{0,240}apiFetch\(url, \{ cache: 'no-store', responseType: 'blob' \}\)/);
 assert.match(dashboard, /function checkVoice\(\)[\s\S]{0,220}_voiceCheckInFlight/);
 
 /** Caption kontrak SSE: event utama hanya menjadwalkan loader gabungan, bukan memanggil query paralel langsung. */

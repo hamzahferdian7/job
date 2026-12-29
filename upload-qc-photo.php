@@ -19,7 +19,6 @@ $waConfig      = file_exists(SETTINGS_FILE) ? (json_decode(file_get_contents(SET
 $WA_API_KEY    = $waConfig['wa_api_key']    ?? '';
 $WA_BOT_URL    = rtrim($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001', '/');
 $WA_GRP_PROD   = $waConfig['grup_produksi'] ?? '';
-$BASE_URL      = rtrim($waConfig['base_url'] ?? 'https://job.barokahcncmadura.my.id', '/');
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -150,27 +149,6 @@ try {
 $preferredSession = findWaSessionForSales($pdo, $creator);
 $isFallback   = false;
 $usedSession  = $preferredSession ?: 'main';
-$salesPhone   = null;
-if ($creator) {
-    try {
-        if ($preferredSession) {
-            $fStmt = $pdo->prepare("SELECT phone FROM WASales WHERE session_id = ? LIMIT 1");
-            $fStmt->execute([$preferredSession]);
-        } else {
-            $fStmt = $pdo->prepare(
-                "SELECT phone FROM WASales
-                 WHERE user_name = ? OR LOWER(user_name) = LOWER(?)
-                    OR ? LIKE CONCAT('%', user_name, '%')
-                    OR user_name LIKE CONCAT('%', ?, '%')
-                 LIMIT 1"
-            );
-            $fStmt->execute([$creator, $creator, $creator, $creator]);
-        }
-        $fRow = $fStmt->fetch(PDO::FETCH_ASSOC);
-        if ($fRow) $salesPhone = $fRow['phone'];
-    } catch (PDOException $e) { /* lanjut */ }
-}
-
 // Buat caption
 $months = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
 $deadlineFmt = '';
@@ -228,23 +206,27 @@ try {
     jsonErr('Foto tersimpan tapi status gagal diperbarui: ' . $e->getMessage(), 500);
 }
 
-// Kirim foto ke grup produksi (WA sales penanggung jawab → fallback) — SETELAH status update
+// Foto grup dikirim oleh pemilik Nota atau dititipkan untuk diteruskan.
 $waSent = false;
 $waBuffered = false;
 $waSendError = '';
+$qcHandoffTarget = '';
+$qcHandoffInstruction = null;
 if ($WA_GRP_PROD && $WA_API_KEY) {
     $photoUrl = 'http://127.0.0.1:3003' . $photoRelPath;
     $r = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $trackQcWa('qc_grup',[
         'number'      => $WA_GRP_PROD,
         'mediaUrl'    => $photoUrl,
         'caption'     => $caption,
+        '_qc_production_order' => (string)$job['order_number'],
     ]), 'Foto QC ' . $job['order_number'], $preferredSession);
-    $waSent = (bool)($r['ok'] ?? false);
+    $isFallback = (bool)($r['manual_forward'] ?? false);
+    $qcHandoffTarget = (string)($r['handoff_target'] ?? '');
+    $qcHandoffInstruction = $r['handoff_instruction'] ?? null;
+    $waSent = !$isFallback && (bool)($r['ok'] ?? false);
     $waBuffered = (bool)($r['buffered'] ?? false);
     $waSendError = (string)($r['error'] ?? '');
     if (!empty($r['session'])) $usedSession = $r['session'];
-    $isFallback = $preferredSession && (!$usedSession || $usedSession !== $preferredSession);
-    if (!$preferredSession && $creator) $isFallback = true;
 } else {
     $waSendError = 'Konfigurasi WA grup produksi/API key belum lengkap';
 }
@@ -258,8 +240,6 @@ $extraNotif = ['targets' => [], 'sent' => 0, 'buffered' => 0, 'failed' => 0, 'er
 if ($job['customer_phone'] ?? '') {
     $custPhone = preg_replace('/[^0-9]/', '', $job['customer_phone'] ?? '');
     if (str_starts_with($custPhone, '0')) $custPhone = '62' . substr($custPhone, 1);
-    $salesPhoneNorm = preg_replace('/[^0-9]/', '', $salesPhone ?? '');
-    if (str_starts_with($salesPhoneNorm, '0')) $salesPhoneNorm = '62' . substr($salesPhoneNorm, 1);
     // Caption: jadwal dihitung sekarang untuk handoff manual dan akan disegarkan lagi saat antrean dikirim.
     $customerCaption = $isDelivery
         ? deliveryReadyCustomerMessage($pdo, $job)
@@ -280,46 +260,34 @@ if ($job['customer_phone'] ?? '') {
         ]), 'Notif pelanggan ' . ($isDelivery ? 'siap diantar ' : 'siap jemput ') . $job['order_number'], $waSendError ?: 'WA sales belum siap');
     }
 
-    if ($isFallback) {
-        if ($salesPhoneNorm) {
-            $publicPhotoUrl = $BASE_URL . $photoRelPath;
-            $manualCaption = "⚠️ *Notifikasi Sistem*\n\nWA kamu sedang tidak terhubung.\n"
-                . ($autoNotifBuffered
-                    ? "Notif pelanggan sudah dimasukkan ke antrean dan akan dikirim saat WA kamu terhubung.\n\n"
-                    : "Notif pelanggan *BELUM* dikirim otomatis.\n\n")
-                . "Tolong kirim manual foto QC ini dari WA kamu sendiri ke:\n"
-                . "👤 *{$job['customer_name']}*" . ($custPhone ? " ({$custPhone})" : '') . "\n"
-                . "🧾 *{$job['order_number']}*\n\n"
-                . "*Caption untuk pelanggan:*\n{$customerCaption}\n\n"
-                . "Link foto: {$publicPhotoUrl}\n\n"
-                . "Silakan hubungkan kembali WA kamu di dashboard.";
-
-            $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $trackQcWa('qc_titipan',[
-                'number' => $salesPhoneNorm,
-                'mediaUrl' => 'http://127.0.0.1:3003' . $photoRelPath,
-                'caption' => $manualCaption,
-            ],false), 'Handoff QC customer manual ' . $job['order_number']);
-            $manualNotifSent = ($handoff['ok'] ?? false) || ($handoff['buffered'] ?? false);
-            $manualNotifBuffered = (bool)($handoff['buffered'] ?? false);
-        }
+    // Caption: titipan pelanggan memakai rute yang sama dengan foto grup, sambil mempertahankan antrean sesi pemilik.
+    if ($isFallback && $qcHandoffTarget !== '' && $custPhone) {
+        $instruction = draftDesignerShortInstruction("Teruskan ke pelanggan • {$job['order_number']}");
+        $manualCaption = waQcHandoffCaption(
+            $customerCaption,
+            $instruction . "\n" . "{$job['customer_name']} ({$custPhone})"
+        );
+        $handoff = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', $trackQcWa('qc_titipan', [
+            'number' => $qcHandoffTarget,
+            'mediaUrl' => 'http://127.0.0.1:3003' . $photoRelPath,
+            'caption' => $manualCaption,
+            '_session_candidates' => [$usedSession],
+        ], false), 'Handoff QC customer manual ' . $job['order_number'], $preferredSession);
+        $manualNotifSent = (bool)($handoff['ok'] ?? false);
+        $manualNotifBuffered = (bool)($handoff['buffered'] ?? false);
     }
 
-    // Jika belum masuk antrean, worker khusus memastikan foto QC tetap dikirim
-    // walau kiriman grup gagal atau sales order belum memiliki pemetaan sesi WA.
-    if (!$autoNotifBuffered && $custPhone) {
-        // Caption: jalur tracked menunggu identitas sales yang sah, sama seperti foto antrean.
-        $customerSession = $preferredSession ?: ($qcUndo ? null : ($usedSession ?: 'main'));
-        if ($customerSession) {
-            $customerToken = $trackQcWa('qc_pelanggan',['number'=>$custPhone])['_job_wa_token'] ?? '';
-            $customerWorker = __DIR__ . '/wa-delayed-customer.php';
-            // PHP_BINARY pada request web menunjuk php-fpm.
-            $customerCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($customerWorker)
-                . ' ' . (int)$jobId . ' ' . escapeshellarg($customerSession)
-                . ' ' . escapeshellarg($customerToken)
-                . ' > /dev/null 2>&1 &';
-            @exec($customerCommand);
-            $autoNotifSent = true;
-        }
+    // Caption: worker pelanggan hanya memakai identitas pemilik Nota yang sudah terpetakan.
+    if (!$autoNotifBuffered && $custPhone && $preferredSession) {
+        $customerToken = $trackQcWa('qc_pelanggan',['number'=>$custPhone])['_job_wa_token'] ?? '';
+        $customerWorker = __DIR__ . '/wa-delayed-customer.php';
+        // PHP_BINARY pada request web menunjuk php-fpm.
+        $customerCommand = escapeshellarg('/usr/bin/php') . ' ' . escapeshellarg($customerWorker)
+            . ' ' . (int)$jobId . ' ' . escapeshellarg($preferredSession)
+            . ' ' . escapeshellarg($customerToken)
+            . ' > /dev/null 2>&1 &';
+        @exec($customerCommand);
+        $autoNotifSent = true;
     }
 }
 
@@ -349,22 +317,6 @@ if ($WA_API_KEY && $WA_BOT_URL) {
     ], 'Notif tambahan siap jemput ' . $job['order_number'], $preferredSession,$qcStage);
 }
 
-// Jika fallback → notif ke sales bahwa WA-nya offline
-if ($isFallback && $salesPhone) {
-    $custPhone = preg_replace('/[^0-9]/', '', $job['customer_phone'] ?? '');
-    if (str_starts_with($custPhone, '0')) $custPhone = '62' . substr($custPhone, 1);
-    $notifMsg = "⚠️ *Notifikasi Sistem*\n\nWA kamu sedang tidak terhubung.\n"
-        . "Foto QC sudah dikirim ke grup produksi via WA aktif.\n\n"
-        . "👤 *{$job['customer_name']}*" . ($custPhone ? " ({$custPhone})" : '') . "\n🧾 *{$job['order_number']}*\n\n"
-        . "Silakan hubungkan kembali WA kamu di dashboard.";
-    if ($qcUndo && !empty($salesPhoneNorm)) {
-        sendWaToGrup($WA_BOT_URL,$WA_API_KEY,'/send-message',$trackQcWa('qc_sales_offline',['number'=>$salesPhoneNorm,'message'=>$notifMsg],false),
-            'Peringatan sesi QC ' . $job['order_number'],'main');
-    } else {
-        curlPost($WA_BOT_URL . '/send-message', ['api_key' => $WA_API_KEY, 'number' => $salesPhone, 'message' => $notifMsg]);
-    }
-}
-
 $tiktokQueued = false;
 $tiktokQueueError = null;
 $tiktokBufferQueued = false;
@@ -377,34 +329,52 @@ try {
     $tiktokQueued = !empty($tiktok['queued']);
     $queueId = (int)($tiktok['item']['id'] ?? 0);
     if ($queueId > 0) {
-        try {
-            require_once __DIR__ . '/japi/buffer.php';
-            $preparedMedia = bfPrepareTikTokQcMedia($pdo, $queueId);
-            // Caption: upload Status ditunggu lebih dahulu; Buffer tetap dicoba jika satu sesi WA gagal.
+        $prosesVideoQc = static function () use (
+            $pdo, $queueId, &$statusWaResult, &$tiktokBufferQueued, &$tiktokBufferPostId, &$tiktokBufferError
+        ): void {
             try {
-                $statusWaResult = bfSendPreparedQcStatus($preparedMedia, $queueId);
+                require_once __DIR__ . '/japi/buffer.php';
+                $preparedMedia = bfPrepareTikTokQcMedia($pdo, $queueId);
+                // Caption: upload Status ditunggu lebih dahulu; Buffer tetap dicoba jika satu sesi WA gagal.
+                try {
+                    $statusWaResult = bfSendPreparedQcStatus($preparedMedia, $queueId);
+                } catch (Throwable $e) {
+                    $statusWaResult = ['status' => 'error', 'reason' => $e->getMessage()];
+                }
+                if (in_array($statusWaResult['status'] ?? '', ['error', 'partial'], true)) {
+                    error_log("QC #{$queueId} Status WA belum lengkap: " . ($statusWaResult['reason'] ?? 'periksa gateway'));
+                }
+                try {
+                    $buffer = bfAutoQueueTikTokQcItem($pdo, $queueId, $preparedMedia);
+                    $tiktokBufferQueued = !empty($buffer['post']['id']);
+                    $tiktokBufferPostId = $tiktokBufferQueued ? (string)$buffer['post']['id'] : null;
+                } catch (Throwable $e) {
+                    $tiktokBufferError = $e->getMessage();
+                    try {
+                        $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
+                            ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
+                    } catch (Throwable $ignored) {}
+                }
             } catch (Throwable $e) {
-                $statusWaResult = ['status' => 'error', 'reason' => $e->getMessage()];
-            }
-            try {
-                $buffer = bfAutoQueueTikTokQcItem($pdo, $queueId, $preparedMedia);
-                $tiktokBufferQueued = !empty($buffer['post']['id']);
-                $tiktokBufferPostId = $tiktokBufferQueued ? (string)$buffer['post']['id'] : null;
-            } catch (Throwable $e) {
-                $tiktokBufferError = $e->getMessage();
+                $prepareError = $e->getMessage();
+                error_log("QC #{$queueId} gagal sebelum pengiriman WA dan Buffer: " . $prepareError);
+                $statusWaResult = ['status' => 'error', 'stage' => 'prepare', 'reason' => $prepareError];
+                $tiktokBufferError = $prepareError;
                 try {
                     $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
-                        ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
+                        ->execute([mb_substr('QC prepare: ' . $tiktokBufferError, 0, 2000), $queueId]);
                 } catch (Throwable $ignored) {}
             }
-        } catch (Throwable $e) {
-            $prepareError = $e->getMessage();
-            $statusWaResult = ['status' => 'error', 'reason' => $prepareError];
-            $tiktokBufferError = $prepareError;
-            try {
-                $pdo->prepare("UPDATE TikTokQcQueue SET last_error=?, updatedAt=NOW() WHERE id=?")
-                    ->execute([mb_substr('Buffer auto: ' . $tiktokBufferError, 0, 2000), $queueId]);
-            } catch (Throwable $ignored) {}
+        };
+        if (PHP_SAPI === 'fpm-fcgi' && function_exists('fastcgi_finish_request')) {
+            $statusWaResult = ['status' => 'queued', 'queueId' => $queueId];
+            ignore_user_abort(true);
+            register_shutdown_function(static function () use ($prosesVideoQc): void {
+                fastcgi_finish_request();
+                $prosesVideoQc();
+            });
+        } else {
+            $prosesVideoQc();
         }
     }
 } catch (Throwable $e) {
@@ -414,12 +384,19 @@ try {
 jsonOk([
     'message'         => ($waSent
         ? 'Foto QC berhasil dikirim ke grup produksi.'
-        : ($waBuffered
-            ? 'Foto QC tersimpan, status → ' . ($isDelivery ? 'Siap Diantar' : 'Siap Dijemput') . '. WA produksi masuk antrean tertunda.'
-            : 'Foto QC tersimpan, status → ' . ($isDelivery ? 'Siap Diantar' : 'Siap Dijemput') . '. WA produksi gagal dikirim.'))
+        : ($isFallback && !$waBuffered
+            ? 'Foto QC dititipkan untuk diteruskan ke grup produksi.'
+            : ($waBuffered
+                ? 'Foto QC tersimpan. Kiriman WhatsApp masuk antrean.'
+                : 'Foto QC tersimpan. Kiriman WhatsApp gagal.')))
+        . match ($qcHandoffInstruction) {
+            'queued' => ' Instruksi penerusan grup masuk antrean.',
+            'failed' => ' Instruksi penerusan grup gagal dikirim.',
+            default => '',
+        }
         . ($autoNotifSent ? ' Notif pelanggan akan dikirim dalam 1 menit.' : '')
         . ($autoNotifBuffered ? ' Notif pelanggan ikut masuk antrean WA sales.' : '')
-        . ($manualNotifSent ? ' Notif pelanggan dititipkan ke sales untuk dikirim manual.' : '')
+        . ($manualNotifSent ? ' Notif pelanggan dititipkan untuk diteruskan.' : '')
         . (($extraNotif['sent'] ?? 0) ? ' Notif tambahan terkirim.' : '')
         . (($extraNotif['buffered'] ?? 0) ? ' Notif tambahan masuk antrean.' : '')
         . (($statusWaResult['status'] ?? '') === 'sent' ? ' Video langsung terkirim ke Status WA.' : '')

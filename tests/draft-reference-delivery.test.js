@@ -40,7 +40,8 @@ assert.match(dashboard, /function jobDesignSendState\(job\)/);
 assert.match(dashboard, /Gambar referensi belum dicantumkan/);
 assert.match(dashboard, /if \(!sendState\.enabled\)/);
 assert.match(dashboard, /disabled aria-disabled="true" title="\$\{designSendState\.reason\}"/);
-assert.match(dashboard, /disabled aria-disabled="true" title="Gambar referensi belum dicantumkan"/);
+assert.match(dashboard, /canEditJob\(j\) && canSeeFinance\(\)[\s\S]{0,220}openEdit\(\$\{j\.id\},\{focusReference:true\}\)"[^>]*>Masukkan referensi<\/button>/);
+assert.match(dashboard, /if \(focusReference\) document\.querySelector\('#fImageInput \+ button'\)\?\.focus\(\)/);
 assert.match(dashboard, /Referensi: \$\{Number\(data\.reference_sent/);
 assert.match(dashboard, /function withoutMalDraftReferences\(references, items\)/);
 assert.doesNotMatch(

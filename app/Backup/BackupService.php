@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/BackupCatalog.php';
+require_once __DIR__ . '/BackupZip.php';
+require_once __DIR__ . '/OfficeBackupQueue.php';
 require_once __DIR__ . '/BackupSchedule.php';
 require_once __DIR__ . '/GoogleDriveClient.php';
 
@@ -48,20 +50,20 @@ final class BcmBackupService
     }
 
     /** Caption: satu pintu pembuatan backup manual maupun terjadwal. */
-    public function create(string $type, ?string $timestamp = null, bool $upload = true): array
+    public function create(string $type, ?string $timestamp = null, bool $upload = true, string $sourcePrefix = ''): array
     {
         $timestamp = $timestamp ?: date('Y-m-d_His');
         $result = match ($type) {
             'sql' => $this->createDatabaseBackup($timestamp),
             'media' => $this->createMediaBackup($timestamp),
             'integrations' => $this->createIntegrationsBackup($timestamp),
-            'source' => $this->createSourceBackup($timestamp),
+            'source' => $this->createSourceBackup($timestamp, $sourcePrefix),
             'config' => $this->createConfigBackup($timestamp),
             default => throw new InvalidArgumentException('Tipe backup tidak valid'),
         };
 
         $remote = ['attempted' => false, 'ok' => false, 'error' => ''];
-        if ($upload && self::gdriveBase() !== null) {
+        if ($upload && !self::officeGatewayEnabled() && self::gdriveBase() !== null) {
             $remote = $this->uploadFile($result['path'], $this->remoteDirectoryForType($type));
             $checksumUpload = $this->uploadFile($result['checksumPath'], $this->remoteDirectoryForType($type));
             if (!$checksumUpload['ok']) {
@@ -149,7 +151,7 @@ final class BcmBackupService
         };
         $this->log('Memulai backup ' . $profileLabel . ' yang terverifikasi...');
 
-        $cloudEnabled = self::gdriveBase() !== null;
+        $cloudEnabled = !$this->officeGatewayEnabled() && self::gdriveBase() !== null;
         $gatewayEnabled = self::officeGatewayEnabled();
         if (!$cloudEnabled && !$gatewayEnabled && getenv('BACKUP_ALLOW_LOCAL_ONLY') !== 'true') {
             $failed = true;
@@ -278,7 +280,37 @@ final class BcmBackupService
     public function health(): array
     {
         $health = self::readJson(BACKUP_ROOT . '/' . self::STATUS_FILE);
-        return $health ?: ['status' => 'unknown', 'message' => 'Backup baru belum pernah mencatat health status.'];
+        $health = $health ?: ['status' => 'unknown', 'message' => 'Backup baru belum pernah mencatat health status.'];
+        $path = BACKUP_ROOT . '/.office-delivery.json';
+        if (!is_file($path)) return $health;
+
+        // Caption: status server dan penerimaan cloud dinilai terpisah agar arsip lokal tidak dianggap sudah terkirim.
+        try {
+            $delivery = BcmOfficeBackupQueue::read($path);
+        } catch (Throwable) {
+            $delivery = [];
+        }
+        $pending = (int)($delivery['pending'] ?? 0);
+        $lastContact = max((int)($delivery['officeAt'] ?? 0), (int)($delivery['oldestAt'] ?? 0));
+        $officeStale = $pending > 0 && $lastContact > 0 && time() - $lastContact >= 1800;
+        $deliveryError = !$delivery || !empty($delivery['failed']) || !empty($delivery['prepareFailed']) || $officeStale;
+        $verified = (int)($delivery['verifiedAt'] ?? 0);
+        $cloudStatus = $deliveryError ? 'error' : ($pending > 0 || !$verified ? 'pending' : 'ok');
+        $health['localStatus'] = $health['status'];
+        $health['delivery'] = [
+            'mode' => 'office-gateway', 'status' => $cloudStatus, 'pending' => $pending,
+            'verifiedAt' => $verified ? date('c', $verified) : null,
+        ];
+        if ($deliveryError) {
+            $health['status'] = 'error';
+            $health['message'] = $officeStale ? 'PC kantor tidak melapor selama 30 menit saat ada antrian.'
+                : (!empty($delivery['prepareFailed']) ? 'Penyiapan backup gagal. Periksa log scheduler.'
+                    : 'Pengiriman atau verifikasi Google Drive gagal.');
+        } elseif (($health['status'] ?? '') === 'ok') {
+            $health['message'] = $cloudStatus === 'ok' ? 'Ukuran dan checksum file telah diverifikasi di Google Drive.'
+                : 'Arsip lokal tersedia dan menunggu verifikasi Google Drive.';
+        }
+        return $health;
     }
 
     /** Caption: pemeriksaan koneksi memakai endpoint About Google Drive API langsung. */
@@ -330,92 +362,120 @@ final class BcmBackupService
         return ['safetyBackup' => $safety['filename']];
     }
 
-    private function createDatabaseBackup(string $timestamp): array
+    /** Caption: dump lokal penuh dan dump per aplikasi memakai opsi dan pemeriksaan database yang sama. */
+    public function createDatabaseBackup(string $timestamp, ?array $databases = null, ?string $target = null): array
     {
-        $path = BACKUP_ROOT . "/backup_Dashboard_BCM_{$timestamp}.sql";
+        $path = $target ?? BACKUP_ROOT . "/backup_Dashboard_BCM_{$timestamp}.sql";
+        $databases ??= BcmBackupCatalog::databases();
+        $temporary = $path . '.part-' . bin2hex(random_bytes(6));
         $credentials = tempnam(BACKUP_ROOT, '.mysql-client-');
         if ($credentials === false) throw new RuntimeException('Gagal membuat file kredensial sementara MySQL.');
-
         try {
-            chmod($credentials, 0600);
-            file_put_contents($credentials, "[client]\n" .
+            if (!chmod($credentials, 0600) || file_put_contents($credentials, "[client]\n" .
                 'host=' . $this->mysqlOption(DB_HOST) . "\n" .
                 'user=' . $this->mysqlOption(DB_USER) . "\n" .
-                'password=' . $this->mysqlOption(DB_PASS) . "\n");
-
+                'password=' . $this->mysqlOption(DB_PASS) . "\n") === false
+            ) throw new RuntimeException('Kredensial sementara MySQL tidak tersedia.');
             $command = array_merge([
                 'mysqldump', '--defaults-extra-file=' . $credentials,
                 '--single-transaction', '--quick', '--routines', '--triggers', '--events',
                 '--hex-blob', '--default-character-set=utf8mb4', '--databases',
-            ], BcmBackupCatalog::databases());
-            $run = $this->runCommand($command, $path);
+            ], $databases);
+            if (!touch($temporary) || !chmod($temporary, 0600)) throw new RuntimeException('Staging dump tidak tersedia.');
+            $run = $this->runCommand($command, $temporary);
+            if (($run['code'] ?? 1) !== 0) {
+                throw new RuntimeException('Dump database gagal: ' . $this->sanitizeError($run['error'] ?? 'unknown error'));
+            }
+            if (filesize($temporary) < 128 || !preg_match('/(?:MySQL|MariaDB) dump/i', (string)file_get_contents($temporary, false, null, 0, 512))) {
+                throw new RuntimeException('Dump database gagal verifikasi isi.');
+            }
+            $found = [];
+            $dump = fopen($temporary, 'rb');
+            if (!$dump) throw new RuntimeException('Dump tidak dapat dibaca.');
+            try {
+                while (($line = fgets($dump)) !== false && count($found) < count($databases)) {
+                    if (preg_match('/^-- Current Database: `([^`]+)`/', $line, $matches)) $found[$matches[1]] = true;
+                }
+            } finally {
+                fclose($dump);
+            }
+            if (array_diff($databases, array_keys($found)) || !rename($temporary, $path)) {
+                throw new RuntimeException('Dump database tidak lengkap atau gagal dipublikasikan.');
+            }
         } finally {
-            @unlink($credentials);
-        }
-
-        if (($run['code'] ?? 1) !== 0) {
-            @unlink($path);
-            throw new RuntimeException('Dump database gagal: ' . $this->sanitizeError($run['error'] ?? 'unknown error'));
-        }
-        if (!is_file($path) || filesize($path) < 1024 || !str_contains((string)file_get_contents($path, false, null, 0, 512), 'MySQL dump')) {
-            @unlink($path);
-            throw new RuntimeException('Dump database gagal verifikasi isi.');
+            if (is_file($temporary)) unlink($temporary);
+            unlink($credentials);
         }
         return $this->artifact($path, BACKUP_ROOT . '/backup_Dashboard_BCM_*.sql');
     }
 
+    /** Caption: arsip manual mempertahankan nama dan struktur folder media untuk restore lama maupun baru. */
     private function createMediaBackup(string $timestamp): array
     {
-        $directories = array_values(array_filter(
-            BcmBackupCatalog::mediaDirectories(),
-            static fn(string $directory): bool => is_dir(JOB_DIR . '/' . $directory)
-        ));
-        if (!$directories) throw new RuntimeException('Semua direktori media tidak ditemukan.');
-
-        $path = BACKUP_ROOT . "/media_{$timestamp}.tar.gz";
-        $command = array_merge(['tar', '-czf', $path, '-C', JOB_DIR, '--'], $directories);
-        $run = $this->runCommand($command);
-        $this->verifyTar($path, $run, 'media');
-        return $this->artifact($path, BACKUP_ROOT . '/media_*.tar.gz');
+        $entries = (static function (): Generator {
+            foreach (BcmBackupCatalog::mediaDirectories() as $directory) {
+                $root = JOB_DIR . '/' . $directory;
+                if (!is_dir($root)) continue;
+                yield $directory => new SplFileInfo($root);
+                foreach (BcmBackupZip::files($root) as $relative => $entry) {
+                    yield $directory . '/' . $relative => $entry;
+                }
+            }
+        })();
+        $path = BACKUP_ROOT . "/media_{$timestamp}.zip";
+        BcmBackupZip::create($path, $entries);
+        return $this->artifact($path, BACKUP_ROOT . '/media_*.zip');
     }
 
     private function createIntegrationsBackup(string $timestamp): array
     {
-        $paths = array_values(array_filter(
-            BcmBackupCatalog::integrationArchivePaths(),
-            static fn(string $path): bool => file_exists('/' . ltrim($path, '/'))
-        ));
-        if (!$paths) throw new RuntimeException('Source dan media integrasi tidak ditemukan.');
-
-        $path = BACKUP_ROOT . "/integrations_{$timestamp}.tar.gz";
-        $command = ['tar', '-czf', $path];
-        foreach (BcmBackupCatalog::integrationArchiveExcludes() as $exclude) {
-            $command[] = '--exclude=' . $exclude;
-        }
-        array_push($command, '-C', '/', '--');
-        array_push($command, ...$paths);
-
-        $run = $this->runCommand($command);
-        $this->verifyTar($path, $run, 'integrations');
-        return $this->artifact($path, BACKUP_ROOT . '/integrations_*.tar.gz');
+        $entries = (static function (): Generator {
+            foreach (BcmBackupCatalog::integrationArchivePaths() as $relativeRoot) {
+                $root = match ($relativeRoot) {
+                    'home/barokah/cashflow' => getenv('BACKUP_CASHFLOW_ROOT') ?: '/' . $relativeRoot,
+                    'home/barokah/mitra' => getenv('BACKUP_MITRA_ROOT') ?: '/' . $relativeRoot,
+                    'home/barokah/whatsapp' => getenv('BACKUP_WHATSAPP_ROOT')
+                        ?: (is_dir('/' . $relativeRoot) ? '/' . $relativeRoot : '/home/barokah/WhatsApp'),
+                    default => '/' . $relativeRoot,
+                };
+                if (!file_exists($root)) continue;
+                yield $relativeRoot => new SplFileInfo($root);
+                if (!is_dir($root)) continue;
+                $excludes = [];
+                foreach (BcmBackupCatalog::integrationArchiveExcludes() as $pattern) {
+                    if (str_starts_with($pattern, $relativeRoot . '/')) {
+                        $excludes[] = substr($pattern, strlen($relativeRoot) + 1);
+                    }
+                }
+                foreach (BcmBackupZip::files($root, $excludes) as $relative => $entry) {
+                    yield $relativeRoot . '/' . $relative => $entry;
+                }
+            }
+        })();
+        $path = BACKUP_ROOT . "/integrations_{$timestamp}.zip";
+        BcmBackupZip::create($path, $entries);
+        return $this->artifact($path, BACKUP_ROOT . '/integrations_*.zip');
     }
 
-    private function createSourceBackup(string $timestamp): array
+    private function createSourceBackup(string $timestamp, string $prefix): array
     {
-        $path = BACKUP_ROOT . "/source_{$timestamp}.tar.gz";
-        $command = ['tar', '-czf', $path];
-        foreach (BcmBackupCatalog::sourceExcludes() as $exclude) $command[] = '--exclude=' . $exclude;
-        array_push($command, '-C', dirname(JOB_DIR), basename(JOB_DIR));
+        $path = BACKUP_ROOT . "/{$prefix}source_{$timestamp}.zip";
+        BcmBackupZip::create($path, $this->sourceEntries(JOB_DIR, basename(JOB_DIR), BcmBackupCatalog::sourceExcludes()));
+        return $this->artifact($path, BACKUP_ROOT . '/' . $prefix . 'source_*.zip');
+    }
 
-        $run = $this->runCommand($command);
-        $this->verifyTar($path, $run, 'source');
-        return $this->artifact($path, BACKUP_ROOT . '/source_*.tar.gz');
+    /** Caption: daftar file source mempertahankan struktur root yang dibutuhkan saat restore. */
+    public function sourceEntries(string $root, string $prefix, array $excludes): Generator
+    {
+        foreach (BcmBackupZip::files($root, $excludes) as $relative => $entry) {
+            yield $prefix . '/' . $relative => $entry;
+        }
     }
 
     private function createConfigBackup(string $timestamp): array
     {
         $stage = sys_get_temp_dir() . '/bcm-config-' . $timestamp . '-' . bin2hex(random_bytes(3));
-        $this->ensureDirectory($stage);
+        if (!mkdir($stage, 0700)) throw new RuntimeException('Staging konfigurasi privat gagal dibuat.');
         $inventory = ['createdAt' => date('c'), 'included' => [], 'missing' => []];
 
         try {
@@ -434,15 +494,16 @@ final class BcmBackupService
                 }
                 $inventory['included'][$archiveName] = $source;
             }
-            file_put_contents($stage . '/inventory.json', json_encode($inventory, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            if (file_put_contents($stage . '/inventory.json', json_encode($inventory, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) === false) {
+                throw new RuntimeException('Inventaris konfigurasi gagal disimpan.');
+            }
 
-            $path = BACKUP_ROOT . "/config_{$timestamp}.tar.gz";
-            $run = $this->runCommand(['tar', '-czf', $path, '-C', dirname($stage), basename($stage)]);
-            $this->verifyTar($path, $run, 'config');
+            $path = BACKUP_ROOT . "/config_{$timestamp}.zip";
+            BcmBackupZip::create($path, $this->sourceEntries($stage, 'config', []));
         } finally {
             $this->removeDirectory($stage);
         }
-        return $this->artifact($path, BACKUP_ROOT . '/config_*.tar.gz');
+        return $this->artifact($path, BACKUP_ROOT . '/config_*.zip');
     }
 
     private function artifact(string $path, string $pattern): array
@@ -450,9 +511,11 @@ final class BcmBackupService
         $sha256 = hash_file('sha256', $path);
         if ($sha256 === false) throw new RuntimeException('Gagal menghitung checksum ' . basename($path));
         $checksumPath = $path . '.sha256';
-        file_put_contents($checksumPath, $sha256 . '  ' . basename($path) . PHP_EOL);
-        @chmod($path, 0640);
-        @chmod($checksumPath, 0640);
+        if (!chmod($path, 0640)
+            || file_put_contents($checksumPath . '.part', $sha256 . '  ' . basename($path) . PHP_EOL) === false
+            || !chmod($checksumPath . '.part', 0640)
+            || !rename($checksumPath . '.part', $checksumPath)
+        ) throw new RuntimeException('Checksum backup gagal disimpan.');
         return compact('path', 'pattern', 'sha256', 'checksumPath');
     }
 
@@ -477,19 +540,6 @@ final class BcmBackupService
         return new BcmGoogleDriveClient(OAUTH_CONF, GDRIVE_CONF);
     }
 
-    private function verifyTar(string $path, array $creation, string $label): void
-    {
-        if ($creation['code'] !== 0 || !is_file($path) || filesize($path) < 128) {
-            @unlink($path);
-            throw new RuntimeException("Arsip {$label} gagal dibuat: " . $this->sanitizeError($creation['error']));
-        }
-        $verify = $this->runCommand(['tar', '-tzf', $path]);
-        if ($verify['code'] !== 0 || trim($verify['output']) === '') {
-            @unlink($path);
-            throw new RuntimeException("Arsip {$label} rusak atau kosong.");
-        }
-    }
-
     private function runCommand(array $command, ?string $stdoutFile = null, ?string $stdinFile = null): array
     {
         $descriptors = [
@@ -508,7 +558,7 @@ final class BcmBackupService
         return compact('code', 'output', 'error');
     }
 
-    private function verifyChecksumWhenPresent(string $path): void
+    public function verifyChecksumWhenPresent(string $path): void
     {
         $checksumPath = $path . '.sha256';
         if (!is_file($checksumPath)) return;
@@ -563,10 +613,11 @@ final class BcmBackupService
         $patterns = [
             BACKUP_ROOT . '/backup_*.sql', BACKUP_ROOT . '/media_*.tar.gz',
             BACKUP_ROOT . '/integrations_*.tar.gz', BACKUP_ROOT . '/source_*.tar.gz', BACKUP_ROOT . '/config_*.tar.gz',
+            BACKUP_ROOT . '/{media,integrations,source,config}_*.zip',
             BACKUP_ROOT . '/*.sha256', BACKUP_ROOT . '/manifest_*.json',
         ];
         $files = [];
-        foreach ($patterns as $pattern) $files = array_merge($files, glob($pattern) ?: []);
+        foreach ($patterns as $pattern) $files = array_merge($files, glob($pattern, GLOB_BRACE) ?: []);
         sort($files);
         return array_values(array_unique($files));
     }

@@ -18,6 +18,7 @@ require_once dirname(__DIR__) . '/app/TikTok/StoryMedia.php';
 require_once dirname(__DIR__) . '/app/TikTok/DrawingFrame.php';
 require_once dirname(__DIR__) . '/app/TikTok/ReferenceFrame.php';
 require_once dirname(__DIR__) . '/app/TikTok/FfmpegRenderer.php';
+require_once dirname(__DIR__) . '/app/TikTok/QcVideoAccess.php';
 
 $__bf_direct_entry = isset($_SERVER['SCRIPT_FILENAME']) && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__;
 if ($__bf_direct_entry) {
@@ -678,14 +679,15 @@ function bfTikTokMusicVideoUrl(
     string $imageUrl,
     array $cfg,
     array $speedMetadata = [],
-    array $storyStages = []
+    array $storyStages = [],
+    bool $silent = false
 ): string
 {
-    $audioPath = bfPickAudioPublicPath($cfg);
-    if ($audioPath === '') throw new RuntimeException('File musik belum ada di folder /audio');
+    $audioPath = $silent ? '' : bfPickAudioPublicPath($cfg);
+    if (!$silent && $audioPath === '') throw new RuntimeException('File musik belum ada di folder /audio');
 
     $imageLocal = bfPublicUrlToLocalPath($imageUrl);
-    $audioLocal = bfAudioPublicPathToLocalPath($audioPath);
+    $audioLocal = $silent ? '' : bfAudioPublicPathToLocalPath($audioPath);
     $duration = max(4, min(30, (int)($cfg['tiktok_music_duration'] ?? 27)));
     $outDir = dirname(__DIR__) . BUFFER_TIKTOK_VIDEO_DIR;
     if (!is_dir($outDir) && !mkdir($outDir, 0775, true) && !is_dir($outDir)) {
@@ -830,7 +832,7 @@ function bfInputForChannel(array $inputBase, string $channelId, array $channel, 
             if ($videoUrl !== '') {
                 $input['assets'] = [[
                     'video' => [
-                        'url' => $videoUrl,
+                        'url' => QcVideoAccess::buffer($videoUrl),
                         'metadata' => ['thumbnailOffset' => 0],
                     ],
                 ]];
@@ -876,11 +878,7 @@ function bfWhatsAppStatusVideoUrl(string $videoUrl): string
     $videoUrl = trim($videoUrl);
     $local = bfPublicUrlToLocalPath($videoUrl);
     $statusLocal = TikTokFfmpegRenderer::prepareWhatsAppStatusVideo($local);
-    if ($statusLocal === $local) return $videoUrl;
-
-    $lastSlash = strrpos($videoUrl, '/');
-    if ($lastSlash === false) throw new RuntimeException('URL video Status WhatsApp tidak valid');
-    return substr($videoUrl, 0, $lastSlash + 1) . rawurlencode(basename($statusLocal));
+    return QcVideoAccess::whatsApp($statusLocal);
 }
 
 /** Caption: request menunggu hasil upload Status WA supaya pemanggil menerima hasil sesi yang nyata. */
@@ -1066,12 +1064,17 @@ function bfPrepareTikTokQcMedia(PDO $pdo, int $queueId): array
 
     $assets = [['image' => ['url' => $imageUrl]]];
     $videoUrl = '';
-    $speedMetadata = bfTikTokProductionSpeed($pdo, $item);
     if (bfBool($cfg['tiktok_music_video_enabled'] ?? false)) {
-        $storyStages = bfTikTokStoryStages($item, $imageUrl, $cfg);
         $renderCfg = $cfg;
         $renderCfg['tiktok_render_order_number'] = (string)($item['order_number'] ?? '');
-        $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, $speedMetadata, $storyStages);
+        try {
+            $speedMetadata = bfTikTokProductionSpeed($pdo, $item);
+            $storyStages = bfTikTokStoryStages($item, $imageUrl, $cfg);
+            $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, $speedMetadata, $storyStages);
+        } catch (Throwable $failure) {
+            error_log("QC #{$queueId} gagal merender video lengkap, mencoba foto QC tanpa audio: " . $failure->getMessage());
+            $videoUrl = bfTikTokMusicVideoUrl($pdo, $imageUrl, $renderCfg, [], [], true);
+        }
         $assets = [[
             'video' => [
                 'url' => $videoUrl,
@@ -1089,7 +1092,7 @@ function bfSendPreparedQcStatus(array $prepared, int $queueId): array
     $videoUrl = trim((string)($prepared['videoUrl'] ?? ''));
     if ($videoUrl === '') return ['status' => 'skipped', 'reason' => 'music_video_disabled'];
     $statusVideoUrl = bfWhatsAppStatusVideoUrl($videoUrl);
-    $eventId = 'ready-pickup:' . $queueId . ':' . substr(sha1($statusVideoUrl), 0, 20);
+    $eventId = 'ready-pickup:' . $queueId . ':' . substr(sha1((string)$prepared['item']['photo_path']), 0, 20);
     return bfSendVideoToWhatsAppStatus($statusVideoUrl, (string)($prepared['caption'] ?? ''), $eventId);
 }
 
@@ -1100,7 +1103,6 @@ function bfAutoQueueTikTokQcItem(PDO $pdo, int $queueId, ?array $prepared = null
     $cfg = (array)$prepared['cfg'];
     $caption = (string)$prepared['caption'];
     $imageUrl = (string)$prepared['imageUrl'];
-    $assets = (array)$prepared['assets'];
     $videoUrl = (string)$prepared['videoUrl'];
     if (trim((string)($cfg['api_key'] ?? '')) === '') throw new RuntimeException('API key Buffer belum disimpan');
 
@@ -1143,9 +1145,6 @@ function bfAutoQueueTikTokQcItem(PDO $pdo, int $queueId, ?array $prepared = null
         $resultBase = bfChannelResult($channelId, $channel);
         try {
             $input = bfInputForChannel($inputBase, $channelId, $channel, $media, $cfg);
-            if ($service === 'tiktok' && $videoUrl !== '') {
-                $input['assets'] = $assets;
-            }
             $data = bfGraphql($pdo, bfPostMutation(), ['input' => $input]);
             $payload = (array)($data['createPost'] ?? []);
             if (($payload['__typename'] ?? '') !== 'PostActionSuccess') {

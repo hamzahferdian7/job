@@ -16,6 +16,7 @@ try {
     if (($argv[1] ?? '') === 'install') {
         (new \App\WhatsApp\JobStageUndo($pdo))->install();
         draftSizeAccessEnsureSchema($pdo);
+        jobIntegrationOutbox($pdo)->ensureSchema();
         echo "{\"installed\":true}\n";
         exit;
     }
@@ -28,7 +29,12 @@ try {
     $token = (string)($input['token'] ?? '');
     $session = (string)($input['session'] ?? '');
     $id = (string)($input['id'] ?? '');
-    $result = match ($input['action'] ?? '') {
+    $action = $input['action'] ?? '';
+    // Caption: status mundur dan antrean Mitra ikut rollback jika database menolak salah satunya.
+    $canDemote = in_array($action, ['receipt', 'sent'], true);
+    if ($canDemote) $pdo->beginTransaction();
+    $result = match ($action) {
+        'health' => $store->health(),
         'claim' => $store->claim($token,$session,(string)($input['number'] ?? '')),
         'sent' => $store->sent($token,$session,$id,isset($input['ack']) ? (int)$input['ack'] : null),
         'uncertain' => $store->uncertain($token,$session),
@@ -39,11 +45,15 @@ try {
         default => throw new InvalidArgumentException('Aksi bridge WA tidak dikenal.'),
     };
     if (!empty($result['job_id'])) {
-        notifySSE('job_changed',['action'=>'status','id'=>$result['job_id'],'status'=>$result['status']]);
         enqueueJobIntegrationSync($pdo,$result['job_id'],true,false);
+    }
+    if ($canDemote) $pdo->commit();
+    if (!empty($result['job_id'])) {
+        notifySSE('job_changed',['action'=>'status','id'=>$result['job_id'],'status'=>$result['status']]);
     }
     echo json_encode($result ?? ['ok'=>true],JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     error_log('[job-wa-stage] ' . $error->getMessage());
     exit(1);
 }

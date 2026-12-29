@@ -4,36 +4,45 @@ Dokumen ini adalah runbook resmi. Gunakan bersama `AGENTS.md`. Tujuannya bukan h
 
 ## Cakupan dan target
 
-Scheduler memeriksa jadwal setiap jam dan membandingkan interval pilihan dengan umur arsip terakhir. Nilai baku SQL serta Config adalah setiap enam jam; Source, Integrasi, dan Media setiap hari. Jenis yang jatuh tempo dibuat bersama dalam satu proses agar tidak berebut lock. PC kantor mengambil arsip yang sudah terverifikasi lalu meneruskannya melalui Google Drive Desktop.
+Pada jalur PC kantor, scheduler memeriksa backup setiap lima menit. Dump SQL per aplikasi dibuat setiap 12 jam. Source baru diarsipkan jika sidik isi berubah. Config dan paket Integrasi mengikuti jadwal masing-masing. Jadwal Media tetap mengatur arsip lokal penuh. Pengiriman media ke Drive berjalan secara incremental.
 
-Pilihan jadwal dijaga sesuai risiko data: SQL dapat dipilih setiap 3, 6, 12 jam, atau harian; Config setiap 6, 12 jam, harian, atau mingguan; Source, Integrasi, dan Media setiap 12 jam, harian, atau mingguan. Arsip yang belum pernah dibuat dianggap langsung jatuh tempo. Interval SQL mingguan sengaja tidak tersedia untuk menjaga data keuangan.
+| Folder di bawah `Backup BCM/` | Cakupan |
+|---|---|
+| `Job/` | SQL `Dashboard_BCM` dan `JobQueue`, source, config, `designs/`, `payment/`, `audio/`, `voice-messages/`, serta Fiber termasuk paket dan token perangkat |
+| `Toko/` | SQL `shop` dan source toko, dengan versi backend Job di inventaris |
+| `Cashflow/` | SQL `Cashflow_BCM`, source, config, integrasi, dan lampiran |
+| `Mitra/` | SQL `mitra`, source, config, integrasi, dan media pengguna |
+| `WhatsApp/` | SQL `whatsapp`, source gateway dan dashboard, skema bawaan, paket integrasi, dan konfigurasi pemulihan |
+| `_Pemulihan-Lengkap/Manual/` | Backup manual gabungan yang dibuat operator, untuk pemulihan serentak |
 
-Media juga punya pilihan `Setiap malam (mulai 22.10 WIB)`, yang aktif di server BCM sejak 5 Desember 2026. Scheduler mulai memeriksa Media pada 22.10 WIB. Jika belum ada arsip untuk malam itu, scheduler dapat mencobanya lagi pada pemeriksaan berikutnya sebelum 06.00 WIB. Arsip Media tanpa berkas `.sha256` tidak menentukan jadwal berikutnya. Di luar slot malam, jadwal otomatis ini menunggu malam berikutnya, termasuk setelah server menyala kembali pada siang hari.
+SQL disimpan sebagai `.sql` beserta checksum SHA-256. Arsip baru memakai ZIP tanpa kata sandi. Media incremental mempertahankan nama asli. Jika isi di path yang sama berubah, versi tambahan masuk ke `Media/_VERSI_LAMA/<sha256>/`, dengan path asli di bawahnya. Indeks pemulihan tiap aplikasi berada di `Media/_MANIFEST/latest-media-index.json` setelah file yang dirujuk terverifikasi. Penghapusan lokal tidak diteruskan ke Drive. Folder dan arsip dari jalur sebelumnya tetap bisa dipakai untuk restore.
 
-| Kelompok | Isi | Tujuan Google Drive |
-|---|---|---|
-| Database | `Dashboard_BCM`, `shop`, `mitra`, `JobQueue`, `Cashflow_BCM`, `whatsapp`; termasuk trigger, event, routine, dan data teks | `SQL/` |
-| Media Job | `designs/`, `payment/`, `audio/`, `voice-messages/`; termasuk gambar dan bukti transfer | `Media/Job/` incremental |
-| Fiber | `/home/barokah/fiber`; termasuk paket/token `Property/BCM Print Agent` dan `Property/XC3000S Monitor` | `Media/DXF/` incremental |
-| Media integrasi | Lampiran Cashflow dan folder media user Mitra | `Media/Cashflow/` dan `Media/Mitra/` incremental |
-| Integrasi | Source/config Cashflow, Mitra, WhatsApp; cache/session dan media besar dikeluarkan dari arsip | `Integrations/YYYY/MM/DD/` |
-| Source | Source aplikasi saat ini, tanpa data runtime dan secret | `Source/` |
-| Config | Config lokal, WA, Google Drive OAuth, TikTok, nginx, PM2, systemd, dan dokumen | `Config/` |
-| Manifest | Hasil, waktu, ukuran, error, dan SHA-256 setiap artefak | `Manifests/` |
+Arsip config, dump database, serta bukti transfer bersifat privat. Gunakan folder Drive privat dengan akses terbatas, akun dengan verifikasi dua langkah, SSH dengan verifikasi host key, dan direktori kerja PC di luar partisi Drive. File secret di Linux tetap bermode `0660`. Arsip runtime dan kredensial dilarang masuk Git.
 
-Target operasional:
+## Memasang PC kantor dan mengalihkan produksi
 
-- RPO baku database/config: sekitar 6 jam; SQL tetap dibatasi maksimal harian.
-- RPO baku media/source/integrasi: sekitar 24 jam; pemilik dapat memperlebar interval hingga mingguan dari panel jadwal.
-- Salinan lokal: retensi normal SQL 7, media 3, source 3, config 7.
-- Saat cloud gagal: retensi lokal otomatis diperpanjang agar kegagalan tidak langsung menghapus jaring pengaman.
-- Backup dianggap aman hanya jika artefak lokal valid dan ukuran file di Google Drive terverifikasi.
+1. Di server, pastikan PHP CLI dan PHP-FPM memuat ekstensi `zip` dan `curl`. Cocokkan folder aplikasi dengan proses produksi sebelum menjalankan scheduler. Default Cashflow dan Mitra berada di sebelah direktori Job. WhatsApp mendukung nama folder `whatsapp` dan `WhatsApp`. Jika berbeda, set `BACKUP_CASHFLOW_ROOT`, `BACKUP_MITRA_ROOT`, dan `BACKUP_WHATSAPP_ROOT` melalui override unit systemd. Unit pengguna WhatsApp, pengaturan akun, dan kredensial layanan yang dikenal masuk ke ZIP privat. Jalur khusus dapat diatur dengan `BACKUP_WHATSAPP_STATE_DIR`, `BACKUP_WHATSAPP_CREDENTIALS_DIR`, dan `BACKUP_WHATSAPP_NODE`. Cantumkan file layanan atau lingkungan tambahan melalui `BACKUP_WHATSAPP_CONFIG_FILES` dengan pemisah titik dua. Pastikan paket WhatsApp berisi `dashboard/server.cjs`, manifest dependensi, skema bawaan dan modul yang dijalankan. Profil browser aktif dan cache pesan WhatsApp dikecualikan. Sesi masuk ulang dengan QR.
+2. Siapkan lokasi antrian privat di luar webroot, secara baku `/home/barokah/.job-backup-office`. Jika memakai `BACKUP_OFFICE_ROOT`, pasang nilai yang sama pada scheduler dan forced command. Sediakan kapasitas untuk antrean awal dan kegagalan koneksi. Pastikan server web menolak akses HTTP langsung ke `backups/` dan runtime lain. Operasikan file melalui endpoint backup yang sudah mengautentikasi admin. Beri pengguna PHP-FPM akses sesuai kontrak melalui grup atau ACL yang sudah dipakai pada direktori backup Job, tanpa membuka file secret.
+3. Daftarkan public key khusus dari PC ke akun server yang menjalankan timer backup. Pada server, tambahkan key itu ke `authorized_keys` dengan opsi forced command berikut. Isi `<public-key-PC>` dengan public key yang benar. Kunci ini hanya dapat mendaftar dan mengambil file antrean serta melaporkan hasil.
 
-Mode produksi memakai `BACKUP_REMOTE_MODE=office-gateway` ketika OAuth server dinonaktifkan. Media dengan isi sama tidak disalin ulang; perubahan dengan nama sama mempertahankan versi lama dan penghapusan lokal tidak diteruskan ke Drive. Handoff dipantau oleh `/home/barokah/backup-gateway/server/bin/check-health.php`.
+   ```text
+   restrict,command="/usr/bin/php /home/barokah/job/tools/backup-office-server.php" <public-key-PC>
+   ```
 
-Folder `/home/barokah/whatsapp/media` (cache pesan sekitar puluhan GB) dan profil browser `auth_wasession` tidak dianggap data kanonik Dashboard. Keduanya aktif berubah dan tidak aman dijadikan restore session. Database/config WA tetap dicadangkan; setelah recovery lakukan scan QR ulang. Bukti transfer kanonik berada di media Job dan lampiran Cashflow.
+4. Di Windows, siapkan PHP CLI dengan `curl` dan OpenSSH Client. Verifikasi host key server dan buat alias SSH khusus (misalnya `bcm-backup`). Siapkan staging privat dan salin `tools/backup-office-agent.php`, `app/Backup/GoogleDriveClient.php`, serta `app/Backup/GoogleDriveOAuth.php` dengan struktur folder yang sama. Sediakan JSON pengaturan Drive yang menunjuk folder induk yang dapat dibuka dari partisi Google Drive Desktop, dan JSON OAuth akun tujuan dengan izin file minimum. Pakai ACL Windows yang hanya memberi akses ke akun yang menjalankan tugas dan admin yang berwenang. Gunakan sertifikat CA tepercaya untuk PHP cURL.
 
-Catatan keamanan: arsip config berisi secret pemulihan. Folder Google Drive harus privat, akun Google wajib memakai verifikasi dua langkah, dan akses perangkat lama harus dicabut. Jangan unggah config tersebut ke GitHub atau mengirimkannya melalui chat.
+   ```json
+   {
+     "sshHost": "bcm-backup",
+     "sshExecutable": "C:/Windows/System32/OpenSSH/ssh.exe",
+     "stagingDirectory": "C:/BCMBackup/staging",
+     "oauthConfig": "C:/BCMBackup/private/gdrive-oauth.json",
+     "driveConfig": "C:/BCMBackup/private/gdrive-config.json"
+   }
+   ```
+
+5. Jalankan `php.exe C:/BCMBackup/tools/backup-office-agent.php C:/BCMBackup/private/agent.json` dari Task Scheduler setiap menit dengan akun Windows yang sama. Pilih aturan satu instans saja. Agent memeriksa SHA-256 file yang diterima. Hasil unggahan dilaporkan setelah API Drive mengonfirmasi ukuran dan checksum. Kegagalan mengembalikan exit non-zero dan file tetap mengantre. File yang sudah cocok di Drive tidak diunggah ulang saat konfirmasi sebelumnya terputus.
+6. Pertahankan jalur lama selama pengujian. Pada tujuan uji yang privat, periksa transfer, verifikasi, retry, dan pemulihan ZIP. Buka `Backup BCM` dari partisi Drive di File Explorer. Setelah lulus, aktifkan timer produksi dengan skrip pemasangan, jalankan satu siklus, periksa health, lalu cocokkan lima folder aplikasi. Pastikan kegagalan yang sengaja disimulasikan menghasilkan status merah dan exit non-zero. Setelah status kembali hijau, jalankan `php japi/backup.php --publish-office-update` satu kali untuk mencatat rilis di Log Pembaruan aplikasi.
 
 ## Operasi harian
 
@@ -59,15 +68,15 @@ php japi/backup.php --healthcheck
 php tools/backup-watchdog.php
 ```
 
-Di dashboard, buka `Pengaturan -> Backup & Cloud`. Pada mode produksi, status kuning "Arsip lokal siap diambil PC kantor" berarti artefak server sudah valid tetapi perjalanan ke Google Drive belum boleh dianggap selesai. Jalur aktif ditampilkan sebagai Server, PC kantor, lalu Google Drive. Status merah tetap berarti backup lokal bermasalah dan wajib diperiksa. Status systemd `active timer` saja bukan bukti bahwa upload sukses.
+Di dashboard, buka `Pengaturan -> Backup & Cloud`. Pada mode produksi, status kuning "Arsip lokal siap diambil PC kantor" berarti artefak server sudah valid tetapi perjalanan ke Google Drive belum boleh dianggap selesai. Jalur aktif ditampilkan sebagai Server, PC kantor, lalu Google Drive. Hijau berarti ukuran dan checksum sudah diverifikasi di Drive. Merah muncul saat backup lokal gagal, pengiriman atau verifikasi gagal, atau PC tidak melapor 30 menit saat antrian berisi file. Status systemd `active timer` saja bukan bukti bahwa upload sukses.
 
 Panel menampilkan satu arsip paling baru untuk setiap jenis utama dalam urutan `Config`, `SQL`, `Source`, `Integrasi`, dan `Media`. Warna label jenis serta tombol aksi dipertahankan sebagai kode operasional, dan motion satu kali membantu mata mengikuti daftar terbaru tanpa animasi berulang. Tombol `Tampilkan semua` membuka histori lengkap, sedangkan backup manual, restore, unduh, dan hapus tetap tersedia.
 
-Bagian `Jadwal backup` mengatur SQL, Config, Source, Integrasi, dan Media secara terpisah. Simpan mengubah satu setting atomik, lalu `dashboard-backup-scheduler.timer` membaca pilihan itu pada pemeriksaan berikutnya. Kontrol OAuth langsung tidak ditampilkan karena jalur produksi memakai PC kantor. Salinan USB tetap tersedia sebagai tindakan manual untuk pemulihan offline; endpoint dan implementasi fallback lain tetap dipertahankan untuk recovery oleh maintainer.
+Bagian `Jadwal backup` menampilkan SQL, Config, Source, Integrasi, dan Media. Pada mode PC kantor, SQL tetap 12 jam dan source dijalankan saat berubah. Pilihan Media mengatur jadwal ZIP lokal, sedangkan file media baru dikirim bertahap. Kontrol OAuth langsung tidak ditampilkan karena jalur produksi memakai PC kantor. Salinan USB tetap tersedia sebagai tindakan manual untuk pemulihan offline; endpoint dan implementasi fallback lain tetap dipertahankan untuk recovery oleh maintainer.
 
 ## Menjalankan backup manual
 
-Backup penuh dan upload terverifikasi:
+Backup penuh ke Drive API langsung bila akun OAuth server sudah tersambung:
 
 ```bash
 cd /home/barokah/job
@@ -82,13 +91,13 @@ Backup SQL/config ringan:
 BACKUP_REMOTE_MODE=office-gateway php japi/backup.php --cron-light
 ```
 
-Jalankan keputusan scheduler per jenis seperti timer produksi:
+Jalankan keputusan scheduler per jenis dan antrian PC seperti timer produksi:
 
 ```bash
 BACKUP_REMOTE_MODE=office-gateway php japi/backup.php --cron-scheduled
 ```
 
-Perintah ini keluar `0` tanpa membuat arsip jika belum ada jenis yang jatuh tempo. Kegagalan database, artefak, atau pengiriman tetap menghasilkan exit non-zero.
+Pemeriksaan bisa berakhir tanpa artefak baru jika belum ada perubahan atau jadwal jatuh tempo. `--healthcheck` mengembalikan 0 saat hijau, 2 selama konfirmasi cloud masih ditunggu, dan 1 saat gagal.
 
 Fallback copy Fiber/DXF melalui API langsung hanya ketika OAuth server sudah sehat:
 
@@ -175,20 +184,20 @@ git clone git@github.com:hamzahferdian7/job.git /home/barokah/job
 cd /home/barokah/job
 ```
 
-Jika source GitHub tertinggal, ambil `Source/source_*.tar.gz` terbaru dari Google Drive lalu extract ke `/home/barokah`.
+Jika source GitHub tertinggal, ambil `Source/source_*.tar.gz` terbaru dari Google Drive. Untuk ZIP baru gunakan paket `Job/Source/`. Selalu pulihkan ke direktori uji dahulu.
 
 ### 3. Ambil arsip dan media yang diperlukan
 
-Dari Google Drive, ambil SQL dari `SQL/YYYY/MM/DD`, arsip Integrations/Config/Source beserta checksum, serta folder `Media`. Gunakan `Media/_MANIFEST/latest-media-index.json` untuk daftar path dan SHA-256. Jangan otomatis memilih file terbesar atau tertua.
+Dari Google Drive, ambil SQL, Source, Config, paket Integrations, dan Media dari folder aplikasi. Untuk set lama, ikuti tata letak yang berlaku pada tanggal arsip. Verifikasi checksum arsip lama sebelum membuka dengan `tar -tzf` dan ekstrak ke staging dengan `tar -xzf`. Untuk ZIP baru, gunakan alat restore ZIP yang memeriksa checksum sebelum ekstraksi. Gunakan `Media/_MANIFEST/latest-media-index.json` di bawah tiap folder aplikasi untuk daftar path simpan dan SHA-256. Kolom `originalPath` mencatat lokasi relatif asli jika isi di Drive berada di folder versi. Jangan otomatis memilih file terbesar atau tertua.
 
 Verifikasi checksum:
 
 ```bash
 cd /lokasi/backup
 sha256sum -c backup_Dashboard_BCM_TIMESTAMP.sql.sha256
-sha256sum -c integrations_TIMESTAMP.tar.gz.sha256
-sha256sum -c source_TIMESTAMP.tar.gz.sha256
-sha256sum -c config_TIMESTAMP.tar.gz.sha256
+sha256sum -c integrations_TIMESTAMP.zip.sha256
+sha256sum -c source_TIMESTAMP.zip.sha256
+sha256sum -c config_TIMESTAMP.zip.sha256
 
 # Verifikasi seluruh folder Media terhadap indeks dari PC kantor:
 php /home/barokah/job/tools/verify-media-index.php \
@@ -204,7 +213,8 @@ Jangan extract config langsung ke `/`. Lihat isi lebih dulu:
 
 ```bash
 mkdir -p /tmp/bcm-config-review
-tar -xzf config_TIMESTAMP.tar.gz -C /tmp/bcm-config-review
+mkdir -m 0700 /tmp/bcm-config-review
+php tools/restore-backup-zip.php config_TIMESTAMP.zip /tmp/bcm-config-review
 find /tmp/bcm-config-review -maxdepth 2 -type f -print
 ```
 
@@ -250,12 +260,19 @@ Untuk fiber, gunakan copy dari `Media/DXF/` ke `/home/barokah/fiber`. Jangan gun
 Paket integrasi memakai path relatif dari root. Selalu extract ke staging lebih dulu:
 
 ```bash
-mkdir -p /tmp/bcm-integrations-review
-tar -xzf /lokasi/backup/integrations_TIMESTAMP.tar.gz -C /tmp/bcm-integrations-review
+mkdir -m 0700 /tmp/bcm-integrations-review
+php tools/restore-backup-zip.php /lokasi/backup/integrations_TIMESTAMP.zip /tmp/bcm-integrations-review
 find /tmp/bcm-integrations-review -maxdepth 4 -type f -print | less
 ```
 
 Setelah ditinjau, salin direktori Cashflow, Mitra, dan WhatsApp yang diperlukan ke `/home/barokah/`. Jangan menimpa aplikasi aktif tanpa snapshot. Install dependency masing-masing dari `package-lock.json`, pulihkan PM2 setelah path ditinjau, lalu scan QR WhatsApp ulang. Profil browser dan cache media WhatsApp sengaja tidak ada di archive.
+
+### Pemulihan khusus WhatsApp
+
+1. Ambil `WhatsApp/Source/source_WhatsApp_*.zip`, paket `WhatsApp/Config/`, dan `WhatsApp/SQL/backup_WhatsApp_*.sql` beserta checksum. Paket `WhatsApp/Integrations/` memuat source, config, dan snapshot SQLite dashboard jika tersedia. Snapshot memakai Node yang mendukung `node:sqlite` agar transaksi WAL ikut tercadangkan.
+2. Gunakan `php tools/restore-backup-zip.php ARSIP.zip FOLDER_UJI_KOSONG` pada folder terpisah untuk setiap ZIP. Baca inventaris untuk menempatkan kembali source, entrypoint dashboard, dan file layanan. Pertahankan izin `0660` untuk secret. Gunakan versi Node/komponen yang tercatat pada instalasi atau manifest dependensi dan lockfile jika tersedia.
+3. Periksa checksum SQL, lalu impor hanya dump WhatsApp ke instance database uji. Jika paket memuat `state/whatsapp.sqlite`, tempatkan snapshot di direktori state uji ketika layanan berhenti. Jangan salin profil browser lama. Jalankan gateway, dashboard, dan modul integrasi pada jaringan/port uji. Periksa proses, pemuatan modul, koneksi database, dan akses dashboard.
+4. Setelah recovery produksi disetujui, sambungkan kembali akun dengan QR. Jalankan pengiriman WhatsApp sungguhan hanya setelah izin eksplisit pemilik.
 
 ### 8. Pasang kembali timer dan jalankan tes
 

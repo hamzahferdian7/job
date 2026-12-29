@@ -11,7 +11,7 @@ const jobsApi = fs.readFileSync(path.join(root, 'japi', 'jobs.php'), 'utf8');
 const customersApi = fs.readFileSync(path.join(root, 'japi', 'customers.php'), 'utf8');
 
 /** Caption kontrak edit: form Nota tidak boleh dibuka dari payload daftar yang sengaja ringkas. */
-const editFlow = dashboard.match(/async function openEdit\(id\)[\s\S]+?\n}\n\nasync function saveEdit/)?.[0] || '';
+const editFlow = dashboard.match(/async function openEdit\([^\n]*\)[\s\S]+?\n}\n\nasync function saveEdit/)?.[0] || '';
 assert.match(editFlow, /if \(!Array\.isArray\(j\.history\)\)[\s\S]+?await fetchJobDetail\(id\)/);
 assert.ok(
   editFlow.indexOf('await fetchJobDetail(id)') < editFlow.indexOf('formHtml(j)'),

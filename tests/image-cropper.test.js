@@ -64,7 +64,7 @@ for (const page of [dashboard, mobile, assistant, customer]) {
   assert.match(page, /assets\/js\/image-cropper\.js\?v=1\.1\.0/);
 }
 assert.match(dashboard, /async function handleImageUpload[\s\S]{0,700}await cropReferenceFiles\(selectedFiles\)[\s\S]{0,1300}fetch\('\/upload-design-ref\.php'/);
-assert.match(dashboard, /async function addQtRefImages[\s\S]{0,500}await cropReferenceFiles\(selectedFiles[\s\S]{0,900}fetch\('\/japi\/upload-sq-ref'/);
+assert.match(dashboard, /async function addQtRefImages[\s\S]{0,500}await cropReferenceFiles\(selectedFiles[\s\S]{0,900}fetch\('\/japi\/upload-sq-ref\.php'/);
 assert.match(mobile, /async function handleImgs[\s\S]{0,1800}ImageCropper\.cropFiles[\s\S]{0,1500}fetch\('\/upload-design-ref\.php'/);
 assert.match(assistant, /async function onRefFileSelect[\s\S]{0,700}ImageCropper\.cropFiles[\s\S]{0,300}uploadRefImage/);
 assert.match(customer, /async function addCustomerReferenceImages[\s\S]{0,1300}ImageCropper\.cropFiles[\s\S]{0,400}uploadCustomerReferenceFiles/);

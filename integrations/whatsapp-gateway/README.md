@@ -1,8 +1,18 @@
 # Integrasi Undo Nota dengan gateway WhatsApp
 
-Paket ini berisi source Undo WA dan patch untuk `app.js` gateway Barokah. Gateway berjalan terpisah dari repo Job. Profil sesi WhatsApp, database, antrean runtime, dan konfigurasi privat tetap berasal dari mesin gateway.
+Paket ini berisi modul Undo WA untuk gateway Barokah. Gateway berjalan terpisah dari repo Job. Profil sesi WhatsApp, database, antrean runtime, dan konfigurasi privat tetap berada di mesin gateway.
 
-Pada checkout gateway yang versinya cocok, periksa patch sebelum memasangnya. Perintah berikut memakai lokasi server BCM.
+## Gateway `whatsapp-barokah.service`
+
+Source integrasi berada di `/home/barokah/WhatsApp/dashboard`. Gateway memuat modul dari direktori instalasi Dashboard, relatif terhadap script pada `WA_JOB_STAGE_BRIDGE`. Pada server BCM nilainya `/srv/bcm-job/tools/job-wa-stage-bridge.php`. Pastikan modul dari direktori ini ikut deployment Dashboard. Antrean konfirmasi memakai direktori state privat layanan.
+
+Server BCM memakai akun MySQL lokal `bcm_job_wa_stage` melalui `auth_socket` untuk pengguna layanan `barokah`. Konfigurasi koneksi CLI berada di drop-in `job-stage-undo.conf`. Flag web `JOB_WA_STAGE_UNDO` berada di pool PHP-FPM Dashboard. Akun gateway hanya mendapat izin tabel dan kolom yang dipakai bridge.
+
+Jalankan pemasangan skema dari dokumentasi Dashboard. Dengan konfigurasi privat dan pengguna yang sama seperti layanan gateway, panggil `printf '%s' '{"action":"health"}' | php /srv/bcm-job/tools/job-wa-stage-bridge.php`. Hasil `{"ok":true}` memverifikasi koneksi database dan tiga tabel Undo WA tanpa mengirim pesan atau mengambil pekerjaan dari antrean.
+
+## Gateway lama dengan `app.js` di root
+
+Pada checkout gateway lama yang versinya cocok, periksa patch sebelum memasangnya.
 
 ```bash
 cd /home/barokah/whatsapp
