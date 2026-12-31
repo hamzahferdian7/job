@@ -286,24 +286,27 @@
 }
 
 .wa-sales-table td { padding: 8px 6px; overflow-wrap: anywhere; }
-.wa-sales-mobile-label { display: none; }
-.wa-sales-field-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* Nomor titipan hanya tampil di kartu sesi yang dipilih. */
+.wa-sales-dialog {
+  margin: auto;
+  width: min(24rem, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  border: 1px solid var(--bg3);
+  border-radius: 14px;
+  background: var(--bg2);
+  color: var(--text);
+  padding: 18px;
+  text-align: left;
+  font-size: .9rem;
 }
-
-.wa-sales-phone {
-  display: grid;
-  grid-template-columns: minmax(8em, 1fr) auto;
-  align-items: center;
-  gap: 4px 8px;
-}
-
+.wa-sales-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.wa-sales-dialog strong { font-size: 1rem; }
+.wa-sales-dialog p { margin: 10px 0 16px; color: var(--text2); line-height: 1.5; }
+.wa-sales-phone { display: grid; gap: 12px; }
+.wa-sales-controls { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .wa-sales-phone input {
+  margin-top: 6px;
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--text3);
@@ -312,6 +315,7 @@
   color: var(--text);
   padding: 6px 8px;
   font: inherit;
+  font-size: 1rem;
 }
 
 .wa-sales-phone-status { grid-column: 1 / -1; }
@@ -321,7 +325,39 @@
 .wa-sales-table :is(input, button):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .wa-sales-table .wa-sales-auto { display: inline-flex; align-items: center; }
 
-@media (max-width: 850px) {
+/* Kartu mengikuti lebar panel agar nomor dan tombol tetap terjangkau saat teks diperbesar. */
+.wa-sales-list { container-type: inline-size; }
+.wa-sales-device { display: none; }
+/* Titik mengikuti warna teks status meski perangkat tidak memiliki font emoji. */
+.wa-sales-table [data-wa-session-status] > span::before {
+  content: "";
+  display: inline-block;
+  width: .6em;
+  height: .6em;
+  margin-right: .4em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: .05em;
+}
+.wa-sales-table svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wa-sales-table .wa-sales-delete { color: var(--red); padding: 0; }
+.wa-sales-table .wa-sales-forward { color: var(--accent); padding: 0; }
+.wa-sales-bell { display: none; }
+.wa-sales-table :is(.wa-sales-delete, .wa-sales-forward) {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  vertical-align: middle;
+}
+@container (max-width: 60rem) {
   .wa-sales-table thead {
     position: absolute;
     width: 1px;
@@ -332,29 +368,38 @@
   .wa-sales-table, .wa-sales-table tbody { display: block; }
   .wa-sales-table tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    grid-template-areas: "label label name" "device device status" "auto phone actions";
     align-items: center;
+    gap: 4px 8px;
     border-bottom: 1px solid var(--bg3);
-    padding-block: 8px;
+    padding-block: 6px;
   }
-  .wa-sales-table td:nth-child(4) { grid-column: 1 / -1; }
-  .wa-sales-table td:last-child { grid-column: 1 / -1; white-space: normal !important; }
-  .wa-sales-mobile-label, .wa-sales-field-label {
-    display: block;
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-    white-space: normal;
-    margin-bottom: 4px;
-    color: var(--text2);
-  }
-  .wa-sales-phone button { align-self: end; }
+  .wa-sales-table tr[data-sid] td { padding: 0 !important; min-width: 0; border: 0; }
+  .wa-sales-table td:nth-child(1) { grid-area: label; font-size: .95rem; }
+  .wa-sales-table td:nth-child(2) { grid-area: name; text-align: right; }
+  .wa-sales-table td:nth-child(2) input { width: 100% !important; min-height: 44px; }
+  .wa-sales-table td:nth-child(3) { grid-area: device; display: flex; align-items: center; gap: 4px; }
+  .wa-sales-device { display: inline-flex; color: var(--text2); }
+  .wa-sales-device svg { width: 16px; }
+  .wa-sales-table td:nth-child(4) { grid-area: phone; }
+  .wa-sales-table td:nth-child(5) { grid-area: status; text-align: right; }
+  .wa-sales-table td:nth-child(6) { grid-area: auto; justify-self: start; }
+  .wa-sales-table td:nth-child(7) { grid-area: actions; text-align: right; white-space: normal !important; }
+  .wa-sales-table tr[data-sid="main"] :is(td:nth-child(4),td:nth-child(6)) { display: none; }
+  .wa-sales-table .wa-sales-auto { padding: 0 6px; gap: 6px; }
+  .wa-sales-bell { display: block; }
+  .wa-sales-table td:nth-child(7) { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px; }
+  .wa-sales-table [data-wa-session-qr-action]:empty { display: none; }
 }
 
-@media (max-width: 340px) {
-  .wa-sales-table tr { grid-template-columns: minmax(0, 1fr); }
-  .wa-sales-phone { grid-template-columns: minmax(0, 1fr); }
+/* Pada layar sempit, beri ruang tambahan untuk tombol QR dan teks besar. */
+@container (max-width: 21rem) {
+  .wa-sales-table tr {
+    grid-template-columns: 76px 44px minmax(0, 1fr);
+    grid-template-areas: "label label name" "device device device" "status status status" "auto phone actions";
+  }
+  .wa-sales-table td:nth-child(5) { text-align: left; }
 }
 
 .wa-pending-attachment strong {

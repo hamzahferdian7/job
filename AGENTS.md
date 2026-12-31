@@ -30,8 +30,16 @@ Jika aturan ini bertentangan dengan permintaan perubahan biasa, keselamatan data
 
 - Kode kerja berada di `/home/barokah/job-new`. Situs `https://job.barokahcncmadura.my.id` memakai `/srv/bcm-job`. Untuk perbaikan aplikasi yang diminta langsung berlaku, lanjutkan sampai deployment dan verifikasi produksi, kecuali pemilik membatasi pekerjaan pada lokal atau pratinjau.
 - Jalankan pengujian sesuai perubahan. Bandingkan berkas tujuan dengan versi dasar dan lindungi perubahan lain di produksi. Cadangkan berkas yang akan diganti di luar direktori web. Pasang hanya berkas terkait, pertahankan kepemilikan dan izin yang sesuai, lalu perbarui referensi HTML setelah aset berversi tersedia. Jangan menyalin seluruh repositori.
+- Di server BCM, gunakan `~/.local/share/job-release/client DIREKTORI_RILIS` untuk rilis frontend tanpa prompt. Klien memanggil `sudo -n /usr/local/sbin/bcm-job-release` dengan paket melalui stdin. Ikuti format paket di `plugins/job-dashboard-bcm/skills/job-fullstack/references/operasional.md`. Pemasang mencadangkan berkas dan mencatat LogUpdate. Jangan menulis log kedua. Izin ini hanya untuk rilis Dashboard Job yang diminta. Perubahan backend umum dan konfigurasi server tetap memerlukan otorisasi terpisah.
 - Gunakan autentikasi sudo interaktif bila diperlukan. Jangan menyimpan kata sandi di aturan, memori, skrip, log, atau Git.
 - Cocokkan checksum berkas terpasang dengan hasil pengujian. Periksa layanan dan timer terkait, lalu verifikasi aset dari domain publik serta perilaku halaman sejauh akses mengizinkan. Hormati autentikasi. Laporkan batas verifikasi dan bedakan hasil lokal, terpasang, dan terverifikasi di situs. Jika deployment terhambat, jelaskan penyebabnya sebelum menyatakan pekerjaan selesai.
+
+### Pembaruan setiap rilis Job
+
+- Setiap deploy perubahan aplikasi wajib memberi versi rilis baru yang sama di `VERSION`, `package.json`, atribut `data-release` HTML dan referensi aset yang berubah. Catat perubahan yang benar-benar dipasang di `CHANGELOG.md`. Jangan ikut merilis pekerjaan lokal lain.
+- Setelah memverifikasi checksum terpasang, tulis satu entri per rilis di `Dashboard_BCM.LogUpdate` melalui jalur admin yang sah. Cek kembali entri terbaru, versi publik `/version.php`, HTML dan aset. Mengubah berkas Markdown saja tidak mengisi Log Pembaruan admin.
+- Uji tab versi lama, kembali dari latar, tombol mengambang **Pembaruan tersedia**, Refresh dengan re-arm audio TV, dan keterjangkauan Log Pembaruan admin di layar pendek. Versi yang sama tidak boleh terus meminta refresh. Jalankan `node tests/dashboard-release.test.js` beserta kontrak terkait.
+- Untuk deploy yang sudah diminta, cek hak tulis dan sesi sudo lebih dulu. Kelompokkan instalasi dalam satu sesi autentikasi terminal. Jika akses terhambat, siapkan perintah sekali jalan yang memeriksa versi dasar, membuat cadangan, memasang dan memverifikasi rilis. Jangan minta sandi lewat chat, menyimpannya, atau melonggarkan izin. Laporkan versi yang masih aktif dan langkah yang terhambat.
 
 ## Preferensi pemilik untuk Nota Premium
 

@@ -25,4 +25,6 @@ try {
 } catch (Exception $e) {}
 
 // Gabungkan hash + version — jika salah satu berubah, notif muncul
-echo json_encode(['v' => $fingerprint . ':' . $ver]);
+// Versi rilis di HTML dan VERSION harus sama, termasuk untuk perubahan aset saja.
+$release = trim((string)file_get_contents(__DIR__ . '/VERSION'));
+echo json_encode(['v' => $fingerprint . ':' . $ver, 'release' => $release]);

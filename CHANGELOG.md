@@ -2,6 +2,8 @@
 
 ## Belum dirilis
 
+- Server Job menyimpan cadangan lokal database setiap enam jam dan berkas setiap hari. Kekurangan database dilaporkan di systemd. Status Google Drive diperiksa terpisah.
+
 - Backup PC kantor menata folder Google Drive per aplikasi. SQL dijadwalkan setiap 12 jam, source diperiksa setiap 5 menit, dan media baru atau berubah dikirim dalam format asli.
 - Backup source, konfigurasi, integrasi, dan media manual memakai ZIP tanpa kata sandi. Arsip lama masih dapat dipulihkan. Paket WhatsApp mencakup gateway, dashboard, dan konfigurasi untuk pemulihan.
 - Backup & Cloud menunjukkan keberhasilan setelah ukuran dan checksum file diverifikasi di Google Drive.
@@ -38,6 +40,60 @@
 ### Pertahankan sesi TV saat membuka detail Nota
 
 - Dashboard memeriksa sesi utama ketika akses lampiran ditolak. Kegagalan satu permintaan tidak lagi langsung mengeluarkan pengguna. Sesi kedaluwarsa dan pembatasan jaringan tetap berlaku.
+
+## 2.34.22
+
+29 Desember 2026
+
+### Urutan gambar pada kartu nota
+
+- Kartu di bawah tabel kembali menampilkan Referensi, Desain Disetujui, Foto Siap Jemput dan Foto Selesai sesuai gambar yang tersedia. Nama tahap tetap muncul di Riwayat Status.
+- Nota pemulihan dapat menampilkan desain final yang sudah tercatat meski riwayat unggahan desainer tidak tersedia.
+
+## 2.34.21
+
+29 Desember 2026
+
+### Foto tahapan di bawah tabel ukuran
+
+- Foto pekerjaan dari Riwayat Status juga tampil di deretan Gambar / Desain Referensi. Ketuk foto untuk memperbesar.
+- Foto yang sama pada beberapa tahap tampil sekali. Bukti DP tetap terpisah dari gambar pekerjaan.
+
+## 2.34.20
+
+29 Desember 2026
+
+### Penanda warna pada kalender Job
+
+- Tanggal dan baris nota yang belum lengkap memakai latar merah 50%. Nama pekerjaan tampil tanpa awalan pemeriksaan dan tanggal tanpa tanda seru.
+- Baris nota lain pada tanggal yang sama tetap memakai warna biasa.
+
+## 2.34.19
+
+29 Desember 2026
+
+### Kalender menandai nota pemulihan WhatsApp
+
+- Tanggal deadline berwarna merah jika ada nota pemulihan yang masih perlu diperiksa. Ketuk tanggal untuk melihat nota tersebut lebih dulu.
+- Tanda tetap ada saat nota diedit sebagian. Setelah data lengkap, centang pemeriksaan pada formulir edit dan simpan.
+
+## 2.34.18
+
+29 Desember 2026
+
+### Status pada detail Nota mengikuti daftar donat
+
+Saat status berubah, Dashboard memuat ulang detail Nota yang bersangkutan. Data lama yang datang terlambat tidak lagi mengembalikan status sebelumnya.
+
+## 2.34.17
+
+29 Desember 2026
+
+### WA Sales dan pemberitahuan pembaruan
+
+- Ketuk ikon panah di WA Sales untuk melihat dan menyimpan nomor titipan. Nomor perangkat dan status koneksi tetap terlihat di daftar.
+- Dashboard memeriksa versi saat dibuka dan saat kembali ke tab. Ketuk Refresh pada pemberitahuan untuk memuat versi baru.
+- Menu admin menampilkan versi di samping Log Pembaruan dan bisa digulir di layar pendek.
 
 ## 2.34.16
 

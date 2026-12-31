@@ -35,3 +35,45 @@ assert.match(dashboard, /function hydrateDetailFiberDxf\(job\)/);
 assert.match(dashboard, /ensureFiberDxfLoaded\(\)[\s\S]{0,500}detailDxfTimelineHtml\(job\)/);
 
 console.log('job detail performance contract tests: OK');
+
+// Simulasikan perubahan tahap tanpa SSE, termasuk dua Nota dengan nama pelanggan sama.
+async function testDetailStatus() {
+  const source = dashboard.slice(dashboard.indexOf('function mergeDashboardJobRows('), dashboard.indexOf('function prefetchJobDetail('));
+  const requests = [];
+  const api = Function('apiFetch', `
+    let jobs = [];
+    const _jobDetailCache = new Map(), _jobDetailInflight = new Map(), JOB_DETAIL_CACHE_MS = 90000;
+    const API = '/jobs', currentRange = '', getRangeFrom = () => '', sortDashboardJobs = rows => rows;
+    ${source}
+    return { mergeDashboardJobRows, cacheDashboardJobDetail, fetchJobDetail, warmDashboardJobDetails,
+      replace: rows => jobs = rows, status: () => jobs[0].status };
+  `)(url => new Promise(resolve => requests.push({ url, resolve })));
+  const design = { id: 1, customer_name: 'Contoh', status: 'PROSES_DESAIN', updatedAt: '2026-12-29 10:00:00', history: [] };
+  const review = { ...design, status: 'REVIEW_DESAIN' };
+  const other = { ...design, id: 2 };
+  api.cacheDashboardJobDetail(design);
+  api.cacheDashboardJobDetail(other);
+  api.mergeDashboardJobRows([review]);
+  assert.equal(await api.fetchJobDetail(2), other);
+  const clicks = [api.fetchJobDetail(1), api.fetchJobDetail(1)];
+  assert.deepEqual(requests.map(r => r.url), ['/jobs/1']);
+  requests.shift().resolve(review);
+  assert.deepEqual(await Promise.all(clicks), [review, review]);
+
+  // Status juga boleh mundur. Respons batch lama tidak boleh mengganti hasil daftar terbaru.
+  api.replace([design]);
+  const batch = api.warmDashboardJobDetails([design]);
+  requests.shift().resolve({ data: [review] });
+  await batch;
+  assert.equal(api.status(), design.status);
+  const pending = api.fetchJobDetail(1);
+  api.replace([review]);
+  requests.shift().resolve(design);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.status(), review.status);
+  requests.shift().resolve(review);
+  assert.equal(await pending, review);
+  assert.equal(requests.length, 0);
+  console.log('Sinkronisasi status daftar dan detail Nota lulus.');
+}
+testDetailStatus().catch(error => { console.error(error); process.exitCode = 1; });

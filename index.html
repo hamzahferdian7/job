@@ -27,7 +27,7 @@
 <!-- Caption: popup desain dipisah agar antrean baca, fokus keyboard, dan mobile mudah diuji. -->
 <link rel="stylesheet" href="/assets/css/design-notifications.css?v=1.0.0">
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
-<link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.34.16-wa">
+<link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.34.17">
 <link rel="stylesheet" href="/assets/css/wa-quote-intake.css?v=1.0.5">
 <script src="/assets/js/wa-quote-intake.js?v=1.0.3"></script>
 <!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
@@ -258,6 +258,14 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 .cal-head { padding: 4px; font-size: .62rem; color: var(--text3); font-weight: 600; border: 1px solid var(--bg3); border-radius: 4px; }
 .cal-day { padding: 3px 2px; border-radius: 6px; min-height: 32px; background: var(--bg); font-size: .68rem; cursor: default; }
 .cal-day.has-jobs { cursor: pointer; }
+/* Caption kalender: hanya latar tanggal dan baris yang belum lengkap diberi merah 50%.
+   Teks dan titik status tetap utuh, termasuk pada tampilan gelap. */
+#calendarMini .cal-day.wa-review,
+.cal-bubble .cb-job.wa-review,
+.job-item.wa-review { background:rgba(255, 0, 0, .5) !important; }
+#calendarMini .wa-review .day-num,
+#calendarMini .wa-review .cal-holiday-label { color:var(--text) !important; }
+.cal-bubble .cb-job.wa-review { border-radius:4px; }
 .cal-day.has-jobs:hover { outline: 1px solid var(--accent); }
 .cal-day.has-jobs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-day.today { background: rgba(59,130,246,.15); border: 1px solid var(--accent); }
@@ -2728,7 +2736,7 @@ function clientDxfCompletionCard(job, key = '') {
   return `<div class="detail-item detail-full" style="margin-bottom:10px">
     <div class="dl">${esc(job.order_number || 'Custom File')} · ${esc(st.label || job.status || '-')}</div>
     <div class="dv" style="display:grid;gap:8px">
-      <div><strong>${esc(job.customer_name || '-')}</strong><br><span style="color:var(--text3)">${esc(job.job_name || '-')} · ${esc(mode)}</span></div>
+      <div><strong>${esc(job.customer_name || '-')}</strong><br><span style="color:var(--text3)">${esc(displayJobName(job) || '-')} · ${esc(mode)}</span></div>
       <div style="font-size:.82rem;color:var(--orange)">Kurang: ${esc(clientDxfMissingText(state))}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" onclick="openClientDxfEdit(${Number(job.id)}, '${key}')">Lengkapi Data</button>
@@ -3396,11 +3404,57 @@ function clearMutationRetryKey(scope) {
   _mutationRetryKeys.delete(scope);
 }
 
+// Bandingkan versi dokumen yang benar-benar terbuka sejak respons pertama, termasuk setelah HP bangun.
+let dashboardVersionTimer = null;
+let dashboardVersionFingerprint = null;
+let dashboardVersionRequest = null;
+async function checkDashboardVersion() {
+  if (dashboardVersionTimer === null || dashboardVersionRequest || document.hidden) return;
+  const request = new AbortController();
+  dashboardVersionRequest = request;
+  const timeout = setTimeout(() => request.abort(), 10000);
+  try {
+    const response = await fetch('/version.php', { cache: 'no-store', signal: request.signal });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!data.v || request.signal.aborted) return;
+    const release = document.documentElement.dataset.release;
+    if ((data.release && release && data.release !== release) ||
+        (dashboardVersionFingerprint && data.v !== dashboardVersionFingerprint)) {
+      showUpdateBanner();
+    }
+    dashboardVersionFingerprint ??= data.v;
+  } catch (error) {
+    if (!request.signal.aborted) console.warn('Pemeriksaan versi gagal', error);
+  } finally {
+    clearTimeout(timeout);
+    if (dashboardVersionRequest === request) dashboardVersionRequest = null;
+  }
+}
+
+/** Satu pemantau per halaman, dihentikan saat akses diblokir atau pengguna keluar. */
+function startDashboardVersionWatch() {
+  if (dashboardVersionTimer !== null) return;
+  dashboardVersionTimer = setInterval(checkDashboardVersion, 30000);
+  document.addEventListener('visibilitychange', checkDashboardVersion);
+  window.addEventListener('pageshow', checkDashboardVersion);
+  checkDashboardVersion();
+}
+function stopDashboardVersionWatch() {
+  clearInterval(dashboardVersionTimer);
+  dashboardVersionTimer = null;
+  dashboardVersionRequest?.abort();
+  dashboardVersionRequest = null;
+  document.removeEventListener('visibilitychange', checkDashboardVersion);
+  window.removeEventListener('pageshow', checkDashboardVersion);
+  document.getElementById('updateBanner')?.remove();
+}
+
 function showUpdateBanner() {
   if (document.getElementById('updateBanner')) return;
   const b = document.createElement('div');
   b.id = 'updateBanner';
-  b.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;background:var(--accent);color:#fff;padding:8px 18px;border-radius:24px;font-size:.82rem;display:flex;align-items:center;gap:10px;box-shadow:0 4px 20px rgba(0,0,0,.4);cursor:pointer;animation:slideUp .3s ease';
+  b.style.cssText = 'position:fixed;bottom:calc(20px + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);z-index:9999;background:var(--accent);color:#fff;padding:8px 18px;border-radius:24px;font-size:.82rem;display:flex;align-items:center;gap:10px;box-shadow:0 4px 20px rgba(0,0,0,.4);cursor:pointer;animation:slideUp .3s ease';
   b.innerHTML = '🔄 Pembaruan tersedia <button onclick="applyDashboardUpdate(event)" style="background:#fff;color:var(--accent);border:none;padding:4px 12px;border-radius:14px;font-size:.78rem;font-weight:600;cursor:pointer">Refresh</button>';
   b.querySelector('button').addEventListener('click', e => e.stopPropagation());
   b.addEventListener('click', applyDashboardUpdate);
@@ -5761,9 +5815,24 @@ function cacheDashboardJobDetail(job) {
   return job;
 }
 
+/** Caption sinkronisasi Nota: status bisa naik atau turun dalam detik yang sama. */
+function dashboardJobRevision(job) {
+  return job ? JSON.stringify([job.status, job.updatedAt]) : '';
+}
+
+function dashboardListRevision(jobId) {
+  return dashboardJobRevision(jobs.find(row => Number(row.id) === Number(jobId)));
+}
+
 function cachedDashboardJobDetail(jobId) {
   const cached = _jobDetailCache.get(Number(jobId));
   if (!cached || Date.now() - cached.savedAt >= JOB_DETAIL_CACHE_MS) return null;
+  // Daftar bisa lebih baru meski event perubahan terlewat dan cache belum kedaluwarsa.
+  const revision = dashboardListRevision(jobId);
+  if (revision && revision !== dashboardJobRevision(cached.job)) {
+    _jobDetailCache.delete(Number(jobId));
+    return null;
+  }
   return cached.job;
 }
 
@@ -5779,7 +5848,16 @@ async function fetchJobDetail(jobId, options = {}) {
     const warmed = cachedDashboardJobDetail(numericId);
     if (warmed) return warmed;
   }
-  const task = apiFetch(`${API}/${numericId}`).then(cacheDashboardJobDetail);
+  // Bila daftar berubah selama permintaan, baca ulang sekali sebelum menampilkan detail.
+  const task = (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const before = dashboardListRevision(numericId);
+      const job = await apiFetch(`${API}/${numericId}`);
+      const current = dashboardListRevision(numericId);
+      if (current === before || current === dashboardJobRevision(job)) return cacheDashboardJobDetail(job);
+    }
+    throw new Error('Status Nota berubah selama pemuatan.');
+  })();
   _jobDetailInflight.set(numericId, task);
   try {
     return await task;
@@ -5799,7 +5877,10 @@ async function warmDashboardJobDetails(rows) {
   const query = dashboardJobQuery({ ids, limit: ids.length }, 'warm');
   const task = apiFetch(`${API}?${query.toString()}`).then(response => {
     const details = Array.isArray(response?.data) ? response.data : [];
-    details.forEach(cacheDashboardJobDetail);
+    // Hasil latar yang berbeda dari daftar harus dikonfirmasi lewat detail per ID saat diklik.
+    details.forEach(job => {
+      if (dashboardListRevision(job.id) === dashboardJobRevision(job)) cacheDashboardJobDetail(job);
+    });
     return details;
   });
   ids.forEach(id => _jobDetailInflight.set(id, task));
@@ -5962,6 +6043,7 @@ function showLogin(msg) {
 // ── WiFi block page ──────────────────────────────────────────────────────────
 // PENTING: JANGAN hapus token dari localStorage — agar saat "Coba Lagi" bisa auto-login
 function stopRealtimeForAccessBlock() {
+  stopDashboardVersionWatch();
   try { window.BcmTvAnnouncements?.stop(); } catch(e) {}
   try { closeSSE(); } catch(e) {}
   try { if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; } } catch(e) {}
@@ -6125,6 +6207,7 @@ function handleDashboardUnauthorized() {
 }
 
 function logout(message = '') {
+  stopDashboardVersionWatch();
   // Cleanup SSE + semua polling timer
   closeSSE();
   _printAgentPresenceGeneration++;
@@ -6163,6 +6246,9 @@ function positionFloatingMenu(m, btn, fallbackWidth = 160) {
   let left = r.right - menuW; // right-align dengan tombol
   if (left < 8) left = 8; // jangan keluar kiri
   if (left + menuW > window.innerWidth - 8) left = window.innerWidth - menuW - 8; // jangan keluar kanan
+  // Menu admin yang panjang tetap bisa digulir sampai Log Pembaruan di HP mendatar.
+  m.style.maxHeight = Math.max(44, window.innerHeight - r.bottom - 12) + 'px';
+  m.style.overflowY = 'auto';
   m.style.top = (r.bottom + 4) + 'px';
   m.style.left = left + 'px';
   m.style.right = 'auto';
@@ -6348,7 +6434,10 @@ function renderHeader() {
   if (_btnPaymentReconciliation) _btnPaymentReconciliation.style.display = (isAdmin || isSales) ? '' : 'none';
   // Log pembaruan: admin only
   const _btnCL = document.getElementById('btnChangelog');
-  if (_btnCL) _btnCL.style.display = isAdmin ? '' : 'none';
+  if (_btnCL) {
+    _btnCL.style.display = isAdmin ? '' : 'none';
+    _btnCL.textContent = 'Log Pembaruan · v' + document.documentElement.dataset.release;
+  }
   // Tombol refresh halaman: hanya di TV (produksi)
   const _tvRef = document.getElementById('tvRefreshBtn');
   if (_tvRef) _tvRef.style.display = isProduksi ? '' : 'none';
@@ -6934,17 +7023,8 @@ async function init() {
   if (_waHealthTimer) clearInterval(_waHealthTimer);
   _waHealthTimer = setInterval(checkWaHealth, 30_000);
 
-  // Version check — deteksi pembaruan kode (tetap polling — perlu cek file statis)
-  let _appVersion = null;
-  setInterval(async () => {
-    try {
-      const r = await fetch('/version.php?_=' + Date.now());
-      const d = await r.json();
-      if (!d.v) return;
-      if (_appVersion === null) { _appVersion = d.v; return; }
-      if (d.v !== _appVersion) showUpdateBanner();
-    } catch(e) {}
-  }, 30_000);
+  // Periksa versi di latar belakang tanpa memperpanjang splash.
+  startDashboardVersionWatch();
 
   // ── SSE: real-time push (menggantikan sebagian besar polling) ──
   initSSE();
@@ -7250,7 +7330,7 @@ function renderProduksiView() {
         }
       }
       html += `<div class="kanban-card" onclick="openDetailFromCard(event,${j.id})">
-        <div class="kc-title">${esc(j.order_number || j.job_name)}</div>
+        <div class="kc-title">${esc(j.order_number || displayJobName(j))}</div>
         ${customerHtml}
         <div class="kc-meta" style="margin-top:4px">
           <span style="color:${dlColor};font-size:.7rem">📅 ${dlText}${overdue ? ' ⚠' : ''}</span>
@@ -7354,7 +7434,7 @@ function openHubungModal(dxfPath, dxfFilename) {
     const filtered = candidates.filter(j =>
       !q || j.order_number.toLowerCase().includes(q) ||
       (j.customer_name || '').toLowerCase().includes(q) ||
-      (j.job_name || '').toLowerCase().includes(q)
+      (displayJobName(j) || '').toLowerCase().includes(q)
     );
     if (filtered.length === 0) {
       return `<div style="padding:20px;text-align:center;color:var(--text3);font-size:.8rem">
@@ -7729,6 +7809,30 @@ async function loadCalendarMonthBreakdown(options = {}) {
   }
 }
 
+// Caption pemulihan WA: satu kelompok ID mencakup nota lama dan hasil impor.
+// Daftar ringkas dibaca terpisah dari rentang statistik, tanpa memuat riwayat atau bukti foto.
+// Caption nama pekerjaan: jangan tampilkan kode pemeriksaan di kalender, daftar, atau cetakan.
+const displayJobName = job => String(job?.job_name || '').replace(/^\[Cek WA\]\s*/, '');
+const needsWaReview = job => String(job?.job_name || '').startsWith('[Cek WA] ');
+let waReviewDays = new Set(), waReviewAt = 0, waReviewPending = null, waReviewRevision = 0;
+function refreshWaReviewDays() {
+  if (calYear !== 2026 || calMonth < 9 || waReviewPending || Date.now() - waReviewAt < 60000) return;
+  const revision = waReviewRevision;
+  const ids = Array.from({length: 200}, (_, i) => 492 + i);
+  const query = new URLSearchParams({view:'list', limit:'200', ids:ids.join(',')});
+  waReviewPending = apiFetch(API + '?' + query).then(result => {
+    if (revision !== waReviewRevision) return;
+    if (!Array.isArray(result?.data)) throw new Error('Daftar pemeriksaan tidak tersedia');
+    waReviewDays = new Set(result.data.filter(needsWaReview).map(job => job.deadline).filter(Boolean));
+    waReviewAt = Date.now();
+    renderMiniCalendar();
+  }).catch(() => {
+    if (calYear === 2026 && calMonth >= 9) setCalendarMonthLoadState('error', 'Penanda WA gagal dimuat');
+  }).finally(() => {
+    waReviewPending = null;
+    if (revision !== waReviewRevision) refreshWaReviewDays();
+  });
+}
 function renderMiniCalendar() {
   const now = new Date();
   const curYear = now.getFullYear(), curMonth = now.getMonth();
@@ -7737,6 +7841,7 @@ function renderMiniCalendar() {
   const viewDate = new Date(calYear, calMonth, 1);
   const monthName = viewDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
   document.getElementById('calTitle').textContent = monthName;
+  refreshWaReviewDays();
 
   // Tampilkan next arrow jika ada job/holiday di bulan setelah yg sedang dilihat, atau jika belum melewati 2 bulan ke depan
   const twoMonthsAhead = new Date(now.getFullYear(), now.getMonth() + 2, 1);
@@ -7803,21 +7908,22 @@ function renderMiniCalendar() {
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const dayItems = jobsByDate[dateStr] || [];
+    const review = waReviewDays.has(dateStr);
     const isToday = calYear === curYear && calMonth === curMonth && d === now.getDate();
     const hasJobs = dayItems.length > 0;
     const dow = new Date(calYear, calMonth, d).getDay(); // 0=Sun, 5=Fri
     const isHoliday = !!holidayMap[dateStr];
     const holidayName = holidayMap[dateStr] || '';
-    const hasContent = hasJobs || isHoliday;
+    const hasContent = hasJobs || isHoliday || review;
     const dayLabel = new Date(calYear, calMonth, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     // Caption akses kalender: tanggal bertitik dapat dibuka dengan mouse, sentuh,
     // Enter, atau Spasi tanpa mengubah kepadatan kisi operasional.
     const dayAction = hasContent
-      ? `role="button" tabindex="0" aria-label="Buka rincian ${dayLabel}" onclick="toggleCalBubble(event,'${dateStr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCalBubble(event,'${dateStr}')}"`
+      ? `role="button" tabindex="0" aria-label="Buka rincian ${dayLabel}${review ? ', ada nota WA belum lengkap' : ''}" onclick="toggleCalBubble(event,'${dateStr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCalBubble(event,'${dateStr}')}"`
       : '';
     let dayBg = dow === 5 ? 'background:rgba(34,197,94,.1)' : dow === 0 ? 'background:rgba(239,68,68,.1)' : '';
     if (isHoliday) dayBg = 'background:rgba(239,68,68,.15)';
-    html += `<div class="cal-day${isToday ? ' today' : ''}${hasContent ? ' has-jobs' : ''}${isHoliday ? ' cal-holiday' : ''}" style="${dayBg};position:relative" ${dayAction}>
+    html += `<div class="cal-day${review ? ' wa-review' : ''}${isToday ? ' today' : ''}${hasContent ? ' has-jobs' : ''}${isHoliday ? ' cal-holiday' : ''}" style="${dayBg};position:relative" ${dayAction}>
       <div class="day-num" style="${isHoliday || dow === 0 ? 'color:var(--red)' : dow === 5 ? 'color:var(--green)' : ''}">${d}</div>`;
     if (isHoliday) {
       html += `<div class="cal-holiday-label">${holidayName.length > 8 ? holidayName.slice(0,7) + '..' : holidayName}</div>`;
@@ -7870,11 +7976,10 @@ async function toggleCalBubble(e, dateStr) {
     .filter(item => item.deadline === dateStr)
     .reduce((sum, item) => sum + (parseInt(item.count || 0, 10) || 0), 0);
   let dateJobs = jobs.filter(j => j.deadline === dateStr);
-  if (expectedJobs > dateJobs.length) {
+  if (expectedJobs > dateJobs.length || waReviewDays.has(dateStr)) {
     cell.setAttribute('aria-busy', 'true');
     try {
-      await fetchDashboardJobSlice({ deadline: dateStr });
-      dateJobs = jobs.filter(j => j.deadline === dateStr);
+      dateJobs = await fetchDashboardJobSlice({ deadline: dateStr }, { force: waReviewDays.has(dateStr) });
     } catch (error) {
       console.warn('Daftar kalender gagal dimuat:', error);
     } finally {
@@ -7891,11 +7996,12 @@ async function toggleCalBubble(e, dateStr) {
   else if (dow === 5) html += `<div class="cb-holiday" style="background:rgba(34,197,94,.12);color:var(--green)">🟢 Hari Jum'at (libur)</div>`;
 
   if (dateJobs.length > 0) {
-    dateJobs.slice(0, 6).forEach(j => {
+    // Caption pencarian HP: tampilkan nota yang harus dicek lebih dulu.
+    dateJobs.slice().sort((a,b) => Number(needsWaReview(b)) - Number(needsWaReview(a))).slice(0, 6).forEach(j => {
       const st = getStatus(j.status);
-      html += `<div class="cb-job" onclick="event.stopPropagation();closeCalBubble();openDetail(${j.id})" style="cursor:pointer">
+      html += `<div class="cb-job${needsWaReview(j) ? ' wa-review' : ''}" onclick="event.stopPropagation();closeCalBubble();openDetail(${j.id})" style="cursor:pointer">
         <span class="cb-dot" style="background:${st.color}"></span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(j.job_name)}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(displayJobName(j))}</span>
       </div>`;
     });
   }
@@ -8080,7 +8186,7 @@ async function renderStatusJobList(statusId, filterMine = false, opts = {}) {
   }
   try {
     // Caption kapasitas histori: daftar Selesai memuat batas API penuh agar pencarian tidak kehilangan Nota ke-501 dan seterusnya.
-    const rows = await fetchDashboardJobSlice({ status: statusId, limit: statusId === 'SELESAI' ? 1000 : 500 }, { force: !!opts.force });
+    const rows = await fetchDashboardJobSlice({ status: statusId, limit: statusId === 'SELESAI' ? 1000 : 500 }, { force: true });
     if (activeJobListContext?.type !== 'status' || activeJobListContext.statusId !== statusId) return;
     const { matchedJobs } = getJobsForStatus(statusId, filterMine, rows);
     renderJobList(title, st.color, matchedJobs, [], { ...opts, preserveScroll: renderedLocal || !!opts.preserveScroll });
@@ -8164,11 +8270,11 @@ function renderJobList(title, color, jobList, cncList, opts = {}) {
               j.delivery_method === 'DELIVERY' ? (j.status === 'SIAP_JEMPUT' ? 'Siap Diantar' : 'Diantar') : 'Dijemput'
 	    ].filter(Boolean).map(esc).join(' &middot; ');
 	    const designSendState = jobDesignSendState(j);
-	    const searchKey = jobListSearchKey(j.order_number, j.customer_name, j.customer_phone, j.customer_address, j.job_name, j.material_type, j.sales_name, j.status);
-	    html += `<div class="job-item${j.status === 'DP_MASUK' ? ' job-item-dp' : ''}" data-job-search="${attrEsc(searchKey)}" onclick="openDetailFromCard(event,${j.id})" onpointerenter="prefetchJobDetail(${j.id})" onfocusin="prefetchJobDetail(${j.id})">
+	    const searchKey = jobListSearchKey(j.order_number, j.customer_name, j.customer_phone, j.customer_address, displayJobName(j), j.material_type, j.sales_name, j.status);
+	    html += `<div class="job-item${needsWaReview(j) ? ' wa-review' : ''}${j.status === 'DP_MASUK' ? ' job-item-dp' : ''}" data-job-search="${attrEsc(searchKey)}" onclick="openDetailFromCard(event,${j.id})" onpointerenter="prefetchJobDetail(${j.id})" onfocusin="prefetchJobDetail(${j.id})">
 	      <div class="ji-color" style="background:${st.color}"></div>
 	      <div class="ji-main">
-	        <div class="ji-title">${esc(j.customer_name || j.job_name || '-')}${j.customer_address ? `<span style="font-weight:400;color:var(--text3);font-size:.76rem"> · ${esc(j.customer_address)}</span>` : ''}</div>
+	        <div class="ji-title">${esc(j.customer_name || displayJobName(j) || '-')}${j.customer_address ? `<span style="font-weight:400;color:var(--text3);font-size:.76rem"> · ${esc(j.customer_address)}</span>` : ''}</div>
 	        <div class="ji-sub">${infoParts}</div>
 	        ${j.sales_name ? `<div class="ji-sales">👤 ${esc(j.sales_name)}</div>` : ''}
 	      </div>
@@ -10031,6 +10137,7 @@ function formHtml(j = {}) {
     <div class="form-group"><label>Pembayaran</label><select id="fPaid" onchange="toggleSettlementMethod()"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select><div id="fSettlementMethodWrap" style="display:${j.is_paid ? 'block' : 'none'};margin-top:6px"><label style="font-size:.7rem;color:var(--text2)">Metode pelunasan</label><select id="fSettlementMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select><div style="font-size:.66rem;color:var(--text3);margin-top:3px">Sisa tagihan otomatis masuk ke + Pembayaran.</div></div></div>` : `<input type="hidden" id="fDp" value="${j.dp_amount || '0'}"><input type="hidden" id="fPaid" value="${j.is_paid ? '1' : '0'}">`}
     ${canSeeFinance() ? `<div class="form-group"><label>Diskon (Rp)</label><input id="fDiskon" type="text" inputmode="numeric" value="${j.diskon ? Number(j.diskon).toLocaleString('id-ID') : ''}" oninput="formatDiskonInput(this);updateDPStatus()" placeholder="0" ${(!j.id || j.status !== 'SELESAI') ? '' : 'readonly title="Diskon terkunci karena job sudah selesai" style="opacity:.6"'}></div>` : `<input type="hidden" id="fDiskon" value="${j.diskon || 0}">`}
     <div class="form-group full"><label>Catatan Umum</label><textarea id="fNotes">${esc(j.notes || '')}</textarea></div>
+    ${needsWaReview(j) ? '<div class="form-group full"><label><input type="checkbox" id="waReviewDone"> Data, foto, dan pembayaran sudah saya periksa</label><small>Centang saat nota lengkap untuk menghapus tanda merah setelah disimpan.</small></div>' : ''}
 
     <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px">
       <label style="font-weight:700">Gambar / Desain Referensi</label>
@@ -13291,6 +13398,16 @@ async function openEdit(id, { focusReference = false } = {}) {
   if (focusReference) document.querySelector('#fImageInput + button')?.focus();
 }
 
+function prepareWaReviewEdit(data, review) {
+    // Caption pemeriksaan: suntingan sebagian tidak boleh menghilangkan tanda merah.
+    if (review?.checked && !(Number(data.total_price) > 0)) {
+      toast('Lengkapi harga sebelum menutup pemeriksaan WA.', 'error');
+      return false;
+    }
+    if (review && !review.checked) data.job_name = '[Cek WA] ' + data.job_name;
+    return true;
+}
+
 async function saveEdit(id, sourceButton = null) {
   const lockKey = `save-edit:${id}`;
   if (!claimActionLock(lockKey, 'Perubahan Nota sedang disimpan...', sourceButton, 'Menyimpan...')) return;
@@ -13298,6 +13415,8 @@ async function saveEdit(id, sourceButton = null) {
     await waitForFormImageUploads();
     if (!validateForm()) return;
     const data = getFormData(true);
+    const review = document.getElementById('waReviewDone');
+    if (!prepareWaReviewEdit(data, review)) return;
     await attachPendingDPPayment(data);
     const saved = await apiFetch(`${API}/${id}`, {
       method: 'PUT',
@@ -13309,6 +13428,7 @@ async function saveEdit(id, sourceButton = null) {
     applySavedJob(saved);
     closeModal();
     toast('Job berhasil diperbarui!');
+    if (review) { waReviewRevision++; waReviewAt = 0; refreshWaReviewDays(); }
     // Caption respons klik: statistik disegarkan di belakang setelah hasil edit tampil.
     Promise.all([loadJobs(), loadStats()]).then(refreshOpenJobList).catch(() => {});
   } catch (e) { toast('Gagal: ' + e.message, 'error'); }
@@ -13485,7 +13605,7 @@ async function returnToPenawaran(id) {
   const job = jobs.find(x => x.id === id);
   if (!job) return;
   if (!canReturnToPenawaran(job)) { toast('Akses ditolak atau status bukan DP Masuk', 'error'); return; }
-  const nomor = job.order_number || job.job_name || 'nota ini';
+  const nomor = job.order_number || displayJobName(job) || 'nota ini';
   if (!confirm(`Kembalikan ${nomor} ke Penawaran?\n\nNota akan diarsipkan dari daftar job. Jika ada SQ asal, SQ itu aktif lagi; jika tidak ada, sistem membuat SQ Penawaran baru dari data nota.`)) return;
   const lockKey = `return-to-sq:${id}`;
   if (!claimActionLock(lockKey, 'Pengembalian ke Penawaran sedang diproses...', null, 'Memproses...')) return;
@@ -13877,6 +13997,7 @@ async function openDetail(id) {
       <div class="progress-wrap"><div class="progress-bar progress-race" style="height:10px"><div class="fill" style="width:${st.pct}%"></div></div><span class="progress-pct" style="font-size:.9rem;font-weight:600">${st.pct}%</span></div>
     </div>
     <div class="modal-body">
+      ${needsWaReview(j) ? '<p role="status" style="color:var(--red);font-weight:700">Nota pemulihan WA belum lengkap. Periksa catatan dan pembayaran sebelum menyimpan.</p>' : ''}
       ${_clientDxfBanner}
       <div class="detail-grid">
         <div class="detail-pair">
@@ -14175,9 +14296,9 @@ function uploadStatusProof(jobId, statusId) {
       const dataUrl = e.target.result;
       // 1. Simpan ke localStorage (storage utama, offline-capable)
       setProofLS(jobId, statusId, dataUrl);
-      currentDetailProofMap[statusId] = dataUrl;
+      if (currentDetailJobId === jobId) currentDetailProofMap[statusId] = dataUrl;
       // 2. Update UI langsung tanpa reload
-      const el = document.getElementById('tl-proof-' + statusId);
+      const el = currentDetailJobId === jobId && document.getElementById('tl-proof-' + statusId);
       if (el) el.innerHTML = `<img class="tl-thumb" src="${dataUrl}" onclick="openProofLightbox('${statusId}')" title="Klik untuk perbesar">`;
       // 3. Backup ke server (async, non-blocking)
       saveProofToServer(jobId, statusId, dataUrl);
@@ -14209,7 +14330,7 @@ async function saveProofToServer(jobId, statusId, dataUrl) {
       if (!indexResponse.ok) throw new Error('Indeks bukti gagal diperbarui');
       // Ganti localStorage dari base64 ke URL server (lebih hemat storage)
       setProofLS(jobId, statusId, data.url);
-      if (currentDetailProofMap[statusId] === dataUrl) {
+      if (currentDetailJobId === jobId && currentDetailProofMap[statusId] === dataUrl) {
         currentDetailProofMap[statusId] = data.url;
       }
       toast('Foto bukti sudah tersinkron ke server', 'success');
@@ -14227,7 +14348,7 @@ async function saveProofToServer(jobId, statusId, dataUrl) {
 function naikkanDpMasuk(id, sourceBtn = null) {
   const job = jobs.find(item => Number(item.id) === Number(id));
   if (!job) return;
-  const label = esc(job.order_number || job.job_name || 'nota ini');
+  const label = esc(job.order_number || displayJobName(job) || 'nota ini');
   const referenceCount = jobDesignReferenceCount(job);
   openModal(`<div class="modal" style="max-width:520px">
     <div class="modal-header"><h2>📲 Kirim ke Joko?</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
@@ -14297,7 +14418,7 @@ function jobDesignSendState(job) {
 
 function confirmKirimDesainer(jobId) {
   const j = jobs.find(x => x.id === jobId);
-  const label = j ? (j.order_number || j.job_name) : 'nota ini';
+  const label = j ? (j.order_number || displayJobName(j)) : 'nota ini';
   const sendState = jobDesignSendState(j);
   if (!sendState.enabled) {
     toast(sendState.reason, 'warning');
@@ -14463,13 +14584,11 @@ async function loadInlineDesign(jobId) {
       headers: { 'Authorization': 'Bearer ' + TOKEN }
     }).then(x => x.json());
     const subs = d.submissions || [];
-    if (!subs.length) {
-      if (el) el.innerHTML = '';
-      if (mediaEl) mediaEl.remove();
-      cleanupDetailMediaSection(jobId);
-      return;
-    }
-    const approved = pickApprovedSubmission(subs);
+    // Nota pemulihan dapat memiliki desain final tanpa riwayat unggahan desainer.
+    // Gunakan hanya jalur persetujuan yang tercatat, bukan gambar dari tahap peninjauan.
+    const restoredPath = !subs.length && d.success && /^\/designs\/reference\/wa-[a-f0-9]{64}\.jpg$/.test(d.approved_path || '')
+      ? d.approved_path : null;
+    const approved = pickApprovedSubmission(subs) || (restoredPath ? { jpg_url: restoredPath } : null);
     if (approved?.jpg_url) {
       const jpg = approved.jpg_url;
       const svg = approved.svg_url || '';
@@ -16641,7 +16760,7 @@ async function openJobPrintPicker(id) {
   if (!choices.length) return toast('Tidak ada jenis cetak yang tersedia', 'error');
   const defaultType = choices.some(c => c.key === defaultPrintTypeForJob(job)) ? defaultPrintTypeForJob(job) : choices[0].key;
   const typeOpts = choices.map(c => `<option value="${esc(c.key)}" ${c.key === defaultType ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
-  const orderNumber = esc(job.order_number || job.job_name || 'nota');
+  const orderNumber = esc(job.order_number || displayJobName(job) || 'nota');
   const ov = document.createElement('div');
   ov.className = 'modal-overlay';
   ov.dataset.historyLayer = '1';
@@ -19058,7 +19177,7 @@ const BUILTIN_TEMPLATES = {
           <tr><td>Telepon</td><td>${esc(j.customer_phone||'-')}</td></tr>
 	          <tr><td>Alamat</td><td>${esc(j.customer_address||'-')}</td></tr>
 	          <tr><td>Penyerahan</td><td>${j.delivery_method==='DELIVERY' ? `Diantar ke ${esc(j.delivery_address||j.customer_address||'-')}${j.delivery_scheduled_date ? ' · '+formatDate(j.delivery_scheduled_date) : ''}` : 'Dijemput'}</td></tr>
-          <tr><td>Pekerjaan</td><td>${esc(j.job_name)}</td></tr>
+          <tr><td>Pekerjaan</td><td>${esc(displayJobName(j))}</td></tr>
           <tr><td>Material</td><td>${_materialStr(j)}</td></tr>
           <tr><td>Ukuran</td><td>${_sizeHtml(j)}</td></tr>
           <tr><td>Qty</td><td>${j.qty_total||j.qty||'-'}</td></tr>
@@ -19187,7 +19306,7 @@ const BUILTIN_TEMPLATES = {
         <div class="hdr"><div><h1>BAROKAH CNC MADURA</h1><p>Gambar Teknik / Technical Drawing</p></div><div style="text-align:right"><strong>${esc(j.order_number)}</strong><br>${formatDate(j.date_in)}</div></div>
         <table class="specs">
           <tr><td>Pelanggan</td><td>${esc(j.customer_name)}</td></tr>
-          <tr><td>Pekerjaan</td><td>${esc(j.job_name||'-')}</td></tr>
+          <tr><td>Pekerjaan</td><td>${esc(displayJobName(j)||'-')}</td></tr>
           <tr><td>Material</td><td>${_materialStr(j)}</td></tr>
           <tr><td>Ukuran</td><td>${_sizeHtml(j)}</td></tr>
           <tr><td>Qty</td><td>${j.qty_total||j.qty||'-'}</td></tr>
@@ -19256,7 +19375,7 @@ const BUILTIN_TEMPLATES = {
         <div class="hdr"><div><h1>BAROKAH CNC MADURA</h1><p>Checklist Quality Control</p></div><div style="text-align:right"><strong>${esc(j.order_number)}</strong><br>${formatDate(new Date())}</div></div>
         <table style="margin-bottom:16px">
           <tr><td>Pelanggan</td><td>${esc(j.customer_name)}</td></tr>
-          <tr><td>Pekerjaan</td><td>${esc(j.job_name||'-')}</td></tr>
+          <tr><td>Pekerjaan</td><td>${esc(displayJobName(j)||'-')}</td></tr>
           <tr><td>Material</td><td>${_materialStr(j)}</td></tr>
           <tr><td>Qty</td><td>${j.qty_total||j.qty||'-'}</td></tr>
         </table>
@@ -19291,7 +19410,7 @@ const BUILTIN_TEMPLATES = {
         <table>
           <thead><tr><th style="text-align:left">Pekerjaan</th><th>Material</th><th>Qty</th><th style="text-align:left">Keterangan</th></tr></thead>
           <tbody><tr>
-            <td style="font-weight:400">${esc(j.job_name||'-')}</td>
+            <td style="font-weight:400">${esc(displayJobName(j)||'-')}</td>
             <td style="text-align:center;font-weight:400">${_materialStr(j)}</td>
             <td style="text-align:center;font-weight:400">${j.qty_total||j.qty||'-'}</td>
             <td style="font-weight:400">${esc(j.notes||'-')}</td>
@@ -19627,8 +19746,14 @@ const PERM_OPTIONS = [
 // ===== LOG PEMBARUAN =====
 async function showChangelog() {
   let logs = [];
-  try { logs = await apiFetch('/japi/changelog.php'); } catch(e) { logs = []; }
-  if (!Array.isArray(logs)) logs = [];
+  // Bedakan gangguan jaringan dari riwayat rilis yang benar-benar kosong.
+  try {
+    logs = await apiFetch('/japi/changelog.php');
+    if (!Array.isArray(logs)) throw new Error('Format log tidak sesuai');
+  } catch (error) {
+    toast('Log Pembaruan gagal dimuat. Coba lagi.', 'error');
+    return;
+  }
 
   const rows = logs.length ? logs.map((l, idx) => {
     const d = new Date(l.created_at.replace(' ', 'T') + '+07:00');
@@ -19821,7 +19946,7 @@ async function renderTrashTab() {
                 <tr>
                   <td style="padding:8px;border-bottom:1px solid var(--bg3);font-weight:700">${esc(j.order_number || ('Job #' + j.id))}</td>
                   <td style="padding:8px;border-bottom:1px solid var(--bg3)">${esc(j.customer_name || '-')}<div style="color:var(--text3);font-size:.74rem">${esc(j.customer_phone || '')}</div></td>
-                  <td style="padding:8px;border-bottom:1px solid var(--bg3)">${esc(j.job_name || j.material_type || '-')}<div style="color:var(--text3);font-size:.74rem">${esc(j.material_type || '')}</div></td>
+                  <td style="padding:8px;border-bottom:1px solid var(--bg3)">${esc(displayJobName(j) || j.material_type || '-')}<div style="color:var(--text3);font-size:.74rem">${esc(j.material_type || '')}</div></td>
                   <td style="padding:8px;border-bottom:1px solid var(--bg3);white-space:nowrap">${formatCurrency(Number(j.total_price || 0) - Number(j.diskon || 0))}</td>
                   <td style="padding:8px;border-bottom:1px solid var(--bg3);white-space:nowrap">${formatDateTime(j.updatedAt || j.updated_at)}</td>
                   <td style="padding:8px;border-bottom:1px solid var(--bg3);text-align:right;white-space:nowrap">
@@ -19874,7 +19999,7 @@ async function openTrashJobDetail(id) {
         <div class="detail-grid">
           <div class="detail-item"><div class="dl">Pelanggan</div><div class="dv">${esc(j.customer_name || '-')}</div></div>
           <div class="detail-item"><div class="dl">Telepon</div><div class="dv">${esc(j.customer_phone || '-')}</div></div>
-          <div class="detail-item detail-full"><div class="dl">Pekerjaan</div><div class="dv">${esc(j.job_name || '-')}</div></div>
+          <div class="detail-item detail-full"><div class="dl">Pekerjaan</div><div class="dv">${esc(displayJobName(j) || '-')}</div></div>
           <div class="detail-item"><div class="dl">Material</div><div class="dv">${esc(j.material_type || '-')}</div></div>
           <div class="detail-item"><div class="dl">Total</div><div class="dv" style="color:var(--yellow);font-weight:800">${formatCurrency(Number(j.total_price || 0) - Number(j.diskon || 0))}</div></div>
           <div class="detail-item"><div class="dl">Dihapus</div><div class="dv">${formatDateTime(j.updatedAt || j.updated_at)}</div></div>
@@ -24025,20 +24150,20 @@ let _waStatusPollTimer = null;
 /** Caption: status backend dibedakan antara recovery otomatis dan scan yang benar-benar wajib. */
 function waSessionStatusHtml(session) {
   if (session.isReady) {
-    return '<span style="color:var(--green);font-size:.8rem">🟢 Terhubung</span>';
+    return '<span style="color:var(--green);font-size:.8rem">Terhubung</span>';
   }
   if (session.isRecovering) {
-    return `<span style="color:#60a5fa;font-size:.8rem">🔄 ${esc(session.statusLabel || 'Memulihkan sesi')}</span>`;
+    return `<span style="color:#60a5fa;font-size:.8rem">${esc(session.statusLabel || 'Memulihkan sesi')}</span>`;
   }
   if (session.needsScan || session.hasQr) {
-    return '<span style="color:var(--yellow);font-size:.8rem">📷 Perlu Scan</span>';
+    return '<span style="color:var(--yellow);font-size:.8rem">Perlu pindai</span>';
   }
-  return `<span style="color:var(--text3);font-size:.8rem">⏳ ${esc(session.statusLabel || 'Inisialisasi')}</span>`;
+  return `<span style="color:var(--text3);font-size:.8rem">${esc(session.statusLabel || 'Inisialisasi')}</span>`;
 }
 
 function waSessionQrActionHtml(session) {
   if (session.isReady) return '';
-  const label = session.hasQr ? '📷 QR' : 'Lihat status';
+  const label = session.hasQr ? 'Pindai QR' : 'Lihat status';
   return `<button class="btn btn-sm btn-ghost" style="font-size:.75rem;padding:4px 8px" onclick="showWaQr(${waJsArg(session.sessionId)})">${label}</button>`;
 }
 
@@ -24051,8 +24176,8 @@ function updateWaSessionStatusRow(session) {
   if (status) status.innerHTML = waSessionStatusHtml(session);
   if (qrAction) qrAction.innerHTML = waSessionQrActionHtml(session);
   if (phone) phone.textContent = session.phone || '—';
-  if (session.handoffPhone && handoffPhone && !handoffPhone.value && !handoffPhone.matches(':focus')) {
-    handoffPhone.value = session.handoffPhone;
+  if (session.handoffPhone && handoffPhone && !handoffPhone.value && !handoffPhone.closest('dialog').open) {
+    handoffPhone.defaultValue = handoffPhone.value = session.handoffPhone;
   }
 }
 
@@ -24088,31 +24213,45 @@ async function renderWaKeuanganTab() {
         <td style="padding:8px 6px;font-weight:600">${esc(s.label)}</td>
         <td style="padding:8px 6px">
           ${_isAdminWa
-            ? `<input type="text" value="${esc(s.userName||'').replaceAll('"', '&quot;')}" aria-label="Nama sales" placeholder="nama sales"
+            ? `<input type="text" value="${esc(s.userName||'').replaceAll('"', '&quot;')}" aria-label="Nama sales untuk ${esc(s.label).replaceAll('"', '&quot;')}" placeholder="nama sales"
                 style="background:var(--bg);border:1px solid var(--bg3);border-radius:5px;padding:4px 8px;color:var(--text);font-size:.8rem;width:120px"
                 onchange="updateWaSessionUser(${waJsArg(s.sessionId)},this.value)">`
             : `<span style="font-size:.82rem">${esc(s.userName||'—')}</span>`}
         </td>
         <td>
-          <span class="wa-sales-mobile-label">Perangkat tertaut</span>
+          <span class="wa-sales-device" role="img" aria-label="Perangkat tertaut" title="Perangkat tertaut">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></svg>
+          </span>
           <span data-wa-session-phone>${esc(s.phone || 'Belum terhubung')}</span>
         </td>
         <td>
-          ${s.canEditHandoffPhone ? `<form class="wa-sales-phone" onsubmit="saveWaHandoffPhone(event,this,${waJsArg(s.sessionId)})">
-            <label>
-              <span class="wa-sales-field-label">Nomor tujuan titipan untuk ${esc(s.label)}</span>
-              <input type="tel" name="phone" data-wa-handoff-phone value="${esc(s.handoffPhone || '').replaceAll('"', '&quot;')}" required maxlength="28" autocomplete="off">
-            </label>
-            <button type="submit" class="btn btn-ghost">Simpan</button>
-            <span class="wa-sales-phone-status" role="status"></span>
-          </form>` : `<span class="wa-sales-mobile-label">Nomor tujuan titipan</span>${esc(s.handoffPhone || (s.sessionId === 'main' ? 'WA Utama' : 'Belum diisi'))}`}
+          ${s.sessionId === 'main' ? '<span class="wa-sales-main">—</span>' : `
+          <button type="button" class="btn btn-ghost wa-sales-forward" title="WA titipan" aria-label="WA titipan untuk ${esc(s.label).replaceAll('"', '&quot;')}" aria-haspopup="dialog" onclick="this.nextElementSibling.showModal()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10 13 3v4C6 7 3 12 3 20c2-4 5-7 10-7v4z"/></svg>
+          </button>
+          <dialog class="wa-sales-dialog" aria-label="WA titipan untuk ${esc(s.label).replaceAll('"', '&quot;')}" onkeydown="event.stopPropagation()">
+            <strong>WA titipan · ${esc(s.label)}</strong>
+            <p>Saat sesi ini offline, WA Utama menitipkan pesan ke nomor ini.</p>
+            ${s.canEditHandoffPhone ? `<form class="wa-sales-phone" onsubmit="saveWaHandoffPhone(event,this,${waJsArg(s.sessionId)})">
+              <label>Nomor WhatsApp
+                <input type="tel" name="phone" data-wa-handoff-phone value="${esc(s.handoffPhone || '').replaceAll('"', '&quot;')}" required maxlength="28" autocomplete="off" autofocus>
+              </label>
+              <span class="wa-sales-phone-status" role="status"></span>
+              <div class="wa-sales-controls">
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Tutup</button>
+                <button type="submit" class="btn btn-primary wa-sales-save">Simpan</button>
+              </div>
+            </form>` : `<p>${esc(s.handoffPhone || 'Nomor tidak tersedia')}</p>
+            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Tutup</button>`}
+          </dialog>`}
         </td>
         <td data-wa-session-status style="padding:8px 6px">
           ${waSessionStatusHtml(s)}
         </td>
         <td style="padding:8px 6px;text-align:center">
           ${s.sessionId === 'main' ? '<span style="font-size:.75rem;color:var(--text3)">—</span>' : `
-          <button type="button" class="btn btn-ghost wa-sales-auto" aria-label="Notifikasi otomatis untuk ${esc(s.label).replaceAll('"', '&quot;')}" aria-pressed="${Boolean(s.autoNotifPelanggan)}" onclick="toggleAutoNotif(${waJsArg(s.sessionId)},${Number(s.autoNotifPelanggan)})" ${_isAdminWa ? '' : 'disabled'}>
+          <button type="button" class="btn btn-ghost wa-sales-auto" title="Notifikasi otomatis" aria-label="Notifikasi otomatis untuk ${esc(s.label).replaceAll('"', '&quot;')}" aria-pressed="${Boolean(s.autoNotifPelanggan)}" onclick="toggleAutoNotif(${waJsArg(s.sessionId)},${Number(s.autoNotifPelanggan)})" ${_isAdminWa ? '' : 'disabled'}>
+            <svg class="wa-sales-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20q2 3 4 0"/></svg>
             <span style="display:inline-block;width:32px;height:18px;border-radius:9px;background:${s.autoNotifPelanggan ? 'var(--green)' : 'var(--bg4)'};position:relative;transition:.2s">
               <span style="position:absolute;top:2px;${s.autoNotifPelanggan ? 'left:16px' : 'left:2px'};width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s"></span>
             </span>
@@ -24120,21 +24259,23 @@ async function renderWaKeuanganTab() {
         </td>
         <td style="padding:8px 6px;white-space:nowrap">
           <span data-wa-session-qr-action>${waSessionQrActionHtml(s)}</span>
-          ${_isAdminWa && s.sessionId !== 'main' ? `<button class="btn btn-sm" style="font-size:.75rem;padding:4px 8px;background:#7f1d1d;color:#fca5a5;border:1px solid #991b1b" onclick="deleteWaSession(${waJsArg(s.sessionId)})">Hapus</button>` : ''}
+          ${_isAdminWa && s.sessionId !== 'main' ? `<button type="button" class="btn btn-ghost wa-sales-delete" title="Hapus sesi" aria-label="Hapus sesi ${esc(s.label).replaceAll('"', '&quot;')}" onclick="deleteWaSession(${waJsArg(s.sessionId)})">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          </button>` : ''}
         </td>
       </tr>`).join('');
 
     el.innerHTML = `
-      <div style="margin-bottom:14px">
-        <p style="font-size:.82rem;color:var(--text3);margin-bottom:12px">
-          Isi nomor WhatsApp milik setiap sales. Saat sesi sales offline, WA Utama memakai nomor ini untuk menitipkan kiriman yang perlu diteruskan, seperti foto QC ke grup produksi.
+      <div class="wa-sales-list" style="margin-bottom:14px">
+        <p style="font-size:.82rem;color:var(--text2);margin-bottom:12px">
+          Ketuk ikon panah untuk membuka WA titipan.
         </p>
         <table class="wa-sales-table" role="table" aria-label="Sesi WA Sales">
           <thead><tr style="font-size:.75rem;color:var(--text3)">
             <th style="padding:4px 6px;text-align:left">Label</th>
             <th style="padding:4px 6px;text-align:left">Nama Sales</th>
             <th style="padding:4px 6px;text-align:left">Perangkat tertaut</th>
-            <th style="padding:4px 6px;text-align:left">Nomor tujuan titipan</th>
+            <th style="padding:4px 6px;text-align:left">WA titipan</th>
             <th style="padding:4px 6px;text-align:left">Status</th>
             <th style="padding:4px 6px;text-align:center">Auto Notif</th>
             <th style="padding:4px 6px;text-align:left">Aksi</th>
@@ -24144,7 +24285,7 @@ async function renderWaKeuanganTab() {
       </div>
       ${_isAdminWa ? `
       <hr style="border-color:var(--bg3);margin:12px 0">
-      <div style="font-size:.82rem;font-weight:600;color:var(--text2);margin-bottom:10px">➕ Tambah Sesi WA Sales</div>
+      <div style="font-size:.82rem;font-weight:600;color:var(--text2);margin-bottom:10px">Tambah sesi WA Sales</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div>
           <label style="font-size:.75rem;color:var(--text3);display:block;margin-bottom:3px">ID Sesi (huruf kecil)</label>
@@ -24173,6 +24314,18 @@ async function renderWaKeuanganTab() {
         <img id="waQrImg" alt="QR perangkat tertaut WhatsApp" hidden style="width:240px;height:240px;border-radius:8px;border:2px solid var(--bg3)">
         <p style="font-size:.78rem;color:var(--text3);margin-top:6px">Scan dari HP Sales yang bersangkutan → WhatsApp → Perangkat Tertaut</p>
       </div>`;
+    // Tutup kartu tanpa menyimpan draf dan cegah penutupan selama penyimpanan.
+    el.querySelectorAll('.wa-sales-dialog').forEach(dialog => {
+      dialog.oninput = () => { dialog.querySelector('[role="status"]').textContent = ''; };
+      dialog.oncancel = event => {
+        if (dialog.querySelector('[aria-busy="true"]')) event.preventDefault();
+      };
+      dialog.onclose = () => {
+        dialog.querySelector('form')?.reset();
+        const status = dialog.querySelector('[role="status"]');
+        if (status) status.textContent = '';
+      };
+    });
     scheduleWaSessionStatusRefresh();
   } catch (e) {
     el.innerHTML = `<span style="color:var(--red)">✗ ${e.message}</span>`;
@@ -24183,7 +24336,10 @@ async function renderWaKeuanganTab() {
 async function saveWaHandoffPhone(event, form, sessionId) {
   event.preventDefault();
   const input = form.elements.phone;
-  const button = form.querySelector('button');
+  if (input.readOnly) return;
+  const button = form.querySelector('[type="submit"]');
+  const close = form.querySelector('[type="button"]');
+  close.disabled = true;
   const status = form.querySelector('[role="status"]');
   const restore = waPendingSetButtonBusy(button, 'Menyimpan…');
   input.readOnly = true;
@@ -24193,11 +24349,12 @@ async function saveWaHandoffPhone(event, form, sessionId) {
       method: 'POST',
       body: JSON.stringify({ action: 'updateHandoffPhone', sessionId, phone: input.value }),
     });
-    input.value = result.handoffPhone;
+    input.defaultValue = input.value = result.handoffPhone;
     status.textContent = 'Nomor tersimpan.';
   } catch (error) {
     status.textContent = error.message;
   } finally {
+    close.disabled = false;
     input.readOnly = false;
     restore();
   }

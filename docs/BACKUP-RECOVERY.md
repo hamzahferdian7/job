@@ -19,6 +19,24 @@ SQL disimpan sebagai `.sql` beserta checksum SHA-256. Arsip baru memakai ZIP tan
 
 Arsip config, dump database, serta bukti transfer bersifat privat. Gunakan folder Drive privat dengan akses terbatas, akun dengan verifikasi dua langkah, SSH dengan verifikasi host key, dan direktori kerja PC di luar partisi Drive. File secret di Linux tetap bermode `0660`. Arsip runtime dan kredensial dilarang masuk Git.
 
+## Cadangan lokal tambahan server Job di /srv/bcm-job
+
+Timer sistem `dashboard-backup-local@db.timer` berjalan pukul 00.05, 06.05, 12.05 dan 18.05 WIB. Timer `dashboard-backup-local@files.timer` berjalan pukul 03.35 WIB. Keduanya mengejar jadwal terlewat setelah boot. Jalur ini terpisah dari jadwal Dashboard dan tidak mengubah kontrak Drive. Jangan menganggap status lokal sebagai konfirmasi cloud.
+
+Pasang `tools/bcm-local-backup.py` sebagai `/usr/local/sbin/bcm-local-backup` milik root mode 0755. Salin ketiga unit `systemd/dashboard-backup-local@*` ke `/etc/systemd/system/` mode 0644. Gunakan direktori root privat `/var/backups/dashboard-bcm` mode 0700. Pastikan lokasi aplikasi, pool PHP, kredensial tunnel dan database sesuai sebelum menjalankan sebagai root.
+
+```bash
+systemctl daemon-reload
+systemctl enable --now dashboard-backup-local@{db,files}.timer
+systemctl start dashboard-backup-local@{db,files}.service
+systemctl list-timers --all 'dashboard-backup-local*'
+journalctl -u 'dashboard-backup-local@*.service' -n 30
+```
+
+Periksa folder bertanggal terbaru di `db/` dan `files/`. Abaikan folder sementara. Jalankan `sha256sum -c SHA256SUMS` dari setiap folder bertanggal. Lihat `data/cakupan.txt` untuk daftar MySQL yang tersedia. Saat Cashflow_BCM tidak ditemukan, dump yang tersedia tetap disimpan dan service keluar gagal. Pastikan sumber Cashflow sebelum menyatakan lengkap. WhatsApp di server ini memakai SQLite. Salinan konsisten dibuat dari database aktif beserta transaksi WAL melalui API SQLite. Profil peramban aktif tidak disalin. Login ulang bila diperlukan.
+
+Uji pemulihan dengan mengimpor `data/job.sql` hanya ke instans MySQL kosong terisolasi tanpa jaringan dan event scheduler. Periksa jumlah tabel. Salin SQLite ke lokasi uji dan jalankan `PRAGMA integrity_check`. Salin contoh media dari `data/srv/bcm-job/` dan fiber dari `data/home/barokah/fiber/` lalu cocokkan checksum. Lakukan setiap bulan. Jangan mengedit snapshot karena file identik memakai hard link. Cadangan mencakup source produksi, konfigurasi, integrasi dan kredensial privat. Jangan publikasikan folder tersebut. Pantau kapasitas disk. Proses berhenti di bawah 40 GiB ruang bebas dan tidak menghapus riwayat otomatis. Siapkan salinan luar server untuk risiko kerusakan disk.
+
 ## Memasang PC kantor dan mengalihkan produksi
 
 1. Di server, pastikan PHP CLI dan PHP-FPM memuat ekstensi `zip` dan `curl`. Cocokkan folder aplikasi dengan proses produksi sebelum menjalankan scheduler. Default Cashflow dan Mitra berada di sebelah direktori Job. WhatsApp mendukung nama folder `whatsapp` dan `WhatsApp`. Jika berbeda, set `BACKUP_CASHFLOW_ROOT`, `BACKUP_MITRA_ROOT`, dan `BACKUP_WHATSAPP_ROOT` melalui override unit systemd. Unit pengguna WhatsApp, pengaturan akun, dan kredensial layanan yang dikenal masuk ke ZIP privat. Jalur khusus dapat diatur dengan `BACKUP_WHATSAPP_STATE_DIR`, `BACKUP_WHATSAPP_CREDENTIALS_DIR`, dan `BACKUP_WHATSAPP_NODE`. Cantumkan file layanan atau lingkungan tambahan melalui `BACKUP_WHATSAPP_CONFIG_FILES` dengan pemisah titik dua. Pastikan paket WhatsApp berisi `dashboard/server.cjs`, manifest dependensi, skema bawaan dan modul yang dijalankan. Profil browser aktif dan cache pesan WhatsApp dikecualikan. Sesi masuk ulang dengan QR.

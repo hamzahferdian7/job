@@ -1,0 +1,14 @@
+[Unit]
+Description=Cadangan lokal Dashboard BCM (%i)
+After=mysql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/bcm-local-backup %i
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/dashboard-bcm
+NoNewPrivileges=yes
+TimeoutStartSec=4h

@@ -27,3 +27,18 @@ Jika perubahan menyentuh jalur audio dalam `AGENTS.md`, uji kontrak lokal serta 
 - Penawaran dari WhatsApp: `docs/WA-QUOTE-INTAKE.md`, `systemd/dashboard-wa-intake.timer` dan `tools/sync-wa-quote-intakes.php`.
 - Print Agent dan mesin: `docs/BCM-PRINT-AGENT.md`, `japi/print-agent.php`, `app/PrintAgent/PrintQueueService.php`, serta tools runtime di `tools/`.
 - Voice TTS: `systemd/dashboard-voice-tts.service` dan `config/php-fpm-dashboard.conf`. Konfirmasi health worker dan slowlog pada perubahan kontrak performa yang sudah diterapkan.
+
+## Rilis Dashboard Job
+
+1. Bandingkan checksum situs, berkas terpasang di `/srv/bcm-job`, dan versi dasar checkout. Baca `/version.php` dan log terbaru. Gabungkan hanya patch terkait ke salinan produksi bila source berbeda. Pilih nomor rilis yang belum digunakan.
+2. Cocokkan `data-release` HTML dengan `VERSION` dan `package.json`. Perbarui URL aset yang berubah. Tulis catatan untuk pengguna di `CHANGELOG.md`. Uji salinan yang akan dipasang dan jalankan `node tests/dashboard-release.test.js`, tes wajib repo, serta kontrak TV.
+3. Untuk frontend, gunakan klien rilis Job di bawah. Untuk berkas di luar cakupannya, cek izin terlebih dahulu dan gunakan satu sesi sudo interaktif bila perlu. Cadangkan di luar web root, pasang aset dahulu dan HTML terakhir, lalu verifikasi checksum. Bila sesi tidak menyediakan input sandi, siapkan perintah terminal sekali jalan yang memeriksa ulang checksum dasar dan berhenti saat gagal. Jangan menyimpan kredensial atau mengubah kebijakan sudo.
+4. Klien rilis sudah mencatat log. Untuk pemasangan manual, setelah verifikasi catat versi, judul, uraian dan waktu di `Dashboard_BCM.LogUpdate` lewat akses admin yang sah. Periksa duplikat sebelum menulis dan baca ulang entri. Cocokkan dengan `release` dan akhiran `v` dari `/version.php`, lalu verifikasi HTML dan aset dari domain publik.
+5. Uji halaman lama saat menerima respons pertama dan saat tab kembali aktif. Tombol mengambang Pembaruan tersedia harus muncul sekali, Refresh tetap memakai koordinator audio, dan halaman terbaru tidak memunculkan pemberitahuan palsu. Pastikan Log Pembaruan bisa dijangkau dari menu admin di layar pendek. Laporkan batas akses, status layanan dan timer, serta uji perangkat yang belum dilakukan.
+
+### Klien rilis frontend di server BCM
+
+- Gunakan direktori privat baru per rilis di luar web root. Di dalamnya, simpan `before` berisi keluaran `sha256sum` dari versi dasar produksi, `new/` berisi hanya berkas hasil pengujian, dan `after` berisi keluaran `sha256sum` dari dalam `new/`. Kedua daftar memakai path relatif terhadap web root tanpa awalan `./`. Aset baru hanya masuk `after`.
+- Sertakan `VERSION` dengan satu baris x.y.z yang lebih tinggi, `package.json` produksi yang hanya berubah versinya, `CHANGELOG.md` dan `index.html` dengan `data-release` yang sama. Format catatan memakai `## x.y.z`, tanggal, `### Judul` dan uraian. Aset opsional meliputi `assets/css/*.css`, `assets/js/*.js` langsung di kedua folder dan `sw.js`. Jangan memasukkan PHP, konfigurasi, unggahan, atau paket lain.
+- Jalankan `~/.local/share/job-release/client DIREKTORI_RILIS` sebagai barokah. Klien mengirim paket ke `sudo -n /usr/local/sbin/bcm-job-release` tanpa argumen. Pemasang milik root memvalidasi checksum, membuat cadangan di `/var/backups/bcm-job-releases/`, memasang HTML terakhir dan mengisi LogUpdate. Periksa status keluar, versi terpasang, log dan situs. Bila versi dasar berubah, bandingkan ulang dan uji hasil penggabungan sebelum membuat paket baru.
+- Sudo biasa memang tetap meminta autentikasi. Jangan menganggap hasil `sudo -n true` sebagai tes akses klien rilis. Jangan mengubah pemasang atau memperluas izin tanpa permintaan pemilik.

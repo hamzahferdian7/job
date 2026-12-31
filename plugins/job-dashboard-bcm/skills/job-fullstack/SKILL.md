@@ -10,6 +10,8 @@ description: Kerjakan dan tinjau fitur Dashboard Job BCM dari HTML/CSS/JS sampai
 3. Kerjakan lapisan yang dibutuhkan agar fitur berfungsi dari jalur normal. Pertahankan perilaku caller lama, record historis, aturan bisnis dan pembatasan server. Ikuti arahan `AGENTS.md` tentang antislop, chooser foto sistem, caption/docblock Indonesia, dan batas perubahan aplikasi.
 4. Verifikasi kondisi sukses, gagal dan kasus kompatibilitas yang relevan. Jalankan kontrak bagian yang disentuh, syntax check, `npm test`, dan `php tools/check-backup-contract.php`. Laporkan hasil pengujian dan verifikasi produksi yang masih perlu dilakukan jika ada.
 
+5. Untuk rilis Job, ikuti bagian Deployment Dashboard Job di `AGENTS.md`. Sinkronkan versi HTML, aset, `VERSION`, `package.json` dan `CHANGELOG.md`. Setelah pemasangan, pastikan satu entri `LogUpdate` per rilis dan cek tombol Pembaruan tersedia serta Log Pembaruan admin. Pakai klien rilis frontend tanpa prompt di server BCM sesuai [prosedur rilis](references/operasional.md#rilis-dashboard-job).
+
 | Kebutuhan | Referensi |
 | --- | --- |
 | Temukan panel, endpoint, service dan efek samping suatu fitur | [Peta aplikasi](references/peta-aplikasi.md) |

@@ -195,6 +195,21 @@ foreach ([
     }
 }
 
+// Caption: cadangan lokal harus memeriksa kelengkapan dan tidak menghapus histori.
+$local = (string)file_get_contents(JOB_DIR . '/tools/bcm-local-backup.py');
+foreach (['Dashboard_BCM', 'shop', 'mitra', 'JobQueue', 'Cashflow_BCM', 'whatsapp.sqlite', 'login-sessions.sqlite',
+          'origin.backup(copy)', 'PRAGMA integrity_check', '--single-transaction', 'sha256sum', 'CAKUPAN BELUM LENGKAP',
+          'designs', 'payment', 'audio', 'voice-messages', 'fiber', 'cashflow-new', 'bcm-mitra', 'WhatsApp'] as $item) {
+    if (!str_contains($local, $item)) $failures[] = 'Cadangan lokal kehilangan ' . $item;
+}
+if (str_contains($local, '--delete')) $failures[] = 'Riwayat lokal wajib terlindungi.';
+foreach (['db' => '00,06,12,18:05:00', 'files' => '03:35:00'] as $type => $time) {
+    $timer = (string)file_get_contents(JOB_DIR . "/systemd/dashboard-backup-local@{$type}.timer");
+    if (!str_contains($timer, "OnCalendar=*-*-* $time") || !str_contains($timer, 'Persistent=true')) {
+        $failures[] = 'Jadwal lokal tidak lengkap untuk ' . $type;
+    }
+}
+
 if ($failures) {
     fwrite(STDERR, "KONTRAK BACKUP GAGAL:\n- " . implode("\n- ", $failures) . "\n");
     exit(1);
