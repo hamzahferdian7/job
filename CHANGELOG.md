@@ -15,6 +15,30 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.25
+
+31 Desember 2026
+
+### Sesi Dashboard TV
+
+- Setelah masuk di TV, sesi diperbarui otomatis saat TV menyala kembali dan sebelum token habis. Keluar atau Ganti Akun mencabut kunci pembaruan TV. Akses jaringan tetap diperiksa dan mode layar besar di komputer tidak memperpanjang sesi.
+
+## 2.34.24
+
+31 Desember 2026
+
+### Akses desain dan foto referensi pada TV
+
+- Detail Nota dapat memakai sesi Dashboard saat browser tidak mengirim cookie. Foto referensi yang gagal dimuat dicoba sekali lagi dengan token sesi. Validasi akun dan pembatasan jaringan tetap berlaku.
+
+## 2.34.23
+
+31 Desember 2026
+
+### Pertahankan sesi TV saat membuka detail Nota
+
+- Dashboard memeriksa sesi utama ketika akses lampiran ditolak. Kegagalan satu permintaan tidak lagi langsung mengeluarkan pengguna. Sesi kedaluwarsa dan pembatasan jaringan tetap berlaku.
+
 ## 2.34.16
 
 6 Desember 2026

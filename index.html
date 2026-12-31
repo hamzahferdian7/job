@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-release="2.34.25">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2360,7 +2360,7 @@ if (['1','true','yes','on'].includes(_tvModeParam)) localStorage.setItem('job_tv
 if (['0','false','no','off'].includes(_tvModeParam)) localStorage.removeItem('job_tv_mode');
 function isLikelyTvDevice() {
   const ua = navigator.userAgent || '';
-  return /(smart-?tv|android tv|googletv|tizen|webos|netcast|hbbtv|roku|bravia|viera|aft[a-z0-9]*|crkey|chromecast|appletv|tvos|philips ?tv)/i.test(ua);
+  return /(mitv\b|smart[ -]?tv|android[ -]?tv|google[ -]?tv|tizen(?!.*mobile)|web[o0]s|netcast|hbbtv|roku|bravia|viera|\baft[a-z0-9]+|crkey|chromecast|appletv|tvos|philips ?tv)/i.test(ua);
 }
 function shouldUseTvLayout(role = getJobRole()) {
   return role === 'job_produksi' && (localStorage.getItem('job_tv_mode') === '1' || isLikelyTvDevice());
@@ -2893,11 +2893,97 @@ function requestUsesDashboardToken(input, init = {}) {
     return false;
   }
 }
+// Caption: TV terkadang menolak satu lampiran karena cookie tidak ikut terkirim.
+// Pastikan token Dashboard sendiri ditolak sebelum menutup sesi dan menghentikan polling.
+let dashboardSessionCheck = null;
+
+// Caption: TV menyimpan kunci per perangkat, tanpa menyimpan kata sandi atau bergantung pada cookie.
+let tvRenewal = null;
+function savedTvKey() {
+  return isLikelyTvDevice() ? localStorage.getItem('job_tv_key') : null;
+}
+function forgetTvSession() {
+  const key = localStorage.getItem('job_tv_key');
+  localStorage.removeItem('job_tv_key');
+  if (key) _nativeFetch(JAPI + '/auth/login?action=tv-logout', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({key}),
+    keepalive: true, redirect: 'error'
+  }).catch(() => {});
+}
+
+// Caption: abaikan jawaban yang tiba setelah keluar atau ganti akun. Gangguan koneksi bisa dicoba ulang.
+async function renewTvSession() {
+  const key = savedTvKey();
+  if (!key) return false;
+  if (tvRenewal?.key === key) return tvRenewal.task;
+  const entry = {key};
+  tvRenewal = entry;
+  entry.task = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await _nativeFetch(JAPI + '/auth/login?action=tv-renew', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({key}),
+        signal:controller.signal, redirect:'error', cache:'no-store'
+      });
+      const data = await response.json();
+      if (key !== savedTvKey()) return false;
+      if (response.status === 401) {
+        localStorage.removeItem('job_tv_key');
+        handleDashboardUnauthorized();
+        return false;
+      }
+      if (response.status === 403 && data.error === 'internet_blocked') handleInternetBlocked();
+      if (!response.ok || !data.token || !data.user) return false;
+      TOKEN = data.token;
+      if (!_isViewAsMode) currentUser = data.user;
+      localStorage.setItem('job_token', TOKEN);
+      localStorage.setItem('job_user', JSON.stringify(data.user));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timeout);
+      if (tvRenewal === entry) tvRenewal = null;
+    }
+  })();
+  return entry.task;
+}
+
+async function confirmDashboardSession(token) {
+  if (!token || token !== TOKEN || _dashboardSessionExpired) return;
+  if (dashboardSessionCheck?.token === token) return dashboardSessionCheck.task;
+  const check = { token };
+  dashboardSessionCheck = check;
+  check.task = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await _nativeFetch(JAPI + '/auth/login?action=check-access', {
+        headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal
+      });
+      if (token !== TOKEN) return;
+      if (response.status === 401) {
+        if (savedTvKey()) await renewTvSession();
+        else handleDashboardUnauthorized();
+      } else if (response.status === 403) {
+        const data = await response.json().catch(() => ({}));
+        if (token === TOKEN && (data.network_restricted || data.error === 'internet_blocked')) handleInternetBlocked();
+      }
+    } catch {
+      // Gangguan jaringan bukan konfirmasi sesi berakhir. Permintaan awal tetap gagal.
+    } finally {
+      clearTimeout(timeout);
+      if (dashboardSessionCheck === check) dashboardSessionCheck = null;
+    }
+  })();
+  return check.task;
+}
 window.fetch = async (...args) => {
   const res = await _nativeFetch(...args);
   // Caption: fetch langsung (voice, bell, broadcast) juga harus menghentikan
   // seluruh polling saat token habis, bukan terus membanjiri PHP dengan 401.
-  if (res.status === 401 && requestUsesDashboardToken(args[0], args[1])) handleDashboardUnauthorized();
+  if (res.status === 401 && requestUsesDashboardToken(args[0], args[1])) await confirmDashboardSession(TOKEN);
   if (res.status === 403) {
     const data = await res.clone().json().catch(() => ({}));
     if (data.network_restricted || data.error === 'internet_blocked') {
@@ -2929,7 +3015,7 @@ async function apiFetch(url, opts = {}) {
   const task = (async () => {
     const res = await fetch(url, requestOpts);
     if (res.status === 401) {
-      handleDashboardUnauthorized();
+      // Caption: pemeriksaan sesi terpusat sudah dilakukan oleh pembungkus fetch.
       throw new Error('Unauthorized');
     }
     if (res.status === 403) {
@@ -5856,7 +5942,7 @@ function showWifiOverlay() {
     <h2 style="color:var(--red);font-size:1.3rem">Tidak Terhubung ke Jaringan Bengkel</h2>
     <p style="color:var(--text2);font-size:.9rem;max-width:320px">Hubungkan perangkat Anda ke jaringan Bengkel (WiFi/LAN) untuk mengakses dashboard produksi</p>
     <button class="btn btn-primary" onclick="location.reload()" style="margin-top:12px">Coba Lagi</button>
-    <button class="btn btn-ghost btn-sm" onclick="TOKEN='';currentUser=null;localStorage.removeItem('job_token');localStorage.removeItem('job_user');location.reload()" style="margin-top:4px">Ganti Akun</button>`;
+    <button class="btn btn-ghost btn-sm" onclick="forgetTvSession();TOKEN='';currentUser=null;localStorage.removeItem('job_token');localStorage.removeItem('job_user');location.reload()" style="margin-top:4px">Ganti Akun</button>`;
   document.body.appendChild(ov);
 }
 
@@ -5917,7 +6003,7 @@ function showWifiBlockPage() {
       Hubungkan ke <strong>WiFi jaringan bengkel</strong> lalu tekan Coba Lagi.
     </p>
     <button class="btn btn-primary" onclick="retryWifiAccess()" style="margin-top:12px" id="btnRetryWifi">Coba Lagi</button>
-    <button class="btn btn-ghost btn-sm" onclick="localStorage.clear();location.reload()" style="margin-top:4px">Ganti Akun</button>
+    <button class="btn btn-ghost btn-sm" onclick="forgetTvSession();localStorage.clear();location.reload()" style="margin-top:4px">Ganti Akun</button>
     <p style="color:var(--text3);font-size:.75rem;margin-top:8px">Hubungi admin jika memerlukan akses via internet.</p>`;
   document.body.appendChild(ov);
 }
@@ -6022,6 +6108,8 @@ function completeDashboardLogin(data) {
     localStorage.removeItem('job_token'); localStorage.removeItem('job_user');
     throw new Error('Akun ini tidak punya akses dashboard');
   }
+  forgetTvSession();
+  if (data.tv_key && isLikelyTvDevice()) localStorage.setItem('job_tv_key', data.tv_key);
   _assistantJobRequestPromptDismissedKey = '';
   document.getElementById('loginPass').value = '';
   document.getElementById('loginOverlay').style.display = 'none';
@@ -6055,6 +6143,7 @@ function logout(message = '') {
 
   TOKEN = ''; currentUser = null;
   _assistantJobRequestPromptDismissedKey = '';
+  forgetTvSession();
   localStorage.removeItem('job_token');
   localStorage.removeItem('job_user');
   showLogin(message);
@@ -13423,6 +13512,61 @@ function _modalScroll(direction) {
   const step = Math.max(80, mb.clientHeight * 0.25);
   mb.scrollBy({ top: direction * step, behavior: 'smooth' });
 }
+
+// Caption: <img> pada WebView TV tidak membawa header sesi. Coba sekali lewat
+// API pada origin Job saja. Jangan masukkan token ke URL, log atau cache gambar.
+const referenceRetries = new WeakSet();
+const referenceRequests = new Map();
+const referenceUrls = new Map();
+function releaseReferenceUrls() {
+  for (const [img, url] of referenceUrls) {
+    if (img.isConnected && img.src === url) continue;
+    URL.revokeObjectURL(url);
+    referenceUrls.delete(img);
+  }
+  if (!referenceUrls.size) referenceObserver.disconnect();
+}
+const referenceObserver = new MutationObserver(releaseReferenceUrls);
+document.addEventListener('error', async event => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !TOKEN || !img.isConnected ||
+      referenceRetries.has(img) || !img.closest('.modal, .lightbox, .detail-media-card')) return;
+  const src = img.src;
+  if (!src) return;
+  const url = new URL(src, location.href);
+  if (url.origin !== location.origin || url.username || url.password ||
+      !/^\/designs\/reference\/[a-z0-9_-]+\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return;
+  event.stopImmediatePropagation();
+  referenceRetries.add(img);
+  const token = TOKEN;
+  let pending = referenceRequests.get(src);
+  if (!pending || pending.token !== token) {
+    pending = { token };
+    pending.task = fetch(src, {
+      headers: { Authorization: 'Bearer ' + token }, mode: 'same-origin',
+      redirect: 'error', cache: 'no-store'
+    }).then(response => {
+      if (!response.ok || !/^image\/(?:jpeg|png|webp|gif|avif)\b/i.test(response.headers.get('Content-Type') || '')) {
+        throw new Error('Gambar referensi tidak tersedia');
+      }
+      return response.blob();
+    }).finally(() => {
+      if (referenceRequests.get(src) === pending) referenceRequests.delete(src);
+    });
+    referenceRequests.set(src, pending);
+  }
+  try {
+    const blob = await pending.task;
+    if (token !== TOKEN || !img.isConnected || img.src !== src) return;
+    const objectUrl = URL.createObjectURL(blob);
+    referenceUrls.set(img, objectUrl);
+    referenceObserver.observe(document.body, { childList: true, subtree: true });
+    img.src = objectUrl;
+  } catch {
+    // Caption: setelah percobaan gagal, jalankan penanganan galat kartu yang sudah ada.
+    if (img.isConnected && img.src === src) img.dispatchEvent(new Event('error'));
+  }
+}, true);
 
 function detailMediaCard(src, label, extraAttrs = '') {
   if (!src) return '';
@@ -24301,7 +24445,29 @@ async function testWaGroup(target) {
   }
 }
 
-init();
+// Caption: setelah TV menyala atau bangun dari tidur, perbarui sesi sebelum memuat data.
+function tvNeedsRenewal() {
+  const exp = _decodeJwtPayload(TOKEN)?.exp;
+  return savedTvKey() && (!exp || !currentUser || exp * 1000 < Date.now() + 600000);
+}
+async function startTvDashboard() {
+  if (!savedTvKey()) return;
+  if (!tvNeedsRenewal() || await renewTvSession()) return init();
+  if (savedTvKey() && !document.getElementById('wifiBlockDynamic')) {
+    setTimeout(startTvDashboard, 15000);
+  }
+}
+if (isLikelyTvDevice()) {
+  const refresh = () => { if (tvNeedsRenewal()) renewTvSession(); };
+  setInterval(refresh, 60000);
+  window.addEventListener('online', refresh);
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('storage', event => {
+    if (event.key === 'job_tv_key' && event.oldValue !== event.newValue) location.reload();
+  });
+}
+if (savedTvKey()) startTvDashboard();
+else init();
 
 // PWA Service Worker
 if ('serviceWorker' in navigator) {

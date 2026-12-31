@@ -14,6 +14,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 function jsonErr($msg, $code = 400) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
 
+// Caption: kunci TV hanya dikirim dalam badan POST, tanpa cookie dan tanpa parameter rahasia di URL.
+header('Cache-Control: no-store');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_GET['action'] ?? '', ['tv-renew', 'tv-logout'], true)) {
+    $body = json_decode(file_get_contents('php://input'), true);
+    [$status, $result] = dashboardTvSession((string)($body['key'] ?? ''), $_GET['action'] === 'tv-logout');
+    http_response_code($status);
+    echo json_encode($result);
+    exit;
+}
+
 // ── Check Access (GET) — cek apakah token masih valid dan akses diizinkan ───
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'check-access') {
     $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
