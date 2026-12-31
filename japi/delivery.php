@@ -420,7 +420,7 @@ if ($action === 'arrive') {
     $reviewVoucherService = new ReviewVoucherService($pdo);
     $reviewLive = ReviewVoucherService::liveSendingEnabled($pdo);
     $alreadyHasVoucher = $reviewVoucherService->customerAlreadyHasVoucher($job['customer_phone'] ?? '');
-    $reviewAllowed = customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_REVIEW);
+    $reviewAllowed = customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_REVIEW, $pdo);
     $reviewWa = [
         'ok' => false,
         'buffered' => false,

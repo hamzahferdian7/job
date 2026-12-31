@@ -32,4 +32,47 @@ assertCustomerMessagePolicy(!customerMessagePendingBlocked(
     ['number' => '6281999017895', 'caption' => 'Pesanan sudah sampai']
 ), 'Bukti pengantaran Helmi tidak boleh ikut diblokir.');
 
-echo "OK: Helmi dikecualikan hanya dari Nota dan pesan ulasan.\n";
+/** Caption: database tiruan membatasi promo satu nomor tanpa mengirim WhatsApp. */
+$settings = new class extends PDO {
+    public function __construct() {}
+
+    public function prepare(string $query, array $options = []): PDOStatement
+    {
+        return new class extends PDOStatement {
+            private array $params = [];
+
+            public function execute(?array $params = null): bool
+            {
+                $this->params = $params ?? [];
+                return true;
+            }
+
+            public function fetchColumn(int $column = 0): mixed
+            {
+                return $this->params === ['customer_review_628123'] ? 1 : false;
+            }
+        };
+    }
+};
+
+$excluded = ['customer_phone' => '08123'];
+assertCustomerMessagePolicy(!customerMessageAllowed($excluded, CUSTOMER_MESSAGE_KIND_REVIEW, $settings), 'Nomor dengan promo nonaktif harus dilewati.');
+assertCustomerMessagePolicy(customerMessageAllowed($excluded, CUSTOMER_MESSAGE_KIND_NOTA, $settings), 'Pengecualian promo tidak memblokir Nota.');
+assertCustomerMessagePolicy(customerMessageAllowed(['customer_phone' => '08124'], CUSTOMER_MESSAGE_KIND_REVIEW, $settings), 'Nomor lain tetap memenuhi aturan promo.');
+assertCustomerMessagePolicy(customerMessagePendingBlocked(
+    [],
+    ['number' => '+62 812-3', '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_REVIEW],
+    $settings
+), 'Promo baru untuk nomor yang dikecualikan harus dibatalkan.');
+assertCustomerMessagePolicy(customerMessagePendingBlocked(
+    ['context' => 'Nota JO-1'],
+    ['number' => '628123', 'message' => 'Dapatkan voucher diskon'],
+    $settings
+), 'Chat voucher lama tetap dikenali jika konteks mencantumkan Nota.');
+assertCustomerMessagePolicy(!customerMessagePendingBlocked(
+    ['context' => 'Bukti pengantaran Nota JO-1'],
+    ['number' => '628123', 'caption' => 'Pesanan sudah sampai'],
+    $settings
+), 'Pengantaran pelanggan yang dikecualikan tetap bisa dikirim.');
+
+echo "OK: pengecualian WhatsApp berlaku hanya pada nomor dan tipe pesan yang sesuai.\n";

@@ -17,6 +17,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.26
+
+31 Desember 2026
+
+### Pengecualian promo ulasan WhatsApp
+
+- Job melewati chat otomatis ulasan dan voucher untuk nomor pelanggan yang dikecualikan, termasuk pesan tertunda saat dikirim ulang.
+
 ## 2.34.25
 
 31 Desember 2026
