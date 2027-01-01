@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.29">
+<html lang="id" data-release="2.34.30">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -485,7 +485,14 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
 .settings-modal .modal-header { flex:0 0 auto;gap:12px;padding:6px clamp(12px,2.3vw,32px); }
 .settings-modal .modal-header .modal-close { min-width:44px;min-height:44px; }
 .settings-tabs { display:flex;flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--bg3);scrollbar-width:thin;-webkit-overflow-scrolling:touch; }
-.settings-tabs .settab { flex:0 0 auto;min-height:44px;border-top:0;border-left:0;border-right:0;white-space:nowrap; }
+/* Penanda berada di dalam area gulir agar tetap sejajar dengan tab. */
+.settings-tabs { position:relative;isolation:isolate; }
+.settings-tabs::before { content:"";position:absolute;pointer-events:none;z-index:-1;inset:3px auto 3px 0;width:var(--pill-width,0px);transform:translateX(var(--pill-x,0px));border-radius:999px;background:var(--accent);opacity:.16; }
+.settings-tabs .settab { flex:0 0 auto;min-height:44px;border:0;border-radius:999px;white-space:nowrap; }
+.settings-tabs .settab[aria-selected="true"] { background:transparent;color:var(--text); }
+@media (prefers-reduced-motion:no-preference) {
+  .settings-tabs::before { transition:transform .27s cubic-bezier(.2,.8,.2,1),width .27s cubic-bezier(.2,.8,.2,1); }
+}
 .settings-modal :is(.modal-close,.settab,.settings-profile-account button,.settings-profile-account input):focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
 .settings-modal .settab:focus-visible { outline-offset:-3px; }
 .settings-modal #settingsContent { flex:1 1 auto;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px; }
@@ -19857,24 +19864,29 @@ function openSettings(initialTab = 'profile') {
       <button type="button" class="modal-close" onclick="closeModal()" aria-label="Tutup pengaturan">&times;</button>
     </div>
     <div class="settings-tabs" role="tablist" aria-label="Menu pengaturan">
-      <button class="btn btn-ghost settab" id="tabProfile" onclick="switchSettingsTab('profile')" style="border-radius:0;border-bottom:2px solid var(--accent);color:var(--accent)">Profil Saya</button>
-      ${canSeeSop ? '<button class="btn btn-ghost settab" id="tabSop" onclick="switchSettingsTab(\'sop\')" style="border-radius:0;border-bottom:2px solid transparent">SOP</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabUsers" onclick="switchSettingsTab(\'users\')" style="border-radius:0;border-bottom:2px solid transparent">Kelola User</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBackup" onclick="switchSettingsTab(\'backup\')" style="border-radius:0;border-bottom:2px solid transparent">Backup & Cloud</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWhatsapp" onclick="switchSettingsTab(\'whatsapp\')" style="border-radius:0;border-bottom:2px solid transparent">&#128241; WhatsApp</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWakeuangan" onclick="switchSettingsTab(\'wakeuangan\')" style="border-radius:0;border-bottom:2px solid transparent">💼 WA Sales</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabTemplates" onclick="switchSettingsTab(\'templates\')" style="border-radius:0;border-bottom:2px solid transparent">&#128444; Template Cetak</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPrices" onclick="switchSettingsTab(\'prices\')" style="border-radius:0;border-bottom:2px solid transparent">&#128176; Daftar Harga</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPricingbeta" onclick="switchSettingsTab(\'pricingbeta\')" style="border-radius:0;border-bottom:2px solid transparent">&#129513; Simulasi Harga</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabKomisi" onclick="switchSettingsTab(\'komisi\')" style="border-radius:0;border-bottom:2px solid transparent">💰 Komisi</button>' : ''}
-      ${canManageConsumption ? '<button class="btn btn-ghost settab" id="tabConsumption" onclick="switchSettingsTab(\'consumption\')" style="border-radius:0;border-bottom:2px solid transparent">Konsumsi</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBuffer" onclick="switchSettingsTab(\'buffer\')" style="border-radius:0;border-bottom:2px solid transparent">Buffer</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabAnnouncements" onclick="switchSettingsTab(\'announcements\')" style="border-radius:0;border-bottom:2px solid transparent">📣 Pengumuman</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabHolidays" onclick="switchSettingsTab(\'holidays\')" style="border-radius:0;border-bottom:2px solid transparent">📅 Libur</button>' : ''}
-      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabTrash" onclick="switchSettingsTab(\'trash\')" style="border-radius:0;border-bottom:2px solid transparent">🗑 Trash</button>' : ''}
+      <button class="btn btn-ghost settab" id="tabProfile" onclick="switchSettingsTab('profile')" role="tab">Profil Saya</button>
+      ${canSeeSop ? '<button class="btn btn-ghost settab" id="tabSop" onclick="switchSettingsTab(\'sop\')" role="tab">SOP</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabUsers" onclick="switchSettingsTab(\'users\')" role="tab">Kelola User</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBackup" onclick="switchSettingsTab(\'backup\')" role="tab">Backup & Cloud</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWhatsapp" onclick="switchSettingsTab(\'whatsapp\')" role="tab">&#128241; WhatsApp</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabWakeuangan" onclick="switchSettingsTab(\'wakeuangan\')" role="tab">💼 WA Sales</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabTemplates" onclick="switchSettingsTab(\'templates\')" role="tab">&#128444; Template Cetak</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPrices" onclick="switchSettingsTab(\'prices\')" role="tab">&#128176; Daftar Harga</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabPricingbeta" onclick="switchSettingsTab(\'pricingbeta\')" role="tab">&#129513; Simulasi Harga</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabKomisi" onclick="switchSettingsTab(\'komisi\')" role="tab">💰 Komisi</button>' : ''}
+      ${canManageConsumption ? '<button class="btn btn-ghost settab" id="tabConsumption" onclick="switchSettingsTab(\'consumption\')" role="tab">Konsumsi</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabBuffer" onclick="switchSettingsTab(\'buffer\')" role="tab">Buffer</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabAnnouncements" onclick="switchSettingsTab(\'announcements\')" role="tab">📣 Pengumuman</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabHolidays" onclick="switchSettingsTab(\'holidays\')" role="tab">📅 Libur</button>' : ''}
+      ${isAdmin ? '<button class="btn btn-ghost settab" id="tabTrash" onclick="switchSettingsTab(\'trash\')" role="tab">🗑 Trash</button>' : ''}
     </div>
     <div id="settingsContent" class="modal-body"></div>
   </div>`);
+  // Ukur ulang saat ukuran layar atau huruf berubah.
+  const tabs = document.querySelector('.settings-tabs');
+  const observer = new ResizeObserver(alignSettingsPill);
+  observer.observe(tabs);
+  tabs.querySelectorAll('.settab').forEach(btn => observer.observe(btn));
   switchSettingsTab(initialTab);
 }
 
@@ -19893,13 +19905,28 @@ function openShopAdminPanel() {
   renderShopTab();
 }
 
+// Geser hanya menu horizontal agar isi panel tidak ikut bergulir.
+function alignSettingsPill() {
+  const active = document.querySelector('.settings-tabs [aria-selected="true"]');
+  if (!active?.offsetWidth) return;
+  const tabs = active.parentElement;
+  const left = active.offsetLeft;
+  const right = left + active.offsetWidth;
+  tabs.style.setProperty('--pill-x', left + 'px');
+  tabs.style.setProperty('--pill-width', active.offsetWidth + 'px');
+  if (left < tabs.scrollLeft || right > tabs.scrollLeft + tabs.clientWidth) {
+    tabs.scrollTo({ left: left - (tabs.clientWidth - active.offsetWidth) / 2,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+}
+
 function switchSettingsTab(tab) {
   window._settingsActiveTab = tab;
   document.querySelectorAll('.settab').forEach(btn => {
     const isActive = btn.id === 'tab' + tab.charAt(0).toUpperCase() + tab.slice(1);
-    btn.style.borderBottomColor = isActive ? 'var(--accent)' : 'transparent';
-    btn.style.color = isActive ? 'var(--accent)' : 'var(--text2)';
+    btn.setAttribute('aria-selected', String(isActive));
   });
+  alignSettingsPill();
   if (tab === 'profile') renderProfileTab();
   else if (tab === 'sop') renderSopTab();
   else if (tab === 'users') loadUserList();
