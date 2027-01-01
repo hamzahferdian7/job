@@ -230,3 +230,9 @@ assert.match(docs, /Transfer dari[\s\S]+?rekening listener[\s\S]+?IGNORED/);
 assert.match(docs, /\/japi\/webhooks\/brimo\.php/);
 
 console.log('payment-reconciliation-contract: webhook, race condition, ledger, dan dashboard terlindungi');
+
+// Kedua urutan kedatangan harus memeriksa ulang seluruh pasangan sebelum mencatat uang.
+const finalize = service.slice(service.indexOf('private function finalizeMatch'), service.indexOf('private function paymentPosition('));
+assert.match(finalize, /if \(!\$adminSelection\)[\s\S]*candidateBanks\(\$proof, true\)[\s\S]*candidateProofs\(\$bank, true\)[\s\S]*markProofsAmbiguous[\s\S]*review_required[\s\S]*recordPaymentWithAllocation/);
+// Nota DP lama dengan model harus menggunakan antrean desain yang sama saat dicicil.
+assert.match(finalize, /'DP_MASUK'[\s\S]*filterReferenceGallery[\s\S]*DesignAutomationAttempts[\s\S]*payment_design_dispatch:/);

@@ -17,6 +17,16 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.33
+
+1 Januari 2027
+
+### Rekonsiliasi bukti transfer BRImo
+
+- Job memeriksa kecocokan dua arah antara bukti dan mutasi. Pasangan ganda menunggu pemeriksaan admin.
+- Pesan rencana transfer atau pembayaran gagal tidak dianggap sebagai konfirmasi pembayaran.
+- Pembayaran yang cocok pada Nota DP dengan model ikut mengantrekan draft ke grup desain.
+
 ## 2.34.32
 
 1 Januari 2027

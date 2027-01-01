@@ -40,6 +40,13 @@ reconciliationAssert(WebhookInput::amount('Rp 2.000.000,00') === 2000000.0, 'For
 reconciliationAssert(WebhookInput::amount(['2000000']) === 0.0, 'Struktur nominal non-skalar harus ditolak tanpa warning.');
 reconciliationAssert(WebhookInput::amountFromText('Sudah tf Rp2.000.000 untuk JO-1') === 2000000.0, 'Nominal pesan WA harus terbaca.');
 reconciliationAssert(WebhookInput::amountFromText('Nomor saya 081234567890') === 0.0, 'Nomor telepon tidak boleh dianggap nominal.');
+// Nominal dalam percakapan belum membuktikan uang sudah dikirim.
+foreach (['Belum transfer Rp123.456', 'TF Rp123.456 gagal', 'Sudah transfer Rp123.456?', 'Harga Rp123.456'] as $text) {
+    $result = (new PaymentProofOcr())->read(['message_type' => 'TEXT', 'message_text' => $text, 'explicit_amount' => 123456], null);
+    reconciliationAssert($result['is_payment_proof'] === false, 'Teks tanpa konfirmasi tidak boleh menghasilkan pembayaran.');
+}
+$confirmed = (new PaymentProofOcr())->read(['message_type' => 'TEXT', 'message_text' => 'Sudah tf Rp123.456'], null);
+reconciliationAssert($confirmed['amount'] === 123456.0, 'Konfirmasi transfer tetap terbaca.');
 reconciliationAssert(WebhookInput::timestamp(1792287600000) === '2026-10-18 08:40:00', 'Epoch milidetik MacroDroid harus menjadi waktu WIB.');
 reconciliationAssert(BrimoNotificationParser::creditClock(
     'Sobat BRI! Dana Rp4.351.000 masuk ke rekening 123456789012345 pada 15/01/2026 17:22:18',

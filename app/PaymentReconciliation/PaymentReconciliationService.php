@@ -428,7 +428,7 @@ SQL);
                 'accepted' => false,
                 'duplicate' => false,
                 'status' => 'IGNORED',
-                'reason' => 'Gambar bukan bukti pembayaran.',
+                'reason' => 'Pesan bukan bukti pembayaran.',
                 'ocr_engine' => $ocr['engine'] ?? null,
             ];
         }
@@ -1658,6 +1658,18 @@ SQL);
     /** Caption finalisasi: payment, mutasi, bukti, ringkasan job, dan outbox disahkan dalam transaksi yang sama. */
     private function finalizeMatch(array $bank, array $proof, bool $confirmOverpayment = false, bool $adminSelection = false): array
     {
+        // Periksa kedua arah di bawah lock. Pilihan admin sudah diperiksa oleh assignBankTarget.
+        if (!$adminSelection) {
+            $banks = $this->candidateBanks($proof, true);
+            $proofs = $this->candidateProofs($bank, true);
+            if (count($banks) !== 1 || count($proofs) !== 1
+                || (int)$banks[0]['id'] !== (int)$bank['id'] || (int)$proofs[0]['id'] !== (int)$proof['id']) {
+                $note = 'Pasangan mutasi dan bukti tidak unik. Periksa alokasi secara manual.';
+                $this->markBanksAmbiguous(array_unique([(int)$bank['id'], ...array_column($banks, 'id')]), $note);
+                $this->markProofsAmbiguous(array_unique([(int)$proof['id'], ...array_column($proofs, 'id')]), $note);
+                return ['review_required' => true];
+            }
+        }
         $bankSalesKey = trim((string)($bank['listener_sales_key'] ?? ''));
         $proofSalesKey = trim((string)($proof['target_sales_key'] ?? ''));
         if ($bankSalesKey === '' || $proofSalesKey === '' || !hash_equals($bankSalesKey, $proofSalesKey)) {
@@ -1704,11 +1716,27 @@ SQL);
         }
         if ($jobId <= 0) throw new RuntimeException('Target job rekonsiliasi tidak tersedia.');
 
-        $jobStmt = $this->pdo->prepare('SELECT id, order_number, status, is_paid FROM JobDetails WHERE id=? LIMIT 1 FOR UPDATE');
+        $jobStmt = $this->pdo->prepare('SELECT id, order_number, status, is_paid, desain_referensi, ukuran_items FROM JobDetails WHERE id=? LIMIT 1 FOR UPDATE');
         $jobStmt->execute([$jobId]);
         $job = $jobStmt->fetch(PDO::FETCH_ASSOC);
         if (!$job || !in_array($job['status'], self::ACTIVE_JOB_STATUSES, true) || (int)$job['is_paid'] === 1) {
             throw new RuntimeException('Target job sudah tidak aktif atau sudah lunas.');
+        }
+
+        // Nota DP yang sudah ada juga memerlukan draft. Pakai kembali antrean lama saat pembayaran dicicil.
+        if ($autoDesignEventKey === '' && $job['status'] === 'DP_MASUK') {
+            $models = QuotationMalReference::filterReferenceGallery(
+                json_decode((string)$job['desain_referensi'], true) ?: [], $job['ukuran_items']
+            );
+            if (is_array($models) && $models) {
+                $prior = $this->pdo->prepare(
+                    "SELECT event_key FROM DesignAutomationAttempts WHERE job_order_id=? AND workflow='QUOTE_DESIGN_DISPATCH' ORDER BY id LIMIT 1"
+                );
+                $prior->execute([$jobId]);
+                $autoDesignEventKey = $prior->fetchColumn() ?: $this->designWorkflow->queueAttempt(
+                    'QUOTE_DESIGN_DISPATCH', 'payment_design_dispatch:' . $jobId, $jobId
+                );
+            }
         }
 
         $proofUrl = trim((string)($proof['attachment_url'] ?? '')) ?: null;

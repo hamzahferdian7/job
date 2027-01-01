@@ -11,6 +11,15 @@ final class PaymentProofOcr
     /** Caption hasil: nominal eksplisit provider hanya dipakai setelah token webhook lolos. */
     public function read(array $input, ?array $storedMedia): array
     {
+        // Pernyataan rencana, pembatalan dan penolakan bukan bukti, meski provider mengirim nominal.
+        if (($input['message_type'] ?? '') === 'TEXT') {
+            $text = (string)($input['message_text'] ?? '');
+            if (preg_match('/\b(?:belum|blm|gagal|batal|dibatalkan|pending|tertunda|nanti|besok|tidak|gak|nggak|gk)\b|\?/iu', $text)
+                || !preg_match('/\b(?:tf|transfer|bayar|pembayaran|transaksi|kirim)\b/iu', $text)
+                || !preg_match('/\b(?:sudah|sdh|udah|telah|berhasil|sukses|terkirim|diterima)\b/iu', $text)) {
+                return ['is_payment_proof' => false, 'amount' => 0.0, 'engine' => 'TEXT'];
+            }
+        }
         $explicit = (float)($input['explicit_amount'] ?? 0);
         if ($explicit > 0) return [
             'is_payment_proof' => true,
