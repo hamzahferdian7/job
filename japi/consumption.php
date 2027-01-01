@@ -42,12 +42,10 @@ function consumptionRequireAdmin(PDO $pdo): array {
     return $jwt;
 }
 
-/** Caption kredensial mesin: gunakan API key Job yang sama dengan sinkronisasi komisi Kerjo. */
+/** Kunci khusus konsumsi di luar web root. Jangan memakai kunci komisi atau menaruhnya di browser. */
 function consumptionMachineKey(PDO $pdo): string {
-    $stmt = $pdo->prepare("SELECT value FROM Settings WHERE `key` = 'n8n_api_key' LIMIT 1");
-    $stmt->execute();
-    $key = trim((string)$stmt->fetchColumn());
-    if ($key === '') consumptionError('API key integrasi Kerjo belum dikonfigurasi', 503);
+    $key = trim((string)@file_get_contents('/etc/bcm-job-consumption.key'));
+    if (!preg_match('/^[a-f0-9]{64}$/D', $key)) consumptionError('Kunci konsumsi Kerjo belum siap', 503);
     return $key;
 }
 
@@ -66,6 +64,8 @@ function consumptionProxy(PDO $pdo): void {
     }
 
     $url = rtrim(KERJO_CONSUMPTION_URL, '/');
+    // Kunci konsumsi hanya boleh diteruskan ke layanan lokal tanpa pengalihan.
+    if ($url !== 'http://127.0.0.1:3009/api/integrations/job/consumption') consumptionError('Alamat konsumsi Kerjo tidak sesuai', 503);
     if ($method === 'POST') {
         if (($_GET['action'] ?? '') !== 'pay') consumptionError('Aksi konsumsi tidak dikenal', 404);
         $url .= '/pay';
@@ -84,7 +84,8 @@ function consumptionProxy(PDO $pdo): void {
     if (strlen((string)$body) > 12 * 1024 * 1024) consumptionError('Ukuran permintaan melebihi 12MB', 413);
     $context = stream_context_create(['http' => [
         'method' => $method,
-        'timeout' => 35,
+        'timeout' => 55,
+        'follow_location' => 0,
         'ignore_errors' => true,
         'header' => implode("\r\n", [
             'Accept: application/json',
@@ -94,12 +95,14 @@ function consumptionProxy(PDO $pdo): void {
         'content' => (string)$body,
     ]]);
     $response = @file_get_contents($url, false, $context);
-    $headers = $http_response_header ?? [];
+    $headers = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?: []) : ($http_response_header ?? []);
     if ($response === false && !$headers) consumptionError('Layanan konsumsi Kerjo tidak dapat dihubungi', 502);
 
     $status = consumptionRemoteStatus($headers);
     $decoded = json_decode((string)$response, true);
     if (!is_array($decoded)) consumptionError('Respons layanan konsumsi tidak valid', 502);
+    // Penolakan kunci mesin tidak membatalkan sesi login admin Job.
+    if ($status === 401 || $status === 403) consumptionError('Periksa sambungan konsumsi Kerjo', 503);
     http_response_code($status);
     echo json_encode($decoded, JSON_UNESCAPED_SLASHES);
     exit;
