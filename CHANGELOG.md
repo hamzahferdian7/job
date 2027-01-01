@@ -17,6 +17,15 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.32
+
+1 Januari 2027
+
+### Harga bahan dan jasa di RAB dan Nota
+
+- Harga otomatis mengikuti material, tebal, sumber bahan dan motif. Baris tanpa tarif ditandai agar bisa diperiksa. Harga manual tetap dipakai sampai dikosongkan.
+- Asisten Sales bisa memilih motif standar atau rumit, Titanium dan opsi jasa atau bahan per baris campuran.
+
 ## 2.34.31
 
 1 Januari 2027

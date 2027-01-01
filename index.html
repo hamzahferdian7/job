@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.31">
+<html lang="id" data-release="2.34.32">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -43,6 +43,7 @@
 <!-- Caption: satu sumber SOP dipakai oleh Admin, role operasional, dan hasil cetak. -->
 <script src="/assets/js/sop-settings.js?v=20261012-r2"></script>
 <script src="/assets/js/vector-access-policy.js?v=2.22.2"></script>
+<script src="/assets/js/assistant-quotation.js?v=2.34.32"></script>
 <script src="/assets/js/vector-design.js?v=2.34.5"></script>
 <!-- Caption: PDF referensi memakai ukuran produksi dan foto yang sama dengan preview Polygon. -->
 <script src="/assets/js/reference-pdf.js?v=2.34.14"></script>
@@ -9023,30 +9024,37 @@ let _priceDBLoaded = false;
 let _pricingComponents = {};
 let _priceBetaDB = [];
 let _priceHistory = [];
-const DEFAULT_PRICE_DB = [
-  { material: 'Galvanis', tebal: 1.2, jasa: 400000, jasaR: 360000, bahan: 600000, bahanR: 540000 },
-  { material: 'Stainless Steel', tebal: 1.5, jasa: 400000, jasaR: 360000, bahan: 600000, bahanR: 540000 },
-  { material: 'Plat Baja Hitam', tebal: 1.5, jasa: 400000, jasaR: 360000, bahan: 600000, bahanR: 540000 },
-  { material: 'Plat Baja Hitam', tebal: 2, jasa: 450000, jasaR: 405000, bahan: 680000, bahanR: 612000 },
-  { material: 'Galvanis', tebal: 2, jasa: 500000, jasaR: 450000, bahan: 750000, bahanR: 675000 },
-];
+/** Tarif yang belum tersedia tidak boleh diganti dengan angka contoh. */
 async function loadPriceDB() {
   try {
     const res = await apiFetch(API_PRICES);
-    _priceDB = (res.data || []).map(p => ({
-      id: p.id, material: p.material,
-      tebal: parseFloat(p.tebal), jasa: parseInt(p.harga_jasa), bahan: parseInt(p.harga_bahan),
-      jasaR: parseInt(p.harga_jasa_reseller || 0), bahanR: parseInt(p.harga_bahan_reseller || 0),
-    }));
+    _priceDB = AssistantQuotation.priceRows(res.data);
     _pricingComponents = res.pricing || {};
     _priceDBLoaded = true;
-  } catch(e) {
-    console.warn('Price DB load failed, using fallback');
-    _priceDB = DEFAULT_PRICE_DB;
+  } catch {
+    _priceDBLoaded = false;
+    _priceDB = [];
     _pricingComponents = {};
+    console.warn('Daftar harga gagal dimuat');
+  }
+  // Lengkapi baris yang menunggu tarif tanpa mengubah harga tersimpan atau ketikan aktif.
+  for (const [id, items, calculate, render] of [
+    ['itemRows', formItems, autoPrice, renderItemRows], ['qtRows', qtItems, autoQtPrice, renderQtRows]
+  ]) {
+    const body = document.getElementById(id);
+    if (!body) continue;
+    const pending = items.filter(it => it.tebal && !itemM2Price(it) && !it.harga_manual);
+    if (!pending.length) continue;
+    const refresh = () => {
+      if (!body.isConnected) return;
+      items.forEach((it, i) => { if (pending.includes(it) && !itemM2Price(it)) calculate(i); });
+      render();
+    };
+    if (body.contains(document.activeElement)) document.activeElement.addEventListener('blur', refresh, { once: true });
+    else refresh();
   }
 }
-function getPriceDB() { return _priceDBLoaded ? _priceDB : DEFAULT_PRICE_DB; }
+function getPriceDB() { return _priceDBLoaded ? _priceDB : []; }
 async function loadPriceBetaDB() {
   const res = await apiFetch(API_PRICES + '?beta=1');
   _priceBetaDB = (res.data || []).map(p => ({
@@ -9071,25 +9079,13 @@ async function loadPriceHistory() {
   _priceHistory = res.data || [];
 }
 function lookupPrice(material, tebal, tipe, motifLevel) {
-  const db = getPriceDB();
-  const isRumit = motifLevel === 'rumit' || motifLevel === true;
-  const forceBahanStandar = !!_isResellerClient && tipe !== 'jasa';
-  const exact = db.find(p => p.material === material && p.tebal === tebal);
-  if (exact) {
-    if (tipe === 'jasa') return isRumit ? exact.jasa : (exact.jasaR || exact.jasa);
-    return (!forceBahanStandar && isRumit) ? exact.bahan : (exact.bahanR || exact.bahan);
-  }
-  const byTebal = db.find(p => p.tebal === tebal);
-  if (byTebal) {
-    if (tipe === 'jasa') return isRumit ? byTebal.jasa : (byTebal.jasaR || byTebal.jasa);
-    return (!forceBahanStandar && isRumit) ? byTebal.bahan : (byTebal.bahanR || byTebal.bahan);
-  }
-  return 0;
+  return AssistantQuotation.officialPrice(getPriceDB(), material, tebal, tipe, motifLevel, _isResellerClient);
 }
 
 let _priceModalMat = '';
 async function openPriceModal() {
   if (!_priceDBLoaded) await loadPriceDB();
+  if (!_priceDBLoaded) return toast('Daftar harga gagal dimuat.', 'error');
   const db = getPriceDB();
   const mats = MATERIALS.filter(m => m !== 'Lainnya');
   if (!_priceModalMat || !mats.includes(_priceModalMat)) _priceModalMat = mats[0] || '';
@@ -10089,7 +10085,7 @@ function formHtml(j = {}) {
   else if (parsedSize && parsedSize.items) {
     formItems = parsedSize.items;
     if (!savedBahan) savedBahan = parsedSize.bahan || '';
-    savedMotif = parsedSize.motif_tipe || parsedSize.motif || parsedSize.pricing_tipe || 'standar';
+    savedMotif = parsedSize.motif_tipe || parsedSize.motif || parsedSize.pricing_tipe || parsedSize.items?.[0]?.motif_tipe || 'standar';
   } else { formItems = []; }
   if (window.VectorDesign) VectorDesign.hydrateStairDetails(formItems, j.stair_details || '');
   if (!['standar', 'rumit'].includes(savedMotif)) savedMotif = 'standar';
@@ -10216,6 +10212,7 @@ function getItemPriceTipe(itemOpsi) {
              || document.getElementById('qtBahan')?.value || '';
   if (bahan === 'perusahaan') return 'bahan';
   if (bahan === 'pelanggan') return 'jasa';
+  if (bahan !== 'campuran') return '';
   // campuran: per-item
   return itemOpsi === 'jasa' ? 'jasa' : 'bahan';
 }
@@ -10509,15 +10506,16 @@ function renderItemRows() {
       <td class="col-order">${itemRowOrderButton('nota', i)}</td>
       <td class="col-length ${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
       <td class="col-height ${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateItemLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
-      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateItemLive(${i},'tebal',this.value)" onblur="updateItem(${i},'tebal',this.value);autoPrice(${i});handleTebalApplyAll(${i},this.value,'nota')" placeholder="mm"></td>
+      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateItemLive(${i},'tebal',this.value)" onblur="updateItem(${i},'tebal',this.value);handleTebalApplyAll(${i},this.value,'nota')" placeholder="mm"></td>
       <td class="col-qty"><input type="number" value="${item.qty || 1}" min="1" oninput="updateItemLive(${i},'qty',this.value)" onblur="updateItem(${i},'qty',this.value)"></td>
-      ${showOpsi ? `<td class="col-opsi"><select onchange="updateItem(${i},'opsi',this.value);autoPrice(${i})"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
+      ${showOpsi ? `<td class="col-opsi"><select onchange="updateItem(${i},'opsi',this.value)"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
       <td class="col-fixed col-pcs" style="text-align:right;padding:2px 3px;font-size:.73rem">${formatCurrency(pcsPrice)}</td>
       <td class="col-total row-total">${formatCurrency(item.total || 0)}</td>
       <td class="col-m2"><input type="text" inputmode="numeric" value="${defPrice ? formatM2Display(defPrice) : ''}" data-price="${Number(defPrice) || 0}" onfocus="_m2Focus(this)" oninput="_m2Input(this)" onblur="_m2Blur(this,${i},'nota')" style="text-align:right;font-size:.7rem;color:${_m2Color}" placeholder="/m²" oncontextmenu="_m2ColorPick(event,this)"></td>
       <td class="col-fixed col-actions"><div class="row-actions">${stairDetailButton('nota', i, item)}${polygonDetailButton('nota', i, item)}${perspectiveReferenceButton('nota', i, item)}${itemNoteButton('nota', i, item)}<button type="button" class="btn-rm" onclick="removeItemRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
     </tr>`;
   }).join('');
+  AssistantQuotation.priceNotice(tbody, formItems, _priceDBLoaded);
   calcGrandTotal();
   attachHeaderFillEvents(tbody.closest('table'), 'nota');
   initSwapDrag();
@@ -10631,11 +10629,16 @@ function _m2Input(el) {
 }
 // /m² input: blur → simpan + tampil "k"/"jt"
 function _m2Blur(el, idx, formType) {
+  if (el.dataset.price !== undefined) return;
   const price = parseShortPrice(el.value);
   if (price > 0) {
     handleManualPrice(idx, price, formType);
   } else {
-    el.value = '';
+    const sq = formType === 'sq';
+    const item = (sq ? qtItems : formItems)[idx];
+    item.harga_manual = false;
+    if (sq) { autoQtPrice(idx); renderQtRows(); }
+    else { autoPrice(idx); renderItemRows(); }
   }
 }
 // /m² warna: klik kanan atau tahan lama → pilih warna field
@@ -10684,7 +10687,9 @@ function getDiskonValue(id) {
 function handleManualPrice(i, newPrice, formType) {
   if (!newPrice) return;
   const items = formType === 'sq' ? qtItems : formItems;
+  items[i].harga_manual = true;
   items[i].harga_m2 = newPrice;
+  if ('harga_cm2' in items[i]) items[i].harga_cm2 = newPrice / 10000;
   // Recalc this row
   const it = items[i];
   const p = parseFloat(it.panjang) || 0, l = parseFloat(it.lebar) || 0, q = parseInt(it.qty) || 1;
@@ -10694,7 +10699,9 @@ function handleManualPrice(i, newPrice, formType) {
   if (i === 0 && items.length > 1) {
     if (confirm('Terapkan harga ' + formatCurrency(newPrice) + '/m\u00B2 untuk semua baris ukuran?')) {
       items.forEach(row => {
+        row.harga_manual = true;
         row.harga_m2 = newPrice;
+        if ('harga_cm2' in row) row.harga_cm2 = newPrice / 10000;
         const rp = parseFloat(row.panjang) || 0, rl = parseFloat(row.lebar) || 0, rq = parseInt(row.qty) || 1;
         row.harga_pcs = Math.round((rp * rl / 10000) * newPrice);
         row.total = Math.round(row.harga_pcs * rq);
@@ -11416,15 +11423,8 @@ function updateItemLive(i, key, val) {
   }
   if (key !== 'opsi') val = String(val).replace(',', '.');
   formItems[i][key] = (key === 'opsi') ? val : (parseFloat(val) || 0);
-  // Auto-lookup price when tebal changes
-  if (key === 'tebal') {
-    const mat = document.getElementById('fMaterial')?.value || '';
-    const tebal = parseFloat(formItems[i].tebal) || 0;
-    const tipe = getItemPriceTipe(formItems[i].opsi);
-    const price = lookupPrice(mat, tebal, tipe, getMotifLevel());
-    if (price) formItems[i].harga_m2 = price;
-  }
-  calcRow(i);
+  if (key === 'tebal') autoPrice(i);
+  else calcRow(i);
   // Update only the calculated cells without full re-render (keeps cursor)
   const row = mainItemTableRow('itemRows', i);
   if (row) {
@@ -11443,7 +11443,8 @@ function updateItem(i, key, val) {
   }
   if (key !== 'opsi') val = String(val).replace(',', '.');
   formItems[i][key] = (key === 'opsi') ? val : (parseFloat(val) || 0);
-  calcRow(i);
+  if (key === 'tebal' || key === 'opsi') autoPrice(i);
+  else calcRow(i);
   renderItemRows();
 }
 
@@ -11452,7 +11453,8 @@ function autoPrice(i) {
   const tebal = parseFloat(formItems[i].tebal) || 0;
   const tipe = getItemPriceTipe(formItems[i].opsi);
   const price = lookupPrice(mat, tebal, tipe, getMotifLevel());
-  if (price) formItems[i].harga_m2 = price;
+  if (!formItems[i].harga_manual) formItems[i].harga_m2 = price;
+  if ('harga_cm2' in formItems[i]) formItems[i].harga_cm2 = Number(formItems[i].harga_m2 || 0) / 10000;
   calcRow(i);
 }
 
@@ -11528,7 +11530,7 @@ function applyPerspectiveReferenceToRow(target, widthCm, heightCm, url, geometry
   item.reference_transform = customShape ? 'photo-polygon-v5-clean-full-frame' : 'perspective-v1';
   if (target === 'sq') {
     if (parseFloat(item.tebal) > 0) autoQtPrice(index);
-    else renderQtRows();
+    renderQtRows();
   } else {
     if (parseFloat(item.tebal) > 0) autoPrice(index);
     renderItemRows();
@@ -13038,12 +13040,12 @@ function _applyClient(cid, nameId, phoneId, addrId) {
   // Update badge reseller di SQ form
   const sqBadge = document.getElementById('qtResellerBadge');
   if (sqBadge) sqBadge.style.display = _isResellerClient ? 'inline-block' : 'none';
+  if (nameId === 'fName') onBahanChange();
   // Kalau SQ form → refresh harga semua baris (karena harga reseller mungkin beda)
   if (nameId === 'qtName' && typeof renderQtRows === 'function') {
-    // Reset harga agar di-recompute dari lookupPrice dengan status reseller terbaru
+    // Perbarui tarif otomatis sesuai status reseller.
     if (typeof qtItems !== 'undefined' && Array.isArray(qtItems)) {
       qtItems.forEach((it, i) => {
-        it.harga_m2 = ''; // reset → akan di-recalc via autoQtPrice
         if (typeof autoQtPrice === 'function') autoQtPrice(i);
       });
       renderQtRows();
@@ -13057,24 +13059,25 @@ function _closeClientDrop() {
 
 function fillClient() {
   const id = document.getElementById('fClient')?.value;
-  if (!id) { _isResellerClient = false; _updateResellerBadge(); return; }
-  const c = clients.find(x => x.id == id);
-  if (!c) { _isResellerClient = false; _updateResellerBadge(); return; }
+  const c = id && clients.find(x => x.id == id);
+  if (!c) { _isResellerClient = false; _updateResellerBadge(); onBahanChange(); return; }
   _isResellerClient = c.is_reseller == 1;
   document.getElementById('fName').value = c.name || '';
   document.getElementById('fPhone').value = c.phone || '';
   document.getElementById('fEmail').value = c.email || '';
   document.getElementById('fAddress').value = c.address || '';
   _updateResellerBadge();
+  onBahanChange();
 }
 
 /** Cek reseller by phone (dipanggil saat fPhone blur) */
 function checkResellerByPhone() {
   const phone = (document.getElementById('fPhone')?.value || '').replace(/\D/g, '');
-  if (!phone) return;
-  const c = clients.find(x => x.phone === phone && x.is_reseller == 1);
+  const c = phone && clients.find(x => x.phone === phone && x.is_reseller == 1);
+  const changed = _isResellerClient !== !!c;
   _isResellerClient = !!c;
   _updateResellerBadge();
+  if (changed) onBahanChange();
 }
 
 /** Update tampilan badge reseller */
@@ -13100,7 +13103,7 @@ async function toggleReseller() {
     _isResellerClient = newVal === 1;
     _updateResellerBadge();
     toast(_isResellerClient ? '⭐ Ditandai sebagai Reseller' : 'Status reseller dihapus');
-    renderItemRows(); // recalc harga
+    onBahanChange(); // Perbarui harga otomatis setelah perubahan status reseller.
   } catch(e) { toast('Gagal: ' + e.message, 'error'); }
 }
 
@@ -17346,6 +17349,7 @@ let _buktiPelunasanFile = null; // File object for bukti pembayaran
 
 function openQuotationModal(sq, options = {}) {
   // Caption: prefill form pelanggan adalah SQ baru, bukan edit memakai ID request.
+  _isResellerClient = !!sq?.customer_phone && clients.some(c => c.phone === sq.customer_phone && c.is_reseller == 1);
   pendingCustomerRequestId = Number(options.customerRequestId || 0);
   pendingWaIntake = options.waIntake || null;
   editingSQId = sq && !pendingCustomerRequestId && !pendingWaIntake ? sq.id : null;
@@ -17356,7 +17360,7 @@ function openQuotationModal(sq, options = {}) {
       const parsed = JSON.parse(rawSz);
       qtItems = (parsed?.items || (Array.isArray(parsed) ? parsed : []));
       if (window.VectorDesign) VectorDesign.hydrateStairDetails(qtItems, sq.stair_details || '');
-      if (parsed && !Array.isArray(parsed)) qtMotif = parsed.motif_tipe || parsed.motif || parsed.pricing_tipe || 'standar';
+      if (parsed && !Array.isArray(parsed)) qtMotif = parsed.motif_tipe || parsed.motif || parsed.pricing_tipe || qtItems[0]?.motif_tipe || 'standar';
     } catch (e) { qtItems = []; }
     if (!qtItems.length) qtItems = [createOrderItem()];
   } else {
@@ -17560,7 +17564,7 @@ async function _sqPasteFallbackRef(file) {
 }
 
 function onQtMaterialChange() {
-  if (pendingWaIntake) qtItems.forEach((_, index) => autoQtPrice(index));
+  qtItems.forEach((_, index) => autoQtPrice(index));
   renderQtRows();
 }
 function onQtBahanChange() {
@@ -17623,15 +17627,16 @@ function renderQtRows() {
       <td class="col-order">${itemRowOrderButton('sq', i)}</td>
       <td class="col-length ${pCls}"><input type="text" inputmode="decimal" value="${shapeLengthDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'panjang',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'panjang',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? shapeLengthTitle : 'Panjang ukuran'}"></td>
       <td class="col-height ${tCls}"><input type="text" inputmode="decimal" value="${shapeHeightDisplay}" ${shapeTotalAttr} oninput="${shapeUsesEditor ? '' : `updateQtLive(${i},'lebar',this.value)`}" onblur="${shapeUsesEditor ? '' : `updateQtItem(${i},'lebar',this.value)`}" placeholder="${shapeUsesEditor ? 'otomatis' : 'cm'}" title="${shapeUsesEditor ? (polygon ? 'Tinggi bounding box Polygon' : (stairBilling?.customerMaterial ? 'Penagihan memakai AT' : 'Kebutuhan bahan mengikuti garis putus-putus')) : 'Tinggi ukuran'}"></td>
-      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateQtLive(${i},'tebal',this.value)" onblur="updateQtItem(${i},'tebal',this.value);autoQtPrice(${i});handleTebalApplyAll(${i},this.value,'sq')" placeholder="mm"></td>
+      <td class="col-thickness ${thCls}"><input type="text" inputmode="decimal" value="${item.tebal || ''}" oninput="updateQtLive(${i},'tebal',this.value)" onblur="updateQtItem(${i},'tebal',this.value);handleTebalApplyAll(${i},this.value,'sq')" placeholder="mm"></td>
       <td class="col-qty"><input type="number" aria-label="Jumlah item ${i + 1}" value="${item.qty || (pendingWaIntake ? '' : 1)}" min="1" oninput="updateQtLive(${i},'qty',this.value)" onblur="updateQtItem(${i},'qty',this.value)"></td>
-      ${showOpsi ? `<td class="col-opsi"><select onchange="updateQtItem(${i},'opsi',this.value);autoQtPrice(${i})"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
+      ${showOpsi ? `<td class="col-opsi"><select onchange="updateQtItem(${i},'opsi',this.value)"><option value="bahan" ${item.opsi !== 'jasa' ? 'selected' : ''}>Bahan</option><option value="jasa" ${item.opsi === 'jasa' ? 'selected' : ''}>Jasa</option></select></td>` : ''}
       <td class="col-fixed col-pcs" style="text-align:right;padding:2px 3px;font-size:.73rem">${formatCurrency(pcsPrice)}</td>
       <td class="col-total row-total">${formatCurrency(item.total || 0)}</td>
       <td class="col-m2"><input type="text" inputmode="numeric" value="${defPrice ? formatM2Display(defPrice) : ''}" data-price="${Number(defPrice) || 0}" onfocus="_m2Focus(this)" oninput="_m2Input(this)" onblur="_m2Blur(this,${i},'sq')" style="text-align:right;font-size:.7rem;color:${_m2Color}" placeholder="/m²" oncontextmenu="_m2ColorPick(event,this)"></td>
       <td class="col-fixed col-actions"><div class="row-actions">${stairDetailButton('sq', i, item)}${polygonDetailButton('sq', i, item)}${perspectiveReferenceButton('sq', i, item)}${itemNoteButton('sq', i, item)}<button type="button" class="btn-rm" onclick="removeQtRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
     </tr>`;
   }).join('');
+  AssistantQuotation.priceNotice(tbody, qtItems, _priceDBLoaded);
   calcQtTotal();
   attachHeaderFillEvents(tbody.closest('table'), 'sq');
   initSwapDrag();
@@ -17659,6 +17664,7 @@ function updateQtItem(i, field, val) {
   }
   if (field !== 'opsi') val = String(val).replace(',', '.');
   qtItems[i][field] = (field === 'opsi') ? val : (parseFloat(val) || 0);
+  if (field === 'tebal' || field === 'opsi') autoQtPrice(i);
   const it = qtItems[i];
   const p = parseFloat(it.panjang) || 0, l = parseFloat(it.lebar) || 0, q = parseInt(it.qty) || 1;
   const m2 = (p * l) / 10000;
@@ -17778,7 +17784,10 @@ function autoQtPrice(i) {
   const mat = document.getElementById('qtMaterial')?.value || '';
   const it = qtItems[i]; if (!it) return;
   const price = lookupQtPrice(mat, it);
-  if (price || pendingWaIntake) updateQtItem(i, 'harga_m2', price);
+  if (!it.harga_manual) it.harga_m2 = price;
+  if ('harga_cm2' in it) it.harga_cm2 = Number(it.harga_m2 || 0) / 10000;
+  it.harga_pcs = Math.round(itemAreaM2(it) * (Number(it.harga_m2) || 0));
+  it.total = it.harga_pcs * itemQty(it);
 }
 /** Caption: harga yang sedang diketik disalin ke model sebelum urutan baris atau dokumen disimpan. */
 function syncMainItemPriceInputs(formType) {
@@ -20565,6 +20574,7 @@ async function renderPricesTab() {
     el.innerHTML = '<p style="color:var(--red);padding:16px">Gagal memuat: ' + esc(e.message || '') + '</p>';
     return;
   }
+  if (!_priceDBLoaded) { el.textContent = 'Daftar harga gagal dimuat. Buka kembali tab ini.'; return; }
   const db = getPriceDB();
   const mats = MATERIALS.filter(m => m !== 'Lainnya');
   if (!_priceTabMat || !mats.includes(_priceTabMat)) _priceTabMat = mats[0] || '';

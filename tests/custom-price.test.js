@@ -41,3 +41,16 @@ assert.equal(readM2InputPrice({ dataset: { price: '1030000' }, value: '1,0jt' },
 assert.equal(readM2InputPrice({ dataset: {}, value: '1.040.000' }, 1030000), 1040000);
 
 console.log('custom-price: semua pengujian lulus');
+
+// Tarif untuk pasangan berbeda tidak boleh bocor meski tebal atau material sama.
+const { priceRows, officialPrice } = require('../assets/js/assistant-quotation.js');
+const tariffs = priceRows([{ material: 'Galvanis', tebal: '1.2', harga_jasa: 370000,
+  harga_jasa_reseller: 340000, harga_bahan: 620000, harga_bahan_reseller: 560000 }]);
+assert.equal(officialPrice(tariffs, 'Galvanis', '1,2', 'jasa', 'standar'), 340000);
+assert.equal(officialPrice(tariffs, 'Galvanis', 1.2, 'jasa', 'rumit', true), 370000);
+assert.equal(officialPrice(tariffs, 'Galvanis', 1.2, 'bahan', 'rumit', true), 560000);
+assert.equal(officialPrice(tariffs, 'Galvanis', 1.2, 'bahan', 'rumit'), 620000);
+assert.equal(officialPrice(tariffs, 'Titanium', 1.2, 'bahan', 'standar'), 0);
+assert.equal(officialPrice(tariffs, 'Galvanis', 1.9, 'bahan', 'standar'), 0);
+assert.equal(officialPrice(tariffs, 'Galvanis', 1.2, '', 'standar'), 0);
+assert.equal(officialPrice([], 'Galvanis', 1.2, 'jasa', 'standar'), 0);

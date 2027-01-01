@@ -202,7 +202,46 @@
       </main></body></html>`;
   }
 
+  /** Harga resmi berlaku hanya untuk pasangan material dan tebal yang sama. */
+  function priceRows(data) {
+    return data.map(p => ({
+      id: p.id, material: p.material, tebal: Number(p.tebal),
+      jasa: Number(p.harga_jasa), bahan: Number(p.harga_bahan),
+      jasaR: Number(p.harga_jasa_reseller), bahanR: Number(p.harga_bahan_reseller),
+    }));
+  }
+
+  /** Kolom reseller lama menyimpan tarif standar. Reseller tetap mendapat bahan standar. */
+  function officialPrice(rows, material, thickness, type, motif, reseller = false) {
+    const mm = Number(String(thickness).replace(',', '.'));
+    if (!material || !(mm > 0) || !['jasa', 'bahan'].includes(type)) return 0;
+    const row = rows.find(p => p.material === material && p.tebal === mm);
+    if (!row) return 0;
+    const complex = (motif === 'rumit' || motif === true) && !(reseller && type === 'bahan');
+    const value = complex ? row[type] : (row[type + 'R'] || row[type]);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+
+  /** Tampilkan nomor baris di luar tabel agar pesan terbaca di HP. */
+  function priceNotice(table, items, loaded) {
+    const id = table.id + 'PriceNotice';
+    let notice = document.getElementById(id);
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = id;
+      notice.setAttribute('role', 'status');
+      notice.style.cssText = 'margin:8px 0;line-height:1.45;white-space:normal';
+      table.closest('table').parentElement.before(notice);
+    }
+    const missing = items.flatMap((it, i) => it.tebal && !(it.harga_m2 > 0) ? [i + 1] : []);
+    notice.hidden = !missing.length;
+    notice.textContent = missing.length
+      ? (loaded ? 'Harga belum tersedia' : 'Daftar harga belum dimuat') + ' untuk baris ' + missing.join(', ') + '. Periksa material, sumber bahan dan tebal atau isi harga manual.'
+      : '';
+  }
+
   return {
+    priceRows, officialPrice, priceNotice,
     EXTRA_CHARGE_TYPES,
     normalizeExtraCharge,
     parseExtraCharges,
@@ -211,5 +250,91 @@
     quotationTotal,
     parseItems,
     buildRabHtml,
+  };
+});
+
+/** Hubungkan formulir portal Asisten Sales dengan tarif RAB yang sama seperti Dashboard. */
+if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', function bindAssistantPricing() {
+  if (typeof openSQForm !== 'function' || typeof recalcAllQt !== 'function') return;
+  const openForm = openSQForm;
+  const renderRows = renderQtRows;
+  const updateRow = updateQtItem;
+  const field = id => document.getElementById(id);
+  const motif = () => field('qtMotifLevel')?.value || 'standar';
+  let prices = [];
+  let ready = false;
+  if (!MATERIALS.includes('Titanium')) MATERIALS.splice(MATERIALS.indexOf('Lainnya'), 0, 'Titanium');
+
+  /** Muat empat tarif saat membuka RAB karena daftar ringkas portal hanya berisi dua tarif. */
+  openSQForm = async function(sq) {
+    await openForm(sq);
+    const bahan = field('qtBahan');
+    if (!bahan || field('qtMotifLevel')) return;
+    let saved = {};
+    try { saved = JSON.parse(sq?.ukuran_items || sq?.size || '{}') || {}; } catch {}
+    bahan.parentElement.insertAdjacentHTML('afterend',
+      '<div class="form-group"><label for="qtMotifLevel">Jenis Motif</label><select id="qtMotifLevel" style="min-height:44px"><option value="standar">Standar</option><option value="rumit">Rumit</option></select></div>');
+    const select = field('qtMotifLevel');
+    select.value = (saved.motif_tipe || qtItems[0]?.motif_tipe) === 'rumit' ? 'rumit' : 'standar';
+    select.onchange = recalcAllQt;
+    ready = false;
+    prices = [];
+    renderQtRows();
+    try {
+      const result = await apiFetch(API_PRICES);
+      if (!select.isConnected) return;
+      prices = AssistantQuotation.priceRows(result.data);
+      ready = true;
+    } catch {
+      if (select.isConnected) toast('Daftar harga gagal dimuat. Isi harga manual.', 'error');
+      return;
+    }
+    // Pertahankan tarif historis ketika hanya membuka dokumen lama.
+    qtItems.forEach((it, i) => { if (it.tebal && !it.harga_m2) autoQtPrice(i); });
+    renderQtRows();
+  };
+
+  /** Hitung per m² terlebih dahulu agar konversi ke cm² sama untuk semua sumber bahan. */
+  autoQtPrice = function(i) {
+    const it = qtItems[i];
+    if (!it) return;
+    const source = field('qtBahan')?.value;
+    const type = source === 'pelanggan' ? 'jasa' : source === 'perusahaan' ? 'bahan'
+      : source === 'campuran' ? (it.opsi || 'bahan') : '';
+    if (!it.harga_manual) {
+      it.harga_cm2 = AssistantQuotation.officialPrice(prices, field('qtMaterial')?.value, it.tebal, type, motif()) / 10000;
+    }
+    calcQtRow(i);
+  };
+
+  /** Simpan motif per baris dalam format items portal, termasuk baris hasil pemindaian. */
+  renderQtRows = function() {
+    renderRows();
+    const body = field('qtItemsBody');
+    if (!body || !field('qtMotifLevel')) return;
+    qtItems.forEach((it, i) => {
+      it.motif_tipe = motif();
+      if (field('qtBahan').value !== 'campuran') return;
+      const choice = document.createElement('select');
+      choice.setAttribute('aria-label', 'Opsi baris ' + (i + 1));
+      choice.style.cssText = 'min-height:44px;min-width:86px';
+      choice.add(new Option('Bahan', 'bahan'));
+      choice.add(new Option('Jasa', 'jasa'));
+      choice.value = it.opsi === 'jasa' ? 'jasa' : 'bahan';
+      choice.onchange = () => { it.opsi = choice.value; autoQtPrice(i); renderQtRows(); };
+      body.rows[i].cells[5].append(choice);
+    });
+    AssistantQuotation.priceNotice(body, qtItems, ready);
+  };
+
+  /** Menghapus harga manual mengaktifkan kembali lookup pada baris tersebut. */
+  updateQtItem = function(i, key, value) {
+    if (key === 'harga_cm2' && qtItems[i]) qtItems[i].harga_manual = pf(value) > 0;
+    updateRow(i, key, value);
+    if (key === "harga_cm2" && !qtItems[i].harga_manual) {
+      const input = field("qtItemsBody").rows[i].querySelector(".col-hcm2 input");
+      input.onblur = () => { if (!qtItems[i].harga_manual) { autoQtPrice(i); renderQtRows(); } };
+    }
+    AssistantQuotation.priceNotice(field('qtItemsBody'), qtItems, ready);
   };
 });
