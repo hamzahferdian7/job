@@ -17,6 +17,16 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.29
+
+1 Januari 2027
+
+### Akses portal desainer (fix env)
+
+- Admin membuka portal dengan sesi Job yang sudah aktif.
+- Dari dashboard Produksi, pilih Desainer lalu masuk dengan akun desainer. Pilih Kembali ke dashboard untuk membatalkan. Sesi Produksi tetap tersimpan.
+- Halaman dashboard tidak lagi menyimpan kata sandi desainer.
+
 ## 2.34.28
 
 1 Januari 2027

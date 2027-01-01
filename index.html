@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.28">
+<html lang="id" data-release="2.34.29">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2289,6 +2289,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
       </button>
     </div>
     <p id="bcmPasskeyLoginStatus" class="bcm-login-note" role="status"></p>
+    <a class="btn btn-ghost bcm-login-action" id="backToDashboard" href="/" hidden>Kembali ke dashboard</a>
     <p id="loginError" class="bcm-login-error" role="alert" style="display:none"></p>
     <!-- Caption: pemulihan admin terlihat di kedua mode login dan memakai email yang diatur server. -->
     <button type="button" class="bcm-login-forgot" id="bcmRecoveryToggle" aria-controls="bcmRecoveryPanel" aria-expanded="false">Lupa password admin?</button>
@@ -6116,6 +6117,42 @@ async function retryWifiAccess() {
   }
 }
 
+/** Hanya kirim isian pengguna ke login desainer. Jika WiFi dibatasi, beri kesempatan mencoba lagi. */
+async function signInDesigner(username, password) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch('/designer-login.php', {
+      method: 'POST', signal: controller.signal, redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    if (response.status === 401) throw new Error('Periksa username dan password desainer.');
+    if (!response.ok) throw new Error('Login desainer gagal. Coba lagi.');
+    const data = await response.json();
+    if (!data.token || !data.id) throw new Error('Sesi desainer belum tersedia. Coba lagi.');
+    if (data.internet_access === false) {
+      const error = new Error('Hubungkan perangkat ke WiFi bengkel lalu coba lagi.');
+      error.code = 'WIFI_REQUIRED';
+      throw error;
+    }
+    localStorage.removeItem('admin_desainer_mode');
+    localStorage.setItem('dsn_token', data.token);
+    localStorage.setItem('dsn_user', JSON.stringify({ id: data.id, name: data.name }));
+    document.getElementById('loginPass').value = '';
+    window.location.replace(_requestedSizeDownloadCode
+      ? `/desainer/?d=${encodeURIComponent(_requestedSizeDownloadCode)}`
+      : '/desainer/');
+  } catch (err) {
+    if (err.name === 'AbortError' || err instanceof TypeError || err instanceof SyntaxError) {
+      throw new Error('Periksa koneksi lalu coba masuk lagi.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function doLogin(e) {
   e.preventDefault();
   const btn    = document.getElementById('loginBtn');
@@ -6129,6 +6166,10 @@ async function doLogin(e) {
   errEl.style.display = 'none';
   btn.disabled = true; btn.textContent = 'Memeriksa password…';
   try {
+    if (_urlParams.get('login') === 'desainer') {
+      await signInDesigner(username, password);
+      return;
+    }
     const res = await fetch(JAPI + '/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6140,24 +6181,14 @@ async function doLogin(e) {
     }
     completeDashboardLogin(data);
   } catch (err) {
-    // Coba login sebagai desainer
-    try {
-      const dr = await fetch('/designer-login.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      const dd = await dr.json();
-      if (dr.ok && dd.token) {
-        localStorage.setItem('dsn_token', dd.token);
-        localStorage.setItem('dsn_user', JSON.stringify({ id: dd.id, name: dd.name }));
-        if (dd.internet_access === false) { showWifiBlockPage(); return; }
-        window.location.href = _requestedSizeDownloadCode
-          ? `/desainer/?d=${encodeURIComponent(_requestedSizeDownloadCode)}`
-          : '/desainer/';
+    if (_urlParams.get('login') !== 'desainer') {
+      try {
+        await signInDesigner(username, password);
         return;
+      } catch (designerError) {
+        if (designerError.code === 'WIFI_REQUIRED') err = designerError;
       }
-    } catch(e2) {}
+    }
     errEl.textContent = err.message; errEl.style.display = 'block';
   } finally {
     btn.disabled = false; btn.textContent = 'Masuk';
@@ -6284,33 +6315,32 @@ function openFinishingPortal() {
   window.open('/?viewas=finishing&from_admin=1', '_blank');
 }
 
-async function openDesainerPortal(options = {}) {
-  const { sameTab = false, adminMode = true } = options;
-  // Login sebagai akun desainer BCM. Admin boleh masuk mode admin; produksi memakai token desainer biasa.
-  try {
-    const res = await fetch('/designer-login.php', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ username: 'desainer', password: 'desainer123' })
-    });
-    const d = await res.json();
-    if (d.token) {
-      localStorage.setItem('dsn_token', d.token);
-      localStorage.setItem('dsn_user', JSON.stringify({ id: d.id, name: d.name }));
-      if (adminMode) {
-        // Flag agar portal desainer pakai admin token (bypass internet check)
-        localStorage.setItem('admin_desainer_mode', '1');
-      } else {
-        localStorage.removeItem('admin_desainer_mode');
-      }
-      const url = '/desainer/?t=' + Date.now();
-      if (sameTab) window.location.href = url;
-      else window.open(url, '_blank');
-    } else {
-      toast('Gagal login desainer: ' + (d.error || 'unknown'), 'error');
-    }
-  } catch(e) {
-    toast('Gagal login desainer: ' + e.message, 'error');
+/** Portal memakai sesi admin aktif atau meminta akun desainer saat dibuka oleh tim produksi. */
+function openDesainerPortal({ sameTab = false } = {}) {
+  const role = getJobRole();
+  if (!TOKEN || TOKEN !== localStorage.getItem('job_token') ||
+      !['job_admin', 'job_produksi'].includes(role)) {
+    toast('Masuk kembali ke dashboard untuk membuka portal desainer.', 'error');
+    return;
   }
+  if (role === 'job_produksi') {
+    window.location.assign('/?login=desainer');
+    return;
+  }
+  localStorage.setItem('admin_desainer_mode', '1');
+  const url = '/desainer/?t=' + Date.now();
+  if (sameTab) window.location.assign(url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** Gunakan formulir yang sama tanpa menimpa sesi dashboard atau menawarkan passkey admin. */
+function showDesignerLogin() {
+  const overlay = document.getElementById('loginOverlay');
+  document.getElementById('loadingOverlay').style.display = 'none';
+  overlay.querySelector('.bcm-login-brand .bcm-login-note').textContent = 'Masuk dengan akun desainer';
+  document.getElementById('bcmRecoveryToggle').hidden = true;
+  document.getElementById('backToDashboard').hidden = false;
+  overlay.style.display = 'flex';
 }
 
 function openAsistenPortal() {
@@ -6391,7 +6421,7 @@ function renderHeader() {
     if (role === 'job_produksi' && !isAdmin) {
       _viewAsBtn.textContent = 'Desainer';
       _viewAsBtn.title = 'Buka portal desainer';
-      _viewAsBtn.onclick = () => openDesainerPortal({ sameTab: true, adminMode: false });
+      _viewAsBtn.onclick = () => openDesainerPortal({ sameTab: true });
       closeViewAsMenu();
     } else {
       _viewAsBtn.textContent = 'View As ▾';
@@ -6406,7 +6436,7 @@ function renderHeader() {
   if (_viewAsD) {
     _viewAsD.style.display = (isAdmin || role === 'job_produksi') ? '' : 'none';
     _viewAsD.onclick = () => {
-      if (role === 'job_produksi' && !isAdmin) openDesainerPortal({ sameTab: true, adminMode: false });
+      if (role === 'job_produksi' && !isAdmin) openDesainerPortal({ sameTab: true });
       else openDesainerPortal();
       closeViewAsMenu();
     };
@@ -24649,7 +24679,8 @@ if (isLikelyTvDevice()) {
     if (event.key === 'job_tv_key' && event.oldValue !== event.newValue) location.reload();
   });
 }
-if (savedTvKey()) startTvDashboard();
+if (_urlParams.get('login') === 'desainer') showDesignerLogin();
+else if (savedTvKey()) startTvDashboard();
 else init();
 
 // PWA Service Worker

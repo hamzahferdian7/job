@@ -49,3 +49,24 @@ __pycache__/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Rahasia BCM dan arsip pemulihan harus tetap di luar Git.
+*.env
+*.env.*
+*.cred
+*.pem
+*.key
+*.p12
+*.pfx
+*.gpg
+*.age
+*.cnf
+*.htpasswd
+secrets/
+credentials/
+*.secrets.json
+*service-account*.json
+*oauth-token*.json
+*client_secret*.json
+gdrive-token.json
+/.codex-attachments/
