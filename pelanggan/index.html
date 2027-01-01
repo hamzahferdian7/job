@@ -18,7 +18,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .filter-bar input,.filter-bar select{background:var(--bg);border:1px solid var(--bg3);color:var(--text);padding:8px 12px;border-radius:6px;font-size:.82rem}
 .filter-bar input{flex:1;min-width:150px}
-.filter-date-separator{color:var(--text3);font-size:.8rem}
+
 .btn{padding:8px 16px;border:none;border-radius:6px;font-size:.82rem;font-weight:600;cursor:pointer}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--bg3)}
@@ -60,15 +60,8 @@ td.ranking-amount{text-align:right;font-weight:700;color:var(--yellow);white-spa
   .filter-bar{gap:4px;margin-bottom:0}
   .filter-bar input,.filter-bar .btn{min-height:44px}
   .filter-bar #searchInput{flex:1 0 100%;min-width:0}
-  .filter-bar input[type=date]{
-    flex:1 0 min(100%,6.5em);
-    min-width:0;
-    padding-inline:4px;
-    font-size:.75rem;
-  }
-  .filter-bar input[type=date]::-webkit-calendar-picker-indicator{margin:0;padding:0}
   .filter-bar .btn{min-width:44px;padding-inline:6px;font-size:.75rem}
-  .filter-date-separator{color:var(--text2);font-size:.75rem}
+
   .ranking-mobile-optional,.ranking-desktop-customer,.ranking-desktop-address{display:none}
   .ranking-table{
     --ranking-address-width:clamp(86px,max(21vw,5.375rem),min(42vw,7.1875rem));
@@ -92,20 +85,6 @@ td.ranking-amount{text-align:right;font-weight:700;color:var(--yellow);white-spa
     color:var(--text2);
   }
 }
-/* Di lebar 360 px ke bawah, seluruh kolom tanggal membuka kalender bawaan tanpa menyisakan ruang ikon. */
-@media (max-width:360px){
-  .filter-bar input[type=date]{position:relative}
-  .filter-bar input[type=date]::-webkit-datetime-edit{padding:0}
-  .filter-bar input[type=date]::-webkit-calendar-picker-indicator{
-    position:absolute;
-    inset:0;
-    width:100%;
-    height:100%;
-    opacity:0;
-    cursor:pointer;
-  }
-}
-
 /* ── Visual polish: ranking motion layer ── */
 :root{--surface-hi:rgba(255,255,255,.055);--surface-line:rgba(255,255,255,.09);--laser-blue:rgba(59,130,246,.32);--laser-cyan:rgba(6,182,212,.22);--laser-green:rgba(34,197,94,.16);--focus-ring:0 0 0 3px rgba(59,130,246,.22);--lift-shadow:0 14px 34px rgba(0,0,0,.32),0 0 0 1px rgba(255,255,255,.055)}
 .light{--surface-hi:rgba(255,255,255,.76);--surface-line:rgba(15,23,42,.10);--laser-blue:rgba(37,99,235,.18);--laser-cyan:rgba(14,116,144,.12);--laser-green:rgba(22,163,74,.10);--focus-ring:0 0 0 3px rgba(37,99,235,.18);--lift-shadow:0 14px 30px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.07)}
@@ -159,6 +138,32 @@ body::after{display:none!important}
 @media (hover:none),(max-width:768px){
   .btn:hover,.card:hover,.stat-box:hover,tbody tr:hover{transform:none!important;box-shadow:none!important}
 }
+
+/* Kalender rentang mengikuti warna aplikasi dan tetap tujuh kolom di layar kecil. */
+#periodPicker{box-sizing:border-box;margin:auto;width:min(390px,96vw);max-width:96vw;max-height:94dvh;overflow:auto;padding:12px clamp(8px,3vw,20px) 18px;border:0;border-radius:18px;background:var(--pickerSurface);color:var(--pickerInk);font:14px/1.4 system-ui,sans-serif}
+#periodPicker::backdrop{background:rgba(15,27,36,.56)}
+#periodPicker #pickerTitle{font-size:18px}
+#periodPicker #rangeHint{color:inherit;font-size:13px;margin:4px 0 10px}
+#periodPicker .monthNav,#periodPicker .rangeActions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#periodPicker button{height:44px;min-width:0;padding:0;border:1px solid var(--pickerLine);border-radius:9px;background:transparent;color:inherit;font:600 14px system-ui,sans-serif;cursor:pointer}
+#periodPicker .monthNav button{width:44px;font-size:22px}
+#periodPicker #dismissPicker{border:none}
+#periodPicker .rangeGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;row-gap:3px}
+#periodPicker small{padding:10px 0}
+#periodPicker .rangeGrid button{border:0;border-radius:0}
+#periodPicker button[aria-pressed=true]{background:color-mix(in srgb,var(--pickerAccent) 20%,transparent)}
+#periodPicker button.rangeStart{border-radius:22px 0 0 22px}
+#periodPicker button.rangeEnd{border-radius:0 22px 22px 0}
+#periodPicker button span{display:grid;height:100%;place-items:center;border-radius:22px}
+#periodPicker .endpoint,#periodPicker #applyRange{background:var(--pickerAccent);color:white}
+#periodPicker button:focus-visible{outline-offset:-3px}
+#periodPicker .rangeActions{margin-top:14px}
+#periodPicker .rangeActions button{flex:1;font-size:13px}
+#periodPicker button:disabled{opacity:.45;cursor:default}
+
+#periodPicker{--pickerSurface:var(--bg2);--pickerInk:var(--text);--pickerLine:var(--bg3);--pickerAccent:#2563eb}
+#customerRange{flex:1 1 190px;min-height:44px;white-space:normal;color:var(--text);background:var(--bg);border:1px solid var(--bg3)}
+@media(max-width:560px){#customerRange{flex-basis:100%}.filter-bar .btn{flex:1}}
 </style>
 <!-- Caption tampilan: polish bersama menjaga tabel ranking mudah dipindai pada desktop dan ponsel. -->
 <link rel="stylesheet" href="/assets/css/ui-polish.css?v=2.31.5">
@@ -178,9 +183,9 @@ body::after{display:none!important}
   <div class="card ranking-filter-card">
     <div class="filter-bar">
       <input type="text" id="searchInput" aria-label="Cari nama atau nomor HP" placeholder="Cari nama atau nomor HP..." oninput="debounceSearch()">
-      <input type="date" id="dateFrom" aria-label="Tanggal awal" onchange="loadRanking()">
-      <span class="filter-date-separator">s/d</span>
-      <input type="date" id="dateTo" aria-label="Tanggal akhir" onchange="loadRanking()">
+      <input type="hidden" id="dateFrom">
+      <input type="hidden" id="dateTo">
+      <button type="button" class="btn" id="customerRange" aria-haspopup="dialog">Pilih periode</button>
       <button class="btn btn-primary" onclick="loadRanking()">Filter</button>
       <button class="btn btn-ghost" onclick="resetFilter()">Reset</button>
     </div>
@@ -233,6 +238,69 @@ const STATUS_COLORS = {
 
 let _data = [];
 let _searchTimer = null;
+
+// Dua ketukan memilih rentang inklusif. Filter baru berubah setelah diterapkan.
+function pickDateRange(start,end,apply){
+ const initial=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'})
+ const iso=d=>d.toISOString().slice(0,10)
+ const date=d=>new Date(d).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+ const dlg=document.createElement('dialog')
+ dlg.id='periodPicker'
+ dlg.setAttribute('aria-labelledby','pickerTitle')
+ const id=name=>dlg.querySelector('#'+name)
+ dlg.onclose=()=>dlg.remove()
+ let month=new Date((start||initial).slice(0,7)+'-01')
+ dlg.innerHTML='<div class="monthNav"><strong id="pickerTitle">Pilih periode</strong><button id="dismissPicker" aria-label="Tutup">×</button></div>'+
+   '<p id="rangeHint" aria-live="polite"></p>'+
+   '<div class="monthNav"><button id="prevMonth" aria-label="Bulan sebelumnya">‹</button>'+
+   '<strong id="monthTitle" aria-live="polite"></strong><button id="nextMonth" aria-label="Bulan berikutnya">›</button></div>'+
+   '<div class="rangeGrid">'+['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>'<small>'+d+'</small>').join('')+'</div>'+
+   '<div class="rangeGrid" id="calendarDays"></div>'+
+   '<div class="rangeActions"><button id="clearRange">Semua tanggal</button><button class="primary" id="applyRange">Terapkan</button></div>'
+ document.body.append(dlg)
+ id('dismissPicker').onclick=()=>dlg.close()
+ const grid=id('calendarDays')
+ function render(){
+   id('monthTitle').textContent=month.toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
+   id('rangeHint').textContent=!start?'Pilih tanggal awal.':!end?date(start)+' · Pilih tanggal akhir.':(start===end?date(start):date(start)+' – '+date(end))
+   id('applyRange').disabled=!end
+   const offset=(month.getUTCDay()+6)%7
+   const count=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate()
+   grid.innerHTML='<span></span>'.repeat(offset)+Array.from({length:count},(_,i)=>{
+     const day=iso(month).slice(0,8)+String(i+1).padStart(2,'0')
+     const selected=day===start||(day>start&&day<=end)
+     const edge=day===start&&end&&end!==start?'rangeStart':day===end&&start!==end?'rangeEnd':''
+     return '<button data-day="'+day+'" aria-label="'+date(day)+'" aria-pressed="'+selected+'" class="'+edge+'">'+
+       '<span class="'+(day===start||day===end?'endpoint':'')+'">'+(i+1)+'</span></button>'
+   }).join('')
+ }
+ grid.onclick=e=>{
+   const day=e.target.closest('button')?.dataset.day
+   if(!day)return
+   if(!start||end){start=day;end=''}
+   else if(day<start){end=start;start=day}
+   else end=day
+   render()
+   grid.querySelector('[data-day="'+day+'"]').focus({preventScroll:true})
+ }
+ id('prevMonth').onclick=()=>{month.setUTCMonth(month.getUTCMonth()-1);render()}
+ id('nextMonth').onclick=()=>{month.setUTCMonth(month.getUTCMonth()+1);render()}
+ id('clearRange').onclick=()=>{dlg.close();apply('','')}
+ id('applyRange').onclick=()=>{dlg.close();apply(start,end)}
+ render()
+ dlg.showModal()
+}
+
+// Pertahankan pencarian pelanggan saat rentang tanggal berubah.
+document.getElementById('customerRange').onclick=function(){
+ const from=document.getElementById('dateFrom'),to=document.getElementById('dateTo')
+ pickDateRange(from.value,to.value,(start,end)=>{
+   from.value=start
+   to.value=end
+   this.textContent=start?(start===end?fmtDate(start):fmtDate(start)+' – '+fmtDate(end)):'Pilih periode'
+   loadRanking()
+ })
+}
 
 async function loadRanking() {
   const from = document.getElementById('dateFrom').value;
@@ -305,6 +373,7 @@ async function doSearch() {
 
 function resetFilter() {
   document.getElementById('searchInput').value = '';
+  document.getElementById('customerRange').textContent = 'Pilih periode';
   document.getElementById('dateFrom').value = '';
   document.getElementById('dateTo').value = '';
   loadRanking();
