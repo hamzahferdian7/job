@@ -17,6 +17,15 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.27
+
+1 Januari 2027
+
+### Pilih periode di Ranking Pelanggan
+
+- Ketuk tanggal awal dan akhir di satu kalender untuk menyorot rentang, lalu pilih Terapkan.
+- Pencarian nama dan nomor mengikuti periode terpilih. Pilih Semua tanggal untuk menghapus batas tanggal.
+
 ## 2.34.26
 
 31 Desember 2026
