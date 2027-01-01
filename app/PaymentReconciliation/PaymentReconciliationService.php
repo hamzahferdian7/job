@@ -17,6 +17,7 @@ require_once dirname(__DIR__) . '/Design/DesignWorkflowRepository.php';
 require_once dirname(__DIR__) . '/Design/DesignDraftDeliveryService.php';
 require_once dirname(__DIR__) . '/Design/ProductionDeliveryService.php';
 require_once __DIR__ . '/MitraDepositRepository.php';
+require_once __DIR__ . '/BrimoVoice.php';
 
 /**
  * Caption bisnis: mutasi bank dan bukti WA dipertemukan atomik tanpa membuat
@@ -91,8 +92,22 @@ final class PaymentReconciliationService
     {
         $template = new MacroDroidTemplate(dirname(__DIR__, 2) . '/templates/macrodroid-brimo-listener.mdr');
         $this->ensureSchema();
-        $rotated = $this->listeners->rotateToken($listenerId, $deviceLabel);
-        return $template->render((string)$rotated['token'], (array)$rotated['listener']);
+        // Pertahankan suara hanya untuk perangkat yang sudah diaktifkan pemilik.
+        $this->pdo->beginTransaction();
+        try {
+            $rotated = $this->listeners->rotateToken($listenerId, $deviceLabel);
+            $download = $template->render((string)$rotated['token'], (array)$rotated['listener']);
+            $voice = $this->pdo->prepare('SELECT 1 FROM Settings WHERE `key`=? LIMIT 1');
+            $voice->execute(['brimo_voice_' . $listenerId]);
+            if ($voice->fetchColumn()) {
+                $download = BrimoVoice::addMacro($download, BrimoVoice::provision($this->pdo, $listenerId, $rotated['token']));
+            }
+            $this->pdo->commit();
+            return $download;
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $error;
+        }
     }
 
     /** Caption kontrol: menonaktifkan perangkat tidak menghapus mutasi atau ledger yang sudah tercatat. */
