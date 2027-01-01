@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.27">
+<html lang="id" data-release="2.34.28">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -6486,6 +6486,7 @@ function consumptionDateLabel(value) {
 }
 
 function consumptionTriggerLabel(status) {
+  if (status.pending) return 'Periksa Cashflow. Untuk melanjutkan, gunakan nominal dan foto yang sama.';
   if (status.dueReason === 'nominal') return `Mencapai batas ${formatConsumptionRupiah(status.config.nominalThreshold)}`;
   return `Tanggal rekap ${consumptionDateLabel(status.dueDate)}`;
 }
@@ -6494,6 +6495,11 @@ function consumptionTriggerLabel(status) {
 function renderConsumptionReminder(status) {
   const host = document.getElementById('consumptionReminderHost');
   if (!host) return;
+  // Tampilkan petunjuk awal tanpa membuat tagihan sebelum saldo dikonfirmasi.
+  if (getJobRole() === 'job_admin' && !_isViewAsMode && !_consumptionSkipped && status?.needsSetup) {
+    host.innerHTML = '<section class="consumption-reminder"><p>Lengkapi jatah dan saldo awal di Pengaturan → Konsumsi.</p><button class="btn btn-ghost" onclick="skipConsumptionReminder()">Lewati dulu</button></section>';
+    return;
+  }
   if (getJobRole() !== 'job_admin' || _isViewAsMode || _consumptionSkipped || !status?.due) {
     host.innerHTML = '';
     return;
@@ -6663,9 +6669,10 @@ function openConsumptionPaymentModal() {
     return;
   }
   cleanupConsumptionProof();
+  // Kaitkan pembayaran dengan akumulasi yang benar-benar ditinjau admin.
   _consumptionRequestId = newConsumptionRequestId();
   _consumptionReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  openModal(`<form class="modal consumption-payment-modal" role="dialog" aria-modal="true" aria-labelledby="consumptionPaymentTitle" aria-describedby="consumptionPaymentDescription" onkeydown="trapConsumptionPaymentFocus(event)" onsubmit="submitConsumptionPayment(event)">
+  openModal(`<form class="modal consumption-payment-modal" data-revision="${attrEsc(status.revision)}" role="dialog" aria-modal="true" aria-labelledby="consumptionPaymentTitle" aria-describedby="consumptionPaymentDescription" onkeydown="trapConsumptionPaymentFocus(event)" onsubmit="submitConsumptionPayment(event)">
     <div class="modal-header">
       <div>
         <h2 id="consumptionPaymentTitle">Bayar konsumsi karyawan</h2>
@@ -6681,7 +6688,7 @@ function openConsumptionPaymentModal() {
       </div>
       <div class="form-group">
         <label for="consumptionPaymentAmount">Jumlah dibayar</label>
-        ${consumptionMoneyField('consumptionPaymentAmount', status.amountDue)}
+        ${consumptionMoneyField('consumptionPaymentAmount', status.pendingAmount ?? status.amountDue)}
         <small class="consumption-settings-copy">Jika jumlah berbeda, selisih dibawa ke perhitungan berikutnya.</small>
       </div>
       <div class="form-group">
@@ -6714,6 +6721,7 @@ function consumptionFileDataUrl(file) {
 /** Caption submit: tombol dikunci dan request id dipertahankan agar retry tidak menggandakan transaksi. */
 async function submitConsumptionPayment(event) {
   event.preventDefault();
+  const revision = event.currentTarget.dataset.revision;
   const amountInput = document.getElementById('consumptionPaymentAmount');
   const amount = parseConsumptionRupiah(amountInput.value);
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1_000_000_000) {
@@ -6735,6 +6743,7 @@ async function submitConsumptionPayment(event) {
       method: 'POST',
       body: JSON.stringify({
         requestId: _consumptionRequestId,
+        revision,
         amount,
         proofName: _consumptionProofFile.name,
         proofData,
@@ -6765,6 +6774,10 @@ function toggleConsumptionTriggerFields(select) {
 
 /** Caption rincian: tarif, jatah per orang, dan saldo berasal dari perhitungan Kerjoo yang sama dengan kartu admin. */
 function renderConsumptionAccumulation(panel, status) {
+  if (status.needsSetup) {
+    panel.textContent = 'Akumulasi akan muncul setelah pengaturan awal disimpan.';
+    return;
+  }
   const { items, config, calculatedAmount, carryAmount, amountDue, due, startDate, endDate } = status;
   const rate = formatConsumptionRupiah(config.dailyRate);
   const rows = items.map(employee => `<li>
@@ -6842,7 +6855,7 @@ async function renderConsumptionSettings() {
   element.innerHTML = '<div class="consumption-settings-note consumption-settings-copy" role="status">Memuat pengaturan konsumsi…</div>';
   const loading = element.firstElementChild;
   try {
-    const { config, paymentHistory, nextStartDate, trackingStartDate } = await apiFetch(`${API_CONSUMPTION}?settings=1`, { cache: 'no-store' });
+    const { config, paymentHistory, nextStartDate, trackingStartDate, needsSetup } = await apiFetch(`${API_CONSUMPTION}?settings=1`, { cache: 'no-store' });
     if (!loading.isConnected) return;
     const isNominal = config.triggerMode === 'nominal';
     const monthlyDayHelp = 'Tanggal 29 sampai 31 menyesuaikan akhir bulan.';
@@ -6852,6 +6865,13 @@ async function renderConsumptionSettings() {
         <p class="consumption-settings-copy">Jatah mengikuti hari hadir di Kerjoo. Perubahan jatah berlaku untuk periode yang belum dibayar.</p>
       </div>
       <form class="consumption-settings-form" onsubmit="saveConsumptionSettings(event)">
+        ${needsSetup ? `<div class="consumption-settings-grid">
+          <div class="form-group"><label for="mealStart">Hari pertama belum dibayar</label>
+            <input id="mealStart" type="date" name="mealStart" required></div>
+          <div class="form-group"><label for="mealCarry">Selisih awal (Rp)</label>
+            <input id="mealCarry" name="mealCarry" type="number" min="-1000000000" max="1000000000" step="1" required>
+            <small class="consumption-settings-copy">Isi 0 jika lunas, positif jika kurang bayar, negatif jika lebih bayar.</small></div>
+        </div>` : ''}
         <div class="consumption-settings-grid">
           <div class="form-group">
             <label for="consumptionDailyRate">Jatah per orang per hari</label>
@@ -6878,7 +6898,7 @@ async function renderConsumptionSettings() {
         <p id="consumptionSettingsStatus" class="consumption-settings-copy" role="status"></p>
       </form>
       <p class="consumption-settings-note consumption-settings-copy">
-        Perhitungan aktif mulai <strong>${esc(consumptionDateLabel(nextStartDate || trackingStartDate))}</strong>.
+        ${needsSetup ? 'Pastikan tanggal dan saldo awal benar. Keduanya hanya dapat diisi sekali.' : 'Perhitungan aktif mulai <strong>' + esc(consumptionDateLabel(nextStartDate || trackingStartDate)) + '</strong>.'}
       </p>
       <div class="consumption-summary-grid">
         <div id="consumptionAccumulation" class="consumption-accumulation" aria-live="polite"></div>
@@ -6917,6 +6937,11 @@ async function saveConsumptionSettings(event) {
   if (button.disabled) return;
   const { consumptionDailyRate, consumptionTriggerMode, consumptionMonthlyDay, consumptionNominalThreshold } = form.elements;
   const payload = { triggerMode: consumptionTriggerMode.value };
+  // Saldo awal hanya dikirim saat inisialisasi, tidak ketika tarif diubah.
+  if (form.elements.mealStart) {
+    payload.trackingStartDate = form.elements.mealStart.value;
+    payload.carryAmount = form.elements.mealCarry.valueAsNumber;
+  }
   const moneyFields = [['dailyRate', consumptionDailyRate, 1_000_000]];
   if (payload.triggerMode === 'nominal') moneyFields.push(['nominalThreshold', consumptionNominalThreshold, 1_000_000_000]);
   else payload.monthlyDay = Number(consumptionMonthlyDay.value);
@@ -6938,6 +6963,7 @@ async function saveConsumptionSettings(event) {
     await apiFetch(API_CONSUMPTION, { method: 'PUT', body: JSON.stringify(payload) });
     status.textContent = 'Pengaturan tersimpan.';
     _consumptionReadRevision += 1;
+    if (payload.trackingStartDate) return void renderConsumptionSettings();
     void loadConsumptionReminder({ panel: document.getElementById('consumptionAccumulation') });
   } catch (error) {
     status.textContent = `Pengaturan gagal disimpan. ${error.message}`;
