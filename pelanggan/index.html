@@ -311,8 +311,8 @@ async function loadRanking() {
   try {
     const res = await apiFetch(url);
     _data = res.data || [];
-    renderTable(_data);
     renderStats(_data);
+    doSearch();
   } catch(e) { document.getElementById('tableBody').innerHTML = '<tr><td colspan="6" class="empty">Gagal memuat: ' + e.message + '</td></tr>'; }
 }
 
@@ -365,9 +365,16 @@ function debounceSearch() {
 async function doSearch() {
   const q = document.getElementById('searchInput').value.trim();
   if (!q) { renderTable(_data); return; }
+  // Pencarian global tidak menerima tanggal. Saat periode aktif, cari dalam hasil periode itu.
+  if (document.getElementById('dateFrom').value) {
+    const term = q.toLowerCase();
+    renderTable(_data.filter(row => [row.name, row.phone, String(row.phone || '').replace(/^62/, '0')]
+      .some(value => String(value || '').toLowerCase().includes(term))));
+    return;
+  }
   try {
     const res = await apiFetch(API + '?search=' + encodeURIComponent(q));
-    renderTable(res.data || []);
+    if (!document.getElementById('dateFrom').value && document.getElementById('searchInput').value.trim() === q) renderTable(res.data || []);
   } catch(e) {}
 }
 
