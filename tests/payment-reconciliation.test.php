@@ -293,3 +293,16 @@ reconciliationAssert(!str_contains($macroJson, '__BRIMO_WEBHOOK_TOKEN__'), 'Plac
 reconciliationAssert(!str_contains($macroJson, 'dry_run'), 'File siap pakai tidak boleh berhenti pada mode uji.');
 
 echo "payment-reconciliation unit: normalisasi BRImo dan WhatsApp lulus\n";
+
+// Suara HP mengikuti snapshot valid dan tidak membacakan jawaban autentikasi.
+$fixture = ['customer_name' => 'Rina', 'customer_address' => 'Kota', 'amount' => 123000];
+$voice = \App\PaymentReconciliation\BrimoVoice::class;
+reconciliationAssert($voice::sentence($fixture + ['match_note' => 'Status: DP, sisa Rp77.000']) === 'DP masuk, Rina, Kota, sejumlah 123000 rupiah.', 'Bacakan nominal transfer, bukan sisa tagihan.');
+reconciliationAssert($voice::sentence($fixture + ['match_note' => 'Status: Lunas']) === 'Rina, Kota, lunas.', 'Lunas harus memakai posisi saat cocok.');
+reconciliationAssert($voice::sentence($fixture + ['match_note' => 'Belum cocok']) === null, 'Status tidak pasti harus senyap.');
+$withVoice = $voice::addMacro($macroDownload, 'fixture');
+$macros = json_decode($withVoice['content'], true, 512, JSON_THROW_ON_ERROR)['macroList'];
+reconciliationAssert(count($macros) === 2 && $macros[1]['m_triggerList'][0]['m_seconds'] === 60, 'Pemicu suara perlu menunggu bukti WA yang datang belakangan.');
+$actions = $macros[1]['m_actionList'];
+reconciliationAssert($actions[1]['requestConfig']['headerParams'][0]['paramName'] === 'X-Brimo-Voice' && $actions[1]['requestConfig']['queryParams'] === [], 'Izin suara terpisah dari token pengirim.');
+reconciliationAssert($actions[2]['m_classType'] === 'SpeakTextAction' && $actions[2]['m_constraintList'][0]['m_intValue'] === 200, 'Hanya HTTP 200 boleh dibacakan.');

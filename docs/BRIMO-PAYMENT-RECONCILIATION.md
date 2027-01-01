@@ -116,6 +116,12 @@ Konversi Penawaran selalu membuat Nota pada `DP_MASUK` lebih dahulu. Server lalu
 
 Sesi yang dicoba hanya sesi sales pemilik Nota lalu `main`. Sesi sales lain tidak boleh mengambil alih. Kiriman yang masuk buffer dianggap telah diterima untuk diproses, sehingga status boleh naik ke `PROSES_DESAIN`. Bila detail atau salah satu referensi gagal diterima maupun dibuffer, status tidak berubah dari `DP_MASUK`. Operator tetap dapat memakai tombol kirim draft setelah masalah WA diperbaiki.
 
+## Suara pembayaran di HP
+
+Berkas untuk perangkat yang diaktifkan memuat dua makro. Impor keduanya dan nonaktifkan listener lama pada HP tersebut. Pilih suara Bahasa Indonesia di pengaturan sintesis suara Android. Nama dan alamat akan terdengar dari keluaran media HP. Nonaktifkan makro suara bila perangkat berada di ruang publik.
+
+Makro suara memeriksa hasil setiap menit melalui POST ke `/japi/webhooks/brimo.php?voice=1` dengan header terpisah `X-Brimo-Voice`. Respons 200 berisi satu kalimat, 204 berarti tidak ada pembayaran baru dan 401 berarti akses ditolak. Hanya pembayaran MATCHED milik perangkat yang sama dalam 15 menit terakhir yang dapat diambil. Setelah diambil, kalimat tidak dikirim ulang meski koneksi putus atau TTS di HP gagal. Periksa ledger untuk kepastian. Rotasi token mutasi membatalkan akses suara lama. Unduh ulang paket melalui Dashboard untuk mempertahankan suara pada perangkat yang sudah diaktifkan.
+
 ## MacroDroid untuk BRImo
 
 ### Pemasangan cepat per rekening

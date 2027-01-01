@@ -23,6 +23,7 @@
 
 ### Rekonsiliasi bukti transfer BRImo
 
+- HP yang mengaktifkan suara MacroDroid membacakan DP atau pelunasan setelah mutasi cocok dengan bukti WhatsApp dan pembayaran tercatat.
 - Job memeriksa kecocokan dua arah antara bukti dan mutasi. Pasangan ganda menunggu pemeriksaan admin.
 - Pesan rencana transfer atau pembayaran gagal tidak dianggap sebagai konfirmasi pembayaran.
 - Pembayaran yang cocok pada Nota DP dengan model ikut mengantrekan draft ke grup desain.
