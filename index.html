@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.30">
+<html lang="id" data-release="2.34.31">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -487,11 +487,11 @@ tbody tr.cnc-row { background: rgba(148,163,184,.06); }
 .settings-tabs { display:flex;flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--bg3);scrollbar-width:thin;-webkit-overflow-scrolling:touch; }
 /* Penanda berada di dalam area gulir agar tetap sejajar dengan tab. */
 .settings-tabs { position:relative;isolation:isolate; }
-.settings-tabs::before { content:"";position:absolute;pointer-events:none;z-index:-1;inset:3px auto 3px 0;width:var(--pill-width,0px);transform:translateX(var(--pill-x,0px));border-radius:999px;background:var(--accent);opacity:.16; }
-.settings-tabs .settab { flex:0 0 auto;min-height:44px;border:0;border-radius:999px;white-space:nowrap; }
+.settings-tabs::before { content:"";position:absolute;pointer-events:none;z-index:-1;inset:3px auto 3px 0;width:var(--pill-width,0px);transform:translateX(var(--pill-x,0px));border-radius:6.33px;background:var(--accent);opacity:.16; }
+.settings-tabs .settab { flex:0 0 auto;min-height:44px;border:0;border-radius:6.33px;white-space:nowrap; }
 .settings-tabs .settab[aria-selected="true"] { background:transparent;color:var(--text); }
 @media (prefers-reduced-motion:no-preference) {
-  .settings-tabs::before { transition:transform .27s cubic-bezier(.2,.8,.2,1),width .27s cubic-bezier(.2,.8,.2,1); }
+  .settings-tabs::before { transition:transform .54s cubic-bezier(.2,.8,.2,1),width .54s cubic-bezier(.2,.8,.2,1); }
 }
 .settings-modal :is(.modal-close,.settab,.settings-profile-account button,.settings-profile-account input):focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
 .settings-modal .settab:focus-visible { outline-offset:-3px; }

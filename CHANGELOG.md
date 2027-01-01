@@ -17,6 +17,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.31
+
+1 Januari 2027
+
+### Animasi tab Pengaturan
+
+- Penanda tab bergerak lebih lambat, dari 270 menjadi 540 milidetik. Sudutnya kini lebih kecil.
+
 ## 2.34.30
 
 1 Januari 2027
