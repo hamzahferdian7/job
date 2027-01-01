@@ -2,6 +2,7 @@
 
 ## Cari tambatan yang sudah digunakan
 
+- Ikuti pola Ranking Pelanggan untuk rentang tanggal. Buka **Pilih periode**, ketuk dua tanggal, sorot seluruh rentang termasuk kedua ujungnya dan dukung lintas bulan. Urutkan pilihan terbalik. Sediakan Terapkan, batal dan reset, serta pertahankan pencarian. Uji tanggal 15–20, satu hari, dan layar 320 piksel. Tanggal masuk dan tenggat tetap terpisah.
 - Dashboard utama adalah `index.html` dengan markup, state, handler dan style inline. Cari komponen yang aktif serta aturan di `assets/css/` dan `assets/js/` sebelum menambah konvensi baru. Arah visual ada di `DESIGN.md`.
 - Untuk board, modal dan Pengaturan, gunakan pola native, CSS token dan kelas tema yang sudah ada. Pakai Grid/Flex untuk pembagian ruang dan kendalikan overflow pada area isi. Uji tab, judul dan tombol tutup ketika isi panjang pada desktop lebar, HP tegak/mendatar, jendela pendek dan teks dibesarkan. Dialog konfirmasi mengikuti isi.
 - Verifikasi mode terang/gelap, kontras, fokus keyboard, label input, target sentuh dan `prefers-reduced-motion`. Pastikan perbedaan status tetap terlihat lewat teks. Tangani fokus ketika modal dibuka atau ditutup, error dan empty state, serta respons visual aksi sebelum jaringan selesai.

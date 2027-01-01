@@ -55,6 +55,7 @@ Untuk pekerjaan UI, teks, aksesibilitas, layout mobile, atau komentar kode, baca
 - Aksesibilitas: `antislop-human`
 - Layout mobile: `antislop-layoutmobile`
 - Komentar kode: `antislop-code`
+- Kalender periode mengikuti `antislop-kalender`. Gunakan satu kalender Pilih periode dengan dua ketukan dan sorotan rentang inklusif. Pertahankan tanggal tunggal dan tenggat yang berbeda fungsi.
 
 Sebelum mulai, ikuti bagian "Two Usage Modes" pada skill inti. Urutan penentuan mode: instruksi sesi, preferensi global, lalu tanyakan pengguna. Umumkan mode beserta sumbernya sebelum edit pertama. Jalankan Delivery Gate sebelum handoff.
 <!-- antislop:end -->
