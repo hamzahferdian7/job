@@ -19,6 +19,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.64
+
+2 Januari 2027
+
+### Pratinjau tautan tracking dan pembayaran di WhatsApp
+
+- Tautan tracking menampilkan ilustrasi laser cutting. Tautan pembayaran QRIS menampilkan ilustrasi ponsel memindai kode.
+
 ## 2.34.63
 
 ### Biaya desain pada nota tempo

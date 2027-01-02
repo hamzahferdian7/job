@@ -55,3 +55,25 @@ checkQr(str_contains($tracking,'Pindai QRIS di bawah ini') && str_contains($trac
 checkQr(str_contains($qrisScript,'drawBcm(ctx, center'));
 checkQr(str_contains($qrisScript,'paymentCanvas(payment).toDataURL()'));
 checkQr(str_contains($qrisScript,'const canvas = paymentCanvas(payment);'));
+
+/** Preview WA hanya menunjuk ke dua JPEG ilustrasi yang ditinjau untuk rilis ini. */
+$previewFiles = [
+    'tracking-laser-2.34.64.jpg' => $tracking,
+    'pembayaran-qris-2.34.64.jpg' => $checkout,
+];
+$directory = dirname(__DIR__) . '/assets/link-previews';
+checkQr(!is_link($directory));
+$images = array_values(array_diff(scandir($directory), ['.', '..']));
+$expectedImages = array_keys($previewFiles);
+sort($expectedImages);
+checkQr($images === $expectedImages);
+foreach ($previewFiles as $name => $html) {
+    $path = $directory . '/' . $name;
+    checkQr(is_file($path) && !is_link($path));
+    checkQr((new finfo(FILEINFO_MIME_TYPE))->file($path) === 'image/jpeg');
+    $image = imagecreatefromjpeg($path);
+    checkQr($image !== false && imagesx($image) === 1200 && imagesy($image) === 630);
+    $url = 'https://job.barokahcncmadura.my.id/assets/link-previews/' . $name;
+    checkQr(preg_match_all('/<meta property="og:image" content="([^"]+)">/', $html, $matches) === 1);
+    checkQr($matches[1] === [$url]);
+}

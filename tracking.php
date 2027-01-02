@@ -93,6 +93,16 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tracking Order - Barokah CNC Madura</title>
+    <!-- Preview WhatsApp memakai ilustrasi umum tanpa data Nota atau pelanggan. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Barokah CNC Madura">
+    <meta property="og:title" content="Pantau Progres Pesanan · Barokah CNC Madura">
+    <meta property="og:description" content="Lihat tahap produksi dan estimasi selesai pesanan Anda.">
+    <meta property="og:image" content="https://job.barokahcncmadura.my.id/assets/link-previews/tracking-laser-2.34.64.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Ilustrasi mesin laser cutting sedang memotong plat logam">
     <link rel="icon" href="/icons/icon-192.png">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <style>
