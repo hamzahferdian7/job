@@ -19,6 +19,10 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.68
+
+- Biaya desain nota tempo yang menunggu harga cutting disimpan terpisah. Pemulihan menggabungkan kedua biaya sekali pada JO yang sama.
+
 ## 2.34.67
 
 2 Januari 2027

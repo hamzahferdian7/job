@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.67">
+<html lang="id" data-release="2.34.68">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14880,15 +14880,19 @@ function tempoDesignForm(j) {
   const v = j.tempo_design;
   if (!v || getJobRole() !== 'job_admin') return '';
   if (v.error) return '<p>Biaya desain · ' + esc(v.error) + '</p>';
+  // Biaya sementara bisa dikirim ulang jika Mitra belum mengakui penyimpanan.
+  if ((v.waiting || v.recovered) && v.fee && !v.pending) {
+    return '<p>Biaya desain ' + formatCurrency(v.fee) + (v.waiting ? ' · Menunggu harga cutting' : ' · Sudah termasuk total') + '</p>';
+  }
   const info = v.measure ? v.measure.raw_cm + ' cm + ' + v.measure.pierces + ' × 2 mm piercing = ' : '';
   return `<form style="margin-top:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere"
     onsubmit="event.preventDefault();saveTempoDesign(this,${Number(j.id)},'${v.revision}')">
-    <div>${v.legacy ? 'Cutting sesuai nota lama Mitra' : 'Cutting'} · ${formatCurrency(v.cut)}<br>${info}${v.length} cm</div>
+    <div>${v.waiting ? 'Cutting belum dihitung' : (` ${v.legacy ? 'Cutting sesuai nota lama Mitra' : 'Cutting'} · ${formatCurrency(v.cut)}<br>${info}${v.length} cm`)}</div>
     <label for="designFee${j.id}">Biaya desain (Rp)${v.fee == null ? ' · Belum diisi' : ''}</label>
     <input id="designFee${j.id}" name="fee" required inputmode="numeric" pattern="[0-9]{1,10}" value="${v.fee ?? ''}"
       style="box-sizing:border-box;width:100%;min-height:44px;font-size:16px" ${v.pending ? 'readonly' : ''}
       oninput="this.form.querySelector('output').textContent=formatCurrency(${v.cut}+Number(this.value||0))">
-    <div>Total setelah disimpan <output>${formatCurrency(v.cut + (v.fee || 0))}</output></div>
+    <div>${v.waiting ? 'Total sementara' : 'Total setelah disimpan'} <output>${formatCurrency(v.cut + (v.fee || 0))}</output></div>
     <button class="btn btn-primary" style="min-height:44px;white-space:normal">${v.pending ? 'Ulangi sinkronisasi ke Mitra' : 'Simpan ke Job dan Mitra'}</button>
     <span role="status"></span>
   </form>`;

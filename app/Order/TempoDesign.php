@@ -16,13 +16,16 @@ final class TempoDesign
         $charge = $extras[0] ?? null;
         $old = (int)($charge['amount'] ?? 0);
         $base = (int)$job['total_price'] - $old;
-        if ($base <= 0 || ($size['source'] ?? '') !== 'helmi_titanium' || count($size['items'] ?? []) !== 1
+        // Nota hasil pemulihan boleh menerima desain tanpa mengisi harga cutting fiktif.
+        $waiting = (float)$job['total_price'] === 0.0 && !$extras && is_array($extras)
+            && empty($size['items']) && empty($size[0]);
+        if (!$waiting && ($base <= 0 || ($size['source'] ?? '') !== 'helmi_titanium' || count($size['items'] ?? []) !== 1
             || (int)($item['total'] ?? 0) !== $base || !is_array($extras) || !array_is_list($extras)
-            || ($extras && (count($extras) !== 1 || ($charge['name'] ?? '') !== 'Biaya Desain' || empty($charge['included'])))) {
+            || ($extras && (count($extras) !== 1 || ($charge['name'] ?? '') !== 'Biaya Desain' || empty($charge['included']))))) {
             throw new DomainException('Periksa harga cutting dan rincian biaya lebih dulu.');
         }
         // Nota lama tetap memakai panjang dan nominal cutting yang sudah diverifikasi di Mitra.
-        $q = $db->prepare("SELECT h.id,h.harga_total,h.panjang_cm,h.keterangan,h.is_paid,h.is_settled,h.dp_amount,h.status,
+        $q = $db->prepare("SELECT h.id,h.items_json,h.harga_total,h.panjang_cm,h.keterangan,h.is_paid,h.is_settled,h.dp_amount,h.status,
             a.cutting_id,a.design_id,a.reference_total,
             EXISTS(SELECT 1 FROM mitra.rekap_items i WHERE i.source_table='helmi' AND i.source_id=h.id) booked
             FROM (SELECT ? jid, ? num) j
@@ -40,6 +43,19 @@ final class TempoDesign
             }
         }
         $legacy = isset($h['cutting_id']);
+        if ($waiting) {
+            $fee = (int)($job['pending_design_fee'] ?? 0);
+            $items = json_decode($h['items_json'] ?: '[]',true);
+            $remote = (int)($items[1]['total'] ?? 0);
+            if ($legacy || (float)$h['harga_total'] || !is_array($items) || count($items)>2
+                || (float)($items[0]['total'] ?? 0) || (isset($items[1]) &&
+                    (($items[1]['type'] ?? '') !== 'pending_design' || !$fee || $remote !== $fee))) {
+                throw new DomainException('Periksa rincian sementara di Mitra.');
+            }
+            return ['cut'=>0,'length'=>null,'measure'=>null,'legacy'=>false,'waiting'=>true,
+                'fee'=>$fee ?: null,'pending'=>$remote!==$fee,'remote'=>$remote,
+                'revision'=>hash('sha256',json_encode([$job['id'],$fee,$rows]))];
+        }
         $cut = $legacy ? (int)$h['harga_total'] : $base;
         $length = (float)($legacy ? $h['panjang_cm'] : $item['line_length_cm']);
         $remote = (int)($rows[1]['harga_total'] ?? 0);
@@ -50,7 +66,7 @@ final class TempoDesign
             throw new DomainException('Harga Job dan Mitra perlu diperiksa.');
         }
         return ['cut'=>$cut, 'length'=>$length, 'measure'=>$item['cutting'] ?? null, 'legacy'=>$legacy,
-            'fee'=>$charge ? $old : ($remote ?: null), 'remote'=>$sum,
+            'recovered'=>!empty($charge['recovered_design']), 'fee'=>$charge ? $old : ($remote ?: null), 'remote'=>$sum,
             'pending'=>isset($charge['previous_total']) && $sum !== (int)$job['total_price'],
             'revision'=>hash('sha256', json_encode([$job['total_price'],$job['extra_charges'],$job['ukuran_items'],$rows]))];
     }
@@ -67,6 +83,19 @@ final class TempoDesign
         $v = self::quote($db, $job);
         if ($v['revision'] !== ($input['revision'] ?? '') || ($v['pending'] && $fee !== $v['fee'])) {
             throw new DomainException('Buka ulang nota dan periksa sinkronisasi sebelum mengubah biaya.');
+        }
+        // Biaya menunggu cutting disimpan terpisah dari omzet, DP dan tagihan final.
+        if (!empty($v['waiting'])) {
+            if ($v['fee'] !== null && $v['fee'] !== $fee) throw new DomainException('Desain sudah tersimpan.');
+            if ($v['fee'] === null) {
+                $db->prepare('UPDATE JobDetails SET pending_design_fee=?,updatedAt=NOW() WHERE id=?')->execute([$fee,$id]);
+                addHistory($db,$id,$job['status'],$job['status'],$actor,"Biaya desain Rp$fee tersimpan. Menunggu harga cutting.");
+            }
+            enqueueJobIntegrationSync($db,$id,true,false);
+            return;
+        }
+        if (!empty(json_decode($job['extra_charges'] ?: '[]',true)[0]['recovered_design']) && $fee !== $v['fee']) {
+            throw new DomainException('Biaya desain sudah termasuk dalam harga hasil pemulihan.');
         }
         $total = $v['cut'] + $fee;
         $size = json_decode($job['ukuran_items'], true);
