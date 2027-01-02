@@ -19,6 +19,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.70
+
+2 Januari 2027
+
+### Foto nota di galeri Mitra
+
+- Galeri Mitra menampilkan foto QC atau desain yang disetujui dari file Job yang tersedia untuk nomor JO yang sama.
+
 ## 2.34.69
 
 2 Januari 2027
