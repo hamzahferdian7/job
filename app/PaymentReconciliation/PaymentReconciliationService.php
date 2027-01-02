@@ -2103,13 +2103,14 @@ SQL);
             is_array($referenceList) ? $referenceList : [],
             static fn($item): bool => is_string($item) && trim($item) !== ''
         );
+        // Samakan deadline Nota otomatis dengan aturan empat hari kalender pada Nota manual.
         $insert = $this->pdo->prepare(<<<'SQL'
 INSERT INTO JobDetails
     (public_key, order_number, sales_name, assistant_name, customer_name, customer_phone, customer_address,
      delivery_method, delivery_address, delivery_lat, delivery_lng, delivery_maps_url, delivery_scheduled_date,
-     job_name, material_type, bahan_dari, ukuran_items, stair_details, qty_total, priority, status, date_in,
+     job_name, material_type, bahan_dari, ukuran_items, stair_details, qty_total, priority, status, date_in, deadline,
      total_price, extra_charges, diskon, dp_amount, is_paid, notes, desain_referensi, createdAt, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'normal', 'DP_MASUK', CURDATE(),
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'normal', 'DP_MASUK', CURDATE(), DATE_ADD(CURDATE(), INTERVAL 4 DAY),
         ?, ?, ?, 0, 0, ?, ?, NOW(), NOW())
 SQL);
         $insert->execute([
@@ -2147,7 +2148,7 @@ SQL);
 
         $this->pdo->prepare(<<<'SQL'
 INSERT INTO JobOrderHistories (job_order_id, from_status, to_status, changed_by, note, createdAt)
-VALUES (?, NULL, 'DP_MASUK', 'Rekonsiliasi BRImo', 'Nota otomatis dari pembayaran Penawaran', NOW())
+VALUES (?, NULL, 'DP_MASUK', 'Rekonsiliasi pembayaran', 'Nota otomatis dari pembayaran Penawaran', NOW())
 SQL)->execute([$jobId]);
         createFiberFolder(
             $this->pdo,
@@ -2832,7 +2833,7 @@ SQL);
                 : [];
             $result = (new DesignDraftDeliveryService($this->pdo, $config))->deliverGroup(
                 (int)$attempt['job_order_id'],
-                'Rekonsiliasi BRImo',
+                'Rekonsiliasi pembayaran',
                 'payment_reconciliation'
             );
             if (!empty($result['already_processing'])) {

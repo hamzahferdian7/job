@@ -250,3 +250,6 @@ assert.match(danaPair, /count\(\$targets\) === 1/);
 assert.match(danaPair, /attachment_sha256/);
 assert.match(danaPair, /parse_method'\] !== 'NOTIF'/);
 assert.match(finalize, /\$dana \? 'qris' : 'transfer'/);
+
+// Konversi RAB menetapkan tanggal masuk dan deadline dalam INSERT yang sama.
+assert.match(service, /INSERT INTO JobDetails[\s\S]{0,600}status, date_in, deadline,[\s\S]{0,400}'DP_MASUK', CURDATE\(\), DATE_ADD\(CURDATE\(\), INTERVAL 4 DAY\)/);

@@ -17,6 +17,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.56
+
+### Deadline Nota dari pembayaran RAB
+
+- Nota baru dari rekonsiliasi pembayaran RAB mendapat deadline empat hari kalender setelah tanggal masuk. Jika ada model, Job meneruskan referensi ke grup desain setelah pembayaran tercatat.
+
 ## 2.34.55
 
 ### Verifikasi bukti QRIS DANA
