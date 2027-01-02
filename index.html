@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.45">
+<html lang="id" data-release="2.34.46">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1020,6 +1020,8 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 .sq-material-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .sq-material-fields > .form-group { min-width: 0; }
 .sq-material-fields select { min-height: 44px; }
+/* Bingkai tetap terlihat sampai semua baris yang membutuhkan tarif sudah terisi. */
+.sq-material-fields[data-missing-price] { outline: 2px solid var(--red); outline-offset: 3px; }
 @media (max-width: 600px) {
   .sq-material-fields { grid-template-columns: minmax(0, 1fr); }
 }
@@ -17718,16 +17720,14 @@ function signalQtMissingPrice() {
   const selections = Array.from(group.querySelectorAll('select'), select => select.value);
   const signature = missing.length ? JSON.stringify([selections, missing]) : '';
   if (signature === (group.dataset.missingPrice || '')) return;
-  group.dataset.missingPrice = signature;
   group.getAnimations().forEach(animation => animation.cancel());
-  if (!signature) return;
+  if (!signature) {
+    delete group.dataset.missingPrice;
+    return;
+  }
 
-  const frames = [0, -4, 4, -3, 3, 0].map(offset => ({
-    transform: `translateX(${offset}px)`,
-    outline: '2px solid var(--red)',
-    outlineOffset: '3px',
-  }));
-  group.animate(frames, 320);
+  group.dataset.missingPrice = signature;
+  group.animate({ transform: [0, -4, 4, -3, 3, 0].map(offset => `translateX(${offset}px)`) }, 320);
 }
 
 function updateQtItem(i, field, val) {
