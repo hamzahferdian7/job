@@ -5,7 +5,7 @@ require_once __DIR__ . '/app/Order/JobQris.php';
 header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
-header("Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if (!JobQris::available()) {
     http_response_code(503);
     exit('Pembayaran sedang tidak tersedia.');
@@ -62,6 +62,13 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
     #amountError:not(:empty){padding:0 16px 10px;font-size:.95rem;font-weight:600}
     #amountHint{color:#475569}details button:disabled{background:#e2e8f0;color:#526276;border-color:#e2e8f0;cursor:not-allowed}
     [role=alert]{color:#a32a22}.back{border:0;text-decoration:underline}
+    #code{text-align:center;margin:8px auto 16px}
+    #code img{display:block;width:min(100%,340px);height:auto;margin:auto}
+    .actions:not([hidden]){display:flex;flex-wrap:wrap;gap:10px}
+    .actions>*{flex:1 1 9.5rem;justify-content:center;padding:12px 8px;margin:0}
+    #share{background:white;color:#1554ad;border-color:#155dc1}
+    #share:disabled{opacity:.6;cursor:wait}
+    #shareStatus:not(:empty){margin-top:12px;font-size:.95rem}
     </style></head><body><main>
     <header><img src="/icons/logo-original.png" alt="BCM" width="1600" height="812"><span>Barokah CNC Madura</span></header>
     <?php if (!$offer): ?>
@@ -161,25 +168,60 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
         <?php endif; ?>
     <?php else: ?>
         <h1><?= $quotation ? 'Pembayaran Melalui QRIS' : 'Sisa pembayaran' ?></h1>
-        <div id="code">QRIS belum tampil. Muat ulang halaman atau hubungi sales.</div>
-        <script src="/assets/js/job-qris.js?v=2.34.43"></script>
+        <div id="code" role="status">Menyiapkan QRIS…</div>
+        <div class="actions" hidden>
+            <a class="save" download>Simpan QRIS</a>
+            <button type="button" id="share">Bagikan QRIS</button>
+        </div>
+        <div id="shareStatus" role="status"></div>
+        <script src="/assets/js/job-qris.js?v=2.34.53"></script>
         <script>
-        // Gambar dan unduhan berasal dari satu QR yang nominalnya sudah diperiksa di server.
+        // Satu gambar untuk tampilan, simpan dan bagikan. Siapkan berkas sebelum ketukan agar izin berbagi tetap aktif.
         const box = document.getElementById('code');
         const qr = <?= json_encode($qr, JSON_HEX_TAG) ?>;
-        box.innerHTML = JobQris.image(qr, qr.amount, 'Bayar');
-        const save = document.createElement('a');
-        save.href = box.querySelector('img').src;
-        save.download = 'QRIS-BCM-' + qr.amount + '.png';
-        save.className = 'save';
-        save.textContent = 'Simpan QRIS';
-        box.after(save);
+        async function showPayment() {
+            const blob = await JobQris.paymentPng(qr, document.querySelector('header img'));
+            const image = new Image();
+            image.alt = 'QRIS Barokah CNC Madura';
+            image.src = URL.createObjectURL(blob);
+            await image.decode();
+            const nominal = document.createElement('strong');
+            nominal.textContent = 'Bayar Rp' + qr.amount.toLocaleString('id-ID');
+            const save = document.querySelector('.save');
+            save.href = image.src;
+            save.download = 'QRIS-BCM-' + qr.amount + '.png';
+            const share = document.getElementById('share');
+            const status = document.getElementById('shareStatus');
+            const help = 'Simpan QRIS, lalu pilih gambarnya dari galeri di aplikasi pembayaran.';
+            box.replaceChildren(image, nominal);
+            document.querySelector('.actions').hidden = false;
+            share.addEventListener('click', async () => {
+                status.textContent = '';
+                try {
+                    const file = new File([blob], save.download, {type: 'image/png'});
+                    const data = {files: [file]};
+                    if (!navigator.share || !navigator.canShare?.(data)) {
+                        status.textContent = 'Browser ini tidak mendukung berbagi gambar. ' + help;
+                        return;
+                    }
+                    share.disabled = true;
+                    await navigator.share(data);
+                } catch (error) {
+                    if (error.name !== 'AbortError') status.textContent = 'Gambar belum dibagikan. ' + help;
+                } finally {
+                    share.disabled = false;
+                }
+            });
+        }
+        showPayment().catch(() => {
+            box.textContent = 'QRIS belum tampil. Muat ulang halaman atau hubungi sales.';
+        });
         </script>
         <?php if ($quotation): ?><a class="back" href="/p/<?= $match[1] ?>">Ubah nominal</a><?php endif; ?>
         <p>Periksa nama Barokah CNC Madura dan nominal sebelum membayar. Jika sudah membayar, jangan bayar lagi.</p>
     <?php endif; ?>
     <?php if ($offer): ?>
-        <p class="notice"><strong>Setelah membayar, wajib kirim bukti transfer ke WhatsApp sales.</strong></p>
+        <p class="notice"><strong>Setelah membayar, wajib kirim bukti transfer ke WhatsApp ini.</strong></p>
     <?php endif; ?>
     </main></body></html>
     <?php

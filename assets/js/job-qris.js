@@ -2307,21 +2307,55 @@ var qrcode = function() {
 }();
 
   /** Sisakan empat modul putih di tiap sisi agar hasil cetak dan JPG dapat dipindai. */
-  function qrPng(payload) {
-    const code = qrcode(0, 'M');
+  function qrCanvas(payload, level, scale) {
+    const code = qrcode(0, level);
     code.addData(payload, 'Byte');
     code.make();
     const n = code.getModuleCount();
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = (n + 8) * 6;
+    canvas.width = canvas.height = (n + 8) * scale;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#000';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      if (code.isDark(r, c)) ctx.fillRect((c + 4) * 6, (r + 4) * 6, 6, 6);
+      if (code.isDark(r, c)) ctx.fillRect((c + 4) * scale, (r + 4) * scale, scale, scale);
     }
-    return canvas.toDataURL();
+    return canvas;
+  }
+
+  function qrPng(payload) {
+    return qrCanvas(payload, 'M', 6).toDataURL();
+  }
+
+  /** Gambar khusus halaman bayar. Koreksi H memberi ruang untuk logo kecil di antara pola penyelaras. */
+  async function paymentPng(payment, logo) {
+    const scale = 12;
+    const canvas = qrCanvas(payment.payload, 'H', scale);
+    const n = canvas.width / scale - 8;
+    // Versi 14–20 memiliki empat baris pola. Hindari menutup pola tengah pada versi lain.
+    if (n >= 73 && n <= 97) {
+      const ctx = canvas.getContext('2d');
+      const center = canvas.width / 2;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(center - 8.5 * scale, center - 6.5 * scale, 17 * scale, 13 * scale);
+      // Logo yang gagal dimuat tidak boleh menghalangi pelanggan menyimpan QRIS.
+      try {
+        await Promise.race([logo.decode(), new Promise(resolve => setTimeout(resolve, 1800))]);
+      } catch {}
+      const ready = logo.complete && logo.naturalWidth > 0;
+      if (ready) {
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(logo, center - 7 * scale, center - 5.7 * scale, 14 * scale, 7.1 * scale);
+      }
+      ctx.fillStyle = '#101d32';
+      ctx.font = 'bold ' + (2.85 * scale) + 'px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Rp' + payment.amount.toLocaleString('id-ID'), center, center + (ready ? 4 * scale : 0), 15.7 * scale);
+    }
+    return new Promise((resolve, reject) => canvas.toBlob(
+      blob => blob ? resolve(blob) : reject(new Error('Gambar QRIS tidak tersedia')), 'image/png'));
   }
 
   /** Di RAB cukup tampilkan keterangan. Tautan pemilihan nominal menyusul lewat WhatsApp. */
@@ -2347,5 +2381,5 @@ var qrcode = function() {
   function stamp(paid) {
     return paid ? '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;left:58px;top:34px;"><span style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none;border:5px solid rgba(0,140,68,.44);border-radius:9px;color:rgba(0,145,68,.31);font:900 98px/1 Arial,sans-serif;letter-spacing:8px;width:458px;height:132px;transform:rotate(35deg);print-color-adjust:exact;-webkit-print-color-adjust:exact">LUNAS</span></span>' : '';
   }
-  return { image, quotation, stamp };
+  return { image, quotation, stamp, paymentPng };
 })();

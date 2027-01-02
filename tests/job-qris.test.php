@@ -40,3 +40,10 @@ $qrisScript = file_get_contents(dirname(__DIR__).'/assets/js/job-qris.js');
 checkQr(str_contains($qrisScript,'atau Pembayaran melalui QRIS'));
 checkQr(!str_contains($qrisScript,'qrPng(link.url)'));
 checkQr(!str_contains($qrisScript,'Pindai dengan kamera HP'));
+
+// Gambar pembayaran yang disimpan dan dibagikan harus berasal dari PNG yang sama.
+$checkout = file_get_contents(dirname(__DIR__).'/bayar-sq.php');
+foreach (['JobQris.paymentPng', 'save.href = image.src', 'new File([blob]', 'navigator.canShare', 'navigator.share', 'AbortError'] as $feature) {
+    checkQr(str_contains($checkout,$feature));
+}
+checkQr(str_contains($qrisScript,"qrCanvas(payment.payload, 'H'"));

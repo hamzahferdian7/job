@@ -214,7 +214,7 @@ try {
     @unlink($fpath);
     jsonErr('Tautan pembayaran belum siap. Muat ulang penawaran sebelum mengirim.', 409);
 }
-$paymentText = $link ? "Pembayaran bisa melalui QRIS.\nSilakan pilih nominal pembayaran melalui tautan berikut.\n\n".$link."\n\n*Setelah membayar, wajib kirim bukti transfer ke WhatsApp sales.*" : null;
+$paymentText = $link ? "Pembayaran bisa melalui QRIS.\nSilakan pilih nominal pembayaran melalui tautan berikut.\n\n".$link."\n\n*Setelah membayar, wajib kirim bukti transfer ke WhatsApp ini.*" : null;
 $sendPayment = static fn(array $payload) => curlPost($WA_BOT_URL.'/send-message', ['api_key'=>$WA_API_KEY] + $payload);
 
 // Kirim gambar ke nomor pelanggan

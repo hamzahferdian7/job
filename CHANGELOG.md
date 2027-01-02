@@ -24,6 +24,13 @@
 ### Isi merah pada kotak material
 Latar kotak Material dan Bahan Dari berwarna merah sampai semua baris yang ditandai mendapat harga.
 
+## 2.34.53
+
+### Simpan dan bagikan QRIS
+
+- Halaman pembayaran RAB menampilkan logo BCM dan nominal di tengah QRIS. Simpan QRIS dan Bagikan QRIS memakai gambar PNG yang sama.
+- Pengingat di WhatsApp dan halaman pembayaran meminta pelanggan mengirim bukti transfer ke WhatsApp ini.
+
 ## 2.34.52
 
 2027-01-02

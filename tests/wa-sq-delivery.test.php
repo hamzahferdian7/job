@@ -54,7 +54,7 @@ foreach (['Pembayaran Melalui QRIS', 'logo-original.png', 'DP 50%', 'Lunasi', 'N
     if (!str_contains($page, $part)) throw new RuntimeException('Pilihan nominal QRIS tidak lengkap.');
 }
 foreach ([$source, $page] as $text) {
-    if (!str_contains($text, 'wajib kirim bukti transfer ke WhatsApp sales')) {
+    if (!str_contains($text, 'wajib kirim bukti transfer ke WhatsApp ini')) {
         throw new RuntimeException('Pengingat bukti transfer wajib muncul di WhatsApp dan halaman pembayaran.');
     }
 }
