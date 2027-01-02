@@ -36,6 +36,15 @@ try {
         danaCheck($request['queryParams']===[] && $request['headerParams'][0]['paramName']==='X-Dana-Device');
         danaCheck(hash('sha256',$request['headerParams'][0]['paramValue'])===file_get_contents($dir.'/dana-device.sha256'));
     }
+    // Uji unduhan dan penolakan kunci lama di direktori privat sementara.
+    $class = file_get_contents(dirname(__DIR__).'/app/PaymentReconciliation/DanaBusiness.php');
+    $fixture = str_replace(['class DanaBusiness', '/opt/bcm-qris/'], ['class DanaTestDownload', $dir.'/'], $class);
+    file_put_contents($dir.'/fixture.php',$fixture);
+    require $dir.'/fixture.php';
+    $download = \App\PaymentReconciliation\DanaTestDownload::downloadMacro();
+    danaCheck($download['content'] === file_get_contents($dir.'/DANA-Bisnis-Hamzah.mdr'));
+    file_put_contents($dir.'/dana-device.sha256',hash('sha256','diganti'));
+    danaReject(fn()=>\App\PaymentReconciliation\DanaTestDownload::downloadMacro());
 } finally {
     foreach (glob($dir.'/*') as $file) unlink($file);
     rmdir($dir);

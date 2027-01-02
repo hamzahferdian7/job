@@ -835,6 +835,12 @@
   /** Caption pemasangan: file biner langsung disimpan tanpa menaruh token mentah di localStorage atau DOM. */
   async function downloadListenerMacro(listenerId, configured, salesName, button) {
     if (configured && !window.confirm('Setelan lama akan langsung tidak berlaku. Unduh penggantinya sekarang?')) return;
+    return downloadMacro({ action: 'download_listener_macro', listener_id: listenerId }, salesName, button);
+  }
+
+  /** Unduhan DANA menggunakan kunci aktif. Hanya BRImo yang perlu memuat ulang status setelah rotasi. */
+  async function downloadMacro(payload, salesName, button) {
+    const dana = payload.action === 'download_dana_macro';
     button.disabled = true;
     setNotice(`Menyiapkan setelan MacroDroid untuk ${salesName || 'rekening ini'}.`);
     try {
@@ -845,17 +851,20 @@
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ action: 'download_listener_macro', listener_id: listenerId }),
+        body: JSON.stringify(payload),
       });
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({}));
         throw new Error(errorBody.error || `Server menjawab HTTP ${response.status}`);
       }
+      if (dana && !response.headers.get('Content-Type')?.includes('application/octet-stream')) {
+        throw new Error('Setelan DANA tidak tersedia. Muat ulang halaman dan coba lagi.');
+      }
       const blob = await response.blob();
       if (!blob.size) throw new Error('Server mengirim file MacroDroid kosong.');
       const disposition = response.headers.get('Content-Disposition') || '';
       const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-      const filename = filenameMatch?.[1] || `MacroDroid_BRImo_${salesName || listenerId}.mdr`;
+      const filename = filenameMatch?.[1] || (dana ? 'DANA-Bisnis-Hamzah.mdr' : `MacroDroid_BRImo_${salesName || payload.listener_id}.mdr`);
       const objectUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = objectUrl;
@@ -864,7 +873,12 @@
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(objectUrl);
+      if (dana) window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 30000);
+      else window.URL.revokeObjectURL(objectUrl);
+      if (dana) {
+        setNotice('Unduhan dimulai. Simpan file hanya di HP DANA Hamzah Ferdian dan jangan bagikan.');
+        return;
+      }
       setNotice(`${filename} sudah diunduh. Impor file ini hanya pada HP BRImo ${salesName || 'yang dipilih'}.`);
       await loadData({ quiet: true });
     } catch (error) {
@@ -941,6 +955,9 @@
 
   function bindEvents() {
     // Pengingat sesi tetap tampil hingga admin selesai memeriksa riwayat.
+    document.getElementById('danaDownload')?.addEventListener('click', event => {
+      downloadMacro({ action: 'download_dana_macro' }, 'DANA Hamzah Ferdian', event.currentTarget);
+    });
     document.getElementById('danaReview').addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true;

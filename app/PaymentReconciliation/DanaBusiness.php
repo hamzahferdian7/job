@@ -13,6 +13,29 @@ final class DanaBusiness
     private const DIGEST = '/opt/bcm-qris/dana-device.sha256';
     public const OWNER = 'hamzahferdian';
 
+    /** Ambil ekspor privat tanpa rotasi. Tolak file lama bila salah satu makro sudah tidak cocok. */
+    public static function downloadMacro(): array
+    {
+        $name = 'DANA-Bisnis-Hamzah.mdr';
+        $file = dirname(self::DIGEST) . '/' . $name;
+        $content = is_readable($file) ? file_get_contents($file) : false;
+        $macros = json_decode((string)$content, true)['macroList'] ?? [];
+        $error = new PaymentReconciliationException('Setelan DANA tidak tersedia. Periksa file dan kunci perangkat di server.', 503);
+        if (!is_array($macros) || count($macros) !== 2) throw $error;
+        foreach (['payment','ping'] as $index => $event) {
+            $config = $macros[$index]['m_actionList'][0]['requestConfig'] ?? [];
+            $header = $config['headerParams'][0] ?? [];
+            if (($config['urlToOpen'] ?? '') !== 'https://job.barokahcncmadura.my.id/japi/webhooks/brimo.php?dana=' . $event
+                || ($header['paramName'] ?? '') !== 'X-Dana-Device' || !is_string($header['paramValue'] ?? null)) throw $error;
+            try {
+                self::authorize($header['paramValue']);
+            } catch (PaymentReconciliationException $e) {
+                throw $error;
+            }
+        }
+        return ['filename' => $name, 'content' => $content];
+    }
+
     public static function authorize(string $token): void
     {
         $digest = is_readable(self::DIGEST) ? trim((string)file_get_contents(self::DIGEST)) : '';

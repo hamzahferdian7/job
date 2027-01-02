@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.38
+
+### Unduh setelan MacroDroid DANA
+Superadmin dapat mengunduh ulang setelan DANA Bisnis Hamzah Ferdian dari Rekonsiliasi tanpa mengganti kunci HP atau mengubah setelan BRImo.
+
 ## 2.34.37
 
 ### Rekonsiliasi DANA Bisnis

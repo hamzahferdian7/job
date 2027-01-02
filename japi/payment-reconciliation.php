@@ -98,6 +98,11 @@ try {
                 (string)($body['device_label'] ?? '')
             )]);
         }
+        // Hanya admin yang lolos pemeriksaan di atas boleh membaca ekspor privat dari luar direktori web.
+        if ($action === 'download_dana_macro') {
+            header_remove('Access-Control-Allow-Origin');
+            reconciliationMacroDownload(\App\PaymentReconciliation\DanaBusiness::downloadMacro());
+        }
         if ($action === 'download_listener_macro') {
             reconciliationMacroDownload($service->createBrimoListenerMacro(
                 (int)($body['listener_id'] ?? 0),
