@@ -2329,8 +2329,8 @@ var qrcode = function() {
   }
 
   /** Tandai dokumen lunas tanpa menutup angka di tabel. */
-  function stamp(paid) {
-    return paid ? '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 56px Arial;color:rgba(22,163,74,.19);transform:rotate(-10deg);letter-spacing:6px">LUNAS</span></span>' : '';
+  function stamp(paid, items = false) {
+    return paid ? '<span aria-hidden="true" style="position:absolute;inset:' + (items ? '36px' : '0') + ' 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 56px Arial;color:rgba(22,163,74,.19);transform:rotate(-10deg);letter-spacing:6px">LUNAS</span></span>' : '';
   }
   return { image, stamp };
 })();

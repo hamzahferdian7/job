@@ -60,8 +60,9 @@ final class JobQris
     }
 
     /** Lapisan di belakang teks tetap terbaca ketika nota disimpan sebagai gambar. */
-    public static function stamp(bool $paid): string
+    public static function stamp(bool $paid, bool $items = false): string
     {
-        return $paid ? '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 48px Arial;color:rgba(22,163,74,.19);transform:rotate(-13deg);letter-spacing:4px">LUNAS</span></span>' : '';
+        $top = $items ? '36px' : '0';
+        return $paid ? '<span aria-hidden="true" style="position:absolute;inset:' . $top . ' 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 48px Arial;color:rgba(22,163,74,.19);transform:rotate(-10deg);letter-spacing:4px">LUNAS</span></span>' : '';
     }
 }

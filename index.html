@@ -19124,7 +19124,7 @@ const BUILTIN_TEMPLATES = {
       </head><body>
         <div class="hdr"><div><h1>BAROKAH CNC MADURA</h1><p style="margin:4px 0;font-size:.85rem;color:#666">Jasa Laser Cutting & CNC</p></div><div style="text-align:right"><strong style="font-size:1.1rem">SALES QUOTATION</strong><br><span style="font-size:.85rem">${esc(qNum)}</span><br><span style="font-size:.85rem">${today}</span></div></div>
         <table class="info-tbl"><tr><td>Kepada</td><td>: ${esc(d.name)}</td></tr><tr><td>Telepon</td><td>: ${esc(d.phone)}</td></tr><tr><td>Alamat</td><td>: ${esc(d.address)}</td></tr><tr><td>Penyerahan</td><td>: ${d.delivery_method==='DELIVERY' ? 'Diantar ke '+esc(d.delivery_address||d.address)+(d.delivery_scheduled_date ? ' · '+formatDate(d.delivery_scheduled_date) : '') : 'Dijemput'}</td></tr><tr><td>Material</td><td>: ${esc(d.material)}</td></tr><tr><td>Status Bahan</td><td>: ${esc(d.bahan)}</td></tr></table>
-        <div style="position:relative">${JobQris.stamp(d.job_payment?.settled)}<table class="items" style="position:relative"><thead><tr><th>No</th><th>Panjang</th><th>Tinggi</th><th>Tebal</th><th>Qty</th>${showNotes ? '<th>Catatan</th>' : ''}<th>Harga</th></tr></thead><tbody>${rows}</tbody>
+        <div style="position:relative">${JobQris.stamp(d.job_payment?.settled, true)}<table class="items" style="position:relative;${d.job_payment?.settled ? 'height:150px' : ''}"><thead><tr><th>No</th><th>Panjang</th><th>Tinggi</th><th>Tebal</th><th>Qty</th>${showNotes ? '<th>Catatan</th>' : ''}<th>Harga</th></tr></thead><tbody>${rows}</tbody>
         ${chargesRows ? `<tr><td colspan="${totalColspan}" style="text-align:right;border:1px solid #ddd">Subtotal Ukuran</td><td style="text-align:right;border:1px solid #ddd">${formatCurrency(itemSum)}</td></tr>${chargesRows}` : ''}
         <tr class="total-row"><td colspan="4" style="text-align:right;border:1px solid #ddd">Total Qty</td><td style="text-align:center;border:1px solid #ddd">${qtyTotal}</td>${showNotes ? '<td style="border:1px solid #ddd"></td>' : ''}<td style="text-align:right;border:1px solid #ddd"><span style="font-size:.75rem">Sub Total</span><br>${formatCurrency(d.grandTotal)}</td></tr>
         ${(parseFloat(d.diskon)||0)>0?`<tr><td colspan="${totalColspan}" style="text-align:right;border:1px solid #ddd;color:#16a34a">Diskon</td><td style="text-align:right;border:1px solid #ddd;color:#16a34a">-${formatCurrency(d.diskon)}</td></tr>`:''}
@@ -19197,8 +19197,8 @@ const BUILTIN_TEMPLATES = {
               </tbody></table>
             </td>
           </tr></table>
-          <div style="position:relative">${JobQris.stamp(d.job_payment?.settled)}
-          <table style="position:relative;width:100%;border-collapse:collapse;margin-bottom:16px">
+          <div style="position:relative">${JobQris.stamp(d.job_payment?.settled, true)}
+          <table style="position:relative;${(d.job_payment?.settled) ? 'height:150px;' : ''}width:100%;border-collapse:collapse;margin-bottom:16px">
             <thead><tr style="background:#1e293b;color:#fff">
               <th style="padding:9px 8px;text-align:center;font-size:12px;font-weight:600;width:40px">No</th>
               <th style="padding:9px 10px;text-align:left;font-size:12px;font-weight:600">Deskripsi</th>
@@ -19346,8 +19346,8 @@ const BUILTIN_TEMPLATES = {
             </td>
           </tr></table>
           <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:8px">Pekerjaan: <span style="font-weight:400;color:#475569">${esc((j.material_type||'Job') + ' total ' + items.reduce((s,it)=>s+(parseInt(it.qty)||1),0) + 'pcs - ' + (j.customer_name||''))}</span></div>
-          <div style="position:relative">${JobQris.stamp(j.job_payment?.settled ?? Number(j.is_paid))}
-          <table style="position:relative;width:100%;border-collapse:collapse;margin-bottom:16px">
+          <div style="position:relative">${JobQris.stamp(j.job_payment?.settled ?? Number(j.is_paid), true)}
+          <table style="position:relative;${(j.job_payment?.settled ?? Number(j.is_paid)) ? 'height:150px;' : ''}width:100%;border-collapse:collapse;margin-bottom:16px">
             <thead><tr style="background:#1e293b;color:#fff">
               <th style="padding:9px 8px;text-align:center;font-size:12px;font-weight:600;width:40px">No</th>
               <th style="padding:9px 10px;text-align:left;font-size:12px;font-weight:600">Deskripsi</th>

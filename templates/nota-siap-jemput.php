@@ -251,8 +251,8 @@ header('Cache-Control: no-store, max-age=0');
     </div>
     <div class="caption">Rincian Pesanan</div>
     <div style="position:relative">
-      <?= JobQris::stamp($isPaid) ?>
-    <table class="items" style="position:relative">
+      <?= JobQris::stamp($isPaid, true) ?>
+    <table class="items" style="position:relative;<?= $isPaid ? 'height:140px' : '' ?>">
       <thead><tr><th style="width:42px;text-align:center">No</th><th>Deskripsi</th><th style="width:52px;text-align:center">Qty</th><th style="width:116px;text-align:right">Harga/PCS</th><th style="width:116px;text-align:right">Jumlah</th></tr></thead>
       <tbody><?= $itemRows ?></tbody>
     </table>
