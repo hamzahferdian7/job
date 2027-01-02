@@ -13,6 +13,30 @@ final class DanaBusiness
     private const DIGEST = '/opt/bcm-qris/dana-device.sha256';
     public const OWNER = 'hamzahferdian';
 
+    /** Satukan empat makro dalam dua kategori, tanpa mengubah ID, pemicu, variabel atau kunci. */
+    public static function combineMacros(string $bank, string $dana): array
+    {
+        $result = json_decode($bank, true, 512, JSON_THROW_ON_ERROR);
+        $other = json_decode($dana, true, 512, JSON_THROW_ON_ERROR);
+        $macros = array_merge($result['macroList'], $other['macroList']);
+        $headers = ['X-Webhook-Token','X-Brimo-Voice','X-Dana-Device','X-Dana-Device'];
+        if (count($result['macroList']) !== 2 || count($other['macroList']) !== 2
+            || count(array_unique(array_column($macros,'m_GUID'))) !== 4) {
+            throw new PaymentReconciliationException('Daftar makro tidak lengkap atau ID ganda.', 503);
+        }
+        foreach ($macros as $i => $macro) {
+            $request = $macro['m_actionList'][$i === 1 ? 1 : 0]['requestConfig'] ?? [];
+            if (($request['headerParams'][0]['paramName'] ?? '') !== $headers[$i] || empty($macro['m_enabled'])) {
+                throw new PaymentReconciliationException('Periksa urutan dan status makro.', 503);
+            }
+            $macros[$i]['m_category'] = $i < 2 ? 'BRImo Hamzah' : 'DANA Hamzah';
+        }
+        $result['macroList'] = $macros;
+        $result['timestamp'] = max($result['timestamp'], $other['timestamp']);
+        return ['filename'=>'Hamzah-Ferdian-BRImo-DANA.mdr',
+            'content'=>json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)];
+    }
+
     /** Ambil ekspor privat tanpa rotasi. Tolak file lama bila salah satu makro sudah tidak cocok. */
     public static function downloadMacro(): array
     {

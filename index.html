@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.39">
+<html lang="id" data-release="2.34.40">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2155,7 +2155,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <button id="btnReviewVouchers" onclick="showReviewVouchers();closeSettingsMenu()" style="display:none;color:#facc15">⭐ Voucher Ulasan</button>
         <!-- Caption rekonsiliasi: admin dan sales membuka monitor keuangan tanpa memuatnya saat startup Dashboard. -->
         <button id="btnPaymentReconciliation" onclick="window.open('/payment-reconciliation/','_blank');closeSettingsMenu()" style="display:none;color:#38bdf8">Rekonsiliasi BRImo</button>
-        <button id="btnDanaMacro" onclick="downloadDanaMacro(this)" style="display:none;color:#38bdf8;min-height:44px;white-space:normal">Unduh MacroDroid DANA<br><small>Hamzah Ferdian</small></button>
+        <button id="btnDanaMacro" onclick="downloadDanaMacro(this)" style="display:none;color:#38bdf8;min-height:44px;white-space:normal">Unduh MacroDroid<br>BRImo + DANA<br><small>Hamzah Ferdian</small></button>
         <!-- Caption: pengaturan per fitur diakses melalui tab agar menu roda gigi tidak memuat pintasan ganda. -->
         <button onclick="openSettings();closeSettingsMenu()">⚙ Pengaturan</button>
         <button id="btnChangelog" onclick="showChangelog();closeSettingsMenu()" style="display:none">📋 Log Pembaruan</button>
@@ -6319,13 +6319,13 @@ async function downloadDanaMacro(button) {
     const link = document.createElement('a');
     const url = URL.createObjectURL(file);
     link.href = url;
-    link.download = 'DANA-Bisnis-Hamzah.mdr';
+    link.download = 'Hamzah-Ferdian-BRImo-DANA.mdr';
     link.hidden = true;
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    toast('Unduhan dimulai. Simpan file hanya di HP Hamzah Ferdian.');
+    toast('Cadangkan makro lain sebelum mengimpor paket BRImo dan DANA.');
   } catch {
     toast('Gagal mengunduh setelan DANA. Coba lagi.', 'error');
   } finally {

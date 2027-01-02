@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.40
+
+### Satu impor MacroDroid untuk Hamzah Ferdian
+Menu dashboard dan rekonsiliasi menyediakan satu file berisi empat makro dalam kategori BRImo Hamzah dan DANA Hamzah. Unduh ulang tetap memakai kunci aktif. Terbitkan ulang hanya jika kunci BRImo dan suara perlu diganti.
+
 ## 2.34.39
 
 ### Pintasan unduhan DANA di menu dashboard

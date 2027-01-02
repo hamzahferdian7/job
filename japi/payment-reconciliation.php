@@ -92,6 +92,14 @@ try {
         if ($action === 'reconcile') {
             reconciliationJson(['success' => true, 'result' => $service->reconcilePending((int)($body['limit'] ?? 100))]);
         }
+        // HP Hamzah menerima satu paket. Permintaan dari tab lama juga tidak boleh merotasi satu kunci saja.
+        if (in_array($action, ['download_listener_macro','rotate_listener_token'], true)
+            && $service->isHamzahListener((int)($body['listener_id'] ?? 0))) {
+            if ($action === 'rotate_listener_token') {
+                reconciliationJson(['error'=>'Gunakan Terbitkan ulang paket di kartu Hamzah.'],409);
+            }
+            $action = 'download_dana_macro';
+        }
         if ($action === 'rotate_listener_token') {
             reconciliationJson(['success' => true, 'result' => $service->rotateBrimoListenerToken(
                 (int)($body['listener_id'] ?? 0),
@@ -99,9 +107,9 @@ try {
             )]);
         }
         // Hanya admin yang lolos pemeriksaan di atas boleh membaca ekspor privat dari luar direktori web.
-        if ($action === 'download_dana_macro') {
+        if (in_array($action, ['download_dana_macro','renew_hamzah_macro'], true)) {
             header_remove('Access-Control-Allow-Origin');
-            reconciliationMacroDownload(\App\PaymentReconciliation\DanaBusiness::downloadMacro());
+            reconciliationMacroDownload($service->hamzahMacro($action === 'renew_hamzah_macro'));
         }
         if ($action === 'download_listener_macro') {
             reconciliationMacroDownload($service->createBrimoListenerMacro(

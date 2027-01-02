@@ -128,6 +128,8 @@ Makro suara memeriksa hasil setiap menit melalui POST ke `/japi/webhooks/brimo.p
 
 Superadmin dapat mengunduh file `.mdr` yang sudah terisi URL, payload, dan token khusus rekening dari kartu **Perangkat BRImo dan biodata rekening**.
 
+Untuk Hamzah, ikuti bagian DANA Bisnis Hamzah. Untuk perangkat BRImo terpisah, ikuti langkah berikut.
+
 1. Pada kartu pemilik rekening, tekan **Unduh setelan MacroDroid**. Jika rekening pernah dikonfigurasi, tombol berubah menjadi **Ganti & unduh setelan** dan token lama langsung gugur.
 2. Pindahkan file `MacroDroid_BRImo_Nama_1234.mdr` ke HP yang menjalankan BRImo untuk rekening tersebut.
 3. Buka MacroDroid, pilih **Ekspor/Impor**, lalu pada bagian **Impor** tekan **Penyimpanan**.
@@ -350,10 +352,12 @@ Data baru berada di database `Dashboard_BCM`; gambar berada di `designs/bukti-tf
 
 ## DANA Bisnis Hamzah
 
-Di panel **DANA Bisnis · Hamzah Ferdian**, superadmin dapat memilih **Unduh setelan MacroDroid DANA** tanpa mengganti kunci perangkat. Jangan mengimpor ulang jika kedua makro sudah aktif. Impor DANA-Bisnis-Hamzah.mdr dengan pilihan yang mempertahankan makro lama. File ini khusus perangkat Hamzah. Jangan bagikan file atau memasukkannya ke Git. Pastikan dua makro DANA dan makro BRImo tetap aktif. Aktifkan akses notifikasi MacroDroid dan izinkan aplikasi berjalan di latar. Jalankan aksi Koneksi HP untuk mengetes tanpa transaksi.
+Di menu roda gigi tepat di bawah Rekonsiliasi BRImo, di panel DANA, atau di kartu BRImo Hamzah, unduh **MacroDroid BRImo + DANA**. Ketiganya menghasilkan Hamzah-Ferdian-BRImo-DANA.mdr. Cadangkan makro lain terlebih dahulu karena impor bisa menimpa daftar. Impor sekali di HP Hamzah. Periksa kategori BRImo Hamzah (notifikasi dan suara) dan DANA Hamzah (pembayaran dan koneksi). Aktifkan akses notifikasi serta izin latar. Jalankan Koneksi HP untuk menguji tanpa transaksi.
+
+Unduh ulang mempertahankan kunci. **Terbitkan ulang paket** mengganti kunci BRImo dan suara Hamzah dalam satu transaksi. Paket bank untuk unduhan ulang disimpan terenkripsi di Settings menggunakan sodium secretbox. Kunci acak 32 byte berada di /opt/bcm-qris/hamzah-macro.key, mode 0660 khusus proses Job. Jika kunci hilang, buat kunci baru dan terbitkan ulang paket. Jangan membagikan file atau menyimpannya di Git.
 
 Koneksi HP diperiksa setiap lima menit. Panel admin menampilkan peringatan setelah 15 menit tanpa sinyal. Jam notifikasi terakhir berasal dari pembayaran yang diterima server. MacroDroid tidak dapat memastikan sesi login DANA. Ketika keluar, tekan **Tandai DANA logout**. Masuk kembali di HP dan periksa riwayat DANA Bisnis sejak notifikasi terakhir. Gunakan **Tambahkan transaksi yang terlewat** untuk mencatat transaksi berhasil yang belum ada. Isi waktu WIB, nominal bruto dan RRN 12 digit. Klik **Sudah login dan cek riwayat** setelah selesai. Sinyal koneksi tidak menghapus pengingat logout.
 
 Webhook POST /japi/webhooks/brimo.php?dana=payment menggunakan header X-Dana-Device terpisah. Jalur dana=ping hanya mencatat kontak perangkat. Notifikasi yang cocok masuk BankTransactions dengan sumber dana dan status AMBIGUOUS. Rekonsiliasi otomatis BRImo dan deposit Mitra tidak boleh menggunakan mutasi DANA. Notifikasi tidak memuat RRN. Di **Perlu diperiksa**, periksa waktu, bukti pelanggan dan riwayat DANA Bisnis, pilih job dan masukkan RRN yang benar. Gunakan bukti WA yang cocok dengan pemilik, nominal, dan toleransi waktu yang sama. Tanpa bukti yang sesuai, jangan memaksakan pasangan. Ketika admin mengesahkan, ledger memakai metode qris. Jangan mencatat ulang melalui + Pembayaran.
 
-Untuk rotasi, jalankan php tools/dana-macrodroid.php DIREKTORI_PRIVAT_KOSONG. Pasang pasangan DANA-Bisnis-Hamzah.mdr dan dana-device.sha256 di /opt/bcm-qris/ dengan mode 0660 untuk proses PHP Job. Impor file baru, nonaktifkan dua makro DANA lama dan verifikasi sinyal HP. Perubahan digest membatalkan file lama tanpa memengaruhi token BRImo. Jika HP hilang, cabut akses dengan memindahkan digest keluar dari jalur tersebut. Token perangkat tidak memberi akses ke saldo, transfer, atau konfirmasi admin.
+Untuk rotasi, jalankan php tools/dana-macrodroid.php DIREKTORI_PRIVAT_KOSONG. Pasang pasangan DANA-Bisnis-Hamzah.mdr dan dana-device.sha256 di /opt/bcm-qris/ dengan mode 0660 untuk proses PHP Job. Unduh paket gabungan dari Job setelah rotasi DANA, impor sekali dan verifikasi sinyal HP. Perubahan digest membatalkan file lama tanpa memengaruhi token BRImo. Jika HP hilang, cabut akses dengan memindahkan digest keluar dari jalur tersebut. Token perangkat tidak memberi akses ke saldo, transfer, atau konfirmasi admin.

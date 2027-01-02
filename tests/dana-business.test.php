@@ -43,6 +43,18 @@ try {
     require $dir.'/fixture.php';
     $download = \App\PaymentReconciliation\DanaTestDownload::downloadMacro();
     danaCheck($download['content'] === file_get_contents($dir.'/DANA-Bisnis-Hamzah.mdr'));
+    // Kedua kelompok ikut dalam satu ekspor, dengan ID dan kunci yang tetap sama.
+    require_once dirname(__DIR__).'/app/PaymentReconciliation/MacroDroidTemplate.php';
+    require_once dirname(__DIR__).'/app/PaymentReconciliation/BrimoVoice.php';
+    $generator = new \App\PaymentReconciliation\MacroDroidTemplate(dirname(__DIR__).'/templates/macrodroid-brimo-listener.mdr');
+    $bank = $generator->render('brimo_'.bin2hex(random_bytes(32)), ['id'=>1,'sales_name'=>'Contoh']);
+    $bank = \App\PaymentReconciliation\BrimoVoice::addMacro($bank,'1.'.bin2hex(random_bytes(32)));
+    $combined = DanaBusiness::combineMacros($bank['content'],$download['content']);
+    $list = json_decode($combined['content'],true,512,JSON_THROW_ON_ERROR)['macroList'];
+    $expected = array_merge(json_decode($bank['content'],true)['macroList'],$macros);
+    foreach ($expected as $i=>$item) $expected[$i]['m_category'] = $i<2 ? 'BRImo Hamzah' : 'DANA Hamzah';
+    danaCheck($list === $expected && count($list) === 4);
+    danaReject(fn()=>DanaBusiness::combineMacros($bank['content'],$bank['content']));
     file_put_contents($dir.'/dana-device.sha256',hash('sha256','diganti'));
     danaReject(fn()=>\App\PaymentReconciliation\DanaTestDownload::downloadMacro());
 } finally {

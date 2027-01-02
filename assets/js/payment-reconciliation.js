@@ -305,6 +305,7 @@
       // Kontak HP tetap terlihat sebelum ada mutasi, dengan label sesuai sumber waktunya.
       const activityAt = row.last_transaction_at || row.last_seen_at;
       const activityLabel = row.last_transaction_at ? 'Transaksi terakhir' : 'Kontak terakhir';
+      const hamzah = row.sales_identity_key === 'hamzahferdian';
       const rotateLabel = row.configured ? 'Ganti token' : 'Buat token';
       const listenerOwnerClass = ownerClass(row.sales_name);
       // Setiap menu membawa identitas rekeningnya sendiri, termasuk saat nama pemilik sama.
@@ -316,9 +317,12 @@
           </svg>
         </summary>
         <div class="listener-actions">
+          ${hamzah ? `<p class="listener-install-note">Unduh ulang tanpa mengganti kunci. Cadangkan makro lain sebelum impor.</p>
+          <button class="button button-download" type="button" data-listener-action="bundle">Unduh BRImo + DANA</button>
+          <button class="button button-secondary" type="button" data-listener-action="renew-bundle">Terbitkan ulang paket</button>` : `
           <p class="listener-install-note">${row.configured ? 'Mengganti setelan atau token akan menonaktifkan token lama.' : 'Impor setelan di HP BRImo pemilik rekening ini.'}</p>
           <button class="button button-download" type="button" data-listener-action="download" data-listener-id="${Number(row.id)}" data-listener-configured="${row.configured ? 'true' : 'false'}" data-listener-name="${escapeHtml(row.sales_name)}">${row.configured ? 'Ganti & unduh setelan' : 'Unduh setelan MacroDroid'}</button>
-          <button class="button button-secondary" type="button" data-listener-action="rotate" data-listener-id="${Number(row.id)}">${rotateLabel} manual</button>
+          <button class="button button-secondary" type="button" data-listener-action="rotate" data-listener-id="${Number(row.id)}">${rotateLabel} manual</button>`}
           ${row.configured ? `<button class="button ${row.enabled ? 'button-danger-solid' : 'button-secondary'}" type="button" data-listener-action="toggle" data-listener-id="${Number(row.id)}" data-enabled="${row.enabled ? 'false' : 'true'}">${row.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
         </div>
       </details>` : '';
@@ -838,9 +842,9 @@
     return downloadMacro({ action: 'download_listener_macro', listener_id: listenerId }, salesName, button);
   }
 
-  /** Unduhan DANA menggunakan kunci aktif. Hanya BRImo yang perlu memuat ulang status setelah rotasi. */
+  /** Unduh ulang paket Hamzah mempertahankan kunci kecuali admin memilih terbitkan ulang. */
   async function downloadMacro(payload, salesName, button) {
-    const dana = payload.action === 'download_dana_macro';
+    const dana = ['download_dana_macro','renew_hamzah_macro'].includes(payload.action);
     button.disabled = true;
     setNotice(`Menyiapkan setelan MacroDroid untuk ${salesName || 'rekening ini'}.`);
     try {
@@ -858,13 +862,13 @@
         throw new Error(errorBody.error || `Server menjawab HTTP ${response.status}`);
       }
       if (dana && !response.headers.get('Content-Type')?.includes('application/octet-stream')) {
-        throw new Error('Setelan DANA tidak tersedia. Muat ulang halaman dan coba lagi.');
+        throw new Error('Paket BRImo dan DANA tidak tersedia. Muat ulang halaman dan coba lagi.');
       }
       const blob = await response.blob();
       if (!blob.size) throw new Error('Server mengirim file MacroDroid kosong.');
       const disposition = response.headers.get('Content-Disposition') || '';
       const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-      const filename = filenameMatch?.[1] || (dana ? 'DANA-Bisnis-Hamzah.mdr' : `MacroDroid_BRImo_${salesName || payload.listener_id}.mdr`);
+      const filename = filenameMatch?.[1] || (dana ? 'Hamzah-Ferdian-BRImo-DANA.mdr' : `MacroDroid_BRImo_${salesName || payload.listener_id}.mdr`);
       const objectUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = objectUrl;
@@ -876,7 +880,7 @@
       if (dana) window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 30000);
       else window.URL.revokeObjectURL(objectUrl);
       if (dana) {
-        setNotice('Unduhan dimulai. Simpan file hanya di HP DANA Hamzah Ferdian dan jangan bagikan.');
+        setNotice('Cadangkan makro lain, lalu impor satu file BRImo dan DANA di HP Hamzah.');
         return;
       }
       setNotice(`${filename} sudah diunduh. Impor file ini hanya pada HP BRImo ${salesName || 'yang dipilih'}.`);
@@ -1022,6 +1026,13 @@
       if (!button) return;
       closeListenerMenu(button.closest('.listener-menu'));
       const listenerId = Number(button.dataset.listenerId || 0);
+      if (button.dataset.listenerAction === 'bundle') {
+        downloadMacro({action:'download_dana_macro'}, 'Hamzah Ferdian', button);
+      }
+      if (button.dataset.listenerAction === 'renew-bundle' &&
+          window.confirm('Kunci BRImo dan suara Hamzah yang lama akan berhenti berfungsi. Terbitkan paket baru?')) {
+        downloadMacro({action:'renew_hamzah_macro'}, 'Hamzah Ferdian', button);
+      }
       if (button.dataset.listenerAction === 'download') {
         downloadListenerMacro(
           listenerId,

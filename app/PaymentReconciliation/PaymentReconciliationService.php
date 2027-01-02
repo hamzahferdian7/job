@@ -88,6 +88,76 @@ final class PaymentReconciliationService
         return $this->listeners->rotateToken($listenerId, $deviceLabel);
     }
 
+    /** Kedua tombol Hamzah harus memakai paket yang sama agar impor tidak menghapus makro lain di HP ini. */
+    public function isHamzahListener(int $id): bool
+    {
+        $query = $this->pdo->prepare("SELECT sales_identity_key FROM BrimoListeners WHERE id=?");
+        $query->execute([$id]);
+        return $query->fetchColumn() === DanaBusiness::OWNER;
+    }
+
+    /** Paket bank tersimpan terenkripsi. Kunci server berada di luar direktori web dan database. */
+    private static function macroKey(): string
+    {
+        $path = '/opt/bcm-qris/hamzah-macro.key';
+        $key = is_readable($path) ? file_get_contents($path) : false;
+        if (!$key || strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+            throw new PaymentReconciliationException('Kunci paket MacroDroid tidak tersedia.', 503);
+        }
+        return $key;
+    }
+
+    /** Hanya rotasi eksplisit yang mengganti akses bank dan suara. Unduhan biasa tidak mengubah perangkat. */
+    public function hamzahMacro(bool $renew = false): array
+    {
+        $dana = DanaBusiness::downloadMacro();
+        $key = self::macroKey();
+        $this->listeners->assumeSchemaReady();
+        $this->pdo->beginTransaction();
+        try {
+            $rows = $this->pdo->query("SELECT id,enabled,token_hash FROM BrimoListeners
+                WHERE sales_identity_key='hamzahferdian' FOR UPDATE")->fetchAll(PDO::FETCH_ASSOC);
+            if (count($rows) !== 1 || !$rows[0]['enabled']) {
+                throw new PaymentReconciliationException('Periksa perangkat BRImo Hamzah dan pastikan aktif.', 409);
+            }
+            $id = (int)$rows[0]['id'];
+            $setting = 'hamzah_macro_bank_' . $id;
+            if ($renew) {
+                $template = new MacroDroidTemplate(dirname(__DIR__, 2) . '/templates/macrodroid-brimo-listener.mdr');
+                $rotated = $this->listeners->rotateToken($id);
+                $bank = $template->render($rotated['token'], $rotated['listener']);
+                $voice = BrimoVoice::provision($this->pdo, $id, $rotated['token']);
+                $content = BrimoVoice::addMacro($bank, $voice)['content'];
+                $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                $encrypted = base64_encode($nonce . sodium_crypto_secretbox($content, $nonce, $key));
+                $this->pdo->prepare("INSERT INTO Settings (`key`,value,createdAt,updatedAt) VALUES (?,?,NOW(),NOW())
+                    ON DUPLICATE KEY UPDATE value=VALUES(value),updatedAt=NOW()")->execute([$setting,$encrypted]);
+            } else {
+                $get = $this->pdo->prepare("SELECT value FROM Settings WHERE `key`=?");
+                $get->execute([$setting]);
+                $raw = base64_decode((string)$get->fetchColumn(), true);
+                $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+                $content = $raw && strlen($raw) > $n ? sodium_crypto_secretbox_open(substr($raw,$n), substr($raw,0,$n), $key) : false;
+                $get->execute(['brimo_voice_'.$id]);
+                $voice = json_decode((string)$get->fetchColumn(), true);
+                $macros = json_decode((string)$content,true)['macroList'] ?? [];
+                $hash = static fn(array $macro, int $index): string => hash('sha256',
+                    $macro['m_actionList'][$index]['requestConfig']['headerParams'][0]['paramValue'] ?? '');
+                if (!$content || !hash_equals($rows[0]['token_hash'] ?? '', $hash($macros[0],0))
+                    || !hash_equals($voice['bank'] ?? '', $rows[0]['token_hash'])
+                    || !hash_equals($voice['voice'] ?? '', $hash($macros[1],1))) {
+                    throw new PaymentReconciliationException('Paket tidak cocok. Terbitkan ulang dari kartu BRImo Hamzah.', 409);
+                }
+            }
+            $result = DanaBusiness::combineMacros($content, $dana['content']);
+            $this->pdo->commit();
+            return $result;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
     /** Caption instalasi: templat diverifikasi sebelum token lama diganti agar unduhan gagal secara aman. */
     public function createBrimoListenerMacro(int $listenerId, string $deviceLabel = ''): array
     {
