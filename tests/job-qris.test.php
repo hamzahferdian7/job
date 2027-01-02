@@ -27,3 +27,10 @@ foreach (['rotate(35deg)', 'border:5px solid', '>LUNAS<'] as $part) {
     checkQr(str_contains($stamp,$part));
     checkQr(str_contains(file_get_contents(dirname(__DIR__).'/assets/js/job-qris.js'),$part));
 }
+
+/** RAB hanya membuka pemilih nominal, tanpa mengambil rekening pengguna yang mencetak. */
+$desktop = file_get_contents(dirname(__DIR__).'/index.html');
+checkQr(substr_count($desktop,'JobQris.quotation(d.job_payment,') === 2);
+checkQr(str_contains($desktop,'bank: sq.bank || null'));
+checkQr(!str_contains($desktop,'bank: sq.bank || currentUser'));
+checkQr(str_contains(file_get_contents(dirname(__DIR__).'/japi/sq.php'), "['job_payment']['checkout']"));

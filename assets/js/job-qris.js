@@ -2307,10 +2307,9 @@ var qrcode = function() {
 }();
 
   /** Sisakan empat modul putih di tiap sisi agar hasil cetak dan JPG dapat dipindai. */
-  function image(payment, expected = payment?.amount, label = 'Sisa pembayaran') {
-    if (!payment?.payload || payment.amount !== expected || expected <= 0) return '';
+  function qrPng(payload) {
     const code = qrcode(0, 'M');
-    code.addData(payment.payload, 'Byte');
+    code.addData(payload, 'Byte');
     code.make();
     const n = code.getModuleCount();
     const canvas = document.createElement('canvas');
@@ -2322,9 +2321,27 @@ var qrcode = function() {
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       if (code.isDark(r, c)) ctx.fillRect((c + 4) * 6, (r + 4) * 6, 6, 6);
     }
+    return canvas.toDataURL();
+  }
+
+  /** RAB dapat dipindai dengan kamera atau diketuk di PDF untuk memilih nominal. */
+  function quotation(payment, net) {
+    const link = payment?.checkout;
+    if (payment?.settled || !link || link.net !== net || link.min !== Math.ceil(net / 2)
+        || link.max !== Math.min(net, 10000000) || link.min < 1 || link.min > link.max
+        || !/^https:\/\/job\.barokahcncmadura\.my\.id\/bayar-sq\.php#[1-9]\d{0,12}\.[a-f0-9]{64}$/.test(link.url)) return '';
+    const rp = value => 'Rp' + value.toLocaleString('id-ID');
+    return `<a href="${link.url}" style="display:flex;align-items:center;gap:8px;margin-top:6px;break-inside:avoid;color:#172033;text-decoration:none;font:12px/1.45 Arial">
+      <img src="${qrPng(link.url)}" width="128" height="128" alt="Pilih nominal pembayaran RAB">
+      <span><strong>Bayar dengan QRIS</strong><br>Pindai dengan kamera HP untuk memilih nominal.<br><strong>${rp(link.min)} – ${rp(link.max)}</strong></span></a>`;
+  }
+
+  /** Nota dan halaman pembayaran tetap memakai QRIS sesuai nominal yang sudah ditentukan. */
+  function image(payment, expected = payment?.amount, label = 'Sisa pembayaran') {
+    if (!payment?.payload || payment.amount !== expected || expected <= 0) return '';
     return `<div style="text-align:center;break-inside:avoid;margin:8px auto;color:#172033;font:13px/1.4 Arial">
       <strong>QRIS · Barokah CNC Madura</strong>
-      <img src="${canvas.toDataURL()}" style="display:block;width:207px;max-width:100%;height:auto;margin:auto" alt="QRIS Barokah CNC Madura">
+      <img src="${qrPng(payment.payload)}" style="display:block;width:207px;max-width:100%;height:auto;margin:auto" alt="QRIS Barokah CNC Madura">
       ${label} <strong>Rp ${expected.toLocaleString('id-ID')}</strong></div>`;
   }
 
@@ -2332,5 +2349,5 @@ var qrcode = function() {
   function stamp(paid) {
     return paid ? '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;left:58px;top:34px;"><span style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none;border:5px solid rgba(0,140,68,.44);border-radius:9px;color:rgba(0,145,68,.31);font:900 98px/1 Arial,sans-serif;letter-spacing:8px;width:458px;height:132px;transform:rotate(35deg);print-color-adjust:exact;-webkit-print-color-adjust:exact">LUNAS</span></span>' : '';
   }
-  return { image, stamp };
+  return { image, quotation, stamp };
 })();

@@ -208,7 +208,12 @@ if ($method === 'GET') {
         require_once dirname(__DIR__) . '/app/Order/JobQris.php';
         $sq['job_payment'] = ['settled' => false, 'qr' => null];
         if ($offer = JobQris::offer($pdo, $sq)) {
-            $sq['job_payment']['qr'] = $offer['qr'];
+            // QR pada RAB membuka pemilih nominal. Kode pembayaran dibuat setelah pelanggan memilih.
+            $sq['job_payment']['checkout'] = [
+                'url' => 'https://job.barokahcncmadura.my.id/bayar-sq.php#' . $offer['token'],
+                'net' => $offer['net'], 'min' => $offer['min'], 'max' => $offer['max'],
+            ];
+            header('Cache-Control: private, no-store');
         } elseif ($sq['status'] === 'DEAL' && !empty($sq['converted_jo_id'])) {
             $linked = $pdo->prepare("SELECT total_price, diskon, dp_amount, is_paid, sales_name, status FROM JobDetails WHERE id=? AND status <> 'DELETE'");
             $linked->execute([$sq['converted_jo_id']]);

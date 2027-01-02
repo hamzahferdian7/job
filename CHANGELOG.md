@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.36
+
+### Pilihan nominal pembayaran RAB
+Pindai QR di bagian Cara Pembayaran pada RAB admin atau buka tautan WhatsApp. Pilih nominal mulai dari 50% harga setelah diskon hingga total tagihan, sesuai batas QRIS. RAB sales tanpa QRIS hanya memakai rekening sales pemilik penawaran.
+
 ## 2.34.35
 
 ### Cap LUNAS diagonal

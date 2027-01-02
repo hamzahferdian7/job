@@ -209,7 +209,7 @@ $caption = getMsgTemplate('kirim_sq', [
 // Tautan pilihan nominal hanya untuk penawaran aktif milik pemilik QRIS.
 require_once __DIR__ . '/app/Order/JobQris.php';
 if ($offer = JobQris::offer($pdo, $sq)) {
-    $caption .= "\n\nQRIS di gambar untuk DP 50%. Pilih nominal lain hingga lunas di sini\n"
+    $caption .= "\n\nPilih nominal pembayaran QRIS mulai dari DP 50% lewat tautan ini\n"
         . 'https://job.barokahcncmadura.my.id/bayar-sq.php#' . $offer['token'];
 }
 
