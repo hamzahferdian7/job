@@ -167,6 +167,16 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
   tersebut bila masih gagal sebelum jendela agent terbuka.
 - Klik **Buka Log** pada agent.
 
+### Installer menampilkan HTTP 401 dengan halaman Nginx
+
+- Periksa aturan `bcm_job_print_machine_route` di konfigurasi Nginx Job.
+  Permintaan mesin yang sesuai harus sampai ke PHP untuk validasi token agent.
+- Uji `GET /japi/print-agent.php?agent=1&action=health` lewat domain Job.
+  Token agent yang sah menghasilkan HTTP 200. Token salah dengan format benar
+  menghasilkan HTTP 401 dalam JSON. Uji ini tidak membuat antrean cetak.
+- Periksa juga bahwa aksi Dashboard pada endpoint yang sama tetap meminta
+  autentikasi Dashboard.
+
 ### Printer tidak ditemukan
 
 - Pastikan printer tampil di **Printers & scanners** dan dapat mencetak test page.
