@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.60">
+<html lang="id" data-release="2.34.61">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8792,7 +8792,7 @@ async function showUnpaidJobs() {
   document.getElementById('jobListPanel').innerHTML = '';
   const unpaid = unpaidRows
     .filter(j => {
-      if (j.status === 'DELETE' || j.status === 'SELESAI') return false;
+      if (j.status === 'DELETE' || (j.status === 'SELESAI' && !j.mitra_tempo)) return false;
       if (j.is_paid) return false;
       const sisa = (parseFloat(j.total_price)||0) - (parseFloat(j.diskon)||0) - (parseFloat(j.dp_amount)||0);
       if (sisa <= 0) return false;
@@ -10231,7 +10231,7 @@ function formHtml(j = {}) {
     <div class="form-group"><label>Tanggal Masuk</label><div class="date-wrap"><input id="fDateIn_display" type="text" class="date-display" readonly value="${formatDateNamed(j.date_in || new Date().toISOString().split('T')[0])}" onclick="document.getElementById('fDateIn').showPicker()"><input id="fDateIn" type="date" class="date-hidden" value="${j.date_in || new Date().toISOString().split('T')[0]}" onchange="syncDateDisplay('fDateIn')"><span class="date-icon">&#128197;</span></div></div>
     <div class="form-group"><label>Estimasi Selesai <span class="req-star">*</span><span class="req-miss">(wajib diisi)</span></label><div class="date-wrap"><input id="fDeadline_display" type="text" class="date-display req-field" readonly value="${formatDateNamed(deadlineVal)}" onblur="touchField(this)" onclick="document.getElementById('fDeadline').showPicker()"><input id="fDeadline" type="date" class="date-hidden" value="${deadlineVal}" onchange="syncDateDisplay('fDeadline');checkFriday('fDeadline')"><span class="date-icon">&#128197;</span></div><div id="fDeadline_fri" class="fri-warning" style="display:none">Hari Jum'at adalah hari libur</div><div id="durationLabel" style="font-size:.72rem;color:var(--text2);margin-top:2px"></div></div>
     ${isEdit ? `<div class="form-group"><label>Status</label><select id="fStatus">${statusOpts}</select></div>` : ''}
-    ${canSeeFinance() ? `<div class="form-group"><label>Jumlah DP (Rp)</label><input id="fDp" type="text" inputmode="numeric" value="${j.dp_amount ? Number(j.dp_amount).toLocaleString('id-ID') : ''}" oninput="formatDPInput(this);updateDPStatus()">
+    ${canSeeFinance() && !j.mitra_tempo ? `<div class="form-group"><label>Jumlah DP (Rp)</label><input id="fDp" type="text" inputmode="numeric" value="${j.dp_amount ? Number(j.dp_amount).toLocaleString('id-ID') : ''}" oninput="formatDPInput(this);updateDPStatus()">
       <div style="display:flex;gap:4px;margin-top:4px;align-items:center">
         <input type="file" id="dpGaleri" accept="image/*" onchange="scanDP(this,'transfer')" style="display:none">
         <input type="file" id="dpCamera" accept="image/*" capture="environment" onchange="scanDP(this,'tunai')" style="display:none">
@@ -10242,7 +10242,7 @@ function formHtml(j = {}) {
       <div id="dpSelisih" style="font-size:.72rem;margin-top:3px;display:none"></div>
       <div id="dpProofArea" style="margin-top:6px;display:none"></div>
     </div>
-    <div class="form-group"><label>Pembayaran</label><select id="fPaid" onchange="toggleSettlementMethod()"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select><div id="fSettlementMethodWrap" style="display:${j.is_paid ? 'block' : 'none'};margin-top:6px"><label style="font-size:.7rem;color:var(--text2)">Metode pelunasan</label><select id="fSettlementMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select><div style="font-size:.66rem;color:var(--text3);margin-top:3px">Sisa tagihan otomatis masuk ke + Pembayaran.</div></div></div>` : `<input type="hidden" id="fDp" value="${j.dp_amount || '0'}"><input type="hidden" id="fPaid" value="${j.is_paid ? '1' : '0'}">`}
+    <div class="form-group"><label>Pembayaran</label><select id="fPaid" onchange="toggleSettlementMethod()"><option value="0" ${!j.is_paid ? 'selected' : ''}>Belum Lunas</option><option value="1" ${j.is_paid ? 'selected' : ''}>Lunas</option></select><div id="fSettlementMethodWrap" style="display:${j.is_paid ? 'block' : 'none'};margin-top:6px"><label style="font-size:.7rem;color:var(--text2)">Metode pelunasan</label><select id="fSettlementMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select><div style="font-size:.66rem;color:var(--text3);margin-top:3px">Sisa tagihan otomatis masuk ke + Pembayaran.</div></div></div>` : `${j.mitra_tempo ? '<p class="form-group full">Pembayaran tempo mengikuti deposit di Mitra.</p>' : ''}<input type="hidden" id="fDp" data-tempo="${j.mitra_tempo ? 1 : 0}" value="${j.dp_amount || '0'}"><input type="hidden" id="fPaid" value="${j.is_paid ? '1' : '0'}">`}
     ${canSeeFinance() ? `<div class="form-group"><label>Diskon (Rp)</label><input id="fDiskon" type="text" inputmode="numeric" value="${j.diskon ? Number(j.diskon).toLocaleString('id-ID') : ''}" oninput="formatDiskonInput(this);updateDPStatus()" placeholder="0" ${(!j.id || j.status !== 'SELESAI') ? '' : 'readonly title="Diskon terkunci karena job sudah selesai" style="opacity:.6"'}></div>` : `<input type="hidden" id="fDiskon" value="${j.diskon || 0}">`}
     <div class="form-group full"><label>Catatan Umum</label><textarea id="fNotes">${esc(j.notes || '')}</textarea></div>
     ${needsWaReview(j) ? '<div class="form-group full"><label><input type="checkbox" id="waReviewDone"> Data, foto, dan pembayaran sudah saya periksa</label><small>Centang saat nota lengkap untuk menghapus tanda merah setelah disimpan.</small></div>' : ''}
@@ -13246,6 +13246,11 @@ function getFormData(isEdit) {
     desain_referensi: formImages.length ? JSON.stringify(formImages) : '',
     ...deliveryFormData('f'),
   };
+  // Caption: jangan menimpa saldo hasil sinkronisasi dengan nilai lama di form.
+  if (document.getElementById('fDp')?.dataset.tempo === '1') {
+    delete data.dp_amount;
+    delete data.is_paid;
+  }
   const catatanDesainer = document.getElementById('fCatatanDesainer');
   const catatanProduksi = document.getElementById('fCatatanProduksi');
   const catatanKonsumen = document.getElementById('fCatatanKonsumen');
@@ -14328,7 +14333,7 @@ async function openDetail(id) {
             : j.status === 'SIAP_JEMPUT'
               ? (j.delivery_method === 'DELIVERY'
                   ? (getJobRole()==='job_admin' ? `<button class="btn btn-success btn-sm job-status-right" onclick="window.open('/driver/','_blank')">🚚 Buka Aplikasi Driver</button>` : `<button class="btn btn-ghost btn-sm job-status-right" disabled>Menunggu Driver</button>`)
-                  : `<button class="btn btn-primary btn-sm job-status-right" onclick="closeModal();openPelunasanModal(${j.id})">💰 Konfirmasi Pembayaran</button>`)
+                  : `<button class="btn btn-primary btn-sm job-status-right" onclick="closeModal();openPelunasanModal(${j.id})">${j.mitra_tempo ? 'Selesaikan pesanan' : '💰 Konfirmasi Pembayaran'}</button>`)
               : j.status === 'DP_MASUK'
                 ? `<button class="btn btn-success btn-sm job-status-right" id="btnNaikkan_${j.id}" onclick="naikkanDpMasuk(${j.id},this)" title="Naikkan status dan pilih kirim ke Joko">&#9654; Naikkan</button>`
                 : `<button class="btn btn-success btn-sm job-status-right" onclick="closeModal();advanceStatus(${j.id})">&#9654; Naikkan</button>`);
@@ -14873,6 +14878,12 @@ async function unlinkDxf(jobId, filePath, filename, sourceButton = null) {
 async function loadPaymentHistory(jobId, jobFromDetail = null) {
   const el = document.getElementById('payHistory_' + jobId);
   if (!el) return;
+  const j = jobFromDetail || jobs.find(x => x.id === jobId);
+  // Caption: alokasi deposit bukan transaksi kas tambahan.
+  if (j?.mitra_tempo) {
+    el.textContent = 'Tempo · Pembayaran mengikuti pencocokan deposit di Mitra.';
+    return;
+  }
   try {
     const response = await fetch('/japi/payments.php?job_id=' + jobId, { headers: { 'Authorization': 'Bearer ' + TOKEN } });
     const responseText = await response.text();
@@ -14880,7 +14891,6 @@ async function loadPaymentHistory(jobId, jobFromDetail = null) {
     try { res = JSON.parse(responseText); } catch (e) { /* Caption: error HTML server ditangani di bawah. */ }
     if (!response.ok || res.error) throw new Error(res.error || `Server mengembalikan HTTP ${response.status}`);
     const payments = res.data || [];
-    const j = jobFromDetail || jobs.find(x => x.id === jobId);
     const grand = netAfterDiscount(j?.total_price, j?.diskon);
     const storedPaid = parseFloat(j?.dp_amount) || 0;
     const fallbackPaid = storedPaid > 0 ? storedPaid : (isJobLunas(j) && grand > 0 ? grand : 0);
@@ -15901,8 +15911,8 @@ function handleAdvanceBtn(id, sourceBtn = null) {
       else toast('Pesanan menunggu driver memulai pengantaran', 'info');
       return;
     }
-    // Caption: tombol di dalam kartu selalu mengikuti konfirmasi pembayaran;
-    // bypass super admin hanya tersedia pada segitiga di detail luar kartu.
+    // Caption: pesanan tempo langsung menuju serah terima, lainnya mengikuti konfirmasi pembayaran.
+    // Bypass super admin hanya tersedia pada segitiga di detail luar kartu.
     return openPelunasanModal(id);
   }
   if (j.status === 'DP_MASUK') {
@@ -15921,7 +15931,8 @@ function openPelunasanModal(jobId) {
   // Sudah lunas (is_paid=1) → langsung ke tahap 2
   // Catatan: sisa=0 TIDAK otomatis dianggap lunas — harus dikonfirmasi oleh admin,
   // finishing, atau sales pemilik job.
-  if (j.is_paid) {
+  // Caption: serah terima tempo tidak menunggu pencocokan deposit.
+  if (j.mitra_tempo || j.is_paid) {
     openKonfirmasiJemputModal(jobId);
     return;
   }

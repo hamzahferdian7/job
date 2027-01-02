@@ -276,13 +276,13 @@ if (isset($_GET['breakdown'])) {
     ];
 }
 
-// Belum lunas: sisa tagihan job aktif (exclude SELESAI + exclude is_paid=1)
+// Caption: tagihan tempo tetap tampil sampai deposit dicocokkan, termasuk setelah serah terima.
 // Sales non-admin: hanya hitung tagihan yang menjadi tanggung jawabnya (sinkron dengan total modal)
 $tagihanSql = "SELECT COALESCE(SUM(
         GREATEST(0, total_price - COALESCE(diskon,0) - COALESCE(dp_amount,0))
      ), 0)
      FROM JobDetails
-     WHERE status NOT IN ('DELETE','SELESAI')
+     WHERE status != 'DELETE' AND (status != 'SELESAI' OR " . MitraTempo::sql() . ")
        AND (is_paid IS NULL OR is_paid = 0)
        AND total_price > 0
        AND (total_price - COALESCE(diskon,0) - COALESCE(dp_amount,0)) > 0

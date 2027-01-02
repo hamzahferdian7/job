@@ -19,6 +19,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.61
+
+### Pembayaran tempo melalui Mitra
+
+- Pesanan tempo Helmi bisa diselesaikan saat dijemput. Sisa tagihan tetap terlihat sampai deposit dicocokkan di Mitra. Pembatalan alokasi memperbarui tagihan kembali.
+
 ## 2.34.60
 
 ### Kirim nota manual untuk Helmi

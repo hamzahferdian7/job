@@ -372,6 +372,7 @@ if ($method === 'PUT') {
         $totalPrice = (float)($row['total_price'] ?? 0);
         $diskon = (float)($row['diskon'] ?? 0);
         $dpAmount = (float)($row['dp_amount'] ?? 0);
+        if ($dpAmount > 0) MitraTempo::requireLocal(['date_in' => $dateIn] + $row);
         $grand = max(0.0, $totalPrice - $diskon);
         $isPaid = ($grand > 0 && $dpAmount >= $grand) ? 1 : 0;
         $qtyTotal = (int)($row['qty_total'] ?? 0);

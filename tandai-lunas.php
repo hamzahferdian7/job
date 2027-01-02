@@ -57,11 +57,12 @@ try {
 } catch (PDOException $e) { jsonErr('DB error', 500); }
 enforceInternetAccess($pdo, $payload);
 
-$stmt = $pdo->prepare("SELECT id, order_number, sales_name, status, total_price, diskon, dp_amount, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
+$stmt = $pdo->prepare("SELECT id, order_number, sales_name, status, customer_phone, date_in, total_price, diskon, dp_amount, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
 $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job order tidak ditemukan', 404);
 if ($job['status'] !== 'SIAP_JEMPUT') jsonErr('Job harus dalam status Siap Dijemput');
+if (MitraTempo::applies($job)) jsonErr(MitraTempo::MESSAGE, 422);
 if ($job['is_paid']) jsonErr('Pembayaran sudah dikonfirmasi sebelumnya');
 
 $isAdmin = in_array('job_admin', $perms, true);

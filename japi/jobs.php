@@ -73,6 +73,8 @@ function hasPermission($jwt, array $roles) {
  * namanya tercatat sebagai penanggung jawab nota tersebut.
  */
 function redactDeliveryLocation(array $job, array $jwt): array {
+    // Caption: tentukan tempo di server sebelum data pelanggan disamarkan.
+    $job['mitra_tempo'] = MitraTempo::applies($job);
     $name = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
     $isAdmin = hasPermission($jwt, ['job_admin']);
     $isResponsibleSales = hasPermission($jwt, ['job_finance'])
@@ -340,12 +342,12 @@ if ($method === 'GET') {
                 $where[] = "jd.status NOT IN ('SELESAI','SIAP_JEMPUT','DALAM_PENGANTARAN')";
                 $where[] = 'jd.deadline BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)';
             } elseif ($scopeFilter === 'unpaid') {
-                $where[] = "jd.status != 'SELESAI'";
+                $where[] = "(jd.status != 'SELESAI' OR " . MitraTempo::sql('jd') . ")";
                 $where[] = '(jd.is_paid IS NULL OR jd.is_paid = 0)';
                 $where[] = 'jd.total_price > 0';
                 $where[] = '(jd.total_price - COALESCE(jd.diskon,0) - COALESCE(jd.dp_amount,0)) > 0';
             }
-            if ($fromFilter !== '') {
+            if ($fromFilter !== '' && $scopeFilter !== 'unpaid') {
                 if ($statusFilter === 'SELESAI') {
                     $where[] = 'jd.createdAt >= ?';
                     $params[] = $fromFilter . ' 00:00:00';
@@ -512,6 +514,10 @@ if ($method === 'POST') {
         $orderNum   = generateOrderNumber($pdo);
         $now        = date('Y-m-d H:i:s');
         $dateIn     = $body['date_in'] ?? date('Y-m-d');
+        // Caption: pesanan tempo baru tidak boleh membuat transaksi kas lokal.
+        if (MitraTempo::applies(['date_in' => $dateIn] + $body) && (!empty($body['is_paid']) || (float)($body['dp_amount'] ?? 0) != 0)) {
+            throw new RuntimeException(MitraTempo::MESSAGE);
+        }
         $status     = 'DP_MASUK';
         $salesName  = $body['sales_name'] ?? ($jwt['name'] ?? $jwt['username'] ?? '');
         $assistantName = trim((string)($body['assistant_name'] ?? '')) ?: null;
@@ -634,6 +640,7 @@ if ($method === 'POST') {
         if ($pdo->inTransaction()) $pdo->rollBack();
         releaseMutationIdempotency($pdo, $idempotencyClaim ?? []);
         $idempotencyClaim['owner'] = false;
+        if ($e->getMessage() === MitraTempo::MESSAGE) jsonErr(MitraTempo::MESSAGE, 422);
         jsonErr('Gagal membuat job: ' . $e->getMessage(), 500);
     }
 
@@ -1016,6 +1023,18 @@ if ($method === 'PUT') {
     if ($isCutOnly && !$canCut) jsonErr('Akses ditolak: hanya admin & produksi yang bisa update progress cutting', 403);
     if (!$isQcCheckOnly && !$isCutOnly && !$isAdmin && !$isOwner) jsonErr('Akses ditolak: bukan admin atau pembuat nota', 403);
 
+    // Caption: cegah perubahan pemilik tagihan dan penulisan ulang DP dari formulir lama.
+    $nextJob = array_replace($job, $body);
+    if (str_starts_with((string)($body['customer_phone'] ?? ''), '****')) $nextJob['customer_phone'] = $job['customer_phone'];
+    if (MitraTempo::applies($job) !== MitraTempo::applies($nextJob)) {
+        jsonErr('Perubahan identitas atau tanggal mengubah aturan tempo. Periksa nota terlebih dahulu.', 422);
+    }
+    if (MitraTempo::applies($job)) {
+        if ((isset($body['is_paid']) && (int)$body['is_paid'] !== (int)$job['is_paid'])
+            || (isset($body['dp_amount']) && (float)$body['dp_amount'] !== (float)$job['dp_amount'])
+            || !empty($body['dp_payment_proof_url'])) jsonErr(MitraTempo::MESSAGE, 422);
+        unset($body['is_paid'], $body['dp_amount'], $body['dp_payment_method'], $body['dp_payment_proof_url']);
+    }
     // Caption hak akses pembayaran: status hanya boleh diubah oleh peran keuangan,
     // dan pembatalan transaksi wajib dilakukan lewat riwayat + Pembayaran.
     $requestedPaid = array_key_exists('is_paid', $body) ? ((int)$body['is_paid'] === 1 ? 1 : 0) : null;
@@ -1035,6 +1054,13 @@ if ($method === 'PUT') {
         && abs((float)$body['total_price'] - (float)($job['total_price'] ?? 0)) >= 0.5;
     $completedDiscountChanged = array_key_exists('diskon', $body)
         && abs((float)$body['diskon'] - (float)($job['diskon'] ?? 0)) >= 0.5;
+    // Caption: perubahan harga nota yang sudah masuk rekap perlu pembatalan rekap lebih dahulu.
+    if (MitraTempo::applies($job) && ($completedTotalChanged || $completedDiscountChanged)) {
+        $linked = $pdo->prepare("SELECT 1 FROM mitra.helmi h JOIN mitra.rekap_items i
+            ON i.source_id=h.id AND i.source_table='helmi' AND i.user_id=h.user_id WHERE h.job_id=? LIMIT 1");
+        $linked->execute([$id]);
+        if ($linked->fetchColumn()) jsonErr('Batalkan rekap Mitra sebelum mengubah harga nota tempo.', 422);
+    }
     if (($job['status'] ?? '') === 'SELESAI'
         && ($completedExtraChanged || $completedTotalChanged || $completedDiscountChanged)) {
         jsonErr('Job selesai tidak bisa diubah total, biaya tambahan, atau diskon', 403);

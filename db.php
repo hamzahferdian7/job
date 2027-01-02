@@ -59,6 +59,7 @@ require_once __DIR__ . '/app/WhatsApp/JobStageUndo.php';
 require_once __DIR__ . '/app/WhatsApp/QcProductionDelivery.php';
 // Caption: pengecualian pesan pelanggan dipusatkan agar kiriman langsung dan antrean memakai aturan sama.
 require_once __DIR__ . '/app/WhatsApp/CustomerMessagePolicy.php';
+require_once __DIR__ . '/app/Order/MitraTempo.php';
 // Caption: layanan voucher ulasan dipusatkan agar pesan, aturan akun, dan nominal selalu sama.
 require_once __DIR__ . '/app/ReviewVoucher/ReviewVoucherService.php';
 // Caption: nominal pelunasan edit Nota memakai satu rumus yang dapat diuji terpisah.
@@ -117,7 +118,12 @@ function enqueueJobIntegrationSync(
     bool $replaceCashflowAttachment = false
 ): void {
     $outbox = jobIntegrationOutbox($pdo);
-    if ($mitra) $outbox->enqueue($jobId, 'mitra');
+    if ($mitra) {
+        $outbox->enqueue($jobId, 'mitra');
+        // Caption: serah terima tempo masuk ke Mitra tanpa menunggu worker kas.
+        require_once __DIR__ . '/app/Order/TempoWebhook.php';
+        TempoWebhook::schedule($pdo, $jobId);
+    }
     if ($cashflow) $outbox->enqueue($jobId, 'cashflow', $replaceCashflowAttachment);
 }
 
@@ -608,11 +614,15 @@ function paymentPaidSum(PDO $pdo, int $jobId): float {
 function recalcJobPayment(PDO $pdo, int $jobId, bool $forcePaid = false): array {
     $totalPaid = paymentPaidSum($pdo, $jobId);
 
-    $jStmt = $pdo->prepare("SELECT id, total_price, diskon, is_paid FROM JobDetails WHERE id = ? LIMIT 1");
+    $jStmt = $pdo->prepare("SELECT id, total_price, diskon, is_paid, dp_amount, customer_phone, date_in FROM JobDetails WHERE id = ? LIMIT 1");
     $jStmt->execute([$jobId]);
     $job = $jStmt->fetch(PDO::FETCH_ASSOC);
     if (!$job) return ['job_id' => $jobId, 'paid' => $totalPaid, 'grand' => 0, 'is_paid' => 0];
 
+    // Caption: penyuntingan nota tidak boleh mengosongkan alokasi dari Mitra.
+    if (MitraTempo::applies($job)) {
+        return ['job_id' => $jobId, 'paid' => (float)$job['dp_amount'], 'grand' => paymentNetTotal($job), 'is_paid' => (int)$job['is_paid']];
+    }
     $grand = paymentNetTotal($job);
     $isPaid = ($grand > 0 && $totalPaid >= $grand) ? 1 : 0;
     if ($forcePaid && $grand > 0 && $totalPaid > 0) $isPaid = 1;
@@ -635,7 +645,7 @@ function findPaymentAllocationTargets(PDO $pdo, array $sourceJob): array {
     if (!$sourceId || ($phone === '' && $name === '')) return [];
 
     $stmt = $pdo->prepare(
-        "SELECT j.id, j.order_number, j.customer_name, j.customer_phone, j.status, j.deadline,
+        "SELECT j.id, j.order_number, j.customer_name, j.customer_phone, j.date_in, j.status, j.deadline,
                 j.total_price, j.diskon, j.dp_amount, j.is_paid,
                 COALESCE(p.paid_sum,0) AS paid_sum
          FROM JobDetails j
@@ -671,6 +681,7 @@ function findPaymentAllocationTargets(PDO $pdo, array $sourceJob): array {
 
     $targets = [];
     foreach ($rows as $row) {
+        if (MitraTempo::applies($row)) continue;
         if ((int)($row['is_paid'] ?? 0) === 1) continue;
         $paid = (float)($row['paid_sum'] ?? 0);
         if ($paid <= 0 && (float)($row['dp_amount'] ?? 0) > 0) $paid = (float)$row['dp_amount'];
@@ -1035,6 +1046,7 @@ function recordPaymentWithAllocation(
         $jobStmt->execute([$jobId]);
         $sourceJob = $jobStmt->fetch(PDO::FETCH_ASSOC);
         if (!$sourceJob) throw new RuntimeException('Job tidak ditemukan');
+        MitraTempo::requireLocal($sourceJob);
 
         $existingPaid = paymentPaidSum($pdo, $jobId);
         $sourceGrand = paymentNetTotal($sourceJob);
@@ -1130,6 +1142,7 @@ function settleJobRemainingPayment(
         $job = $jobStmt->fetch(PDO::FETCH_ASSOC);
         if (!$job) throw new RuntimeException('Job tidak ditemukan');
 
+        MitraTempo::requireLocal($job);
         $paidBefore = paymentPaidSum($pdo, $jobId);
         $remaining = \App\Order\PaymentSettlement::remainingAmount(
             (float)($job['total_price'] ?? 0),
@@ -1190,6 +1203,7 @@ function redistributeExistingOverpayment(PDO $pdo, int $jobId, string $actor = '
         $jobStmt->execute([$jobId]);
         $sourceJob = $jobStmt->fetch(PDO::FETCH_ASSOC);
         if (!$sourceJob) throw new RuntimeException('Job tidak ditemukan');
+        MitraTempo::requireLocal($sourceJob);
 
         $paid = paymentPaidSum($pdo, $jobId);
         $grand = paymentNetTotal($sourceJob);

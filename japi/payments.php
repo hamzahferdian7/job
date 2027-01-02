@@ -107,10 +107,11 @@ if ($method === 'POST') {
     if (!$jobId) jsonErr('job_id wajib');
 
     // Cek job exists
-    $jStmt = $pdo->prepare("SELECT id, order_number, sales_name, status, total_price, diskon FROM JobDetails WHERE id = ? AND status != 'DELETE'");
+    $jStmt = $pdo->prepare("SELECT id, order_number, sales_name, status, customer_phone, date_in, total_price, diskon FROM JobDetails WHERE id = ? AND status != 'DELETE'");
     $jStmt->execute([$jobId]);
     $job = $jStmt->fetch(PDO::FETCH_ASSOC);
     if (!$job) jsonErr('Job tidak ditemukan', 404);
+    if (MitraTempo::applies($job)) jsonErr(MitraTempo::MESSAGE, 422);
 
     // Caption: recovery hanya menempelkan gambar ke record lama; nominal pembayaran tidak disentuh.
     if ($action === 'attach_proof') {
