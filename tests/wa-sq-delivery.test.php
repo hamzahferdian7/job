@@ -58,3 +58,8 @@ foreach ([$source, $page] as $text) {
         throw new RuntimeException('Pengingat bukti transfer wajib muncul di WhatsApp dan halaman pembayaran.');
     }
 }
+
+// Kolom bebas harus menolak nilai di luar batas sebelum permintaan dikirim.
+foreach (['<button disabled>Buat QRIS', 'validateAmount()', 'Number(raw) < min', 'Number(raw) > max', 'aria-invalid'] as $part) {
+    if (!str_contains($page, $part)) throw new RuntimeException('Validasi langsung nominal QRIS tidak lengkap.');
+}

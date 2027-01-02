@@ -17,6 +17,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.48
+
+### Validasi langsung nominal QRIS
+
+- Kolom Nominal lain menampilkan batas pembayaran dan alasan penolakan saat diketik. Buat QRIS hanya aktif untuk nilai yang sesuai.
+
 ## 2.34.47
 
 ### Pilih nominal langsung dari tautan RAB

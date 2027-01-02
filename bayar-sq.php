@@ -47,6 +47,13 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
     details[open] summary::after{content:'−'}details form{padding-top:4px}details button{justify-content:center}
     :focus-visible{outline:3px solid #007db5;outline-offset:2px}
     .notice{padding:12px 14px;border-left:4px solid #bd7806;background:#fff7df;color:#654000;font-size:.94rem;margin:18px 0 0;border-radius:5px}
+    .amount-field{border:1px solid #889db2;border-radius:10px;margin:8px 0}
+    .amount-field input{border:0;margin:0;background:transparent;font-variant-numeric:tabular-nums}
+    .amount-field:focus-within{outline:2px solid #007db5}
+    .amount-field input:focus-visible{outline:none}
+    .amount-field.invalid{background:#fff5f5;border-color:#b42318;outline:2px solid #b42318}
+    #amountError:not(:empty){padding:0 16px 10px;font-size:.95rem;font-weight:600}
+    #amountHint{color:#475569}details button:disabled{background:#e2e8f0;color:#526276;border-color:#e2e8f0;cursor:not-allowed}
     [role=alert]{color:#a32a22}.back{border:0;text-decoration:underline}
     </style></head><body><main>
     <header>Barokah CNC Madura</header>
@@ -68,12 +75,49 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
             <summary>Nominal lain</summary>
             <form method="post">
                 <input type="hidden" name="token" value="<?= $offer['token'] ?>">
-                <label for="amount">Masukkan <?= $rp($offer['min']) ?> hingga <?= $rp($offer['max']) ?></label>
-                <input id="amount" name="amount" type="text" inputmode="numeric" required pattern="[1-9][0-9]{0,7}" placeholder="Angka tanpa titik">
-                <?php if ($submitted): ?><p role="alert">Masukkan nominal dalam batas di atas, tanpa titik.</p><?php endif; ?>
-                <button>Buat QRIS</button>
+                <label for="amount">Nominal pembayaran (Rp)</label>
+                <div class="amount-field">
+                    <input id="amount" name="amount" type="text" inputmode="numeric" autocomplete="off"
+                        required pattern="[1-9][0-9]{0,7}" aria-describedby="amountHint amountError"
+                        placeholder="<?= number_format($offer['min'],0,',','.') ?> – <?= number_format($offer['max'],0,',','.') ?>"
+                        data-min="<?= $offer['min'] ?>" data-max="<?= $offer['max'] ?>">
+                    <div id="amountError" role="alert"><?= $submitted ? 'Periksa nominal dan masukkan angka tanpa titik.' : '' ?></div>
+                </div>
+                <small id="amountHint">Masukkan angka tanpa titik, dari <?= $rp($offer['min']) ?> hingga <?= $rp($offer['max']) ?>.</small>
+                <button disabled>Buat QRIS</button>
             </form>
         </details>
+        <script>
+        // Beri alasan di kolom nominal sebelum pelanggan mengirim formulir. Server tetap memeriksa ulang.
+        const amount = document.getElementById('amount');
+        const error = document.getElementById('amountError');
+        const submit = amount.form.querySelector('button');
+        const min = Number(amount.dataset.min);
+        const max = Number(amount.dataset.max);
+        const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
+        function validateAmount() {
+            const raw = amount.value;
+            let reason = '';
+            if (raw !== '') {
+                if (!/^[1-9][0-9]*$/.test(raw)) reason = 'Gunakan angka tanpa titik atau spasi.';
+                else if (Number(raw) < min) reason = 'Minimal ' + rupiah(min) + '.';
+                else if (Number(raw) > max) reason = 'Maksimal ' + rupiah(max) + '.';
+            }
+            error.textContent = reason;
+            amount.setAttribute('aria-invalid', reason ? 'true' : 'false');
+            amount.parentElement.classList.toggle('invalid', Boolean(reason));
+            submit.disabled = !raw || Boolean(reason);
+            return !submit.disabled;
+        }
+        amount.addEventListener('input', validateAmount);
+        amount.addEventListener('change', validateAmount);
+        amount.form.addEventListener('submit', event => {
+            if (!validateAmount()) event.preventDefault();
+        });
+        window.addEventListener('pageshow', () => {
+            if (amount.value || !error.textContent) validateAmount();
+        });
+        </script>
         <?php endif; ?>
     <?php else: ?>
         <h1><?= $quotation ? 'Bayar dengan QRIS' : 'Sisa pembayaran' ?></h1>
