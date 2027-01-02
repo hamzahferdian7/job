@@ -79,6 +79,8 @@ Setelah persetujuan sah, sesi WA sales/admin pemilik Nota mengirim detail produk
 
 Setelah status berubah, Dashboard mengirim “Baik, kami masukkan ke Antrian cutting” lewat sesi pemilik. Jika sesi pemilik offline, WA Utama menitipkan pesan ke sales. Jika WA Utama juga offline, satu sesi aktif menitipkannya ke nomor WA Utama. Tanpa rute titipan, balasan mengantre untuk sesi pemilik. Undo status membatalkan balasan yang masih mengantre. Kegagalan balasan dicatat tanpa mengirim ulang paket produksi.
 
+Setelah balasan cutting, Dashboard mengirim pesan terpisah “Pantau Progres Pesanan anda di link ini {link tracking}” ke chat yang sama. Pesan ini hanya dipicu oleh persetujuan dalam chat pelanggan. Sales dan admin tetap bisa memakai tombol Kirim Tracking dengan pesan yang sudah ada. Jika balasan cutting mengantre, tracking baru boleh dikirim setelah balasan tercatat terkirim. Saat dititipkan, kedua pesan menyertakan instruksi penerusan. Undo membatalkan pesan tracking yang masih mengantre.
+
 Gateway mengirim SVG sebagai dokumen biner dengan nama `.svg` dan mempertahankan isi file asli. Antrean SVG yang masih tertunda memakai format ini saat dikirim ulang.
 
 ## Caption Handoff

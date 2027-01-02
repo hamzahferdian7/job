@@ -2,6 +2,8 @@
 
 ## Belum dirilis
 
+- Persetujuan desain lewat chat WhatsApp mengirim link tracking sebagai pesan terpisah setelah balasan cutting.
+
 - Server Job menyimpan cadangan lokal database setiap enam jam dan berkas setiap hari. Kekurangan database dilaporkan di systemd. Status Google Drive diperiksa terpisah.
 
 - Backup PC kantor menata folder Google Drive per aplikasi. SQL dijadwalkan setiap 12 jam, source diperiksa setiap 5 menit, dan media baru atau berubah dikirim dalam format asli.

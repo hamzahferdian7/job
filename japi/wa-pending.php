@@ -64,7 +64,7 @@ function waPendingCanAccess(array $row, bool $isAdmin, ?string $salesSession): b
 function waPendingRowsForActor(PDO $pdo, bool $isAdmin, ?string $salesSession): array {
     $rows = $pdo->query(
         "SELECT id, endpoint, payload, context, attempts, last_error, created_at
-         FROM WaPendingMessages WHERE status = 'pending' ORDER BY created_at ASC"
+         FROM WaPendingMessages WHERE status = 'pending' ORDER BY created_at ASC, id ASC"
     )->fetchAll(PDO::FETCH_ASSOC);
     return array_values(array_filter($rows, fn(array $row): bool => waPendingCanAccess($row, $isAdmin, $salesSession)));
 }

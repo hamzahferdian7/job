@@ -65,7 +65,7 @@ SELECT ds.*, jo.order_number, jo.customer_name, jo.customer_address,
        jo.material_type, jo.bahan_dari, jo.ukuran_items AS prod_ukuran_items,
        jo.deadline, jo.notes AS order_notes, jo.sales_name, jo.customer_phone,
        jo.catatan_produksi, jo.ukuran_items, jo.id AS job_id, jo.status,
-       jo.foto_approved
+       jo.foto_approved, jo.public_key
 FROM DesignSubmissions ds
 INNER JOIN JobDetails jo ON jo.id=ds.job_order_id
 WHERE ds.id=?
@@ -253,7 +253,7 @@ SQL);
             }
             $recipient = \waSalesContactPhone($route['target_number']);
             $order = (string)$submission['order_number'];
-            $message = 'Baik, kami masukkan ke Antrian cutting';
+            $handoff = '';
             if ($route['manual_forward']) {
                 if ($recipient === '' || $recipient === $customer) {
                     throw new DesignWorkflowException('Nomor tujuan titipan balasan belum valid.');
@@ -261,9 +261,10 @@ SQL);
                 $instruction = $route['mode'] === 'main_handoff'
                     ? "Titipkan ke {$submission['sales_name']} • {$order}"
                     : "Teruskan ke pelanggan • {$order}";
-                $message = \draftDesignerShortInstruction($instruction) . "\nPelanggan: {$customer}\n\n" . $message;
+                $handoff = \draftDesignerShortInstruction($instruction) . "\nPelanggan: {$customer}\n\n";
             }
 
+            $message = $handoff . 'Baik, kami masukkan ke Antrian cutting';
             $payload = [
                 'number' => $recipient,
                 'message' => $message,
@@ -278,10 +279,51 @@ SQL);
             );
             if (!$this->accepted($result)) throw new DesignWorkflowException('Gateway dan antrean WA menolak balasan.');
 
+            $this->sendApprovalTracking($botUrl, $apiKey, $route['session'], $recipient, $handoff, $submission, $result, $undo, $stageId);
             return !empty($result['buffered']) ? 'queued' : 'sent';
         } catch (\Throwable $error) {
             error_log('[design-approval-reply] ' . $error->getMessage());
             return 'failed';
+        }
+    }
+
+    /** Pesan tracking mengikuti rute balasan cutting dan menunggu jika balasan masih mengantre. */
+    private function sendApprovalTracking(
+        string $botUrl,
+        string $apiKey,
+        string $session,
+        string $recipient,
+        string $handoff,
+        array $submission,
+        array $replyResult,
+        ?\App\WhatsApp\JobStageUndo $undo,
+        ?int $stageId
+    ): void {
+        try {
+            $key = trim((string)($submission['public_key'] ?? ''));
+            if ($key === '') throw new DesignWorkflowException('Tautan tracking Nota belum tersedia.');
+            $base = rtrim(trim((string)($this->config['base_url'] ?? '')), '/') ?: 'https://job.barokahcncmadura.my.id';
+            $url = $base . '/tracking.php?key=' . rawurlencode($key);
+            $payload = [
+                'number' => $recipient,
+                'message' => $handoff . 'Pantau Progres Pesanan anda di link ini ' . $url,
+                '_strict_session' => true,
+            ];
+            if (!empty($replyResult['buffered'])) {
+                $pendingId = (int)($replyResult['pending_id'] ?? 0);
+                if ($pendingId <= 0) throw new DesignWorkflowException('Antrean balasan cutting belum terverifikasi.');
+                $payload['_after_wa_pending_id'] = $pendingId;
+            }
+            if ($undo && $stageId !== null) {
+                $payload = $undo->track($stageId, 'tracking_persetujuan', $payload, false);
+            }
+            $order = (string)$submission['order_number'];
+            $result = ($this->sender)(
+                $botUrl, $apiKey, '/send-message', $payload, "Tracking persetujuan desain {$order}", $session
+            );
+            if (!$this->accepted($result)) throw new DesignWorkflowException('Gateway dan antrean WA menolak pesan tracking.');
+        } catch (\Throwable $error) {
+            error_log('[design-approval-tracking] ' . $error->getMessage());
         }
     }
 

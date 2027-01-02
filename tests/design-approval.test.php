@@ -1,8 +1,10 @@
 <?php
 
 require_once dirname(__DIR__) . '/app/Design/CustomerDesignApproval.php';
+require_once dirname(__DIR__) . '/app/Design/ProductionDeliveryService.php';
 
 use App\Design\CustomerDesignApproval;
+use App\Design\ProductionDeliveryService;
 
 /** Caption unit: parser persetujuan diuji tanpa database dan tanpa mengirim WhatsApp nyata. */
 function designApprovalAssert(bool $condition, string $message): void
@@ -30,4 +32,26 @@ designApprovalAssert(
     'Nomor order berbeda tidak boleh disetujui.'
 );
 
-echo "design-approval: parser singkat, negasi, dan referensi Nota terkunci\n";
+// Transport palsu memeriksa isi pesan terpisah dan ketergantungan antreannya.
+$pdo = new class extends PDO {
+    public function __construct() {}
+};
+$sent = [];
+$service = new ProductionDeliveryService($pdo, ['base_url' => 'https://job.example/'],
+    static function ($url, $key, $endpoint, $payload, $context, $session) use (&$sent): array {
+        $sent[] = [$endpoint, $payload, $session];
+        return ['ok' => true];
+    });
+$tracking = new ReflectionMethod($service, 'sendApprovalTracking');
+$submission = ['order_number' => 'JO-UJI', 'public_key' => 'uji+1'];
+$message = 'Pantau Progres Pesanan anda di link ini https://job.example/tracking.php?key=uji%2B1';
+$tracking->invoke($service, '', '', 'sales', '12025550100', '', $submission, ['ok' => true], null, null);
+$tracking->invoke($service, '', '', 'main', '12025550101', "Titipkan ke sales\n\n", $submission,
+    ['buffered' => true, 'pending_id' => 17], null, null);
+designApprovalAssert($sent === [
+    ['/send-message', ['number' => '12025550100', 'message' => $message, '_strict_session' => true], 'sales'],
+    ['/send-message', ['number' => '12025550101', 'message' => "Titipkan ke sales\n\n" . $message,
+        '_strict_session' => true, '_after_wa_pending_id' => 17], 'main'],
+], 'Pesan tracking harus terpisah, memakai rute balasan, dan mengantre setelah balasan cutting.');
+
+echo "design-approval: parser, referensi Nota, dan pesan tracking terpisah lulus\n";

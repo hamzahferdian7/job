@@ -22,6 +22,8 @@ const popupJs = read('assets/js/design-notifications.js');
 const popupCss = read('assets/css/design-notifications.css');
 const reconciliationUi = read('assets/js/payment-reconciliation.js');
 const fallbackDocs = read('docs/WHATSAPP-FALLBACK.md');
+const pending = read('japi/wa-pending.php');
+const db = read('db.php');
 const reconciliationDocs = read('docs/BRIMO-PAYMENT-RECONCILIATION.md');
 
 // Caption rekonsiliasi: intent dibuat atomik, sedangkan kirim WA baru berjalan setelah commit.
@@ -64,6 +66,14 @@ assert.match(production, /\$approvalReply = \$approvalExternalId\s*\? \$this->se
 assert.match(production, /sendApprovalReply[\s\S]+draftDesignerResolveDelivery[\s\S]+Baik, kami masukkan ke Antrian cutting/);
 assert.match(production, /'message' => \$message,\s*'_strict_session' => true,[\s\S]+?'\/send-message', \$payload, "Balasan persetujuan desain/);
 assert.match(production, /->track\(\$stageId, 'balasan_persetujuan', \$payload, false\)/);
+// Tracking hanya menyusul balasan yang diterima dan tetap urut saat dicoba ulang.
+assert.match(production, /if \(!\$this->accepted\(\$result\)\) throw [^\n]+\n\s+\$this->sendApprovalTracking\(/);
+assert.match(production, /->track\(\$stageId, 'tracking_persetujuan', \$payload, false\)/);
+assert.match(sendProduction, /->deliver\(\s*\$submissionId,\s*\(string\)\(\$user\['name'\] \?\? \$user\['username'\] \?\? 'system'\)\s*\)/);
+assert.doesNotMatch(read('japi/jobs.php'), /sendApprovalTracking|ProductionDeliveryService/);
+assert.match(db, /if \(!empty\(\$payload\['_after_wa_pending_id'\]\)\) \$sessions = \[\]/);
+assert.match(db, /\$previousStatus === 'pending'[\s\S]+?\$previousStatus !== 'sent'[\s\S]+?unset\(\$payload\['_after_wa_pending_id'\]\)/);
+assert.match(pending, /WHERE status = 'pending' ORDER BY created_at ASC, id ASC/);
 assert.match(payment, /'approval_reply' => \$delivery\['approval_reply'\]/);
 assert.match(webhook, /'approval_reply' => \$result\['approval_reply'\]/);
 assert.match(sendProduction, /new ProductionDeliveryService/);

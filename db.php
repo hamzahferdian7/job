@@ -1859,6 +1859,8 @@ function sendWaToGrup(string $botUrl, string $apiKey, string $endpoint, array $p
     $sessions = ($strictSession && $preferredSession)
         ? [$preferredSession]
         : ($sessionCandidates ?: getWaSessionOrder($preferredSession));
+    // Caption: tracking masuk antrean ketika balasan cutting belum dikirim.
+    if (!empty($payload['_after_wa_pending_id'])) $sessions = [];
     $errors = [];
     $qcRoute = null;
     $deliveryPayload = $payload;
@@ -2058,6 +2060,23 @@ function retryPendingWaRow(PDO $pdo, int $id, array $row, array $payload): array
         $reason = 'Paket WA dibatalkan atau perlu diperiksa';
         $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")->execute([$reason,$id]);
         return ['ok'=>false,'skipped'=>true,'error'=>$reason];
+    }
+    // Caption: retry tunggal maupun massal harus menunggu balasan cutting lebih dahulu.
+    $afterPendingId = (int)($payload['_after_wa_pending_id'] ?? 0);
+    if ($afterPendingId > 0) {
+        $previous = $pdo->prepare('SELECT status FROM WaPendingMessages WHERE id=?');
+        $previous->execute([$afterPendingId]);
+        $previousStatus = $previous->fetchColumn();
+        if ($previousStatus === 'pending') {
+            return ['ok' => false, 'error' => 'Menunggu balasan cutting dikirim.'];
+        }
+        if ($previousStatus !== 'sent') {
+            $reason = 'Dibatalkan: balasan cutting tidak terkirim.';
+            $pdo->prepare("UPDATE WaPendingMessages SET status='failed',last_error=? WHERE id=? AND status='pending'")
+                ->execute([$reason, $id]);
+            return ['ok' => false, 'skipped' => true, 'error' => $reason];
+        }
+        unset($payload['_after_wa_pending_id']);
     }
     // Caption: retry lama dibatalkan sebelum menyentuh WA bot bila pelanggan sudah dikecualikan.
     if (customerMessagePendingBlocked($row, $payload)) {
