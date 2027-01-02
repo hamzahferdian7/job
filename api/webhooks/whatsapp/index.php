@@ -54,6 +54,12 @@ try {
     PaymentReconciliationService::assertWebhookToken(WHATSAPP_PAYMENT_WEBHOOK_TOKEN, whatsappWebhookToken());
     $service = new PaymentReconciliationService(getDB(false));
     $payload = whatsappWebhookPayload();
+    // Pilihan QRIS hanya membaca penawaran. Jangan catat sebagai bukti atau pembayaran.
+    if (($payload['type'] ?? '') === 'sq_qris_choice') {
+        require_once dirname(__DIR__, 3).'/app/Order/SqPaymentLink.php';
+        $payment = SqPaymentLink::chat(getDB(false), $payload);
+        whatsappWebhookJson(['payment'=>$payment], 200);
+    }
     $input = WebhookInput::whatsapp($payload);
 
     /** Caption preflight: balasan ringan mencegah gateway mengirim base64 untuk nomor di luar whitelist dinamis. */

@@ -289,7 +289,12 @@ $r = curlPost($WA_BOT_URL . '/send-media', [
 
 $sendBody = json_decode((string)$r['body'], true);
 $delivery = waSqDeliveryResult((int)$r['code'], is_array($sendBody) ? $sendBody : [], $usedSession);
-$paymentState = waSqPaymentState($delivery, $paymentText, $phone, $usedSession, $sendPayment);
+// Tombol hanya untuk pelanggan langsung. Titipan manual tetap memakai tautan yang bisa diteruskan.
+$sendCustomerPayment = static fn(array $payload) => $sendPayment($payload + [
+    'sqQrisCode' => $link ? basename($link) : null,
+    'sqQrisTotal' => (int)$grand,
+]);
+$paymentState = waSqPaymentState($delivery, $paymentText, $phone, $usedSession, $sendCustomerPayment);
 if ($delivery['state'] === 'queued') {
     jsonOk([
         'paymentWarning' => $paymentState === 'failed',

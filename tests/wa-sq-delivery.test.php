@@ -41,3 +41,11 @@ if ($calls !== array_fill(0,2,['number'=>'tujuan','message'=>'tautan','session'=
 }
 if (waSqPaymentState(['state'=>'sent'],'tautan','tujuan','main',fn()=>['code'=>503,'body'=>'']) !== 'failed'
     || waSqDeliveryResult(202,['session'=>'lain'],'main')['state'] !== 'failed') throw new RuntimeException('Status QRIS salah');
+
+// Hanya jalur langsung yang memberi metadata tombol. Titipan sales tetap berupa tautan.
+$source = file_get_contents(dirname(__DIR__).'/send-sq.php');
+if (substr_count($source, "'sqQrisCode'") !== 1
+    || !str_contains($source, '$salesPhoneNorm, $handoff[\'session\'] ?? \'\', $sendPayment)')
+    || !str_contains($source, '$phone, $usedSession, $sendCustomerPayment)')) {
+    throw new RuntimeException('Tombol pembayaran harus mengikuti sesi pelanggan langsung.');
+}

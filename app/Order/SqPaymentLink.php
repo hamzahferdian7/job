@@ -85,6 +85,40 @@ final class SqPaymentLink
         }
     }
 
+    /** Hanya webhook WhatsApp terautentikasi. Nomor lengkap dan SQ wajib cocok sebelum menerbitkan QR. */
+    public static function chat(PDO $db, array $input): ?array
+    {
+        $code = $input['code'] ?? null;
+        $phone = $input['sender'] ?? null;
+        $choice = $input['choice'] ?? null;
+        if (!is_string($code) || !preg_match('/^[BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3}$/D', $code)
+            || !is_string($phone) || !preg_match('/^628[0-9]{7,12}$/D', $phone)
+            || !in_array($choice, ['dp','full','other','amount'], true)) return null;
+
+        // Gunakan satu snapshot agar pergantian nomor atau konversi JO tidak mencampur dua penawaran.
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare('SELECT s.customer_phone,s.quote_number FROM SqPaymentLinks l
+                JOIN SalesQuotations s ON s.id=l.sq_id WHERE l.code=? AND s.status=\'PENAWARAN\'');
+            $stmt->execute([$code]);
+            $sq = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$sq || self::phone((string)$sq['customer_phone']) !== $phone) return null;
+            $offer = self::resolve($db,$code);
+            if (!isset($offer['token'])) return null;
+            $result = ['quote'=>$sq['quote_number'], 'min'=>$offer['min'], 'max'=>$offer['max']];
+            $amount = match ($choice) {
+                'dp' => (string)$offer['min'],
+                'full' => (string)$offer['net'],
+                'amount' => $input['amount'] ?? null,
+                default => null,
+            };
+            $qr = is_string($amount) ? BcmQris::choose($offer['net'], $amount) : null;
+            return $result + ['qr'=>$qr];
+        } finally {
+            $db->rollBack();
+        }
+    }
+
     /** JO aktif hanya boleh menagih sisa terkini. Tautan lama tidak mengesahkan pembayaran. */
     public static function resolve(PDO $db,string $code): ?array
     {
