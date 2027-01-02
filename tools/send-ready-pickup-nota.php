@@ -16,9 +16,10 @@ if (PHP_SAPI !== 'cli') {
 require_once dirname(__DIR__) . '/db.php';
 
 const READY_NOTA_DIR = JOB_ROOT . '/designs/nota-images';
-const READY_NOTA_RENDER_BASE = 'http://127.0.0.1:3003';
+const READY_NOTA_MEDIA_BASE = 'https://job.barokahcncmadura.my.id';
 
 function readyNotaResult(array $data, int $exitCode = 0): never {
+    unset($data['target'], $data['session'], $data['image']);
     echo json_encode(array_merge(['time' => date('c')], $data), JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit($exitCode);
 }
@@ -52,34 +53,65 @@ function readyNotaExistingImage(string $orderNumber): ?string {
     return null;
 }
 
-function readyNotaChromium(): ?string {
-    $candidates = array_merge(
-        glob('/home/barokah/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell') ?: [],
-        glob('/home/barokah/.cache/ms-playwright/chromium-*/chrome-linux/chrome') ?: [],
-        ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome']
-    );
-    rsort($candidates, SORT_NATURAL);
-    foreach ($candidates as $candidate) {
-        if (is_file($candidate) && is_executable($candidate)) return $candidate;
+/** Siapkan HTML di proses CLI agar nota privat tidak melewati alamat web atau halaman login. */
+function readyNotaHtml(int $jobId): string {
+    $_GET['id'] = $jobId;
+    ob_start();
+    try {
+        require JOB_ROOT . '/templates/nota-siap-jemput.php';
+        return (string)ob_get_contents();
+    } finally {
+        ob_end_clean();
     }
-    return null;
 }
 
-function readyNotaRenderHeight(array $job): int {
-    $raw = json_decode((string)($job['ukuran_items'] ?? ''), true);
-    $items = is_array($raw['items'] ?? null) ? $raw['items'] : (is_array($raw) && array_is_list($raw) ? $raw : []);
-    $chargeRaw = json_decode((string)($job['extra_charges'] ?? ''), true);
-    $charges = is_array($chargeRaw) ? array_filter($chargeRaw, static function ($charge): bool {
-        if (!is_array($charge)) return false;
-        $included = array_key_exists('included', $charge) ? (bool)$charge['included'] : true;
-        $name = trim((string)($charge['name'] ?? $charge['label'] ?? ''));
-        $amount = (float)preg_replace('/[^0-9]/', '', (string)($charge['amount'] ?? $charge['nominal'] ?? '0'));
-        return $included && ($name !== '' || $amount > 0);
-    }) : [];
-    // Caption: tinggi gambar menghitung biaya tambahan yang kini menjadi baris tabel agar bagian bawah Nota tidak terpotong.
-    $extraRows = max(0, count($items) + count($charges) - 7);
-    $noteHeight = trim((string)($job['notes'] ?? '')) !== '' ? 80 : 0;
-    return min(3600, 1123 + ($extraRows * 46) + $noteHeight);
+/** Proses peramban hanya menerima HTML, tanpa konfigurasi database atau sesi WA. */
+function readyNotaRender(string $html, string $path): bool {
+    $script = <<<'JS'
+// Render hanya dari template dan aset lokal Job. Browser tidak perlu autentikasi web atau akses jaringan.
+const fs = require('node:fs');
+const { chromium } = require('/opt/bcm-job-nota/playwright-core');
+async function render() {
+    const html = fs.readFileSync(0, 'utf8');
+    const browser = await chromium.launch({ executablePath: '/opt/bcm-job-nota/chrome/chrome-headless-shell' });
+    try {
+        const page = await browser.newPage({viewport:{width:794,height:1123},deviceScaleFactor:2,offline:true});
+        page.setDefaultTimeout(8000);
+        await page.route('**/*', route => {
+            const url = new URL(route.request().url());
+            if (url.origin !== 'https://nota.invalid') return route.abort();
+            if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:html});
+            if (['/icons/logo-original.png','/assets/js/job-qris.js'].includes(url.pathname)) {
+                return route.fulfill({path:'.'+url.pathname});
+            }
+            return route.abort();
+        });
+        await page.goto('https://nota.invalid/');
+        const sheet = page.locator('#notaReadySheet');
+        await sheet.locator('.render-marker').waitFor({state:'attached'});
+        // Jangan kirim halaman login, gambar kosong atau QRIS yang gagal dimuat.
+        await sheet.evaluate(async root => {
+            if (root.querySelector('[data-job-qris]') && !root.querySelector('[data-job-qris] img')) throw Error('QRIS');
+            await Promise.all([...root.querySelectorAll('img')].map(img => img.decode()));
+            await document.fonts.ready;
+        });
+        process.stdout.write(await sheet.screenshot({type:'png'}));
+    } finally {
+        await browser.close();
+    }
+}
+render().catch(() => { console.error('Gagal membuat gambar nota lokal.'); process.exitCode=1; });
+JS;
+    $pipes = [];
+    $process = proc_open(['/usr/bin/timeout', '35', '/opt/bcm-job-nota/node', '-e', $script],
+        [['pipe','r'], ['file',$path,'xb'], ['file','/dev/null','a']], $pipes, JOB_ROOT,
+        ['PATH'=>'/usr/bin:/bin', 'LANG'=>'C.UTF-8', 'HOME'=>'/tmp']);
+    if (!is_resource($process)) return false;
+    $written = fwrite($pipes[0], $html);
+    fclose($pipes[0]);
+    $exit = proc_close($process);
+    $size = @getimagesize($path);
+    return $exit === 0 && $written === strlen($html) && $size && $size[2] === IMAGETYPE_PNG && $size[0] >= 1500;
 }
 
 function readyNotaUserHasPermission(PDO $pdo, string $name, string $permission): bool {
@@ -174,45 +206,52 @@ if ($existingImage) {
     ]);
 }
 
-$chromium = readyNotaChromium();
-if (!$chromium) readyNotaResult(['ok' => false, 'job_id' => $jobId, 'order_number' => $orderNumber, 'error' => 'chromium_not_found'], 7);
+// Periksa riwayat pengiriman meski gambar lama sudah dipindahkan atau sedang menunggu sesi WA.
+$pending = $pdo->prepare("SELECT 1 FROM WaPendingMessages WHERE status IN ('pending','sent')
+    AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.mediaUrl')) LIKE ? LIMIT 1");
+$pending->execute(['%/designs/nota-images/nota-%' . readyNotaSlug($orderNumber) . '-%']);
+if ($pending->fetchColumn()) {
+    readyNotaResult(['ok'=>true,'job_id'=>$jobId,'skipped'=>true,'reason'=>'nota_already_queued']);
+}
+if ($waToken !== '') {
+    $stage = $pdo->prepare("SELECT m.state, m.pending_id, m.wa_id, m.peer FROM JobWaStageMessages m
+        JOIN JobWaStages s ON s.id=m.stage_id WHERE s.job_id=? AND s.cancelled=0 AND m.part='qc_nota' AND m.token=?");
+    $stage->execute([$jobId,$waToken]);
+    $message = $stage->fetch(PDO::FETCH_ASSOC);
+    if (!$message || $message['state'] !== 'pending' || $message['pending_id'] || $message['wa_id'] || $message['peer'] !== $phone) {
+        readyNotaResult(['ok'=>true,'job_id'=>$jobId,'skipped'=>true,'reason'=>'stage_not_pending']);
+    }
+}
 
+$ownerName = readyNotaOwnerName($pdo, $job);
+$session = findWaSessionForSales($pdo, $ownerName);
+if (!$session || ($requestedSession !== '' && $requestedSession !== $session)) {
+    readyNotaResult(['ok'=>false,'job_id'=>$jobId,'error'=>'owner_session_unavailable'], 7);
+}
 $slug = readyNotaSlug($orderNumber) ?: ('job-' . $jobId);
-$filename = 'nota-auto-' . $slug . '-' . date('Ymd-His') . '.png';
+$filename = 'nota-auto-' . $slug . '-' . bin2hex(random_bytes(12)) . '.png';
 $imagePath = READY_NOTA_DIR . '/' . $filename;
-$renderUrl = READY_NOTA_RENDER_BASE . '/templates/nota-siap-jemput.php?id=' . $jobId;
-$renderHeight = readyNotaRenderHeight($job);
-$command = escapeshellarg($chromium)
-    // Skala 2x menjaga teks harga, DP, dan sisa tetap tajam saat dilihat di WhatsApp.
-    . ' --headless --no-sandbox --disable-gpu --hide-scrollbars --force-device-scale-factor=2'
-    . ' --window-size=794,' . $renderHeight
-    . ' --screenshot=' . escapeshellarg($imagePath)
-    . ' ' . escapeshellarg($renderUrl);
-$renderOutput = [];
-$renderExit = 0;
-exec($command . ' 2>&1', $renderOutput, $renderExit);
-if ($renderExit !== 0 || !is_file($imagePath) || filesize($imagePath) <= 0 || !@getimagesize($imagePath)) {
+if (!readyNotaRender(readyNotaHtml($jobId), $imagePath)) {
     @unlink($imagePath);
-    readyNotaResult([
-        'ok' => false,
-        'job_id' => $jobId,
-        'order_number' => $orderNumber,
-        'error' => 'nota_render_failed',
-        'detail' => substr(implode(' | ', array_slice($renderOutput, -3)), 0, 500),
-    ], 8);
+    readyNotaResult(['ok'=>false,'job_id'=>$jobId,'error'=>'nota_render_failed'], 8);
+}
+// Jangan kirim gambar lama apabila status, penerima atau pembayaran berubah selama render.
+$stmt->execute([$jobId]);
+$current = $stmt->fetch(PDO::FETCH_ASSOC);
+if (!$current || $current !== $job || ($waToken !== '' && !jobWaStageUndo($pdo)?->canQueue($waToken))) {
+    @unlink($imagePath);
+    readyNotaResult(['ok'=>false,'job_id'=>$jobId,'error'=>'job_changed_during_render'], 8);
 }
 @chmod($imagePath, 0644);
 
 $waConfig = is_file(SETTINGS_FILE) ? (json_decode((string)file_get_contents(SETTINGS_FILE), true) ?: []) : [];
 $botUrl = rtrim((string)($waConfig['wa_bot_url'] ?? 'http://127.0.0.1:3001'), '/');
 $apiKey = trim((string)($waConfig['wa_api_key'] ?? ''));
-$ownerName = readyNotaOwnerName($pdo, $job);
-$session = $requestedSession !== '' ? $requestedSession : (findWaSessionForSales($pdo, $ownerName) ?: 'main');
 $caption = "🧾 *Nota Orderan*\n🔖 No. JO: *{$orderNumber}*";
 
 $notaPayload = [
     'number' => $phone,
-    'mediaUrl' => READY_NOTA_RENDER_BASE . '/designs/nota-images/' . $filename,
+    'mediaUrl' => READY_NOTA_MEDIA_BASE . '/designs/nota-images/' . $filename,
     'caption' => $caption,
     '_strict_session' => true,
     '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,

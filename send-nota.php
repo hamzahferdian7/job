@@ -228,12 +228,11 @@ if ($onlyIfUnsent && !in_array((string)($job['status'] ?? ''), ['SIAP_JEMPUT', '
     jsonErr('Penerbitan nota otomatis hanya boleh setelah pesanan siap.', 409);
 }
 
-// Mode otomatis memakai kunci + pemeriksaan historis agar satu JO tidak terkirim dua kali.
-$publishLock = null;
+// Kiriman manual memakai kunci yang sama dengan worker. Kirim ulang manual tetap tersedia.
+if (!is_dir(NOTA_IMG_DIR)) @mkdir(NOTA_IMG_DIR, 0777, true);
+$publishLock = acquireNotaPublishLock($jobId);
+if (!$publishLock) jsonErr('Nota sedang diproses. Periksa riwayat sebelum mengirim ulang.', 409);
 if ($onlyIfUnsent) {
-    if (!is_dir(NOTA_IMG_DIR)) @mkdir(NOTA_IMG_DIR, 0777, true);
-    $publishLock = acquireNotaPublishLock($jobId);
-    if (!$publishLock) jsonErr('Gagal mengunci proses penerbitan nota. Silakan coba lagi.', 503);
 
     $publishedImage = findPublishedNotaImage((string)$job['order_number']);
     if ($publishedImage) {

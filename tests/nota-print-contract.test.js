@@ -77,7 +77,18 @@ assert.doesNotMatch(standaloneNota, /Subtotal Ukuran/);
 assert.match(pdfNota, /\$headers = \['No', 'Deskripsi'/);
 assert.match(pdfNota, /kolom Qty dan Harga\/PCS sengaja kosong/);
 assert.doesNotMatch(pdfNota, /Subtotal Ukuran/);
-assert.match(readyWorker, /count\(\$items\) \+ count\(\$charges\) - 7/);
+// Tinggi gambar mengikuti seluruh lembar, termasuk biaya tambahan, catatan dan QRIS.
+assert.match(readyWorker, /sheet\.screenshot\(\{type:'png'\}\)/);
+assert.match(readyWorker, /readyNotaRender\(readyNotaHtml\(\$jobId\), \$imagePath\)/);
+assert.doesNotMatch(readyWorker, /127\.0\.0\.1:3003|\/home\/barokah/);
+assert.match(readyWorker, /offline:true/);
+assert.match(readyWorker, /root\.querySelector\('\[data-job-qris\] img'\)/);
+// Nota manual, otomatis dan antrean lama mencegah dua kiriman pada konfirmasi yang sama.
+assert.ok(readyWorker.indexOf('flock($lock') < readyWorker.indexOf('$existingImage = readyNotaExistingImage'));
+assert.match(readyWorker, /nota_already_published[\s\S]+nota_already_queued[\s\S]+stage_not_pending[\s\S]+sendWaToGrup/);
+assert.match(readyWorker, /'_strict_session' => true/);
+assert.match(sendNota, /\$publishLock = acquireNotaPublishLock\(\$jobId\);[\s\S]*?if \(\$onlyIfUnsent\)/);
+assert.match(qcUpload, /'qc_nota'[\s\S]*?\$notaAutoScheduled = \$notaExit === 0/);
 
 // Caption: editor membedakan subtotal barang dari grand total setelah biaya tambahan dan diskon.
 assert.match(desktop, /Sub Total: <span id="qtSubTotal"/);

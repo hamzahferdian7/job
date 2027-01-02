@@ -19,6 +19,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.59
+
+### Nota otomatis setelah foto Siap Jemput
+
+- Job membuat gambar nota di server dan mengirimnya setelah foto Siap Jemput jika nota belum pernah dikirim. Pengiriman otomatis memeriksa riwayat dan antrean WhatsApp untuk mencegah kiriman ganda.
+
 ## 2.34.58
 
 ### Petunjuk pelunasan dan logo QRIS

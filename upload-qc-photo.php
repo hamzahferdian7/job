@@ -296,7 +296,10 @@ $notaAutoScheduled = false;
 $notaAutoSkipped = !customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA);
 if (($job['customer_phone'] ?? '') && !$notaAutoSkipped) {
     $notaWorker = __DIR__ . '/tools/send-ready-pickup-nota.php';
-    $notaLog = PHOTO_DIR . '/../nota-images/nota-worker.log';
+    // Pada pemasangan baru direktori log harus tersedia sebelum shell memulai worker.
+    $notaDir = __DIR__ . '/designs/nota-images';
+    if (!is_dir($notaDir)) @mkdir($notaDir, 0755, true);
+    $notaLog = $notaDir . '/nota-worker.log';
     $notaPhone = preg_replace('/\D/','',(string)$job['customer_phone']);
     if (str_starts_with($notaPhone,'0')) $notaPhone = '62' . substr($notaPhone,1);
     $notaToken = $notaPhone !== '' ? ($trackQcWa('qc_nota',['number'=>$notaPhone],false)['_job_wa_token'] ?? '') : '';
@@ -306,8 +309,11 @@ if (($job['customer_phone'] ?? '') && !$notaAutoSkipped) {
         . ' ' . (int)$jobId . ' ' . escapeshellarg('') . ' 65'
         . ' ' . escapeshellarg($notaToken)
         . ' >> ' . escapeshellarg($notaLog) . ' 2>&1 &';
-    @exec($notaCommand);
-    $notaAutoScheduled = true;
+    if (is_executable('/opt/bcm-job-nota/node') && is_executable('/opt/bcm-job-nota/chrome/chrome-headless-shell')
+        && is_writable($notaDir) && (!file_exists($notaLog) || is_writable($notaLog))) {
+        exec($notaCommand, $notaOutput, $notaExit);
+        $notaAutoScheduled = $notaExit === 0;
+    }
 }
 
 if ($WA_API_KEY && $WA_BOT_URL) {
