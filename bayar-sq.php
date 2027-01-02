@@ -69,7 +69,7 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
         <p>Hubungi sales untuk memeriksa tagihan sebelum membayar.</p>
     <?php elseif ($quotation && !$qr): ?>
         <h1>Pembayaran Melalui QRIS</h1>
-        <p>Total setelah diskon <strong><?= $rp($offer['net']) ?></strong></p>
+        <p>Grand Total RAB = <strong><?= $rp($offer['net']) ?></strong></p>
         <form method="post">
             <input type="hidden" name="token" value="<?= $offer['token'] ?>">
             <button class="dp" name="amount" value="<?= $offer['min'] ?>"><span>DP 50%</span><span><?= $rp($offer['min']) ?></span></button>

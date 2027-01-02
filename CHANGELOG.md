@@ -17,6 +17,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.50
+
+### Grand Total RAB
+
+- Halaman pilihan QRIS menampilkan Grand Total RAB dengan nilai akhir penawaran.
+
 ## 2.34.49
 
 ### Pembayaran Melalui QRIS
