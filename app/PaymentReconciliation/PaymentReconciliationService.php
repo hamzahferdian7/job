@@ -28,6 +28,8 @@ final class PaymentReconciliationService
 {
     private const SCHEMA_VERSION = '10';
     private const SCHEMA_SETTING_KEY = 'payment_reconciliation_schema_version';
+    private const DANA_WAIT = 'Bukti QRIS diperiksa OCR dan Free LLM. Menunggu notifikasi DANA Hamzah.';
+    private const DANA_REVIEW = 'Periksa bukti QRIS, nominal, waktu dan tujuan pembayaran DANA.';
     private const ALLOCATION_REVIEW_NOTE = 'Nominal melebihi sisa tagihan. Periksa apakah transfer mencakup nota lain.';
     private const MITRA_PROOF_CONFLICT_NOTE = 'Rekening pengirim terverifikasi sebagai Mitra, sementara bukti pelanggan juga cocok. Periksa tujuan transfer.';
     private bool $schemaReady = false;
@@ -536,6 +538,17 @@ SQL);
                 : ($targetSalesKey === ''
                     ? 'Pemilik sales/rekening Nota belum ditentukan.'
                     : 'Menunggu mutasi dari pemilik yang sama.'));
+        // Penanda berasal dari pemeriksaan server, tidak pernah dibaca dari caption atau respons mentah model.
+        if (!empty($ocr['qris'])) {
+            $ocr['raw_text'] = 'QRIS · ' . $ocr['raw_text'];
+            $eligible = !empty($ocr['dana_verified']) && $status === 'WAITING_BANK'
+                && $targetSalesKey === DanaBusiness::OWNER && count($targets) === 1 && $mediaHash !== '';
+            $matchNote = $eligible ? self::DANA_WAIT : self::DANA_REVIEW;
+            if (!$eligible) {
+                $choice = null;
+                $status = 'AMBIGUOUS';
+            }
+        }
         $snapshot = json_encode($visibleTargets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $this->acquireLock();
@@ -785,6 +798,76 @@ SQL);
         ];
     }
 
+    /** Notifikasi bisa tiba setelah foto. Baca ulang pasangan di reconcileProof di bawah lock ledger. */
+    public function reconcileDanaNotice(int $bankId): array
+    {
+        $bank = $this->bankById($bankId);
+        if (($bank['source'] ?? '') !== 'dana' || $bank['parse_method'] !== 'NOTIF'
+            || $bank['status'] !== 'AMBIGUOUS' || $bank['listener_sales_key'] !== DanaBusiness::OWNER) {
+            return ['matched'=>false];
+        }
+        $window = (int)PAYMENT_MATCH_WINDOW_MINUTES;
+        $stmt = $this->pdo->prepare("SELECT id FROM PaymentProofInbox
+            WHERE target_sales_key=? AND status='WAITING_BANK' AND ocr_amount=? AND match_note=?
+              AND match_at BETWEEN DATE_SUB(?,INTERVAL {$window} MINUTE) AND DATE_ADD(?,INTERVAL {$window} MINUTE)");
+        $stmt->execute([DanaBusiness::OWNER,$bank['amount'],self::DANA_WAIT,$bank['transaction_at'],$bank['transaction_at']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $result = $this->reconcileProof((int)$id);
+            if (!empty($result['matched'])) return $result;
+        }
+        return ['matched'=>false];
+    }
+
+    /** Mutasi DANA tetap di Perlu diperiksa sampai bukti dan notifikasi unik dalam kedua arah. */
+    private function danaPair(array $proof): array
+    {
+        $window = (int)PAYMENT_MATCH_WINDOW_MINUTES;
+        $at = $proof['match_at'];
+        $amount = $proof['ocr_amount'];
+        $stmt = $this->pdo->prepare("SELECT * FROM BankTransactions
+            WHERE source='dana' AND listener_sales_key=? AND amount=? AND transaction_type='CR'
+              AND transaction_at BETWEEN DATE_SUB(?, INTERVAL {$window} MINUTE) AND DATE_ADD(?, INTERVAL {$window} MINUTE)
+            LIMIT 2 FOR UPDATE");
+        $stmt->execute([DanaBusiness::OWNER,$amount,$at,$at]);
+        $banks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$banks) return [];
+        $bank = $banks[0];
+        $clock = $bank['transaction_at'];
+        // Mutex rekonsiliasi sudah melindungi pencarian lintas foto, hindari mengunci seluruh histori.
+        // Hitung juga bukti yang belum punya target, agar satu bukti kabur tidak dikalahkan secara diam-diam.
+        $others = $this->pdo->prepare("SELECT id FROM PaymentProofInbox WHERE id<>? AND (
+            attachment_sha256=? OR (transfer_reference IS NOT NULL AND transfer_reference<>'' AND transfer_reference=?)
+            OR (ocr_amount=? AND (target_sales_key=? OR target_sales_key IS NULL)
+                AND message_type='IMAGE' AND status IN ('WAITING_BANK','AMBIGUOUS','MATCHED')
+                AND match_at BETWEEN DATE_SUB(?,INTERVAL {$window} MINUTE) AND DATE_ADD(?,INTERVAL {$window} MINUTE)))
+            LIMIT 1");
+        $others->execute([$proof['id'],$proof['attachment_sha256'],$proof['transfer_reference'],$amount,DanaBusiness::OWNER,$clock,$clock]);
+        $targets = $this->activeTargets((string)$proof['sender_phone']);
+        $single = count($targets) === 1 && $targets[0]['target_type'] === $proof['target_type']
+            && $targets[0]['id'] === (int)$proof['target_id'] && $targets[0]['target_sales_key'] === DanaBusiness::OWNER;
+        $quoteOk = $proof['target_type'] !== 'QUOTE' || (PAYMENT_RECONCILIATION_AUTO_CONVERT_QUOTES
+            && $amount >= ceil($proof['current_remaining_amount']/2));
+        if (count($banks) !== 1 || $others->fetchColumn() || !$single || !$quoteOk
+            || $bank['status'] !== 'AMBIGUOUS' || $bank['parse_method'] !== 'NOTIF' || $bank['matched_payment_id']
+            || $bank['matched_job_id'] || !str_starts_with($bank['external_id'] ?? '', 'notif-')
+            || $proof['target_sales_key'] !== DanaBusiness::OWNER || $proof['message_type'] !== 'IMAGE'
+            || !$proof['attachment_url'] || !$proof['attachment_sha256'] || $proof['match_time_source'] !== 'OCR'
+            || $proof['duplicate_of_proof_id'] || $proof['matched_payment_id'] || $proof['matched_transaction_id']
+            || $proof['last_error'] || !self::mentionsQris($proof)
+            || (float)$amount !== (float)$bank['amount'] || (float)$amount > $proof['current_remaining_amount']
+            || abs(strtotime($proof['message_at'])-strtotime($clock)) > $window*60) {
+            $this->pdo->prepare("UPDATE PaymentProofInbox SET status='AMBIGUOUS',target_id=NULL,target_type=NULL,
+                match_note=?,updated_at=NOW() WHERE id=? AND status='WAITING_BANK'")->execute([self::DANA_REVIEW,$proof['id']]);
+            return [];
+        }
+        // Transisi ini hanya terlihat di dalam transaksi yang sama dengan penulisan pembayaran.
+        $take = $this->pdo->prepare("UPDATE BankTransactions SET status='UNMATCHED' WHERE id=? AND status='AMBIGUOUS' AND source='dana'");
+        $take->execute([$bank['id']]);
+        if ($take->rowCount() !== 1) throw new PaymentReconciliationException('Notifikasi sedang diproses.',409);
+        $bank['status'] = 'UNMATCHED';
+        return [$bank];
+    }
+
     /** Caption pencocokan: satu lock database mencegah dua webhook membuat pembayaran dari pasangan yang sama. */
     public function reconcileProof(int $proofId): array
     {
@@ -806,7 +889,8 @@ SQL);
                 return ['matched' => false];
             }
 
-            $banks = $this->candidateBanks($proof, true);
+            $isDana = $proof['match_note'] === self::DANA_WAIT;
+            $banks = $isDana ? $this->danaPair($proof) : $this->candidateBanks($proof, true);
             if (!$banks) {
                 $this->pdo->commit();
                 return ['matched' => false];
@@ -820,7 +904,7 @@ SQL);
             }
 
             // Caption: sekalipun bukti WA masuk lebih dulu, rekening sumber Mitra harus diperiksa sebelum mengisi ledger pelanggan.
-            if ($this->mitraDeposits->verifiedSender($banks[0]) !== null) {
+            if (!$isDana && $this->mitraDeposits->verifiedSender($banks[0]) !== null) {
                 $this->holdProofsForMitraReview([$proofId]);
                 $this->markBanksAmbiguous([(int)$banks[0]['id']], self::MITRA_PROOF_CONFLICT_NOTE);
                 $this->pdo->commit();
@@ -1145,7 +1229,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             $proofStmt = $this->pdo->prepare('SELECT * FROM PaymentProofInbox WHERE id=? LIMIT 1 FOR UPDATE');
             $proofStmt->execute([$proofId]);
             $proof = $proofStmt->fetch(PDO::FETCH_ASSOC);
-            // Bukti tunggal DANA juga perlu pengesahan admin. Kunci target yang sudah dipilih pelanggan.
+            // Pasangan DANA yang tersisa di antrean perlu pengesahan admin. Kunci target yang sudah dipilih pelanggan.
             $dana = $bank['source'] === 'dana';
             if (!$dana && $proof && self::mentionsQris($proof)) {
                 throw new PaymentReconciliationException('Periksa bukti QRIS melalui mutasi merchant.');
@@ -1581,14 +1665,14 @@ SQL);
 SELECT * FROM PaymentProofInbox
 WHERE sender_phone=? AND status='AMBIGUOUS' AND target_id IS NULL
   AND candidate_snapshot_json IS NOT NULL
-  AND COALESCE(match_note,'') NOT IN (?,?)
+  AND COALESCE(match_note,'') NOT IN (?,?,?)
   AND received_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
   {$proofConstraint}
 ORDER BY received_at DESC, id DESC
 LIMIT 1
 FOR UPDATE
 SQL);
-            $parameters = [$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE];
+            $parameters = [$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE, self::DANA_REVIEW];
             if ($expectedProofId !== null) $parameters[] = $expectedProofId;
             $stmt->execute($parameters);
             $proof = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1703,7 +1787,7 @@ SQL);
     private function withAmbiguityReply(array $proof, bool $invalidChoice = false): array
     {
         if (($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id'])
-            || in_array($proof['match_note'] ?? '', [self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE], true)) return $proof;
+            || in_array($proof['match_note'] ?? '', [self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE, self::DANA_REVIEW], true)) return $proof;
         $candidates = json_decode((string)($proof['candidate_snapshot_json'] ?? ''), true);
         if (!is_array($candidates)) $candidates = [];
         $proof['reply_text'] = PaymentAmbiguity::prompt(
@@ -1738,12 +1822,12 @@ SQL);
 SELECT * FROM PaymentProofInbox
 WHERE sender_phone=? AND status='AMBIGUOUS' AND target_id IS NULL
   AND candidate_snapshot_json IS NOT NULL
-  AND COALESCE(match_note,'') NOT IN (?,?)
+  AND COALESCE(match_note,'') NOT IN (?,?,?)
   AND received_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
 ORDER BY received_at DESC, id DESC
 LIMIT 1
 SQL);
-        $stmt->execute([$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE]);
+        $stmt->execute([$phone, self::ALLOCATION_REVIEW_NOTE, self::MITRA_PROOF_CONFLICT_NOTE, self::DANA_REVIEW]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
@@ -1765,7 +1849,11 @@ SQL);
     private function finalizeMatch(array $bank, array $proof, bool $confirmOverpayment = false, bool $adminSelection = false): array
     {
         // Periksa kedua arah di bawah lock. Pilihan admin sudah diperiksa oleh assignBankTarget.
-        if (!$adminSelection) {
+        $dana = ($bank['source'] ?? '') === 'dana';
+        if ($dana && !$adminSelection && ($proof['match_note'] !== self::DANA_WAIT || $bank['status'] !== 'UNMATCHED')) {
+            throw new PaymentReconciliationException('Bukti DANA perlu diperiksa.',409);
+        }
+        if (!$adminSelection && !$dana) {
             $banks = $this->candidateBanks($proof, true);
             $proofs = $this->candidateProofs($bank, true);
             if (count($banks) !== 1 || count($proofs) !== 1
@@ -1846,9 +1934,7 @@ SQL);
         }
 
         $proofUrl = trim((string)($proof['attachment_url'] ?? '')) ?: null;
-        $dana = ($bank['source'] ?? '') === 'dana';
-        if ($dana && !$adminSelection) throw new PaymentReconciliationException('Konfirmasi RRN DANA diperlukan.',409);
-        $matchDescription = $dana ? 'DANA Bisnis disahkan admin #' : ($adminSelection ? 'Disahkan admin dari mutasi BRImo #' : 'Cocok otomatis dengan mutasi BRImo #');
+        $matchDescription = $dana ? ($adminSelection ? 'DANA Bisnis disahkan admin #' : 'QRIS otomatis dari notifikasi DANA dan foto WA #') : ($adminSelection ? 'Disahkan admin dari mutasi BRImo #' : 'Cocok otomatis dengan mutasi BRImo #');
         $matchDescription .= (int)$bank['id'];
         $allocation = recordPaymentWithAllocation(
             $this->pdo,
@@ -1884,7 +1970,7 @@ UPDATE PaymentProofInbox
 SET status='MATCHED', target_type='JOB', target_id=?, matched_transaction_id=?, matched_payment_id=?,
     matched_at=NOW(), match_note=?, last_error=NULL, updated_at=NOW()
 WHERE id=? AND status='WAITING_BANK'
-SQL)->execute([$jobId, (int)$bank['id'], $paymentId, ($dana ? 'DANA Bisnis diperiksa admin. ' : 'Nominal dan waktu cocok dengan mutasi BRImo. ') . $positionNote, (int)$proof['id']]);
+SQL)->execute([$jobId, (int)$bank['id'], $paymentId, ($dana ? ($adminSelection ? 'DANA Bisnis diperiksa admin. ' : 'Foto WA cocok otomatis dengan notifikasi DANA. ') : 'Nominal dan waktu cocok dengan mutasi BRImo. ') . $positionNote, (int)$proof['id']]);
 
         enqueueJobIntegrationSync($this->pdo, $jobId, true, true);
         return [

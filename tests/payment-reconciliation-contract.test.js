@@ -152,7 +152,12 @@ assert.match(service, /Dipindahkan otomatis ke Trash/);
 assert.match(read('app/PaymentReconciliation/PaymentProofOcr.php'), /transaction_at[\s\S]+?Jangan menebak waktu/);
 const proofOcr = read('app/PaymentReconciliation/PaymentProofOcr.php');
 assert.match(proofOcr, /runTesseract[\s\S]+?parseLocalText/);
-assert.match(proofOcr, /\(\$localResult\['is_payment_proof'\] \?\? null\) === true[\s\S]+?OPENROUTER_API_KEY/, 'OCR lokal hanya boleh menerima bukti jelas; hasil lain wajib mencapai fallback AI.');
+// Bukti WA harus diproses oleh Free LLM lokal. Keluaran model saja tidak boleh mengesahkan mutasi.
+assert.match(proofOcr, /CURLOPT_UNIX_SOCKET_PATH.*bcm-job-ocr/);
+assert.doesNotMatch(proofOcr, /openrouter\.ai|OPENROUTER_API_KEY/);
+assert.match(service, /danaPair\(\$proof\)/);
+assert.match(service, /DANA_REVIEW/);
+assert.match(read('app/PaymentReconciliation/dana-webhook.php'), /reconcileDanaNotice/);
 assert.doesNotMatch(proofOcr, /is_payment_proof'\s*=>\s*\$clearlyNotProof\s*\?\s*false/, 'OCR lokal tidak boleh menjadi penolak akhir gambar.');
 assert.ok(receiveWhatsapp.indexOf("is_payment_proof'] ?? null") < receiveWhatsapp.indexOf('$amount = (float)'), 'Gambar biasa harus berhenti sebelum masuk antrean pencocokan.');
 assert.match(receiveWhatsapp, /discard\(\$storedMedia\)/);
@@ -233,6 +238,15 @@ console.log('payment-reconciliation-contract: webhook, race condition, ledger, d
 
 // Kedua urutan kedatangan harus memeriksa ulang seluruh pasangan sebelum mencatat uang.
 const finalize = service.slice(service.indexOf('private function finalizeMatch'), service.indexOf('private function paymentPosition('));
-assert.match(finalize, /if \(!\$adminSelection\)[\s\S]*candidateBanks\(\$proof, true\)[\s\S]*candidateProofs\(\$bank, true\)[\s\S]*markProofsAmbiguous[\s\S]*review_required[\s\S]*recordPaymentWithAllocation/);
+assert.match(finalize, /if \(!\$adminSelection && !\$dana\)[\s\S]*candidateBanks\(\$proof, true\)[\s\S]*candidateProofs\(\$bank, true\)[\s\S]*markProofsAmbiguous[\s\S]*review_required[\s\S]*recordPaymentWithAllocation/);
 // Nota DP lama dengan model harus menggunakan antrean desain yang sama saat dicicil.
 assert.match(finalize, /'DP_MASUK'[\s\S]*filterReferenceGallery[\s\S]*DesignAutomationAttempts[\s\S]*payment_design_dispatch:/);
+
+// DANA memeriksa kedua arah di dalam mutex sebelum mutasi dapat dipakai finalizeMatch.
+const danaPair = service.slice(service.indexOf('private function danaPair'),service.indexOf('public function reconcileProof'));
+assert.match(danaPair, /count\(\$banks\) !== 1/);
+assert.match(danaPair, /\$others->fetchColumn\(\)/);
+assert.match(danaPair, /count\(\$targets\) === 1/);
+assert.match(danaPair, /attachment_sha256/);
+assert.match(danaPair, /parse_method'\] !== 'NOTIF'/);
+assert.match(finalize, /\$dana \? 'qris' : 'transfer'/);

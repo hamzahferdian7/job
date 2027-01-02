@@ -7,7 +7,7 @@ use PDO;
 use DateTimeImmutable;
 use DateTimeZone;
 
-/** Notifikasi DANA tidak berisi RRN. Hanya admin yang dapat mengesahkan setelah membuka riwayat merchant. */
+/** Notifikasi DANA tidak berisi RRN. Pasangan ambigu memerlukan pengesahan admin dari riwayat merchant. */
 final class DanaBusiness
 {
     private const DIGEST = '/opt/bcm-qris/dana-device.sha256';
@@ -144,14 +144,14 @@ final class DanaBusiness
                 return ['id'=>(int)$row['id'], 'duplicate'=>true];
             }
             if ($manual) {
-                $pending = $db->prepare("SELECT id FROM BankTransactions WHERE source='dana' AND amount=? AND status='AMBIGUOUS'
+                $pending = $db->prepare("SELECT id FROM BankTransactions WHERE source='dana' AND amount=? AND status IN ('AMBIGUOUS','MATCHED')
                     AND parse_method='NOTIF' AND ABS(TIMESTAMPDIFF(SECOND,transaction_at,?))<60 LIMIT 1");
                 $pending->execute([$amount,$at]);
                 if ($pending->fetchColumn()) throw new PaymentReconciliationException('Ada notifikasi dengan nominal dan waktu yang sama. Periksa daftar sebelum menambah transaksi.',409);
             }
             $stmt = $db->prepare("INSERT INTO BankTransactions
                 (source,listener_key,listener_sales_key,bank_name,external_id,fingerprint,amount,transaction_type,transaction_at,raw_text,parse_method,status,match_note)
-                VALUES ('dana','dana_hamzah',?,'DANA Bisnis',?,?,?,'CR',?,?,?,'AMBIGUOUS','Periksa riwayat DANA Bisnis dan bukti WhatsApp sebelum mencocokkan.')");
+                VALUES ('dana','dana_hamzah',?,'DANA Bisnis',?,?,?,'CR',?,?,?,'AMBIGUOUS','Menunggu satu foto WhatsApp yang sesuai. Periksa riwayat jika ambigu.')");
             $stmt->execute([self::OWNER,$id,$fingerprint,$amount,$at,
                 $manual ? 'Riwayat DANA Bisnis · RRN '.substr($id,4) : 'Pembayaran masuk · Barokah CNC Madura',
                 $manual ? 'RIWAYAT' : 'NOTIF']);

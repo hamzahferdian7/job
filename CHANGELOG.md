@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.41
+
+### Pencatatan otomatis pembayaran QRIS DANA
+Job mencatat pembayaran QRIS Hamzah dan melampirkan foto WhatsApp saat notifikasi DANA, bukti pelanggan dan nota cocok secara unik. Tesseract dan Free LLM lokal memeriksa bukti. Pasangan ambigu tetap perlu diperiksa admin.
+
 ## 2.34.40
 
 ### Satu impor MacroDroid untuk Hamzah Ferdian

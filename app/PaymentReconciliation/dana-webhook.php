@@ -1,5 +1,5 @@
 <?php
-/** Jalur khusus DANA memakai token terpisah. Tidak menerima token BRImo atau menulis pembayaran. */
+/** Jalur khusus DANA memakai token terpisah. Pencatatan memerlukan pasangan foto WA yang sah. */
 use App\PaymentReconciliation\DanaBusiness;
 use App\PaymentReconciliation\PaymentReconciliationException;
 require_once dirname(__DIR__,2) . '/db.php';
@@ -21,8 +21,13 @@ try {
     if (!$raw || strlen($raw)>1024) throw new PaymentReconciliationException('Notifikasi tidak valid.');
     $result = DanaBusiness::receive($db, DanaBusiness::parse($raw));
     DanaBusiness::ping($db);
-    if (!$result['duplicate']) notifySSE('payment_reconciliation_changed',['source'=>'dana','transaction_id'=>$result['id']]);
-    echo $result['duplicate'] ? 'Sudah diterima.' : 'Masuk rekonsiliasi. Periksa RRN dan bukti WA.';
+    foreach (['BrimoListenerRepository','PaymentProofOcr','PaymentAmbiguity','PaymentReconciliationService'] as $class) {
+        require_once __DIR__ . '/' . $class . '.php';
+    }
+    $match = (new \App\PaymentReconciliation\PaymentReconciliationService($db))->reconcileDanaNotice($result['id']);
+    if (!$result['duplicate'] || !empty($match['matched'])) notifySSE('payment_reconciliation_changed',['source'=>'dana','transaction_id'=>$result['id']]);
+    echo !empty($match['matched']) ? 'Pembayaran QRIS tercatat dengan foto WhatsApp.'
+        : ($result['duplicate'] ? 'Sudah diterima.' : 'Belum ada pasangan unik. Cek Rekonsiliasi DANA.');
 } catch (PaymentReconciliationException $error) {
     http_response_code($error->httpStatus);
     echo $error->getMessage();

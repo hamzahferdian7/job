@@ -96,7 +96,6 @@ return [
     'WHATSAPP_PAYMENT_WEBHOOK_TOKEN' => 'TOKEN_ACAK_MINIMAL_32_KARAKTER',
     'PAYMENT_MATCH_WINDOW_MINUTES' => '30',
     'PAYMENT_PROOF_MEDIA_HOSTS' => 'media.provider-wa.example',
-    'PAYMENT_OCR_MODEL' => 'openai/gpt-4o-mini',
     'PAYMENT_TESSERACT_BINARY' => '/usr/bin/tesseract',
     'PAYMENT_TESSERACT_LANG' => 'ind+eng',
     'BRIMO_PARSER_MODEL' => 'openai/gpt-4o-mini',
@@ -104,7 +103,7 @@ return [
 ];
 ```
 
-`OPENROUTER_API_KEY` dipakai sebagai fallback OCR gambar dan fallback parser notifikasi. Bukti gambar dibaca lebih dahulu oleh Tesseract lokal. Jika teks lokal meyakinkan sebagai bukti pembayaran, nominal dipakai tanpa token AI. OCR lokal tidak boleh menolak gambar: hasil kosong, tidak lengkap, atau tampak bukan transaksi tetap diteruskan ke GPT-4o mini untuk keputusan akhir. Aturan ini mencakup foto kamera terhadap layar HP, yang sering membuat teks status berhasil tidak terbaca walaupun nominal dan nomor referensi terlihat. AI vision membedakan bukti pembayaran dari Penawaran, invoice, desain, foto pagar, percakapan, dan gambar biasa. Hanya gambar yang dipastikan AI bukan bukti pembayaran yang dihapus dari folder bukti dan tidak masuk ledger. Jika AI gagal atau tidak tersedia, bukti disimpan dengan status `OCR_FAILED` agar kegagalan tetap terlihat. Parser BRImo juga selalu mencoba regex lokal lebih dahulu. OCR bukti mengembalikan nominal dan waktu transaksi yang terlihat. Jika provider WA sudah menghasilkan nominal, kirim `ocr_amount` agar backend tidak memanggil OCR gambar kedua.
+Foto bukti WhatsApp diproses di server. Tesseract membaca blok teks dan teks tersebar. Hasil QRIS diperiksa Qwen3 1.7B setempat melalui soket privat /run/bcm-job-ocr/ocr.sock. Layanan bcm-job-ocr tidak memakai jaringan. Jika Qwen gagal atau angka berbeda, admin memeriksa bukti. OpenRouter masih digunakan oleh parser lama untuk teks notifikasi BRImo bila diperlukan.
 
 Skema dibuat idempoten oleh `PaymentReconciliationService::ensureSchema()` saat endpoint pertama dipanggil. DDL referensi tersedia di [`docs/sql/brimo-payment-reconciliation.sql`](sql/brimo-payment-reconciliation.sql). Jangan jalankan bagian `ALTER TABLE` berulang kali secara manual.
 
@@ -342,7 +341,7 @@ MacroDroid mengambil notifikasi baru dari HP, sehingga perangkat mati atau notif
 | MacroDroid menerima 401 | Token HP salah, sudah diganti, atau perangkat dinonaktifkan; buat token baru dari panel superadmin |
 | Respons 202 / status `IGNORED` | Teks sudah disimpan tetapi parser belum yakin dana masuk; lihat teks mentah dan `parse_note` |
 | Pesan WA diabaikan | Pastikan nomor penuh sama dengan pelanggan pada Penawaran/Nota aktif dan Nota belum lunas |
-| Gambar diterima tetapi `OCR_FAILED` | Periksa `OPENROUTER_API_KEY`, model, dan keterbacaan gambar |
+| Gambar diterima tetapi `OCR_FAILED` | Periksa Tesseract, bcm-job-ocr.service, akses soket PHP Job dan keterbacaan gambar |
 | URL media ditolak | Tambahkan host provider ke `PAYMENT_PROOF_MEDIA_HOSTS` atau kirim base64/multipart |
 | Status `AMBIGUOUS` | Cari nominal kembar, dua bukti yang dikirim ulang, atau beberapa job aktif pada nomor yang sama |
 | BRImo tetap `UNMATCHED` | Pastikan pemilik sales sama, lalu bandingkan nominal persis dan timestamp; toleransi default hanya 30 menit |
@@ -358,6 +357,8 @@ Unduh ulang mempertahankan kunci. **Terbitkan ulang paket** mengganti kunci BRIm
 
 Koneksi HP diperiksa setiap lima menit. Panel admin menampilkan peringatan setelah 15 menit tanpa sinyal. Jam notifikasi terakhir berasal dari pembayaran yang diterima server. MacroDroid tidak dapat memastikan sesi login DANA. Ketika keluar, tekan **Tandai DANA logout**. Masuk kembali di HP dan periksa riwayat DANA Bisnis sejak notifikasi terakhir. Gunakan **Tambahkan transaksi yang terlewat** untuk mencatat transaksi berhasil yang belum ada. Isi waktu WIB, nominal bruto dan RRN 12 digit. Klik **Sudah login dan cek riwayat** setelah selesai. Sinyal koneksi tidak menghapus pengingat logout.
 
-Webhook POST /japi/webhooks/brimo.php?dana=payment menggunakan header X-Dana-Device terpisah. Jalur dana=ping hanya mencatat kontak perangkat. Notifikasi yang cocok masuk BankTransactions dengan sumber dana dan status AMBIGUOUS. Rekonsiliasi otomatis BRImo dan deposit Mitra tidak boleh menggunakan mutasi DANA. Notifikasi tidak memuat RRN. Di **Perlu diperiksa**, periksa waktu, bukti pelanggan dan riwayat DANA Bisnis, pilih job dan masukkan RRN yang benar. Gunakan bukti WA yang cocok dengan pemilik, nominal, dan toleransi waktu yang sama. Tanpa bukti yang sesuai, jangan memaksakan pasangan. Ketika admin mengesahkan, ledger memakai metode qris. Jangan mencatat ulang melalui + Pembayaran.
+Webhook POST /japi/webhooks/brimo.php?dana=payment menggunakan header X-Dana-Device terpisah. Jalur dana=ping hanya mencatat kontak perangkat. Notifikasi DANA dan foto WhatsApp dapat tiba dalam urutan apa pun. Untuk pencatatan otomatis, nomor pengirim harus memiliki satu tagihan aktif milik Hamzah. Foto harus menunjukkan QRIS berhasil untuk Barokah CNC Madura, nominal tunggal dan waktu transaksi. Nominal harus sama persis dengan satu notifikasi kredit. Waktu foto dan waktu pesan harus berada dalam jendela pencocokan dari notifikasi (standar 30 menit). Nominal tidak boleh melebihi sisa dan DP penawaran minimal separuh total bersih. Pasangan unik dicatat satu kali sebagai qris dengan foto dan tautan ke mutasi, tanpa mengetik RRN. Jangan masukkan lagi melalui + Pembayaran.
+
+Notifikasi saja, bukti teks, input riwayat manual atau foto yang ambigu tidak cukup untuk mengesahkan pembayaran otomatis. Periksa saldo dan riwayat DANA Bisnis untuk kasus manual. Pilih job yang sesuai di Perlu diperiksa dan masukkan RRN 12 digit. Jika DANA keluar, periksa pula transaksi yang tidak mengirim notifikasi. Notifikasi tidak memuat identitas pembayar, sehingga kecocokan ini tetap berdasarkan nominal, waktu, dan foto.
 
 Untuk rotasi, jalankan php tools/dana-macrodroid.php DIREKTORI_PRIVAT_KOSONG. Pasang pasangan DANA-Bisnis-Hamzah.mdr dan dana-device.sha256 di /opt/bcm-qris/ dengan mode 0660 untuk proses PHP Job. Unduh paket gabungan dari Job setelah rotasi DANA, impor sekali dan verifikasi sinyal HP. Perubahan digest membatalkan file lama tanpa memengaruhi token BRImo. Jika HP hilang, cabut akses dengan memindahkan digest keluar dari jalur tersebut. Token perangkat tidak memberi akses ke saldo, transfer, atau konfirmasi admin.

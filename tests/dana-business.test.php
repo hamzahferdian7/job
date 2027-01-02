@@ -61,3 +61,16 @@ try {
     foreach (glob($dir.'/*') as $file) unlink($file);
     rmdir($dir);
 }
+
+// Foto QRIS wajib dibaca dari media. Uji nominal kecil, model gagal dan perbedaan antar pembacaan.
+require_once dirname(__DIR__).'/app/PaymentReconciliation/PaymentProofOcr.php';
+$sample = "QRIS Berhasil\nBarokah CNC Madura\nTotal Rp2\n02 Jan 2027 09:19 WIB";
+$llm = ['receipt'=>true,'success'=>true,'merchant'=>true,'qris'=>true,'amount'=>2];
+$read = static fn($a,$b,$model)=>\App\PaymentReconciliation\PaymentProofOcr::readQr($a,$b,'2027-01-02 09:22:00',$model);
+danaCheck($read($sample,$sample,$llm)['dana_verified']);
+danaCheck(!$read($sample,$sample,null)['dana_verified']);
+danaCheck(!$read($sample,'Rp3',$llm)['dana_verified']);
+danaCheck(!$read($sample,'pending',$llm)['dana_verified']);
+danaCheck(!$read($sample,'',['amount'=>2000]+$llm)['dana_verified']);
+danaCheck(!$read(str_replace('Barokah','Lain',$sample),'',$llm)['dana_verified']);
+danaCheck(!$read(str_replace('09:19','',$sample),'',$llm)['dana_verified']);
