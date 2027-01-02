@@ -8,7 +8,7 @@ require_once __DIR__ . '/../design-image-lib.php';
  * GET /api/mitra-image.php?order_number=JO-20260504-002&type=qc&w=1200&q=78
  */
 
-const MITRA_DESIGNS_BASE = '/home/barokah/job/designs';
+const MITRA_LEGACY_JOB_ROOT = '/home/barokah/job/';
 const MITRA_ALLOWED_IMAGE_TYPES = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
 
 $mitraImageConfig = [];
@@ -101,9 +101,11 @@ function mitraFirstPath($value): string {
             return trim($decoded);
         }
         if (is_array($decoded)) {
+            if (is_string($decoded['path'] ?? null)) return trim($decoded['path']);
             foreach ($decoded as $item) {
-                if (is_string($item) && trim($item) !== '') {
-                    return trim($item);
+                $candidate = is_array($item) ? ($item['path'] ?? null) : $item;
+                if (is_string($candidate) && trim($candidate) !== '') {
+                    return trim($candidate);
                 }
             }
         }
@@ -112,73 +114,74 @@ function mitraFirstPath($value): string {
     return $path;
 }
 
-function mitraResolveDesignImage(string $path): string {
+/** Resolusi media lama dan baru tetap terbatas pada direktori desain Job aktif. */
+function mitraFindDesignImage(string $path): ?string {
     $path = trim(str_replace('\\', '/', $path));
-    if ($path === '') {
-        mitraJsonError('Gambar belum tersedia', 404);
-    }
-    if (strpos($path, "\0") !== false) {
-        mitraJsonError('Path gambar tidak valid', 404);
-    }
-    if (preg_match('~^[a-z][a-z0-9+.-]*:~i', $path) || str_starts_with($path, '//')) {
-        mitraJsonError('Path gambar tidak valid', 404);
+    if ($path === '' || str_contains($path, "\0") ||
+        preg_match('~^[a-z][a-z0-9+.-]*:~i', $path) || str_starts_with($path, '//')) {
+        return null;
     }
 
-    $jobRoot = realpath(__DIR__ . '/..');
-    $base = realpath(MITRA_DESIGNS_BASE);
-    if (!$jobRoot || !$base) {
-        mitraJsonError('Konfigurasi direktori gambar tidak valid', 500);
-    }
-
-    if (str_starts_with($path, MITRA_DESIGNS_BASE . '/')) {
-        $candidate = $path;
-    } else {
-        $relative = ltrim($path, '/');
-        if (!str_starts_with($relative, 'designs/')) {
-            mitraJsonError('Path gambar tidak valid', 404);
+    $root = dirname(__DIR__);
+    $base = realpath($root . '/designs');
+    foreach ([$root . '/', MITRA_LEGACY_JOB_ROOT] as $prefix) {
+        if (str_starts_with($path, $prefix)) {
+            $path = substr($path, strlen($prefix));
+            break;
         }
-        $candidate = $jobRoot . '/' . $relative;
     }
 
-    $real = realpath($candidate);
-    $basePrefix = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-    if (!$real || !is_file($real) || !is_readable($real) || strncmp($real, $basePrefix, strlen($basePrefix)) !== 0) {
-        mitraJsonError('File gambar tidak ditemukan', 404);
+    $relative = ltrim($path, '/');
+    if (!$base || !str_starts_with($relative, 'designs/') ||
+        in_array('..', explode('/', $relative), true)) {
+        return null;
+    }
+
+    $real = realpath($root . '/' . $relative);
+    if (!$real || !str_starts_with($real, $base . DIRECTORY_SEPARATOR) ||
+        !is_file($real) || !is_readable($real)) {
+        return null;
     }
 
     $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-        mitraJsonError('Format gambar tidak didukung', 415);
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) ? $real : null;
+}
+
+/** Satu kueri memilih sumber gambar yang sama untuk galeri dan pemutar gambar. */
+function mitraImageOrders(PDO $pdo, array $orders): array {
+    $clean = designImageDbHasColumn($pdo, 'DesignSubmissions', 'jpg_clean_path')
+        ? 'ds.jpg_clean_path' : 'NULL';
+    $renderMeta = designImageDbHasColumn($pdo, 'DesignSubmissions', 'jpg_render_meta')
+        ? 'ds.jpg_render_meta' : 'NULL';
+    $withClean = $clean !== 'NULL' ? " OR COALESCE(s.jpg_clean_path, '') != ''" : '';
+    $placeholders = implode(',', array_fill(0, count($orders), '?'));
+    $stmt = $pdo->prepare("
+        SELECT j.id, j.order_number, j.foto_qc, j.foto_approved,
+               ds.jpg_path, $clean AS jpg_clean_path, $renderMeta AS jpg_render_meta
+        FROM JobDetails j
+        LEFT JOIN DesignSubmissions ds ON ds.id = (
+            SELECT s.id FROM DesignSubmissions s
+            WHERE s.job_order_id = j.id AND (COALESCE(s.jpg_path, '') != ''$withClean)
+            ORDER BY s.revision_num DESC, s.submitted_at DESC, s.id DESC
+            LIMIT 1
+        )
+        WHERE j.order_number IN ($placeholders)
+        ORDER BY j.id
+    ");
+    $stmt->execute($orders);
+    $result = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $result[$row['order_number']] ??= $row;
     }
-
-    return $real;
+    return $result;
 }
 
-function mitraLatestApprovedPath(PDO $pdo, int $jobId): string {
-    designImageEnsureColumns($pdo);
-    $stmt = $pdo->prepare(
-        "SELECT COALESCE(NULLIF(jpg_clean_path, ''), NULLIF(jpg_path, '')) AS approved_path
-         FROM DesignSubmissions
-         WHERE job_order_id = ? AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '')
-         ORDER BY revision_num DESC, submitted_at DESC, id DESC
-         LIMIT 1"
-    );
-    $stmt->execute([$jobId]);
-    return mitraFirstPath($stmt->fetchColumn());
-}
-
-function mitraLatestApprovedSubmission(PDO $pdo, int $jobId): ?array {
-    designImageEnsureColumns($pdo);
-    $stmt = $pdo->prepare(
-        "SELECT id, jpg_path, jpg_clean_path, jpg_render_meta
-         FROM DesignSubmissions
-         WHERE job_order_id = ? AND (COALESCE(jpg_clean_path, '') != '' OR COALESCE(jpg_path, '') != '')
-         ORDER BY revision_num DESC, submitted_at DESC, id DESC
-         LIMIT 1"
-    );
-    $stmt->execute([$jobId]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    return $row ?: null;
+function mitraOrderImageSources(array $job): array {
+    $qc = mitraFindDesignImage(mitraFirstPath($job['foto_qc']));
+    $approved = mitraFindDesignImage(mitraFirstPath($job['foto_approved']))
+        ?? mitraFindDesignImage((string)$job['jpg_clean_path'])
+        ?? mitraFindDesignImage((string)$job['jpg_path']);
+    return [$qc, $approved];
 }
 
 function mitraClientCacheFresh(string $etag, int $mtime): bool {
@@ -311,6 +314,32 @@ if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
 
 mitraRequireApiKey($mitraImageConfig);
 
+if (($_GET['action'] ?? '') === 'availability') {
+    $rawOrders = $_GET['orders'] ?? '';
+    if (!is_string($rawOrders) || strlen($rawOrders) > 6000) {
+        mitraJsonError('Daftar nota tidak valid', 400);
+    }
+    $orders = array_values(array_unique(explode(',', $rawOrders)));
+    if (count($orders) > 160 || preg_grep('/^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$/D', $orders, PREG_GREP_INVERT)) {
+        mitraJsonError('Daftar nota tidak valid', 400);
+    }
+    try {
+        $jobs = mitraImageOrders(getDB(false), $orders);
+    } catch (Throwable $e) {
+        mitraJsonError('DB error', 500);
+    }
+    $images = [];
+    foreach ($orders as $order) {
+        [$qc, $approved] = isset($jobs[$order]) ? mitraOrderImageSources($jobs[$order]) : [null, null];
+        $images[$order] = ['qc' => $qc !== null, 'approved' => $approved !== null];
+    }
+    if (ob_get_length()) ob_clean();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: private, no-store');
+    echo json_encode(['images' => $images]);
+    exit;
+}
+
 $orderNumber = trim((string)($_GET['order_number'] ?? ''));
 if ($orderNumber === '' || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$/', $orderNumber)) {
     mitraJsonError('order_number tidak valid', 400);
@@ -325,15 +354,7 @@ $width = mitraIntParam('w', 1200, 80, 2400);
 $quality = mitraIntParam('q', 78, 1, 100);
 
 try {
-    $pdo = getDB();
-    $stmt = $pdo->prepare(
-        "SELECT id, order_number, foto_qc, foto_approved
-         FROM JobDetails
-         WHERE order_number = ?
-         LIMIT 1"
-    );
-    $stmt->execute([$orderNumber]);
-    $job = $stmt->fetch(PDO::FETCH_ASSOC);
+    $job = mitraImageOrders(getDB(false), [$orderNumber])[$orderNumber] ?? null;
 } catch (Throwable $e) {
     mitraJsonError('DB error', 500);
 }
@@ -342,35 +363,15 @@ if (!$job) {
     mitraJsonError('Job order tidak ditemukan', 404);
 }
 
-$imagePath = $type === 'qc'
-    ? mitraFirstPath($job['foto_qc'] ?? '')
-    : mitraFirstPath($job['foto_approved'] ?? '');
-$servingApprovedImage = ($type === 'approved');
-
-if ($imagePath === '') {
-    $imagePath = mitraFirstPath($job['foto_approved'] ?? '');
-    $servingApprovedImage = true;
-}
-
-if ($imagePath === '') {
-    try {
-        $imagePath = mitraLatestApprovedPath($pdo, (int)$job['id']);
-        $servingApprovedImage = true;
-    } catch (Throwable $e) {
-        mitraJsonError('Gagal membaca submission desain', 500);
-    }
-}
+[$qc, $approved] = mitraOrderImageSources($job);
+$servingApprovedImage = $type === 'approved' || $qc === null;
+$realPath = $servingApprovedImage ? $approved : $qc;
+if ($realPath === null) mitraJsonError('File gambar tidak ditemukan', 404);
 
 if ($servingApprovedImage) {
-    try {
-        $renderSub = mitraLatestApprovedSubmission($pdo, (int)$job['id']);
-    } catch (Throwable $e) {
-        $renderSub = null;
-    }
-    if ($renderSub && designImageHasClean($renderSub)) {
-        $sourceInfo = designImageSourceInfo($renderSub);
-        if (!$sourceInfo) mitraJsonError('File gambar tidak ditemukan', 404);
-
+    $renderSub = $job;
+    $sourceInfo = designImageHasClean($renderSub) ? designImageSourceInfo($renderSub) : null;
+    if ($sourceInfo) {
         $accept = mitraHeader('Accept');
         $wantsWebp = stripos($accept, 'image/webp') !== false && function_exists('imagewebp');
         $outputFormat = $wantsWebp ? 'webp' : 'jpeg';
@@ -404,7 +405,6 @@ if ($servingApprovedImage) {
     }
 }
 
-$realPath = mitraResolveDesignImage($imagePath);
 $imageInfo = @getimagesize($realPath);
 if (!$imageInfo || !in_array((int)$imageInfo[2], MITRA_ALLOWED_IMAGE_TYPES, true)) {
     mitraJsonError('Format gambar tidak didukung', 415);
