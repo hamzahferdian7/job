@@ -97,8 +97,8 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Barokah CNC Madura">
     <meta property="og:title" content="Pantau Progres Pesanan · Barokah CNC Madura">
-    <meta property="og:description" content="Lihat tahap produksi dan estimasi selesai pesanan Anda.">
-    <meta property="og:image" content="https://job.barokahcncmadura.my.id/assets/link-previews/tracking-laser-2.34.64.jpg">
+    <meta property="og:description" content="Buka tautan untuk melihat tahap produksi.">
+    <meta property="og:image" content="https://job.barokahcncmadura.my.id/assets/link-previews/tracking-laser-2.34.66.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">

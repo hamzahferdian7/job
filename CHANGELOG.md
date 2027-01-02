@@ -19,6 +19,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.66
+
+2 Januari 2027
+
+### Pratinjau tautan WhatsApp dengan identitas Barokah CNC Madura
+
+- Tautan tracking memakai ilustrasi laser cutting berwarna merah dan biru dengan logo BCM. Tautan pembayaran QRIS memakai ilustrasi ponsel memindai kode. Kedua pratinjau memuat petunjuk singkat.
+
 ## 2.34.65
 
 - Admin dapat menambah biaya desain dari Rincian Orderan Mitra pada nota tempo yang belum dibayar. Job memeriksa ulang harga dan rekap sebelum menyimpan.
