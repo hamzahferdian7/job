@@ -347,3 +347,13 @@ MacroDroid mengambil notifikasi baru dari HP, sehingga perangkat mati atau notif
 | Pembayaran tidak muncul di Cashflow | Periksa antrean `JobIntegrationOutbox` dan worker integrasi, jangan mengulang ledger manual sebelum memastikan statusnya |
 
 Data baru berada di database `Dashboard_BCM`; gambar berada di `designs/bukti-tf/`. Keduanya sudah termasuk kontrak backup. Sistem tidak meneruskan penghapusan lokal ke histori cloud. Uji kirim WhatsApp nyata hanya boleh dilakukan setelah pemilik memberi izin eksplisit.
+
+## DANA Bisnis Hamzah
+
+Impor DANA-Bisnis-Hamzah.mdr dengan pilihan yang mempertahankan makro lama. File ini khusus perangkat Hamzah. Jangan bagikan file atau memasukkannya ke Git. Pastikan dua makro DANA dan makro BRImo tetap aktif. Aktifkan akses notifikasi MacroDroid dan izinkan aplikasi berjalan di latar. Jalankan aksi Koneksi HP untuk mengetes tanpa transaksi.
+
+Koneksi HP diperiksa setiap lima menit. Panel admin menampilkan peringatan setelah 15 menit tanpa sinyal. Jam notifikasi terakhir berasal dari pembayaran yang diterima server. MacroDroid tidak dapat memastikan sesi login DANA. Ketika keluar, tekan **Tandai DANA logout**. Masuk kembali di HP dan periksa riwayat DANA Bisnis sejak notifikasi terakhir. Gunakan **Tambahkan transaksi yang terlewat** untuk mencatat transaksi berhasil yang belum ada. Isi waktu WIB, nominal bruto dan RRN 12 digit. Klik **Sudah login dan cek riwayat** setelah selesai. Sinyal koneksi tidak menghapus pengingat logout.
+
+Webhook POST /japi/webhooks/brimo.php?dana=payment menggunakan header X-Dana-Device terpisah. Jalur dana=ping hanya mencatat kontak perangkat. Notifikasi yang cocok masuk BankTransactions dengan sumber dana dan status AMBIGUOUS. Rekonsiliasi otomatis BRImo dan deposit Mitra tidak boleh menggunakan mutasi DANA. Notifikasi tidak memuat RRN. Di **Perlu diperiksa**, periksa waktu, bukti pelanggan dan riwayat DANA Bisnis, pilih job dan masukkan RRN yang benar. Gunakan bukti WA yang cocok dengan pemilik, nominal, dan toleransi waktu yang sama. Tanpa bukti yang sesuai, jangan memaksakan pasangan. Ketika admin mengesahkan, ledger memakai metode qris. Jangan mencatat ulang melalui + Pembayaran.
+
+Untuk rotasi, jalankan php tools/dana-macrodroid.php DIREKTORI_PRIVAT_KOSONG. Pasang hanya dana-device.sha256 di /opt/bcm-qris/ dengan mode 0660 untuk proses PHP Job. Impor file baru, nonaktifkan dua makro DANA lama dan verifikasi sinyal HP. Perubahan digest membatalkan file lama tanpa memengaruhi token BRImo. Jika HP hilang, cabut akses dengan memindahkan digest keluar dari jalur tersebut. Token perangkat tidak memberi akses ke saldo, transfer, atau konfirmasi admin.

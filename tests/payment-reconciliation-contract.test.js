@@ -159,7 +159,7 @@ assert.match(receiveWhatsapp, /discard\(\$storedMedia\)/);
 assert.match(read('app/PaymentReconciliation/PaymentProofStorage.php'), /managedRoot[\s\S]+?unlink/);
 
 // Caption UI: data utama, mapping, ledger, state lengkap, keyboard, tema, dan reflow mobile tersedia.
-assert.match(dashboard, /Webhook BRImo masuk/);
+assert.match(dashboard, /Mutasi BRImo dan DANA/);
 assert.match(dashboard, /Bukti WhatsApp/);
 assert.match(dashboard, /Riwayat pembayaran hasil rekonsiliasi/);
 assert.match(dashboard, /Perangkat BRImo dan biodata rekening/);
@@ -183,7 +183,7 @@ assert.match(dashboardJs, /const PAGE_SIZE = 5/);
 assert.match(dashboardJs, /function renderSalesFilter/);
 assert.match(dashboardJs, /function changeSectionPage/);
 assert.match(dashboardJs, /data-image-preview/);
-assert.match(service, /bl\.sales_name AS listener_sales_name/);
+assert.match(service, /bl\.sales_name END AS listener_sales_name/);
 assert.doesNotMatch(dashboardJs, /data-proof-action="choose"/);
 assert.match(dashboardJs, /data-proof-action="delete"/);
 assert.match(dashboardJs, /assign_bank_target/);

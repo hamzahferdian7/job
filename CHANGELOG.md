@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.37
+
+### Rekonsiliasi DANA Bisnis
+Notifikasi pembayaran DANA Bisnis Hamzah masuk ke Perlu diperiksa. Admin mencocokkan bukti WhatsApp dan memeriksa RRN di DANA sebelum mencatat pembayaran QRIS. Panel menampilkan koneksi MacroDroid dan menyediakan input dari riwayat untuk transaksi yang terlewat saat logout.
+
 ## 2.34.36
 
 ### Pilihan nominal pembayaran RAB

@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+// Pisahkan jalur dan autentikasi DANA dari perangkat BRImo yang sudah aktif.
+if (isset($_GET["dana"])) {
+    require dirname(__DIR__, 2) . "/app/PaymentReconciliation/dana-webhook.php";
+    exit;
+}
 // HP membaca satu pengumuman melalui jalur terpisah agar polling tidak dianggap sebagai mutasi.
 if (isset($_GET['voice'])) {
     ob_start();

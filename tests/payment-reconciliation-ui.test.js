@@ -54,6 +54,7 @@ const ids = [
   'matchWindow', 'refreshNotice', 'adminActions', 'adminToggle', 'transactionsState', 'transactionsTableWrap',
   'transactionsBody', 'proofState', 'proofTableWrap', 'proofBody', 'ledgerState',
   'ledgerTableWrap', 'ledgerBody', 'refreshButton', 'reconcileButton', 'themeButton',
+  'danaReview', 'danaReminder', 'danaHistory', 'danaDevice', 'danaRrn', 'danaVerify', 'danaLast', 'danaPing', 'danaResult',
   'statusFilter', 'salesFilter', 'proofSection', 'proofHeading', 'listenersState', 'listenerList',
   'transactionsPagination', 'transactionsPaginationSummary', 'transactionsMoreButton',
   'proofPagination', 'proofPaginationSummary', 'proofMoreButton',

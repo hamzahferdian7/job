@@ -33,7 +33,7 @@
     AMBIGUOUS: 'Perlu diperiksa',
     IGNORED: 'Diabaikan',
     DELETED: 'Trash',
-    WAITING_BANK: 'Menunggu BRImo',
+    WAITING_BANK: 'Menunggu mutasi',
     OCR_FAILED: 'OCR gagal',
     ERROR: 'Gagal diproses',
     DP: 'DP',
@@ -350,7 +350,7 @@
   function renderTransactions(rows) {
     state.transactionsById.clear();
     if (!rows.length) {
-      setSectionState('transactions', 'Tidak ada mutasi BRImo pada filter ini. Ubah filter status atau tunggu webhook berikutnya.', 'empty');
+      setSectionState('transactions', 'Tidak ada mutasi pada filter ini. Ubah filter status atau tunggu webhook berikutnya.', 'empty');
       return;
     }
     const canAssign = permissions.includes('job_admin');
@@ -460,7 +460,7 @@
   function openBankChooser(bankId) {
     const bank = state.transactionsById.get(bankId);
     if (!bank) {
-      setNotice('Mutasi BRImo tidak lagi tersedia pada snapshot ini.', true);
+      setNotice('Mutasi tidak lagi tersedia pada snapshot ini.', true);
       return;
     }
     const candidates = Array.isArray(bank.manual_candidates) ? bank.manual_candidates : [];
@@ -469,7 +469,14 @@
       return;
     }
     state.activeBankId = bankId;
-    document.getElementById('proofDialogContext').textContent = `${formatCurrency(bank.amount)} masuk ke rekening ${bank.listener_sales_name || 'sales'}`;
+    // RRN diambil dari aplikasi merchant, bukan dari nominal pada pemberitahuan.
+    const dana = bank.source === 'dana';
+    document.getElementById('danaVerify').hidden = !dana;
+    const rrn = document.getElementById('danaRrn');
+    rrn.required = dana;
+    rrn.value = '';
+    rrn.disabled = !dana;
+    document.getElementById('proofDialogContext').textContent = `${formatCurrency(bank.amount)} masuk ke ${bank.source === 'dana' ? 'DANA Bisnis' : 'rekening'} ${bank.listener_sales_name || 'sales'}`;
     document.getElementById('proofChoiceList').innerHTML = candidates.map((candidate, index) => {
       const type = String(candidate.target_type || '').toUpperCase();
       const targetId = Number(candidate.id || 0);
@@ -521,6 +528,7 @@
         method: 'POST',
         body: JSON.stringify({
           action: 'assign_bank_target',
+          dana_rrn: document.getElementById('danaRrn').value || '',
           bank_id: state.activeBankId,
           proof_id: Number(proofIdText),
           target_type: targetType,
@@ -657,7 +665,7 @@
 
   function renderLedger(rows) {
     if (!rows.length) {
-      setSectionState('ledger', 'Belum ada pembayaran yang terbentuk dari pasangan BRImo dan WhatsApp.', 'empty');
+      setSectionState('ledger', 'Belum ada pembayaran yang terbentuk dari pasangan mutasi dan WhatsApp.', 'empty');
       return;
     }
     const body = document.getElementById('ledgerBody');
@@ -718,7 +726,7 @@
     state.loadingStatus = requestedStatus;
     if (!quiet) {
       setNotice('Memuat data…');
-      setSectionState('transactions', 'Memuat mutasi BRImo…');
+      setSectionState('transactions', 'Memuat mutasi…');
       setSectionState('proof', 'Memuat bukti WhatsApp…');
       setSectionState('ledger', 'Memuat ledger pembayaran…');
     }
@@ -736,6 +744,20 @@
           ledger: Array.isArray(data.ledger) ? data.ledger : [],
           mitraPartners: Array.isArray(data.mitra_partners) ? data.mitra_partners : [],
         };
+        const device = document.getElementById('danaDevice');
+        device.hidden = !data.dana_device;
+        if (data.dana_device) {
+          const {ping,recent,notification,review} = data.dana_device;
+          const reviewButton = document.getElementById('danaReview');
+          reviewButton.dataset.pending = review ? '1' : '0';
+          reviewButton.textContent = review ? 'Sudah login dan cek riwayat' : 'Tandai DANA logout';
+          document.getElementById('danaReminder').textContent = review ? 'DANA ditandai logout. Periksa transaksi yang terlewat sebelum menutup peringatan.' : '';
+          const signal = document.getElementById('danaPing');
+          signal.textContent = !ping ? 'Belum ada sinyal MacroDroid.' :
+            (recent ? 'MacroDroid terhubung' : 'Sinyal HP terputus lebih dari 15 menit') + ' · Terakhir ' + formatDate(ping);
+          signal.setAttribute('role', recent ? 'status' : 'alert');
+          document.getElementById('danaLast').textContent = 'Notifikasi pembayaran terakhir · ' + (notification ? formatDate(notification) : 'Belum ada');
+        }
         renderSummary(data);
         renderListeners(Array.isArray(data.listeners) ? data.listeners : []);
         renderSalesFilter(data);
@@ -751,7 +773,7 @@
           : `Gagal memuat data. ${error.message}`;
         if (!quiet) {
           setNotice('');
-          setSectionState('transactions', `Mutasi BRImo gagal dimuat: ${error.message}`, 'error');
+          setSectionState('transactions', `Mutasi gagal dimuat: ${error.message}`, 'error');
           setSectionState('listeners', `Perangkat BRImo gagal dimuat: ${error.message}`, 'error');
           setSectionState('proof', `Bukti WhatsApp gagal dimuat: ${error.message}`, 'error');
           setSectionState('ledger', `Ledger gagal dimuat: ${error.message}`, 'error');
@@ -918,6 +940,32 @@
   }
 
   function bindEvents() {
+    // Pengingat sesi tetap tampil hingga admin selesai memeriksa riwayat.
+    document.getElementById('danaReview').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await apiFetch('', {method:'POST',body:JSON.stringify({action:'dana_review',needed:button.dataset.pending !== '1'})});
+        await loadData({quiet:true});
+      } catch (error) { setNotice(error.message,true); }
+      finally { button.disabled = false; }
+    });
+    // Input dari riwayat tetap menunggu konfirmasi, sama seperti notifikasi.
+    document.getElementById('danaHistory').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button');
+      const result = document.getElementById('danaResult');
+      button.disabled = true;
+      try {
+        const fields = Object.fromEntries(new FormData(form));
+        const reply = await apiFetch('', {method:'POST',body:JSON.stringify({action:'dana_history',...fields})});
+        result.textContent = reply.result.duplicate ? 'RRN sudah tercatat.' : 'Tersimpan di Perlu diperiksa. Cocokkan dengan bukti WhatsApp.';
+        form.reset();
+        await loadData({quiet:true});
+      } catch (error) { result.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
     document.getElementById('themeButton').addEventListener('click', cycleTheme);
     document.getElementById('refreshButton').addEventListener('click', () => loadData());
     // Tutup menu saat fokus berpindah, tetapi kembalikan fokus setelah Escape atau pemilihan aksi.

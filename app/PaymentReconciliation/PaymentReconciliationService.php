@@ -18,6 +18,7 @@ require_once dirname(__DIR__) . '/Design/DesignDraftDeliveryService.php';
 require_once dirname(__DIR__) . '/Design/ProductionDeliveryService.php';
 require_once __DIR__ . '/MitraDepositRepository.php';
 require_once __DIR__ . '/BrimoVoice.php';
+require_once __DIR__ . '/DanaBusiness.php';
 
 /**
  * Caption bisnis: mutasi bank dan bukti WA dipertemukan atomik tanpa membuat
@@ -464,7 +465,7 @@ SQL);
                 ? 'Nomor memiliki beberapa kandidat job yang sama kuat.'
                 : ($targetSalesKey === ''
                     ? 'Pemilik sales/rekening Nota belum ditentukan.'
-                    : 'Menunggu mutasi BRImo dari rekening sales yang sama.'));
+                    : 'Menunggu mutasi dari pemilik yang sama.'));
         $snapshot = json_encode($visibleTargets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $this->acquireLock();
@@ -791,7 +792,7 @@ SQL);
             $bankStmt = $this->pdo->prepare('SELECT * FROM BankTransactions WHERE id=? LIMIT 1 FOR UPDATE');
             $bankStmt->execute([$bankId]);
             $bank = $bankStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$bank || $bank['status'] !== 'UNMATCHED') {
+            if (!$bank || $bank['source'] === 'dana' || $bank['status'] !== 'UNMATCHED') {
                 $this->pdo->commit();
                 return ['matched' => false];
             }
@@ -895,7 +896,7 @@ SQL)->fetch(PDO::FETCH_ASSOC) ?: [];
         $transactions = $this->pdo->query(<<<SQL
 SELECT bt.*, j.order_number, j.customer_name, j.status AS job_status,
        md.mitra_name, md.mitra_payment_id,
-       bl.sales_name AS listener_sales_name,
+       CASE WHEN bt.source='dana' THEN 'Hamzah Ferdian' ELSE bl.sales_name END AS listener_sales_name,
        p.id AS payment_id, p.proof_url, p.created_at AS payment_created_at,
        CASE WHEN p.id IS NULL THEN NULL ELSE (
            SELECT COUNT(*) FROM Payments px
@@ -968,7 +969,7 @@ SELECT ledger_base.*,
 FROM (
     SELECT p.id, p.job_id, p.amount, p.method, p.proof_url, p.recorded_by, p.notes, p.created_at,
            p.transaction_id, p.proof_inbox_id, j.order_number, j.customer_name, j.status AS job_status,
-           bt.transaction_at, bt.raw_text, bl.sales_name AS listener_sales_name,
+           bt.transaction_at, bt.raw_text, CASE WHEN bt.source='dana' THEN 'Hamzah Ferdian' ELSE bl.sales_name END AS listener_sales_name,
            GREATEST((j.total_price - j.diskon), 0) AS net_total,
            (SELECT COALESCE(SUM(px.amount),0) FROM Payments px
             WHERE px.job_id=p.job_id AND (px.created_at < p.created_at OR (px.created_at=p.created_at AND px.id<=p.id))) AS paid_after_payment,
@@ -991,6 +992,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             'proofs' => $proofs,
             'ledger' => $ledger,
             'listeners' => $this->listeners->list($salesScope),
+            'dana_device' => $salesScope === null ? DanaBusiness::health($this->pdo) : null,
             'mitra_partners' => $salesScope === null ? $this->mitraDeposits->activePartners() : [],
             'match_window_minutes' => PAYMENT_MATCH_WINDOW_MINUTES,
             'generated_at' => date('Y-m-d H:i:s'),
@@ -1052,7 +1054,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /** Caption pilihan bank: admin mengesahkan job dari mutasi kredit lalu server mengikat bukti yang tepat secara atomik. */
-    public function assignBankTarget(int $bankId, int $proofId, string $targetType, int $targetId, bool $confirmOverpayment = false): array
+    public function assignBankTarget(int $bankId, int $proofId, string $targetType, int $targetId, bool $confirmOverpayment = false, string $danaRrn = ''): array
     {
         $this->ensureSchema();
         if ($bankId <= 0 || $proofId <= 0 || $targetId <= 0 || !in_array($targetType, ['JOB', 'QUOTE'], true)) {
@@ -1067,13 +1069,20 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             $bankStmt->execute([$bankId]);
             $bank = $bankStmt->fetch(PDO::FETCH_ASSOC);
             if (!$bank || !in_array((string)$bank['status'], ['UNMATCHED', 'AMBIGUOUS'], true)) {
-                throw new PaymentReconciliationException('Mutasi BRImo tidak lagi menunggu pilihan job.', 409);
+                throw new PaymentReconciliationException('Mutasi tidak lagi menunggu pilihan job.', 409);
             }
 
             $proofStmt = $this->pdo->prepare('SELECT * FROM PaymentProofInbox WHERE id=? LIMIT 1 FOR UPDATE');
             $proofStmt->execute([$proofId]);
             $proof = $proofStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$proof || ($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id'])) {
+            // Bukti tunggal DANA juga perlu pengesahan admin. Kunci target yang sudah dipilih pelanggan.
+            $dana = $bank['source'] === 'dana';
+            if (!$dana && $proof && self::mentionsQris($proof)) {
+                throw new PaymentReconciliationException('Periksa bukti QRIS melalui mutasi merchant.');
+            }
+            $waiting = $dana && $proof && $proof['status'] === 'WAITING_BANK'
+                && (int)$proof['target_id'] === $targetId && $proof['target_type'] === $targetType;
+            if (!$waiting && (!$proof || ($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id']))) {
                 throw new PaymentReconciliationException('Bukti tidak lagi menunggu pilihan job.', 409);
             }
 
@@ -1092,7 +1101,7 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             if (!$selected) throw new PaymentReconciliationException('Job pilihan sudah tidak aktif atau sudah lunas.', 409);
             $salesKey = trim((string)($selected['target_sales_key'] ?? ''));
             if ($salesKey === '' || !hash_equals((string)($bank['listener_sales_key'] ?? ''), $salesKey)) {
-                throw new PaymentReconciliationException('Rekening BRImo tidak sama dengan pemilik sales pada job.', 422);
+                throw new PaymentReconciliationException('Pemilik mutasi berbeda dari sales pada job.', 422);
             }
             if (abs((float)$bank['amount'] - (float)$proof['ocr_amount']) >= 0.5) {
                 throw new PaymentReconciliationException('Nominal mutasi dan bukti tidak sama.', 422);
@@ -1108,28 +1117,40 @@ SQL)->fetchAll(PDO::FETCH_ASSOC);
             $sourceQuoteId = $targetType === 'QUOTE'
                 ? $targetId
                 : ($proof['source_quote_id'] !== null ? (int)$proof['source_quote_id'] : null);
-            $updateProof = $this->pdo->prepare(<<<'SQL'
+            if ($dana) {
+                if ($proof['duplicate_of_proof_id'] || $proof['matched_payment_id'] || $proof['matched_transaction_id']
+                    || !empty($bank['matched_payment_id']) || !empty($bank['matched_job_id'])) {
+                    throw new PaymentReconciliationException('Bukti atau mutasi sudah pernah dipakai.',409);
+                }
+                DanaBusiness::verify($this->pdo, $bank, $danaRrn);
+                if ($confirmOverpayment || (float)$bank['amount'] !== (float)$proof['ocr_amount']) {
+                    throw new PaymentReconciliationException('Periksa kembali nominal DANA dan sisa tagihan.');
+                }
+            }
+            if (!$waiting) {
+                $updateProof = $this->pdo->prepare(<<<'SQL'
 UPDATE PaymentProofInbox
 SET target_type=?, target_id=?, target_sales_key=?, target_sales_name=?, source_quote_id=?,
     match_at=?, match_time_source=?, status='WAITING_BANK',
-    match_note='Pilihan admin dari mutasi BRImo diterima.', last_error=NULL, updated_at=NOW()
+    match_note='Pilihan admin dari mutasi diterima.', last_error=NULL, updated_at=NOW()
 WHERE id=? AND status='AMBIGUOUS' AND target_id IS NULL
 SQL);
-            $updateProof->execute([
-                $targetType,
-                $targetId,
-                $salesKey,
-                $selected['target_sales_name'] ?: null,
-                $sourceQuoteId,
-                $matchAt,
-                $matchTimeSource,
-                $proofId,
-            ]);
-            if ($updateProof->rowCount() !== 1) {
-                throw new PaymentReconciliationException('Bukti sedang diproses oleh permintaan lain.', 409);
+                $updateProof->execute([
+                    $targetType,
+                    $targetId,
+                    $salesKey,
+                    $selected['target_sales_name'] ?: null,
+                    $sourceQuoteId,
+                    $matchAt,
+                    $matchTimeSource,
+                    $proofId,
+                ]);
+                if ($updateProof->rowCount() !== 1) {
+                    throw new PaymentReconciliationException('Bukti sedang diproses oleh permintaan lain.', 409);
+                }
             }
             $this->pdo->prepare(
-                "UPDATE BankTransactions SET status='UNMATCHED', match_note='Job dipilih admin dari mutasi BRImo.', updated_at=NOW() "
+                "UPDATE BankTransactions SET status='UNMATCHED', match_note='Job dipilih admin dari mutasi.', updated_at=NOW() "
                 . "WHERE id=? AND status IN ('UNMATCHED','AMBIGUOUS')"
             )->execute([$bankId]);
 
@@ -1755,15 +1776,17 @@ SQL);
         }
 
         $proofUrl = trim((string)($proof['attachment_url'] ?? '')) ?: null;
-        $matchDescription = ($adminSelection ? 'Disahkan admin dari mutasi BRImo #' : 'Cocok otomatis dengan mutasi BRImo #')
-            . (int)$bank['id'];
+        $dana = ($bank['source'] ?? '') === 'dana';
+        if ($dana && !$adminSelection) throw new PaymentReconciliationException('Konfirmasi RRN DANA diperlukan.',409);
+        $matchDescription = $dana ? 'DANA Bisnis disahkan admin #' : ($adminSelection ? 'Disahkan admin dari mutasi BRImo #' : 'Cocok otomatis dengan mutasi BRImo #');
+        $matchDescription .= (int)$bank['id'];
         $allocation = recordPaymentWithAllocation(
             $this->pdo,
             $jobId,
             (float)$bank['amount'],
-            'transfer',
+            $dana ? 'qris' : 'transfer',
             $proofUrl,
-            'Rekonsiliasi BRImo',
+            $dana ? 'Rekonsiliasi DANA Bisnis' : 'Rekonsiliasi BRImo',
             $matchDescription,
             false,
             false
@@ -1791,7 +1814,7 @@ UPDATE PaymentProofInbox
 SET status='MATCHED', target_type='JOB', target_id=?, matched_transaction_id=?, matched_payment_id=?,
     matched_at=NOW(), match_note=?, last_error=NULL, updated_at=NOW()
 WHERE id=? AND status='WAITING_BANK'
-SQL)->execute([$jobId, (int)$bank['id'], $paymentId, 'Nominal dan waktu cocok dengan mutasi BRImo. ' . $positionNote, (int)$proof['id']]);
+SQL)->execute([$jobId, (int)$bank['id'], $paymentId, ($dana ? 'DANA Bisnis diperiksa admin. ' : 'Nominal dan waktu cocok dengan mutasi BRImo. ') . $positionNote, (int)$proof['id']]);
 
         enqueueJobIntegrationSync($this->pdo, $jobId, true, true);
         return [
@@ -2045,7 +2068,10 @@ SQL)->execute([$jobId]);
             if ($bankTime === false) continue;
             $candidatesByTarget = [];
             foreach ($proofs as $proof) {
-                if (($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id'])) continue;
+                $dana = ($transaction['source'] ?? '') === 'dana';
+                if (!$dana && self::mentionsQris($proof)) continue;
+                $waiting = $dana && $proof['status'] === 'WAITING_BANK' && !empty($proof['target_id']);
+                if (!$waiting && (($proof['status'] ?? '') !== 'AMBIGUOUS' || !empty($proof['target_id']))) continue;
                 if (abs((float)($transaction['amount'] ?? 0) - (float)($proof['ocr_amount'] ?? 0)) >= 0.5) continue;
                 $proofTime = strtotime((string)($proof['match_at'] ?: $proof['message_at']));
                 if ($proofTime === false) continue;
@@ -2061,11 +2087,12 @@ SQL)->execute([$jobId]);
                     $targetId = (int)($candidate['id'] ?? 0);
                     if (!in_array($type, ['JOB', 'QUOTE'], true) || $targetId <= 0) continue;
 
+                    if ($waiting && ($type !== $proof['target_type'] || $targetId !== (int)$proof['target_id'])) continue;
                     $candidate['proof_id'] = (int)$proof['id'];
                     $candidate['proof_sender_phone'] = (string)$proof['sender_phone'];
                     $candidate['proof_delivery_count'] = max(1, (int)($proof['delivery_count'] ?? 1));
                     $candidate['time_distance_seconds'] = $distance;
-                    $key = $type . ':' . $targetId;
+                    $key = $type . ':' . $targetId . ($dana ? ':' . $proof['id'] : '');
                     if (!isset($candidatesByTarget[$key]) || $distance < (int)$candidatesByTarget[$key]['time_distance_seconds']) {
                         $candidatesByTarget[$key] = $candidate;
                     }
@@ -2080,14 +2107,21 @@ SQL)->execute([$jobId]);
         unset($transaction);
     }
 
+    /** Bukti QRIS yang dikenali tidak boleh otomatis dianggap transfer ke rekening BRI. */
+    private static function mentionsQris(array $proof): bool
+    {
+        return preg_match('/\bQRIS\b/i', (string)($proof['ocr_raw_text'] ?? '')) === 1;
+    }
+
     /** Caption toleransi: SQL memakai batas menit konfigurasi dan nominal harus sama hingga dua desimal. */
     private function candidateBanks(array $proof, bool $forUpdate = false): array
     {
+        if (self::mentionsQris($proof)) return [];
         $window = (int)PAYMENT_MATCH_WINDOW_MINUTES;
         $lock = $forUpdate ? ' FOR UPDATE' : '';
         $stmt = $this->pdo->prepare(<<<SQL
 SELECT * FROM BankTransactions
-WHERE status='UNMATCHED' AND amount=?
+WHERE source<>'dana' AND status='UNMATCHED' AND amount=?
   AND listener_sales_key=?
   AND transaction_at BETWEEN DATE_SUB(?, INTERVAL {$window} MINUTE) AND DATE_ADD(?, INTERVAL {$window} MINUTE)
 ORDER BY ABS(TIMESTAMPDIFF(SECOND, transaction_at, ?)) ASC, id ASC
@@ -2123,7 +2157,8 @@ SQL);
             $bank['transaction_at'],
             $bank['transaction_at'],
         ]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_values(array_filter($stmt->fetchAll(PDO::FETCH_ASSOC),
+            static fn(array $proof): bool => !self::mentionsQris($proof)));
     }
 
     /** Caption duplikat: event_id yang sama dengan isi berbeda ditolak agar retry tidak menimpa histori. */

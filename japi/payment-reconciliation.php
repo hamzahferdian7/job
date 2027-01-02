@@ -125,13 +125,28 @@ try {
             }
             reconciliationJson(['success' => true, 'result' => $result]);
         }
+        // Riwayat terlewat masuk pemeriksaan admin, tanpa mengubah ledger atau status koneksi HP.
+        if ($action === 'dana_review') {
+            if (!is_bool($body['needed'] ?? null)) reconciliationJson(['error'=>'Status tidak valid.'],422);
+            \App\PaymentReconciliation\DanaBusiness::review($pdo, $body['needed']);
+            notifySSE('payment_reconciliation_changed', ['source'=>'dana']);
+            reconciliationJson(['success'=>true]);
+        }
+        if ($action === 'dana_history') {
+            $result = \App\PaymentReconciliation\DanaBusiness::receive(
+                $pdo, \App\PaymentReconciliation\DanaBusiness::history($body)
+            );
+            if (!$result['duplicate']) notifySSE('payment_reconciliation_changed', ['source'=>'dana','transaction_id'=>$result['id']]);
+            reconciliationJson(['success'=>true,'result'=>$result]);
+        }
         if ($action === 'assign_bank_target') {
             $result = $service->assignBankTarget(
                 (int)($body['bank_id'] ?? 0),
                 (int)($body['proof_id'] ?? 0),
                 strtoupper(trim((string)($body['target_type'] ?? ''))),
                 (int)($body['target_id'] ?? 0),
-                ($body['confirm_overpayment'] ?? false) === true
+                ($body['confirm_overpayment'] ?? false) === true,
+                trim((string)($body['dana_rrn'] ?? ''))
             );
             if (function_exists('notifySSE')) {
                 notifySSE('payment_reconciliation_changed', [

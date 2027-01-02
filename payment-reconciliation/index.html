@@ -15,6 +15,16 @@
   </script>
   <!-- Caption tampilan: CSS khusus menjaga monitor keuangan terisolasi dari halaman produksi. -->
   <link rel="stylesheet" href="/assets/css/payment-reconciliation.css?v=1.5.11">
+  <style>
+    /* Form DANA mengikuti lebar panel dan tetap nyaman disentuh di HP. */
+    #danaDevice summary{padding:12px 0;cursor:pointer;font-weight:650}
+    #danaHistory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;align-items:end}
+    #danaDevice label,#danaVerify{min-width:0;font-size:14px}
+    #danaHistory input,#danaVerify input{box-sizing:border-box;display:block;margin-top:6px;padding:10px;min-height:44px;width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--page);color:var(--text);font-size:16px}
+    #danaDevice p{margin:6px 0;line-height:1.5}
+    #danaDevice button{min-height:44px;white-space:normal}
+    #danaDevice [role=alert]{color:var(--warning-copy)}
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke data rekonsiliasi</a>
@@ -80,6 +90,26 @@
       <div id="listenerList" class="listener-grid" hidden></div>
     </section>
 
+    <!-- Koneksi HP tidak menyatakan sesi merchant masih aktif. -->
+    <section class="data-section" hidden id="danaDevice">
+      <h2>DANA Bisnis · Hamzah</h2>
+      <p id="danaPing"></p>
+      <p id="danaLast"></p>
+      <p>Job tidak bisa memeriksa login DANA. Jika keluar, masuk kembali dan cek riwayat sejak notifikasi terakhir.</p>
+      <p id="danaReminder" role="alert"></p>
+      <button id="danaReview" class="button button-secondary" type="button">Tandai DANA logout</button>
+      <details>
+        <summary>Tambahkan transaksi yang terlewat</summary>
+        <p>Salin pembayaran berhasil dari riwayat DANA Bisnis. Periksa dulu apakah sudah tercatat di Job.</p>
+        <form id="danaHistory">
+          <label>Waktu transaksi (WIB)<input type="datetime-local" name="at" required></label>
+          <label>Nominal (Rp)<input inputmode="numeric" name="amount" pattern="[1-9][0-9]{0,7}" required></label>
+          <label>RRN (12 digit)<input inputmode="numeric" name="rrn" pattern="[0-9]{12}" maxlength="12" required></label>
+          <button class="button button-primary" type="submit">Masukkan ke pemeriksaan</button>
+        </form>
+        <p id="danaResult" role="status"></p>
+      </details>
+    </section>
     <section class="metric-grid" aria-label="Ringkasan rekonsiliasi">
       <button class="metric metric-unmatched" type="button" data-status="UNMATCHED">
         <span class="metric-label">Belum cocok</span>
@@ -103,7 +133,7 @@
       <div class="section-heading">
         <div>
           <p class="section-kicker">Arus bank</p>
-          <h2 id="transactionsHeading">Webhook BRImo masuk</h2>
+          <h2 id="transactionsHeading">Mutasi BRImo dan DANA</h2>
         </div>
         <p>Nominal persis dan jarak waktu maksimal <span id="matchWindow">30</span> menit.</p>
       </div>
@@ -208,13 +238,16 @@
   <dialog id="proofDialog" class="proof-dialog" aria-labelledby="proofDialogHeading">
     <form id="proofChoiceForm">
       <p class="section-kicker">Pemeriksaan manual</p>
-      <h2 id="proofDialogHeading">Pilih job untuk mutasi BRImo</h2>
+      <h2 id="proofDialogHeading">Pilih job untuk pembayaran</h2>
       <p id="proofDialogContext" class="dialog-context"></p>
       <fieldset class="proof-choice-fieldset">
         <legend>Kandidat dari bukti WhatsApp yang cocok</legend>
         <div id="proofChoiceList" class="proof-choice-list"></div>
       </fieldset>
-      <p class="dialog-help">Sistem tetap memeriksa nominal, waktu, dan rekening BRImo sebelum mencatat pembayaran.</p>
+      <p class="dialog-help">Sistem tetap memeriksa nominal, waktu, dan pemilik rekening sebelum mencatat pembayaran.</p>
+      <label id="danaVerify" hidden>Cocokkan bukti dengan riwayat DANA Bisnis. Masukkan RRN transaksi yang berhasil.
+        <input id="danaRrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="12 digit RRN">
+      </label>
       <div id="overpaymentConfirmation" hidden>
         <label class="proof-choice">
           <input type="checkbox" id="confirmOverpayment">
@@ -283,6 +316,6 @@
   </dialog>
 
   <!-- Caption interaksi: modul mandiri memusatkan fetch, state, tema, dan reflow tabel. -->
-  <script src="/assets/js/payment-reconciliation.js?v=1.9.14" defer></script>
+  <script src="/assets/js/payment-reconciliation.js?v=2.34.37" defer></script>
 </body>
 </html>
