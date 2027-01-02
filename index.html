@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.38">
+<html lang="id" data-release="2.34.39">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2155,6 +2155,7 @@ th.longpress-active { animation: longpress-fill 3s linear forwards; }
         <button id="btnReviewVouchers" onclick="showReviewVouchers();closeSettingsMenu()" style="display:none;color:#facc15">⭐ Voucher Ulasan</button>
         <!-- Caption rekonsiliasi: admin dan sales membuka monitor keuangan tanpa memuatnya saat startup Dashboard. -->
         <button id="btnPaymentReconciliation" onclick="window.open('/payment-reconciliation/','_blank');closeSettingsMenu()" style="display:none;color:#38bdf8">Rekonsiliasi BRImo</button>
+        <button id="btnDanaMacro" onclick="downloadDanaMacro(this)" style="display:none;color:#38bdf8;min-height:44px;white-space:normal">Unduh MacroDroid DANA<br><small>Hamzah Ferdian</small></button>
         <!-- Caption: pengaturan per fitur diakses melalui tab agar menu roda gigi tidak memuat pintasan ganda. -->
         <button onclick="openSettings();closeSettingsMenu()">⚙ Pengaturan</button>
         <button id="btnChangelog" onclick="showChangelog();closeSettingsMenu()" style="display:none">📋 Log Pembaruan</button>
@@ -6297,6 +6298,41 @@ function closeSettingsMenu() {
   const m = document.getElementById('settingsMenu');
   if (m) m.style.display = 'none';
 }
+// Unduh dari endpoint admin yang sama dengan panel rekonsiliasi tanpa mengganti kunci HP.
+async function downloadDanaMacro(button) {
+  if (button.disabled || getJobRole() !== 'job_admin') return;
+  button.disabled = true;
+  closeSettingsMenu();
+  try {
+    const response = await fetch('/japi/payment-reconciliation.php', {
+      method: 'POST', cache: 'no-store', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({action: 'download_dana_macro'})
+    });
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('application/octet-stream')) {
+      const problem = await response.json().catch(() => ({}));
+      toast(problem.error || 'Unduhan DANA gagal. Periksa sesi admin.', 'error');
+      return;
+    }
+    const file = await response.blob();
+    if (!file.size) throw new Error('File kosong');
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(file);
+    link.href = url;
+    link.download = 'DANA-Bisnis-Hamzah.mdr';
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast('Unduhan dimulai. Simpan file hanya di HP Hamzah Ferdian.');
+  } catch {
+    toast('Gagal mengunduh setelan DANA. Coba lagi.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function toggleViewAsMenu() {
   const m = document.getElementById('viewAsMenu');
   const btn = document.querySelector('#viewAsDropdown > button');
@@ -6471,6 +6507,9 @@ function renderHeader() {
   // Caption monitor pembayaran: data sensitif hanya dibuka oleh admin dan sales.
   const _btnPaymentReconciliation = document.getElementById('btnPaymentReconciliation');
   if (_btnPaymentReconciliation) _btnPaymentReconciliation.style.display = (isAdmin || isSales) ? '' : 'none';
+  // File berisi kunci perangkat Hamzah. Sales tetap hanya melihat monitor BRImo.
+  const danaMacro = document.getElementById('btnDanaMacro');
+  if (danaMacro) danaMacro.style.display = isAdmin ? '' : 'none';
   // Log pembaruan: admin only
   const _btnCL = document.getElementById('btnChangelog');
   if (_btnCL) {
