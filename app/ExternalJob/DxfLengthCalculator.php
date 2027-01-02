@@ -24,8 +24,17 @@ final class DxfLengthCalculator
 
     public static function calculateCm(string $path): float
     {
+        return self::measure($path)['raw_cm'];
+    }
+
+    private int $pierces = 0;
+    private ?array $lastEnd = null;
+
+    /** Satu titik tembus menambah 2 mm. Pembulatan dilakukan sesudah panjang dijumlahkan. */
+    public static function measure(string $path): array
+    {
         if (!is_file($path) || !is_readable($path)) {
-            return 0.0;
+            return ['raw_cm'=>0.0, 'pierces'=>0, 'billable_cm'=>0.0];
         }
 
         $calculator = new self();
@@ -37,7 +46,11 @@ final class DxfLengthCalculator
 
         // Caption: Dashboard dan viewer memakai milimeter, sedangkan harga Helmi
         // disimpan per sentimeter seperti perilaku parser lama.
-        return round($calculator->lengthUnits / 10, 2);
+        return [
+            'raw_cm'=>round($calculator->lengthUnits / 10, 2),
+            'pierces'=>$calculator->pierces,
+            'billable_cm'=>round(($calculator->lengthUnits + 2 * $calculator->pierces) / 10, 2),
+        ];
     }
 
     /** @return Generator<int, array{0:string,1:string}> */
@@ -130,9 +143,23 @@ final class DxfLengthCalculator
             return;
         }
 
+        // Ikuti toleransi sambungan LINE di Mitra. Satu polyline hanya menembus sekali.
+        if (in_array($this->entityType, ['POLYLINE','LWPOLYLINE'], true)
+            || (in_array($this->entityType, ['ARC','CIRCLE'], true) && self::number($this->entityValues['40'] ?? 0) > 0)) {
+            $this->pierces++;
+            $this->lastEnd = null;
+        }
         if ($this->entityType === 'LINE') {
             $required = ['10', '20', '11', '21'];
             if (count(array_intersect($required, array_keys($this->entityValues))) === count($required)) {
+                $x = self::number($this->entityValues['10']);
+                $y = self::number($this->entityValues['20']);
+                $end = [self::number($this->entityValues['11']), self::number($this->entityValues['21'])];
+                if ($end === [$x, $y]) return;
+                if (!$this->lastEnd || abs($x-$this->lastEnd[0]) > 0.01 || abs($y-$this->lastEnd[1]) > 0.01) {
+                    $this->pierces++;
+                }
+                $this->lastEnd = $end;
                 $this->lengthUnits += hypot(
                     self::number($this->entityValues['11']) - self::number($this->entityValues['10']),
                     self::number($this->entityValues['21']) - self::number($this->entityValues['20'])

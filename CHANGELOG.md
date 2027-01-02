@@ -19,6 +19,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.63
+
+### Biaya desain pada nota tempo
+
+- Cutting DXF baru menghitung tambahan 2 mm per piercing. Admin bisa mengisi atau memperbarui biaya desain setelah pekerjaan selesai. Perubahan mengikuti nota yang sama di Mitra sebelum masuk rekap.
+
 ## 2.34.62
 
 ### Pelunasan dari rekap lama Mitra

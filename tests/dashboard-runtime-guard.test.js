@@ -26,7 +26,7 @@ assert.match(source, /forceParam = opts\.force \? '&force=1' : ''/);
 assert.match(externalApi, /LOCK_EX \| LOCK_NB/);
 assert.match(externalApi, /HELMI_SCAN_COOLDOWN_SECONDS/);
 assert.match(externalApi, /hash_equals\([\s\S]{0,260}\$rows\[\] = \(int\)\$latest\['id'\]/);
-assert.match(externalApi, /DxfLengthCalculator::calculateCm\(\$path\)/);
+assert.match(externalApi, /DxfLengthCalculator::measure\(\$realDxf\)/);
 
 // Caption performa: polling ringan tidak boleh memicu migrasi atau membaca ulang index 1 MB.
 assert.match(db, /function getDB\(bool \$ensureSchema = true\): PDO/);

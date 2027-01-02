@@ -364,12 +364,6 @@ function dxfArcDelta(float $startDeg, float $endDeg): float {
     return $delta ?: 360.0;
 }
 
-function dxfLengthCm(string $path): float {
-    // Caption: parser lama dipertahankan sebagai helper kompatibilitas, tetapi jalur
-    // aktif memakai pembaca streaming agar worker PHP tidak kehabisan memori.
-    return \App\ExternalJob\DxfLengthCalculator::calculateCm($path);
-}
-
 function inferHelmiThickness(string $filename): ?float {
     $name = strtolower(str_replace(',', '.', $filename));
     if (preg_match('/(^|[^0-9])((?:0\.[68])|(?:1(?:\.0)?))(?:\s*mm)?([^0-9]|$)/', $name, $m)) {
@@ -517,7 +511,8 @@ function scanHelmiFolderUnlocked(PDO $pdo, array $jwt = []): array {
         }
         $filename = $file->getFilename();
         $workName = helmiWorkName($filename);
-        $lineLengthCm = dxfLengthCm($real);
+        $measure = \App\ExternalJob\DxfLengthCalculator::measure($real);
+        $lineLengthCm = $measure['billable_cm'];
         $thickness = inferHelmiThickness($filename) ?? HELMI_DEFAULT_THICKNESS;
         $linePrice = max(0, (int)round($lineLengthCm * HELMI_LINE_RATE));
         $deadline = helmiDeadlineFromMtime($pdo, $mtime);
@@ -541,14 +536,10 @@ function scanHelmiFolderUnlocked(PDO $pdo, array $jwt = []): array {
             $savedNotes = trim((string)($row['notes'] ?? '')) ?: $notes;
             $savedThickness = $row['thickness_mm'] !== null ? (float)$row['thickness_mm'] : $thickness;
             if ($savedThickness <= 0) $savedThickness = HELMI_DEFAULT_THICKNESS;
-            $oldLineRate = (int)($row['line_rate'] ?? HELMI_LINE_RATE) ?: HELMI_LINE_RATE;
-            $oldLinePrice = (int)($row['line_price'] ?? 0);
-            $oldAutoLinePrice = (int)round((float)($row['line_length_cm'] ?? 0) * $oldLineRate);
-            $savedLinePrice = ($oldLinePrice <= 0 || $oldLinePrice === $oldAutoLinePrice) ? $linePrice : $oldLinePrice;
+            // Harga garis selalu berasal dari DXF, hanya desain yang diisi manual.
+            $savedLinePrice = $linePrice;
             $savedDesignFee = max(0, (int)($row['design_fee'] ?? 0));
-            $oldTotal = (float)($row['total_price'] ?? 0);
-            $oldAutoTotal = $oldLinePrice + $savedDesignFee;
-            $savedTotal = ($oldTotal <= 0 || abs($oldTotal - $oldAutoTotal) < 0.01) ? ($savedLinePrice + $savedDesignFee) : $oldTotal;
+            $savedTotal = $savedLinePrice + $savedDesignFee;
             $savedItems = helmiItemPayload($savedWorkName, $lineLengthCm, $savedThickness, HELMI_LINE_RATE, $savedLinePrice);
 
             $pdo->prepare("UPDATE ExternalJobRequests SET
@@ -887,25 +878,22 @@ function importExternalJob(PDO $pdo, int $id, array $jwt, bool $jsonErrors = tru
     if (!$realDxf || !$prodReal || !is_file($realDxf)) $fail('File DXF tidak ditemukan di folder Produksi Helmi', 404);
     if (!str_starts_with($realDxf, rtrim($prodReal, '/') . '/')) $fail('Path DXF di luar folder Produksi Helmi', 400);
 
-    $lineLength = (float)($req['line_length_cm'] ?? 0);
-    if ($lineLength <= 0) {
-        $lineLength = dxfLengthCm($realDxf);
-        if ($lineLength <= 0) $fail('Panjang garis DXF belum bisa dihitung', 422);
-    }
-    $thickness = $req['thickness_mm'] !== null ? (float)$req['thickness_mm'] : 0;
+    // Baca file final sekali saat impor agar request lama juga memakai piercing tanpa menambahnya dua kali.
+    $measure = \App\ExternalJob\DxfLengthCalculator::measure($realDxf);
+    $lineLength = $measure['billable_cm'];
+    if ($measure['raw_cm'] <= 0) $fail('Panjang garis DXF belum bisa dihitung', 422);
+    $thickness = (float)($req['thickness_mm'] ?? 0);
     if ($thickness <= 0) $thickness = HELMI_DEFAULT_THICKNESS;
-
-    $lineRate = (int)($req['line_rate'] ?? HELMI_LINE_RATE) ?: HELMI_LINE_RATE;
+    $lineRate = HELMI_LINE_RATE;
     $designFee = max(0, (int)($req['design_fee'] ?? 0));
-    $linePrice = max(0, (int)($req['line_price'] ?? round($lineLength * $lineRate)));
-    $totalPrice = max(0, (float)($req['total_price'] ?? 0));
-    if ($totalPrice <= 0) $totalPrice = $linePrice + $designFee;
-    if ($totalPrice < $designFee) $designFee = 0;
-    $lineSubtotal = max(0, (int)round($totalPrice - $designFee));
+    $lineSubtotal = (int)round($lineLength * $lineRate);
+    $totalPrice = $lineSubtotal + $designFee;
 
     $workName = trim((string)($req['work_name'] ?? '')) ?: helmiWorkName(basename($realDxf));
     $notes = trim((string)($req['notes'] ?? '')) ?: ($workName . ' - panjang garis ' . number_format($lineLength, 2, '.', '') . ' cm');
     $items = helmiItemPayload($workName, $lineLength, $thickness, $lineRate, $lineSubtotal);
+    $items['items'][0]['cutting'] = $measure;
+    $notes = preg_replace('/panjang garis [0-9.]+ cm/', 'panjang garis ' . number_format($lineLength, 2, '.', '') . ' cm', $notes);
     $extraCharges = $designFee > 0
         ? [[
             'name' => 'Biaya Desain',
@@ -974,9 +962,9 @@ function importExternalJob(PDO $pdo, int $id, array $jwt, bool $jsonErrors = tru
 
     $pdo->prepare("UPDATE ExternalJobRequests
                    SET status='IMPORTED', imported_job_id=?, reviewed_by=?, reviewed_at=NOW(),
-                       thickness_mm=?, items_json=?, updated_at=NOW()
+                       thickness_mm=?, items_json=?, line_length_cm=?, line_rate=?, line_price=?, total_price=?, updated_at=NOW()
                    WHERE id=?")
-        ->execute([$jobId, $actor, $thickness, json_encode($items, JSON_UNESCAPED_UNICODE), $id]);
+        ->execute([$jobId, $actor, $thickness, json_encode($items, JSON_UNESCAPED_UNICODE), $lineLength, $lineRate, $lineSubtotal, $totalPrice, $id]);
 
     notifySSE('external_job_request_changed', ['action' => 'imported', 'id' => $id, 'jobId' => $jobId]);
     notifySSE('job_changed', ['action' => 'created', 'id' => $jobId, 'status' => 'ANTRI_CUTTING']);
@@ -1159,6 +1147,10 @@ if ($method === 'POST' && isset($_GET['id'], $_GET['action'])) {
             : (float)$row['total_price'];
         if ($totalPrice <= 0 || !array_key_exists('total_price', $body)) $totalPrice = $linePrice + $designFee;
 
+        if ($row['source_type'] === 'helmi_folder') {
+            $linePrice = (int)round((float)$row['line_length_cm'] * HELMI_LINE_RATE);
+            $totalPrice = $linePrice + $designFee;
+        }
         $items = helmiItemPayload($workName ?: helmiWorkName((string)$row['work_name']), (float)$row['line_length_cm'], $thickness, (int)$row['line_rate'], $linePrice);
         $pdo->prepare("UPDATE ExternalJobRequests SET work_name=?, deadline=?, notes=?, thickness_mm=?, line_price=?, design_fee=?, total_price=?, items_json=?, reviewed_by=?, updated_at=NOW() WHERE id=?")
             ->execute([$workName, $deadline ?: null, $notes ?: null, $thickness, $linePrice, $designFee, $totalPrice, json_encode($items, JSON_UNESCAPED_UNICODE), $jwt['name'] ?? $jwt['username'] ?? 'user', $id]);

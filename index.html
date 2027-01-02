@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.62">
+<html lang="id" data-release="2.34.63">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14875,13 +14875,50 @@ async function unlinkDxf(jobId, filePath, filename, sourceButton = null) {
 }
 
 // ── Riwayat Pembayaran (Multi-Payment) ──────────────────────────────────────
+// Harga cutting berasal dari server. Admin hanya mengisi satu biaya desain per JO.
+function tempoDesignForm(j) {
+  const v = j.tempo_design;
+  if (!v || getJobRole() !== 'job_admin') return '';
+  if (v.error) return '<p>Biaya desain · ' + esc(v.error) + '</p>';
+  const info = v.measure ? v.measure.raw_cm + ' cm + ' + v.measure.pierces + ' × 2 mm piercing = ' : '';
+  return `<form style="margin-top:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere"
+    onsubmit="event.preventDefault();saveTempoDesign(this,${Number(j.id)},'${v.revision}')">
+    <div>${v.legacy ? 'Cutting sesuai nota lama Mitra' : 'Cutting'} · ${formatCurrency(v.cut)}<br>${info}${v.length} cm</div>
+    <label for="designFee${j.id}">Biaya desain (Rp)${v.fee == null ? ' · Belum diisi' : ''}</label>
+    <input id="designFee${j.id}" name="fee" required inputmode="numeric" pattern="[0-9]{1,10}" value="${v.fee ?? ''}"
+      style="box-sizing:border-box;width:100%;min-height:44px;font-size:16px" ${v.pending ? 'readonly' : ''}
+      oninput="this.form.querySelector('output').textContent=formatCurrency(${v.cut}+Number(this.value||0))">
+    <div>Total setelah disimpan <output>${formatCurrency(v.cut + (v.fee || 0))}</output></div>
+    <button class="btn btn-primary" style="min-height:44px;white-space:normal">${v.pending ? 'Ulangi sinkronisasi ke Mitra' : 'Simpan ke Job dan Mitra'}</button>
+    <span role="status"></span>
+  </form>`;
+}
+
+async function saveTempoDesign(form,id,revision) {
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  const message = form.querySelector('[role=status]');
+  message.textContent = 'Menyimpan…';
+  try {
+    const result = await apiFetch(API+'?id='+id+'&action=tempo-design',
+      {method:'PUT',body:JSON.stringify({fee:Number(form.elements.fee.value),revision})});
+    toast(result.synced ? 'Biaya desain tersimpan di Job dan Mitra.' : 'Job tersimpan. Sinkronisasi Mitra tertunda.',result.synced?'success':'warning');
+    message.textContent = 'Membaca ulang nota…';
+    await fetchJobDetail(id,{force:true});
+    if (form.isConnected) { closeModal(); await openDetail(id); }
+  } catch (error) {
+    message.textContent = error.message || 'Buka ulang nota untuk memeriksa perubahan.';
+  } finally { button.disabled = false; }
+}
+
 async function loadPaymentHistory(jobId, jobFromDetail = null) {
   const el = document.getElementById('payHistory_' + jobId);
   if (!el) return;
   const j = jobFromDetail || jobs.find(x => x.id === jobId);
   // Caption: alokasi deposit bukan transaksi kas tambahan.
   if (j?.mitra_tempo) {
-    el.textContent = 'Tempo · Pembayaran mengikuti pencocokan deposit di Mitra.';
+    el.innerHTML = 'Tempo · Pembayaran mengikuti pencocokan deposit di Mitra.' + tempoDesignForm(j);
     return;
   }
   try {
@@ -18392,7 +18429,7 @@ async function openExternalJobRequestDetail(id) {
           </div>
           <div class="form-group">
             <label>Harga Garis</label>
-            <input id="extLinePrice" inputmode="numeric" value="${externalMoneyInputValue(linePrice)}" oninput="formatPricingMoneyInput(this);recalcExternalHelmiTotal()" ${pending ? '' : 'disabled'}>
+            <input id="extLinePrice" inputmode="numeric" value="${externalMoneyInputValue(linePrice)}" readonly>
           </div>
           <div class="form-group">
             <label>Biaya Desain</label>
@@ -18400,7 +18437,7 @@ async function openExternalJobRequestDetail(id) {
           </div>
           <div class="form-group">
             <label>Total Harga</label>
-            <input id="extTotalPrice" inputmode="numeric" value="${externalMoneyInputValue(total)}" oninput="formatPricingMoneyInput(this)" ${pending ? '' : 'disabled'}>
+            <input id="extTotalPrice" inputmode="numeric" value="${externalMoneyInputValue(total)}" readonly>
           </div>` : `<div class="form-group">
             <label>Material</label>
             <input value="${esc(req.material_type || '-')}" disabled>

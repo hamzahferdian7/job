@@ -271,6 +271,19 @@ if ($method === 'GET') {
         // Hanya detail tunggal yang menyiapkan QRIS untuk cetak dan pengiriman nota.
         require_once dirname(__DIR__) . '/app/Order/JobQris.php';
         $job['job_payment'] = JobQris::detail($job);
+        // Rincian harga hanya untuk admin pada kartu tunggal, tanpa membebani daftar.
+        if (hasPermission($jwt, ['job_admin']) && MitraTempo::applies($job) && !$job['is_paid']
+            && in_array($job['status'], ['SIAP_JEMPUT','DALAM_PENGANTARAN','SELESAI'], true)) {
+            require_once dirname(__DIR__).'/app/Order/TempoDesign.php';
+            try {
+                $job['tempo_design'] = TempoDesign::quote($pdo, $job);
+            } catch (DomainException $e) {
+                $job['tempo_design'] = ['error'=>$e->getMessage()];
+            } catch (Throwable $e) {
+                error_log('Rincian desain: '.$e->getMessage());
+                $job['tempo_design'] = ['error'=>'Belum bisa membaca harga Mitra.'];
+            }
+        }
         echo json_encode(redactDeliveryLocation($job, $jwt));
     } else {
         $limit          = max(1, min((int)($_GET['limit'] ?? 500), 1000));
@@ -666,6 +679,35 @@ if ($method === 'PUT') {
     $myName  = trim((string)($jwt['name'] ?? $jwt['username'] ?? ''));
     $isAdmin = hasPermission($jwt, ['job_admin']);
     $isOwner = ($myName !== '' && strcasecmp(trim((string)($job['sales_name'] ?? '')), $myName) === 0);
+
+    // Izin khusus harga desain tidak membuka edit umum pada pekerjaan selesai.
+    if ($action === 'tempo-design') {
+        if (!$isAdmin) jsonErr('Hanya admin yang dapat mengisi biaya desain.', 403);
+        require_once dirname(__DIR__).'/app/Order/TempoDesign.php';
+        $pdo->beginTransaction();
+        try {
+            TempoDesign::save($pdo,$id,json_decode(file_get_contents('php://input'),true) ?: [],$actor);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($e instanceof DomainException) jsonErr($e->getMessage(),409);
+            error_log('Simpan desain: '.$e->getMessage());
+            jsonErr('Biaya desain gagal disimpan.',500);
+        }
+        $synced = false;
+        try {
+            TempoWebhook::send($pdo,$id);
+            $stmt->execute([$id]);
+            $current = $stmt->fetch();
+            $synced = !TempoDesign::quote($pdo,$current)['pending'];
+        } catch (Throwable $e) {
+            error_log('Sinkron desain: '.$e->getMessage());
+        }
+        syncClientOmset($pdo,$id);
+        notifySSE('job_changed',['action'=>'updated','id'=>$id]);
+        echo json_encode(['synced'=>$synced]);
+        exit;
+    }
 
     if ($action === 'restore') {
         if (!$isAdmin) jsonErr('Akses ditolak: hanya admin yang bisa memulihkan job', 403);

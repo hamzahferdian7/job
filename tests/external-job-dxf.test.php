@@ -35,6 +35,11 @@ try {
     ]) . "\n");
     assertExternalDxf(DxfLengthCalculator::calculateCm($fixture) === 32.85, 'panjang gabungan harus kompatibel dengan parser lama');
 
+    assertExternalDxf(DxfLengthCalculator::measure($fixture)['billable_cm'] === 33.85, 'lima piercing menambah satu cm');
+    file_put_contents($fixture, "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n10\n21\n0\n0\nLINE\n10\n10\n20\n0\n11\n20\n21\n0\n0\nLINE\n10\n40\n20\n0\n11\n50\n21\n0\n0\nENDSEC\n0\nEOF\n");
+    $m = DxfLengthCalculator::measure($fixture);
+    assertExternalDxf($m['pierces'] === 2 && round($m['billable_cm'] * 80) === 272.0, 'garis sambung dan terpisah');
+
     // Caption: fixture seukuran file produksi membuktikan penggunaan memori tetap konstan.
     $handle = fopen($large, 'wb');
     if ($handle === false) throw new RuntimeException('Gagal membuka fixture besar');
