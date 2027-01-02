@@ -6,49 +6,61 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Caption instalasi: source pada drive Property selalu disalin ke disk lokal agar
-# pencetakan tetap berjalan ketika share Fiber sedang lambat atau terputus singkat.
+# Token lama dipakai kembali agar pembaruan tidak meminta aktivasi ulang.
+function Initialize-BcmToken {
+    param([string]$SourceRoot, [string]$TargetRoot)
+    $tokenPath = Join-Path $TargetRoot ".bcm-print-agent-token"
+    if (Test-Path -LiteralPath $tokenPath -PathType Leaf) { return }
+
+    $sourceToken = Join-Path $SourceRoot ".bcm-print-agent-token"
+    if (Test-Path -LiteralPath $sourceToken -PathType Leaf) {
+        $token = [System.IO.File]::ReadAllText($sourceToken).Trim()
+    } else {
+        Write-Host "Pemasangan pertama memerlukan token aktivasi dari admin Job."
+        $secureToken = Read-Host "Token aktivasi" -AsSecureString
+        $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+        try {
+            $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer).Trim()
+        } finally {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+            $secureToken.Dispose()
+        }
+    }
+    if ($token -notmatch '^[0-9a-fA-F]{64}$') {
+        throw "Token aktivasi tidak valid. Minta token Print Agent dari admin Job."
+    }
+
+    # Izin dibatasi sebelum isi token ditulis ke disk lokal.
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    New-Item -ItemType File -Path $tokenPath | Out-Null
+    try {
+        & icacls.exe $tokenPath /inheritance:r /grant:r "*S-1-5-18:(R)" "*S-1-5-32-544:(R)" "*${identity}:(F)" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Izin token BCM Print Agent gagal dikunci." }
+        [System.IO.File]::WriteAllText($tokenPath, $token, [System.Text.Encoding]::ASCII)
+    } catch {
+        Remove-Item -LiteralPath $tokenPath -Force
+        throw
+    }
+}
+
+# File runtime disimpan di disk lokal agar startup tetap tersedia saat FiberData putus.
 function Sync-BcmPrintAgent {
     param([string]$SourceRoot, [string]$TargetRoot)
     New-Item -ItemType Directory -Path $TargetRoot -Force | Out-Null
-    $tokenPath = Join-Path $TargetRoot ".bcm-print-agent-token"
-    $currentIdentity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    # Caption update aman: hanya proses Python yang command line-nya menunjuk agent lokal ini yang dihentikan sebelum file diganti.
-    $agentScript = Join-Path $TargetRoot "bcm_print_agent.py"
-    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.CommandLine -and $_.CommandLine.Contains($agentScript)
-    } | ForEach-Object {
-        Invoke-CimMethod -InputObject $_ -MethodName Terminate -ErrorAction SilentlyContinue | Out-Null
-    }
-    if (Test-Path -LiteralPath $tokenPath -PathType Leaf) {
-        # Caption pembaruan token: izin tulis diberikan sementara kepada pemilik
-        # installer agar token versi lama dapat diganti, lalu dikunci kembali.
-        & icacls.exe $tokenPath /grant:r "${currentIdentity}:(F)" | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Izin token BCM Print Agent lama tidak dapat dibuka untuk pembaruan."
+    $required = @("bcm_print_agent.py", "bcm_print_agent_watchdog.py", "bcm_print_agent.ps1")
+    $localConfig = Join-Path $TargetRoot "bcm-print-agent.json"
+    if (-not (Test-Path -LiteralPath $localConfig -PathType Leaf)) {
+        $configSource = Join-Path $SourceRoot "bcm-print-agent.json"
+        if (-not (Test-Path -LiteralPath $configSource -PathType Leaf)) {
+            $configSource = Join-Path $SourceRoot "bcm-print-agent.example.json"
         }
+        Copy-Item -LiteralPath $configSource -Destination $localConfig
     }
-    $required = @(
-        "bcm_print_agent.py",
-        "bcm_print_agent_watchdog.py",
-        "bcm_print_agent.ps1",
-        "bcm-print-agent.json",
-        ".bcm-print-agent-token"
-    )
     foreach ($name in $required) {
         $source = Join-Path $SourceRoot $name
-        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            throw "File paket tidak lengkap: $name"
-        }
         Copy-Item -LiteralPath $source -Destination (Join-Path $TargetRoot $name) -Force
     }
-
-    # Caption secret Windows: token hanya dapat dibaca SYSTEM, Administrator,
-    # dan user yang memasang aplikasi; hak warisan folder publik diputus.
-    & icacls.exe $tokenPath /inheritance:r /grant:r "*S-1-5-18:(R)" "*S-1-5-32-544:(R)" "${currentIdentity}:(R)" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Token BCM Print Agent tersalin tetapi gagal dikunci kembali."
-    }
+    Initialize-BcmToken -SourceRoot $SourceRoot -TargetRoot $TargetRoot
 }
 
 # Caption validasi Python: alias Microsoft Store baru dianggap runtime bila
@@ -128,50 +140,55 @@ function Install-BcmSumatraIfMissing {
     if ($LASTEXITCODE -ne 0) { throw "Instalasi SumatraPDF melalui winget gagal (exit $LASTEXITCODE)." }
 }
 
-# Caption autostart: launcher dibuat di runtime lokal lalu disalin dan
-# diverifikasi di Startup agar agent selalu hidup setelah pengguna login.
+# Dua pintasan Startup menyalakan agent dan watchdog dari akun pemilik printer.
 function Install-BcmStartup {
-    param([string]$TargetRoot, [string[]]$PythonCommand)
+    param([string]$TargetRoot, [string]$PythonExe, [string]$AgentArguments, [string]$WatchdogArguments)
     $startup = [Environment]::GetFolderPath([Environment+SpecialFolder]::Startup)
     if ([string]::IsNullOrWhiteSpace($startup)) {
         throw "Folder Startup Windows untuk pengguna ini tidak ditemukan."
     }
-    if (-not (Test-Path -LiteralPath $startup -PathType Container)) {
-        New-Item -ItemType Directory -Path $startup -Force | Out-Null
+    New-Item -ItemType Directory -Path $startup -Force | Out-Null
+    $shell = New-Object -ComObject WScript.Shell
+    $entries = [ordered]@{
+        "BCM Print Agent.lnk" = $AgentArguments
+        "BCM Print Agent Watchdog.lnk" = $WatchdogArguments
     }
-    $localLauncher = Join-Path $TargetRoot "BCM Print Agent.vbs"
-    $startupLauncher = Join-Path $startup "BCM Print Agent.vbs"
-    $pythonExe = $PythonCommand[0]
-    if ($pythonExe -match "(?i)python\.exe$") {
-        $pythonw = Join-Path (Split-Path $pythonExe -Parent) "pythonw.exe"
-        if (Test-Path -LiteralPath $pythonw) { $pythonExe = $pythonw }
+    foreach ($name in $entries.Keys) {
+        $path = Join-Path $startup $name
+        $shortcut = $shell.CreateShortcut($path)
+        $shortcut.TargetPath = $PythonExe
+        $shortcut.Arguments = $entries[$name]
+        $shortcut.WorkingDirectory = $TargetRoot
+        $shortcut.WindowStyle = 7
+        $shortcut.Save()
+        $saved = $shell.CreateShortcut($path)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+            $saved.TargetPath -ne $PythonExe -or $saved.Arguments -cne $entries[$name] -or
+            $saved.WorkingDirectory -ne $TargetRoot) {
+            throw "Pintasan Startup gagal diverifikasi: $name"
+        }
     }
-    $prefix = if ($PythonCommand.Count -gt 1) { $PythonCommand[1] + " " } else { "" }
-    $script = Join-Path $TargetRoot "bcm_print_agent.py"
-    $watchdog = Join-Path $TargetRoot "bcm_print_agent_watchdog.py"
-    $config = Join-Path $TargetRoot "bcm-print-agent.json"
-    $content = @"
-Set shell = CreateObject("WScript.Shell")
-' Caption startup: watchdog tetap tersembunyi, sedangkan agent dibuka diminimalkan setiap user kantor login.
-watchdogCommand = Chr(34) & "$pythonExe" & Chr(34) & " $prefix" & Chr(34) & "$watchdog" & Chr(34) & " --config " & Chr(34) & "$config" & Chr(34)
-agentCommand = Chr(34) & "$pythonExe" & Chr(34) & " $prefix" & Chr(34) & "$script" & Chr(34) & " --config " & Chr(34) & "$config" & Chr(34) & " --minimized"
-shell.Run watchdogCommand, 0, False
-shell.Run agentCommand, 0, False
-"@
-    [System.IO.File]::WriteAllText($localLauncher, $content, [System.Text.Encoding]::ASCII)
-    if (-not (Test-Path -LiteralPath $localLauncher -PathType Leaf)) {
-        throw "Launcher lokal BCM Print Agent gagal dibuat."
+    # Launcher lama dibersihkan setelah kedua pintasan baru berhasil diverifikasi.
+    $legacyLauncher = Join-Path $startup "BCM Print Agent.vbs"
+    if (Test-Path -LiteralPath $legacyLauncher -PathType Leaf) {
+        Remove-Item -LiteralPath $legacyLauncher -Force
     }
-    Copy-Item -LiteralPath $localLauncher -Destination $startupLauncher -Force
-    if (-not (Test-Path -LiteralPath $startupLauncher -PathType Leaf)) {
-        throw "BCM Print Agent.vbs gagal disalin ke folder Startup Windows."
+    return $startup
+}
+
+# Instalasi ulang mengganti proses lama yang memakai file agent lokal ini.
+function Stop-BcmLocalProcesses {
+    param([string]$AgentPath, [string]$WatchdogPath)
+    Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" | Where-Object {
+        $_.SessionId -eq (Get-Process -Id $PID).SessionId -and $_.CommandLine -and (
+            $_.CommandLine.Contains($AgentPath) -or $_.CommandLine.Contains($WatchdogPath)
+        )
+    } | ForEach-Object {
+        $result = Invoke-CimMethod -InputObject $_ -MethodName Terminate
+        if ($result.ReturnValue -ne 0 -and (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue)) {
+            throw "Proses BCM Print Agent lama tidak dapat dihentikan."
+        }
     }
-    $localHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $localLauncher).Hash
-    $startupHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $startupLauncher).Hash
-    if ($localHash -ne $startupHash) {
-        throw "Verifikasi BCM Print Agent.vbs di folder Startup Windows gagal."
-    }
-    return $startupLauncher
 }
 
 # Caption argumen proses: setiap path dikutip konsisten agar lokasi lokal dengan spasi tetap aman.
@@ -249,12 +266,17 @@ try {
     if ($Check) { exit 0 }
 
     Write-Host "[5/6] Memasang startup otomatis Windows..."
-    $startupLauncher = Install-BcmStartup -TargetRoot $runtimeRoot -PythonCommand $pythonCommand
-    Write-Host "      Startup otomatis siap: $startupLauncher" -ForegroundColor Green
+    if (-not $SyncToLocal) { throw "Jalankan INSTALL DAN JALANKAN.bat untuk memasang runtime lokal." }
+    $startupAgentArguments = ConvertTo-BcmArgumentText -Arguments (@($baseArguments) + "--minimized")
+    $startupWatchdogArguments = ConvertTo-BcmArgumentText -Arguments $watchdogArguments
+    $startupFolder = Install-BcmStartup -TargetRoot $runtimeRoot -PythonExe $pythonCommand[0] `
+        -AgentArguments $startupAgentArguments -WatchdogArguments $startupWatchdogArguments
+    Write-Host "      Startup otomatis siap: $startupFolder" -ForegroundColor Green
 
     Write-Host "[6/6] Menjalankan BCM Print Agent..."
-    Start-Process -FilePath $pythonCommand[0] -ArgumentList (ConvertTo-BcmArgumentText -Arguments $watchdogArguments)
-    Start-Process -FilePath $pythonCommand[0] -ArgumentList (ConvertTo-BcmArgumentText -Arguments $baseArguments)
+    Stop-BcmLocalProcesses -AgentPath $scriptPath -WatchdogPath $watchdogPath
+    Start-Process -FilePath $pythonCommand[0] -ArgumentList $startupWatchdogArguments -WorkingDirectory $runtimeRoot -WindowStyle Hidden
+    Start-Process -FilePath $pythonCommand[0] -ArgumentList (ConvertTo-BcmArgumentText -Arguments $baseArguments) -WorkingDirectory $runtimeRoot
     Write-Host ""
     Write-Host "BERHASIL - BCM Print Agent sedang dibuka." -ForegroundColor Green
     Write-Host "Jendela ini akan tertutup otomatis." -ForegroundColor Green

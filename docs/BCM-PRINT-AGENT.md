@@ -6,41 +6,27 @@ keluar melalui HTTPS; tidak ada port Windows yang perlu dibuka.
 
 ## Lokasi Paket
 
-Paket siap pakai berada di:
-
-`Y:\SYSTEM JOB DASHBOARD\Property\BCM Print Agent`
-
-Folder lama `Galeri Bahan` telah diganti menjadi `Property`. Paket monitor mesin
-tetap berada di:
-
-`Y:\SYSTEM JOB DASHBOARD\Property\XC3000S Monitor`
+Buka `Y:\BCM Print Agent` dari komputer Windows yang terhubung ke FiberData.
 
 ## Instalasi Pertama
 
-1. Hubungkan printer USB ke komputer kantor.
-2. Dari Windows, buka **Settings > Printers & scanners**, jadikan printer tujuan
-   sebagai default, lalu jalankan **Print test page**.
-3. Buka folder paket di atas.
-4. Klik dua kali `INSTALL DAN JALANKAN.bat`.
-5. Installer menyalin runtime ke `%LOCALAPPDATA%\BCM Print Agent`, memasang
-   Python 3.12 dan SumatraPDF lewat `winget` bila belum tersedia, serta membuat
-   `BCM Print Agent.vbs` di runtime lokal lalu menyalin dan memverifikasinya di
-   folder Startup akun Windows tersebut.
-6. Installer memeriksa token, koneksi HTTPS, Edge, SumatraPDF, daftar printer,
-   printer default, dan API Dashboard sebelum mengaktifkan autostart.
-7. Pastikan jendela agent menunjukkan `TERHUBUNG` dan nama printer default.
+1. Hubungkan printer USB. Di **Settings > Printers & scanners**, jadikan
+   printer tujuan sebagai default dan pastikan **Print test page** berhasil.
+2. Klik dua kali `INSTALL DAN JALANKAN.bat` dari folder paket.
+3. Jika token belum tersimpan di akun Windows ini, masukkan token aktivasi yang
+   diberikan secara privat oleh admin Job. Paket FiberData tidak berisi token.
+4. Tunggu pemeriksaan koneksi Dashboard, Edge, SumatraPDF, dan printer. Installer
+   mencoba memasang Python 3.12 dan SumatraPDF lewat `winget` jika diperlukan.
+5. Pastikan agent menampilkan **TERHUBUNG** dan nama printer yang benar.
 
-Selama instalasi, CMD menampilkan enam tahap beserta hasilnya. Jangan tutup
-jendela ketika tahap masih berjalan; bila gagal, ikuti petunjuk merah yang tampil
-atau foto pesan tersebut untuk troubleshooting.
+Installer menyimpan runtime di `%LOCALAPPDATA%\BCM Print Agent` dan memasang
+dua pintasan di folder Startup Windows. Tekan **Win+R**, ketik `shell:startup`,
+lalu periksa **BCM Print Agent** dan **BCM Print Agent Watchdog**.
 
-Untuk memeriksa autostart, tekan `Win+R`, ketik `shell:startup`, lalu pastikan
-`BCM Print Agent.vbs` tersedia. Installer sekarang berhenti dengan pesan merah
-jika folder Startup tidak ditemukan, file gagal disalin, atau checksum berbeda.
-
-Microsoft Edge wajib tersedia pada komputer kantor dan umumnya sudah menjadi
-bawaan Windows 10/11. Bila Python atau SumatraPDF belum ada, installer mencoba
-memasangnya otomatis; jika `winget` tidak tersedia, pesan tindakan akan tampil.
+Setelah komputer dinyalakan ulang dan akun pemasang masuk ke Windows, agent
+mulai dalam keadaan diminimalkan dan watchdog berjalan di latar belakang.
+Keduanya memakai file lokal sehingga drive Y: tidak perlu tersambung untuk
+startup. Printer dan koneksi ke Dashboard diperlukan untuk mencetak.
 
 ## Cara Mencetak
 
@@ -176,7 +162,7 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 ### Agent menunjukkan TERPUTUS
 
 - Pastikan komputer mempunyai internet dan dapat membuka Job Dashboard.
-- Jalankan kembali `INSTALL DAN JALANKAN.bat` dari folder Property.
+- Jalankan kembali `INSTALL DAN JALANKAN.bat` dari `Y:\BCM Print Agent`.
 - Installer menampilkan penyebab pemeriksaan secara langsung; foto pesan lengkap
   tersebut bila masih gagal sebelum jendela agent terbuka.
 - Klik **Buka Log** pada agent.
@@ -192,10 +178,9 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 
 ### Access denied pada `.bcm-print-agent-token`
 
-- Jalankan kembali `INSTALL DAN JALANKAN.bat` dari paket Property terbaru.
-- Installer membuka izin token lama hanya selama penyalinan, lalu otomatis
-  menguncinya kembali untuk SYSTEM, Administrator, dan pengguna pemasang.
-- Jangan menghapus atau mengubah isi token secara manual.
+- Masuk ke akun Windows yang memasang Print Agent.
+- Minta admin memeriksa akses token lokal bila Windows tetap menolak. Token yang
+  sudah ada dipakai kembali saat installer dijalankan ulang.
 
 ### SumatraPDF belum terpasang
 
@@ -205,7 +190,7 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 
 ### Python diarahkan ke Microsoft Store
 
-- Gunakan paket Property terbaru lalu jalankan installer kembali.
+- Gunakan paket terbaru di `Y:\BCM Print Agent` lalu jalankan installer kembali.
 - Alias `python.exe` bawaan Windows akan ditolak bila bukan runtime Python asli;
   installer kemudian memasang Python 3.12 otomatis melalui `winget`.
 - Tidak perlu membuka Microsoft Store atau mengubah alias secara manual.
@@ -219,8 +204,8 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 
 ## Update
 
-Untuk instalasi watchdog pertama, jalankan `INSTALL DAN JALANKAN.bat` dari paket
-Property. Pembaruan berikutnya dapat dilakukan admin melalui menu **Printer** >
-**Perbarui Agent ke v...** saat badge pembaruan terlihat. Tombol **Siapkan Paket Manual di Folder Property** tetap
-tersedia sebagai fallback teknisi. Config dan token tidak ditimpa oleh remote
-update; mutex Windows mencegah worker maupun watchdog berjalan ganda.
+Untuk memasang atau memperbaiki Startup Windows, jalankan kembali
+`INSTALL DAN JALANKAN.bat` dari `Y:\BCM Print Agent`. Pembaruan runtime
+tersedia melalui **Printer > Perbarui Agent ke v...** saat watchdog online dan
+Dashboard menawarkan versi baru. Setelan printer dan token lokal dipakai
+kembali saat instalasi ulang.

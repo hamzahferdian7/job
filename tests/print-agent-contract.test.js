@@ -170,18 +170,24 @@ assert.match(installer, /WindowsApps alias/);
 assert.match(installer, /Python\.Python\.3\.12.*\| Out-Host/);
 assert.match(installer, /pythonInstallExitCode/);
 assert.match(installer, /SumatraPDF\.SumatraPDF/);
-assert.match(installer, /BCM Print Agent\.vbs/);
+// Startup harus menunjuk ke runtime lokal yang tetap ada setelah drive Y: terputus.
 assert.match(installer, /GetFolderPath\(\[Environment\+SpecialFolder\]::Startup\)/);
-assert.match(installer, /\$localLauncher = Join-Path \$TargetRoot "BCM Print Agent\.vbs"/);
-assert.match(installer, /Copy-Item -LiteralPath \$localLauncher -Destination \$startupLauncher -Force/);
-assert.match(installer, /Get-FileHash -Algorithm SHA256 -LiteralPath \$startupLauncher/);
-assert.match(installer, /Verifikasi BCM Print Agent\.vbs di folder Startup Windows gagal/);
-assert.match(installer, /Startup otomatis siap: \$startupLauncher/);
+assert.match(installer, /"BCM Print Agent\.lnk" = \$AgentArguments/);
+assert.match(installer, /"BCM Print Agent Watchdog\.lnk" = \$WatchdogArguments/);
+assert.match(installer, /\$shortcut\.WorkingDirectory = \$TargetRoot/);
+assert.match(installer, /\$shortcut\.Save\(\)[\s\S]*\$saved\.TargetPath -ne \$PythonExe/);
+assert.match(installer, /\$saved\.Arguments -cne \$entries\[\$name\]/);
+assert.match(installer, /BCM Print Agent\.vbs"[\s\S]*Remove-Item -LiteralPath \$legacyLauncher/);
+assert.match(installer, /Startup otomatis siap: \$startupFolder/);
 assert.match(installer, /bcm_print_agent_watchdog\.py/);
-assert.match(installer, /watchdogCommand/);
-assert.match(installer, /icacls\.exe/);
-assert.match(installer, /grant:r "\$\{currentIdentity\}:\(F\)"/);
-assert.match(installer, /Token BCM Print Agent tersalin tetapi gagal dikunci kembali/);
+assert.match(installer, /-Arguments \(@\(\$baseArguments\) \+ "--minimized"\)/);
+assert.match(installer, /Stop-BcmLocalProcesses -AgentPath \$scriptPath -WatchdogPath \$watchdogPath/);
+
+// FiberData bisa memuat paket publik tanpa kredensial agent.
+assert.match(installer, /if \(Test-Path -LiteralPath \$tokenPath -PathType Leaf\) \{ return \}/);
+assert.match(installer, /bcm-print-agent\.example\.json/);
+assert.match(installer, /Read-Host "Token aktivasi" -AsSecureString/);
+assert.match(installer, /icacls\.exe.*\/inheritance:r.*[\s\S]*WriteAllText\(\$tokenPath/);
 assert.match(installer, /--check/);
 assert.match(installer, /checkPythonExe/);
 assert.match(installer, /ConvertFrom-Json -ErrorAction Stop/);
