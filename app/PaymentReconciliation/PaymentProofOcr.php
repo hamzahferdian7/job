@@ -62,6 +62,8 @@ final class PaymentProofOcr
         }
         $model = self::freeLlm($text);
         if ($likelyQr || self::looksLikeQr($second) || ($model['qris'] ?? false)) {
+            // Ulangi hanya saat layanan lokal tidak memberi hasil. Keputusan negatif tetap dihormati.
+            if ($model === null && $text !== '') $model = self::freeLlm($text);
             return self::readQr($first, $second, $messageAt, $model, self::registeredPan());
         }
         if ($model === null || ($model['success'] ?? null) !== true) {
@@ -191,7 +193,8 @@ final class PaymentProofOcr
         return ['is_payment_proof'=>$clear ? true : null,'amount'=>$amount,'transaction_at'=>$at,
             'reference_number'=>$rrn ?? self::referenceNumber($text),'engine'=>'Tesseract + FreeLLM',
             'raw_text'=>mb_substr($text,0,460),'qris'=>true,'dana_verified'=>(bool)$clear,
-            'error'=>$clear ? null : 'Bukti QRIS perlu diperiksa. Cek status, merchant, nominal dan waktu.'];
+            'error'=>$clear ? null : ($model === null ? 'Pembaca lokal tidak memberi hasil. Periksa foto QRIS.'
+                : 'Bukti QRIS perlu diperiksa. Cek status, merchant, nominal dan waktu.')];
     }
 
     /** Caption OCR hemat: teks bukti yang jelas selesai secara lokal; bukti QRIS diperiksa lagi dengan Qwen lokal. */

@@ -253,3 +253,9 @@ assert.match(finalize, /\$dana \? 'qris' : 'transfer'/);
 
 // Konversi RAB menetapkan tanggal masuk dan deadline dalam INSERT yang sama.
 assert.match(service, /INSERT INTO JobDetails[\s\S]{0,600}status, date_in, deadline,[\s\S]{0,400}'DP_MASUK', CURDATE\(\), DATE_ADD\(CURDATE\(\), INTERVAL 4 DAY\)/);
+
+// DP dan pelunasan dapat bernominal sama. Bukti yang identik tetap diperiksa tanpa pengecualian.
+assert.match(danaPair, /b\.matched_payment_id=p\.id[\s\S]*i\.matched_transaction_id=b\.id/);
+assert.match(danaPair, /i\.attachment_sha256<>\?[\s\S]*i\.transfer_reference<>\?[\s\S]*i\.matched_at<\?/);
+assert.match(danaPair, /attachment_sha256=\? OR [^\n]*transfer_reference=\?\)[\s\S]*ocr_amount=\? \{\$skipProof\}/);
+assert.match(proofOcr, /if \(\$model === null && \$text !== ''\) \$model = self::freeLlm/);

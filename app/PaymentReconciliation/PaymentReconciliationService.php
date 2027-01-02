@@ -834,8 +834,29 @@ SQL);
         $window = (int)PAYMENT_MATCH_WINDOW_MINUTES;
         $at = $proof['match_at'];
         $amount = $proof['ocr_amount'];
+        // DP lama hanya boleh dikeluarkan jika foto, mutasi dan pembayaran saling terhubung pada Nota ini.
+        $skipBank = $skipProof = '';
+        if ($proof['target_type'] === 'JOB' && preg_match('/^[0-9]{12}$/D', $proof['transfer_reference'] ?? '')) {
+            $prior = $this->pdo->prepare("SELECT b.id AS bank_id, i.id AS proof_id
+                FROM Payments p
+                JOIN BankTransactions b ON b.id=p.transaction_id AND b.matched_payment_id=p.id AND b.matched_job_id=p.job_id
+                JOIN PaymentProofInbox i ON i.id=p.proof_inbox_id AND i.matched_payment_id=p.id AND i.matched_transaction_id=b.id
+                WHERE p.job_id=? AND p.method='qris' AND p.amount=? AND b.amount=p.amount AND i.ocr_amount=p.amount
+                  AND b.source='dana' AND b.status='MATCHED' AND b.listener_sales_key=?
+                  AND i.status='MATCHED' AND i.target_type='JOB' AND i.target_id=p.job_id AND i.sender_phone=?
+                  AND i.attachment_sha256<>? AND i.transfer_reference REGEXP '^[0-9]{12}$' AND i.transfer_reference<>?
+                  AND b.transaction_at<? AND i.match_at<? AND i.matched_at<? FOR UPDATE");
+            $prior->execute([$proof['target_id'],$amount,DanaBusiness::OWNER,$proof['sender_phone'],
+                $proof['attachment_sha256'],$proof['transfer_reference'],$at,$at,$proof['message_at']]);
+            $posted = $prior->fetchAll(PDO::FETCH_ASSOC);
+            if ($posted) {
+                // Hanya ID numerik dari database. Pemeriksaan hash dan referensi tetap mencakup semua foto.
+                $skipBank = ' AND id NOT IN ('.implode(',',array_map('intval',array_column($posted,'bank_id'))).')';
+                $skipProof = ' AND id NOT IN ('.implode(',',array_map('intval',array_column($posted,'proof_id'))).')';
+            }
+        }
         $stmt = $this->pdo->prepare("SELECT * FROM BankTransactions
-            WHERE source='dana' AND listener_sales_key=? AND amount=? AND transaction_type='CR'
+            WHERE source='dana' AND listener_sales_key=? AND amount=? AND transaction_type='CR' {$skipBank}
               AND transaction_at BETWEEN DATE_SUB(?, INTERVAL {$window} MINUTE) AND DATE_ADD(?, INTERVAL {$window} MINUTE)
             LIMIT 2 FOR UPDATE");
         $stmt->execute([DanaBusiness::OWNER,$amount,$at,$at]);
@@ -847,7 +868,7 @@ SQL);
         // Hitung juga bukti yang belum punya target, agar satu bukti kabur tidak dikalahkan secara diam-diam.
         $others = $this->pdo->prepare("SELECT id FROM PaymentProofInbox WHERE id<>? AND (
             attachment_sha256=? OR (transfer_reference IS NOT NULL AND transfer_reference<>'' AND transfer_reference=?)
-            OR (ocr_amount=? AND (target_sales_key=? OR target_sales_key IS NULL)
+            OR (ocr_amount=? {$skipProof} AND (target_sales_key=? OR target_sales_key IS NULL)
                 AND message_type='IMAGE' AND status IN ('WAITING_BANK','AMBIGUOUS','MATCHED')
                 AND match_at BETWEEN DATE_SUB(?,INTERVAL {$window} MINUTE) AND DATE_ADD(?,INTERVAL {$window} MINUTE)))
             LIMIT 1");

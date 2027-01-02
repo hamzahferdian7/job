@@ -17,6 +17,13 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.57
+
+### Pelunasan QRIS dengan nominal yang sama seperti DP
+
+- Job membedakan DP yang sudah tercatat dari pembayaran berikutnya pada Nota yang sama. Foto atau referensi yang sama dan beberapa notifikasi yang belum cocok tetap diperiksa.
+- Jika pembaca lokal tidak memberi hasil, Job mencoba sekali lagi sebelum menahan bukti QRIS.
+
 ## 2.34.56
 
 ### Deadline Nota dari pembayaran RAB
