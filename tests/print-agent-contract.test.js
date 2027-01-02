@@ -12,6 +12,7 @@ const service = read('app', 'PrintAgent', 'PrintQueueService.php');
 const agent = read('scripts', 'windows', 'print-agent', 'bcm_print_agent.py');
 const watchdog = read('scripts', 'windows', 'print-agent', 'bcm_print_agent_watchdog.py');
 const installer = read('scripts', 'windows', 'print-agent', 'bcm_print_agent.ps1');
+const launcher = read('scripts', 'windows', 'print-agent', 'INSTALL DAN JALANKAN.bat');
 const materialApi = read('japi', 'material-remnants.php');
 
 // Caption UI: semua role memperoleh panel, fallback lokal, dan kartu progres khusus browser pengirim.
@@ -163,6 +164,10 @@ assert.match(agent, /completion_stable_since/);
 assert.match(agent, /def spool_completion_stability\(/);
 assert.match(agent, /Memastikan status printer tetap siap/);
 assert.match(installer, /LOCALAPPDATA\\BCM Print Agent/);
+// Gunakan folder BAT sebagai sumber paket, baik dari drive terpetakan maupun alamat jaringan.
+assert.match(launcher, /-File "%~dp0bcm_print_agent\.ps1" -SyncToLocal/);
+assert.match(installer, /\$sourceRoot = \$PSScriptRoot/);
+assert.doesNotMatch(launcher + installer, /\b[A-Za-z]:\\/);
 assert.match(installer, /Python\.Python\.3\.12/);
 assert.match(installer, /function Test-BcmPythonConsole/);
 assert.match(installer, /--version/);

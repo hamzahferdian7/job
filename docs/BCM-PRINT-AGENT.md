@@ -6,7 +6,13 @@ keluar melalui HTTPS; tidak ada port Windows yang perlu dibuka.
 
 ## Lokasi Paket
 
-Buka `Y:\BCM Print Agent` dari komputer Windows yang terhubung ke FiberData.
+Buka folder **BCM Print Agent** di FiberData dari File Explorer. Alamat jaringan
+langsungnya `\\192.168.1.254\FiberData\BCM Print Agent`. Jika FiberData sudah
+dipetakan sebagai drive, buka folder yang sama lewat huruf drive di komputer itu.
+
+Installer harus membaca file paket dari folder tempat BAT dijalankan. Gunakan
+path relatif ke installer untuk file paket, lalu pakai `%LOCALAPPDATA%\BCM Print Agent`
+untuk runtime dan pintasan Startup. Jangan mewajibkan huruf drive tertentu.
 
 ## Instalasi Pertama
 
@@ -25,7 +31,7 @@ lalu periksa **BCM Print Agent** dan **BCM Print Agent Watchdog**.
 
 Setelah komputer dinyalakan ulang dan akun pemasang masuk ke Windows, agent
 mulai dalam keadaan diminimalkan dan watchdog berjalan di latar belakang.
-Keduanya memakai file lokal sehingga drive Y: tidak perlu tersambung untuk
+Keduanya memakai file lokal sehingga FiberData tidak perlu tersambung untuk
 startup. Printer dan koneksi ke Dashboard diperlukan untuk mencetak.
 
 ## Cara Mencetak
@@ -162,7 +168,7 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 ### Agent menunjukkan TERPUTUS
 
 - Pastikan komputer mempunyai internet dan dapat membuka Job Dashboard.
-- Jalankan kembali `INSTALL DAN JALANKAN.bat` dari `Y:\BCM Print Agent`.
+- Jalankan kembali `INSTALL DAN JALANKAN.bat` dari folder **BCM Print Agent** di FiberData.
 - Installer menampilkan penyebab pemeriksaan secara langsung; foto pesan lengkap
   tersebut bila masih gagal sebelum jendela agent terbuka.
 - Klik **Buka Log** pada agent.
@@ -200,7 +206,7 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 
 ### Python diarahkan ke Microsoft Store
 
-- Gunakan paket terbaru di `Y:\BCM Print Agent` lalu jalankan installer kembali.
+- Gunakan paket terbaru di folder **BCM Print Agent** di FiberData.
 - Alias `python.exe` bawaan Windows akan ditolak bila bukan runtime Python asli;
   installer kemudian memasang Python 3.12 otomatis melalui `winget`.
 - Tidak perlu membuka Microsoft Store atau mengubah alias secara manual.
@@ -215,7 +221,7 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 ## Update
 
 Untuk memasang atau memperbaiki Startup Windows, jalankan kembali
-`INSTALL DAN JALANKAN.bat` dari `Y:\BCM Print Agent`. Pembaruan runtime
+`INSTALL DAN JALANKAN.bat` dari folder **BCM Print Agent** di FiberData. Pembaruan runtime
 tersedia melalui **Printer > Perbarui Agent ke v...** saat watchdog online dan
 Dashboard menawarkan versi baru. Setelan printer dan token lokal dipakai
 kembali saat instalasi ulang.

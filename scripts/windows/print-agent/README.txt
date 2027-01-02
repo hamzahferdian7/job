@@ -1,7 +1,9 @@
 BCM PRINT AGENT - CARA PAKAI
 
 1. Hubungkan printer USB dan jadikan sebagai printer default Windows.
-2. Buka Y:\BCM Print Agent dan klik dua kali "INSTALL DAN JALANKAN.bat".
+2. Di File Explorer, buka \\192.168.1.254\FiberData\BCM Print Agent
+   atau folder BCM Print Agent di drive FiberData pada komputer ini.
+   Klik dua kali "INSTALL DAN JALANKAN.bat".
 3. Jika diminta, masukkan token aktivasi yang diberikan privat oleh admin Job.
 4. Tunggu pemeriksaan, lalu pastikan aplikasi menampilkan TERHUBUNG.
 5. Buka Job Dashboard lalu pilih Cetak > Kirim ke Printer Kantor.
@@ -9,7 +11,7 @@ BCM PRINT AGENT - CARA PAKAI
 Agent dan watchdog otomatis berjalan setelah akun pemasang masuk ke Windows.
 Untuk memeriksa pintasan, tekan Win+R, ketik shell:startup, lalu cari
 BCM Print Agent dan BCM Print Agent Watchdog.
-Aplikasi memakai %LOCALAPPDATA%\BCM Print Agent saat drive Y: terputus.
+Aplikasi memakai %LOCALAPPDATA%\BCM Print Agent saat FiberData terputus.
 Jika status merah, klik Buka Log pada aplikasi.
 
 Status SELESAI berarti proses Print Agent selesai. Ambil hasil di printer;
