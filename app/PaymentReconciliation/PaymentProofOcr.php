@@ -62,7 +62,7 @@ final class PaymentProofOcr
         }
         $model = self::freeLlm($text);
         if ($likelyQr || self::looksLikeQr($second) || ($model['qris'] ?? false)) {
-            return self::readQr($first, $second, $messageAt, $model);
+            return self::readQr($first, $second, $messageAt, $model, self::registeredPan());
         }
         if ($model === null || ($model['success'] ?? null) !== true) {
             return ['is_payment_proof'=>($model !== null && !$model['receipt']) ? false : null,
@@ -77,6 +77,40 @@ final class PaymentProofOcr
         }
         return ['is_payment_proof'=>null,'amount'=>0,'raw_text'=>mb_substr($text,0,500),
             'engine'=>'FreeLLM','error'=>'Nominal pada foto perlu diperiksa.'];
+    }
+
+    /** Struk pelanggan bisa menambahkan satu digit pemeriksa Luhn pada PAN merchant. */
+    private static function matchesPan(string $registered, string $printed): bool
+    {
+        if (!preg_match('/^[0-9]{18}$/D',$registered)) return false;
+        if (hash_equals($registered,$printed)) return true;
+        $sum = 0;
+        foreach (str_split($registered) as $i => $n) {
+            $value = (int)$n * (1 + $i % 2);
+            $sum += $value > 9 ? $value - 9 : $value;
+        }
+        return hash_equals($registered . ((10 - $sum % 10) % 10), $printed);
+    }
+
+    /** Ambil PAN dari tag merchant QRIS aktif yang sudah divalidasi mesin QRIS. Jangan simpan PAN di kode. */
+    private static function registeredPan(): ?string
+    {
+        $app = '/opt/bcm-qris/Qris.php';
+        if (!is_readable($app)) return null;
+        require_once $app;
+        $payload = \BcmQris::forAmount(1)['payload'] ?? '';
+        $field = static function (string $data, string $tag): ?string {
+            for ($i=0; $i<strlen($data); $i+=4+$size) {
+                $header = substr($data,$i,4);
+                if (strlen($header)!==4 || !ctype_digit($header)) return null;
+                $size = (int)substr($header,2);
+                if (!$size || $i+4+$size>strlen($data)) return null;
+                if (substr($header,0,2)===$tag) return substr($data,$i+4,$size);
+            }
+            return null;
+        };
+        $pan = $field($field($payload,'26') ?? '', '01');
+        return preg_match('/^[0-9]{18}$/D',$pan ?? '') ? $pan : null;
     }
 
     private static function looksLikeQr(string $text): bool
@@ -117,7 +151,7 @@ final class PaymentProofOcr
     }
 
     /** Jangan menebak waktu atau nominal. Dua nominal berbeda, salah merchant, dan hasil negatif wajib diperiksa. */
-    public static function readQr(string $first, string $second, string $messageAt, ?array $model): array
+    public static function readQr(string $first, string $second, string $messageAt, ?array $model, ?string $merchantPan = null): array
     {
         $text = trim($first."\n".$second);
         $amounts = $dates = [];
@@ -136,14 +170,26 @@ final class PaymentProofOcr
         }
         $amount = count($amounts) === 1 ? max(0,(int)array_key_first($amounts)) : 0;
         $at = count($dates) === 1 ? array_key_first($dates) : null;
-        $clear = $model && $model['receipt'] && $model['qris'] && $model['success'] && $model['merchant']
+        // Logo QRIS bisa hilang dari OCR. Bukti DANA harus memuat identitas merchant dan RRN tunggal.
+        preg_match_all('/\bMerchant\s+PAN\s*[:#-]?\s*([0-9]+)\b/iu',$text,$pans);
+        preg_match_all('/\bRRN\s*[:#-]?\s*([0-9]+)\b/iu',$text,$refs);
+        $panList = array_unique($pans[1]);
+        $rrns = array_unique($refs[1]);
+        $hasPan = preg_match('/\bMerchant\s+PAN\b/iu',$text);
+        $panOk = $hasPan && $merchantPan !== null && count($panList) === 1
+            && self::matchesPan($merchantPan,$panList[0]);
+        $rrn = count($rrns) === 1 && preg_match('/^[0-9]{12}$/D',$rrns[0]) ? $rrns[0] : null;
+        $explicitQr = !empty($model['qris']) && preg_match('/\bQR\s*IS\b/iu',$text);
+        $merchantReceipt = $panOk && $rrn && preg_match('/\bDANA\b/iu',$text)
+            && preg_match('/\bPembayaran\s+ke\s+Barokah\s+CNC\s+Madura\b/iu',$text);
+        $clear = $model && $model['receipt'] && $model['success'] && $model['merchant']
+            && (!$hasPan || $panOk) && count($rrns) <= 1 && ($explicitQr || $merchantReceipt)
             && $amount > 0 && $amount <= 10000000 && $model['amount'] === $amount && $at
-            && preg_match('/\bQR\s*IS\b/iu',$text)
             && preg_match('/\bBarokah\s+CNC\s+Madura\b/iu',$text)
             && preg_match('/\b(?:berhasil|sukses|successful|success)\b/iu',$text)
             && !preg_match('/\b(?:belum|tidak|gagal|batal|dibatalkan|refund|reversal|pending|tertunda|menunggu|failed|dikembalikan|kedaluwarsa|terima pembayaran|pembayaran masuk|WITA|WIT)\b/iu',$text);
         return ['is_payment_proof'=>$clear ? true : null,'amount'=>$amount,'transaction_at'=>$at,
-            'reference_number'=>self::referenceNumber($text),'engine'=>'Tesseract + FreeLLM',
+            'reference_number'=>$rrn ?? self::referenceNumber($text),'engine'=>'Tesseract + FreeLLM',
             'raw_text'=>mb_substr($text,0,460),'qris'=>true,'dana_verified'=>(bool)$clear,
             'error'=>$clear ? null : 'Bukti QRIS perlu diperiksa. Cek status, merchant, nominal dan waktu.'];
     }

@@ -630,6 +630,16 @@ SQL);
         $row['duplicate'] = false;
         $row['new_match'] = $match['matched'] ?? false;
         if (!empty($match['payment_position'])) $row['payment_position'] = $match['payment_position'];
+        // Hanya balas foto QRIS baru. Status menunggu tidak boleh dianggap pembayaran berhasil.
+        if (!empty($ocr['qris']) && $row['message_type'] === 'IMAGE') {
+            if ($row['new_match'] && $row['status'] === 'MATCHED' && isset($match['payment_position']['remaining_amount'])) {
+                $left = $match['payment_position']['remaining_amount'];
+                $row['qris_reply'] = 'Pembayaran '.paymentFmtRp($amount).' sudah tercatat. '
+                    . ($left > 0 ? 'Sisa tagihan '.paymentFmtRp($left).'.' : 'Tagihan lunas.');
+            } elseif (in_array($row['status'], ['AMBIGUOUS','WAITING_BANK'], true)) {
+                $row['qris_reply'] = 'Bukti pembayaran sudah kami terima dan sedang diperiksa. Mohon jangan bayar ulang.';
+            }
+        }
         return $this->withAmbiguityReply($row);
     }
 

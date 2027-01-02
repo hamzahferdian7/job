@@ -17,6 +17,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.55
+
+### Verifikasi bukti QRIS DANA
+
+- Bukti DANA tanpa tulisan QRIS dapat dicocokkan melalui PAN merchant dan RRN. Job memberi tahu pengirim foto lewat WhatsApp jika pembayaran tercatat atau masih diperiksa.
+
 ## 2.34.54
 
 2027-01-02

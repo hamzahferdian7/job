@@ -104,6 +104,7 @@ try {
         'job_id' => isset($result['job_id']) ? (int)$result['job_id'] : null,
         'submission_id' => isset($result['submission_id']) ? (int)$result['submission_id'] : null,
         'reason' => $result['reason'] ?? $result['match_note'] ?? $result['last_error'] ?? null,
+        'qris_reply' => $result['qris_reply'] ?? null,
         'reply_text' => $result['reply_text'] ?? null,
         'approval_reply' => $result['approval_reply'] ?? null,
     ], $accepted && empty($result['duplicate']) ? 201 : 202);

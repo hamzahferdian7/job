@@ -74,3 +74,17 @@ danaCheck(!$read($sample,'pending',$llm)['dana_verified']);
 danaCheck(!$read($sample,'',['amount'=>2000]+$llm)['dana_verified']);
 danaCheck(!$read(str_replace('Barokah','Lain',$sample),'',$llm)['dana_verified']);
 danaCheck(!$read(str_replace('09:19','',$sample),'',$llm)['dana_verified']);
+
+// Struk tanpa logo terbaca harus cocok dengan PAN terdaftar dan satu RRN lengkap.
+$pan = str_repeat('1',18);
+$plain = str_replace(['QRIS ','Barokah'],['DANA ','Pembayaran ke Barokah'],$sample)."\nMerchant PAN $pan"."3\nRRN 123456789012";
+$verify = static fn($a,$b='', $model=[])=>\App\PaymentReconciliation\PaymentProofOcr::readQr(
+    $a,$b,'2027-01-02 09:22:00',$model+['qris'=>false]+$llm,$pan)['dana_verified'];
+danaCheck($verify($plain,$plain));
+danaCheck($verify(str_replace($pan.'3',$pan,$plain)));
+danaCheck(!$verify(str_replace($pan.'3',$pan.'4',$plain)));
+danaCheck(!$verify(str_replace($pan,str_repeat('2',18),$plain)));
+danaCheck(!$verify($plain,'RRN 123456789013'));
+danaCheck(!$verify(str_replace('RRN','ID',$plain)));
+danaCheck(!$verify($plain,'pending'));
+danaCheck(!$verify($plain,'',['merchant'=>false]));
