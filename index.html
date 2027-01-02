@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.43">
+<html lang="id" data-release="2.34.44">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17709,7 +17709,7 @@ function renderQtRows() {
   });
 }
 
-/** Goyangkan pilihan material sekali saat kombinasi ukuran atau tarif yang belum tersedia berubah. */
+/** Goyangkan dan bingkai pilihan material saat kombinasi harga yang belum tersedia berubah. */
 function signalQtMissingPrice() {
   const group = document.getElementById('qtMaterialFields');
   if (!group) return;
@@ -17722,12 +17722,12 @@ function signalQtMissingPrice() {
   group.getAnimations().forEach(animation => animation.cancel());
   if (!signature) return;
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const highlight = { outline: '2px solid var(--red)', outlineOffset: '3px' };
-    group.animate([highlight, highlight], 650);
-    return;
-  }
-  group.animate({ transform: [0, -4, 4, -3, 3, 0].map(offset => `translateX(${offset}px)`) }, 320);
+  const frames = [0, -4, 4, -3, 3, 0].map(offset => ({
+    transform: `translateX(${offset}px)`,
+    outline: '2px solid var(--red)',
+    outlineOffset: '3px',
+  }));
+  group.animate(frames, 320);
 }
 
 function updateQtItem(i, field, val) {

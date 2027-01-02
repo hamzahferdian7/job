@@ -17,6 +17,13 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.44
+
+2027-01-02
+
+### Garis merah pada pilihan material
+Bagian Material, Bahan Dari, dan Jenis Motif bergoyang dengan garis merah saat ada ukuran yang belum mendapat tarif.
+
 ## 2.34.43
 
 ### Tautan pembayaran RAB terpisah di WhatsApp
