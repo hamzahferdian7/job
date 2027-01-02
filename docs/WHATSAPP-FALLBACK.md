@@ -151,6 +151,4 @@ Tes terisolasi: `php tests/wa-stage-undo.test.php` memakai tabel MySQL sementara
 
 Pesan berisi tautan QRIS menyusul gambar setelah gateway menerima gambar atau memasukkannya ke antrean. Sesi dan tujuan sama dengan gambar, termasuk saat dititipkan ke sales. Bila sesi belum tersedia atau teks belum terkonfirmasi, periksa chat sebelum mengirim ulang. QR pemilih nominal juga ada pada RAB yang memenuhi syarat.
 
-### Uji tombol QRIS di sesi pemilik
-
-Untuk RAB langsung, gateway mencoba tiga tombol setelah media diterima. Bila format tombol ditolak, gunakan perintah berisi kode RAB dari pesan teks. Titipan manual ke sales tetap berisi tautan. Pilihan pelanggan hanya menerbitkan QR setelah webhook memeriksa nomor lengkap serta penawaran yang masih aktif. Konfirmasi pembayaran tetap melalui rekonsiliasi.
+Pesan baru memakai satu tautan pendek tanpa metadata tombol. Pelanggan langsung memilih nominal di halaman Job. Pesan lama dengan kode masih bisa diproses oleh gateway. Pelanggan wajib mengirim bukti transfer ke WhatsApp sales. Konfirmasi pembayaran tetap melalui rekonsiliasi.

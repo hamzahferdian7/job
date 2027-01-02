@@ -214,7 +214,7 @@ try {
     @unlink($fpath);
     jsonErr('Tautan pembayaran belum siap. Muat ulang penawaran sebelum mengirim.', 409);
 }
-$paymentText = $link ? "*Pembayaran QRIS · {$sq['quote_number']}*\nPilih nominal dari DP 50% hingga lunas.\n".$link : null;
+$paymentText = $link ? "Pembayaran bisa melalui QRIS.\nSilakan pilih nominal pembayaran melalui tautan berikut.\n\n".$link."\n\n*Setelah membayar, wajib kirim bukti transfer ke WhatsApp sales.*" : null;
 $sendPayment = static fn(array $payload) => curlPost($WA_BOT_URL.'/send-message', ['api_key'=>$WA_API_KEY] + $payload);
 
 // Kirim gambar ke nomor pelanggan
@@ -289,12 +289,8 @@ $r = curlPost($WA_BOT_URL . '/send-media', [
 
 $sendBody = json_decode((string)$r['body'], true);
 $delivery = waSqDeliveryResult((int)$r['code'], is_array($sendBody) ? $sendBody : [], $usedSession);
-// Tombol hanya untuk pelanggan langsung. Titipan manual tetap memakai tautan yang bisa diteruskan.
-$sendCustomerPayment = static fn(array $payload) => $sendPayment($payload + [
-    'sqQrisCode' => $link ? basename($link) : null,
-    'sqQrisTotal' => (int)$grand,
-]);
-$paymentState = waSqPaymentState($delivery, $paymentText, $phone, $usedSession, $sendCustomerPayment);
+// Kirim tautan sebagai teks biasa agar gateway tidak menggantinya dengan perintah chat.
+$paymentState = waSqPaymentState($delivery, $paymentText, $phone, $usedSession, $sendPayment);
 if ($delivery['state'] === 'queued') {
     jsonOk([
         'paymentWarning' => $paymentState === 'failed',

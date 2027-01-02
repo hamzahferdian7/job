@@ -17,6 +17,14 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.47
+
+### Pilih nominal langsung dari tautan RAB
+
+- Setelah gambar RAB, WhatsApp mengirim satu tautan QRIS tanpa perintah chat.
+- Tautan langsung membuka pilihan DP 50%, Bayar penuh dan Nominal lain. DP dan pelunasan langsung menampilkan QRIS sesuai nominal pilihan.
+- Pesan WhatsApp dan halaman QRIS mengingatkan pelanggan untuk mengirim bukti transfer ke WhatsApp sales.
+
 ## 2.34.46
 
 2027-01-02
