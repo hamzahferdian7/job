@@ -1,6 +1,6 @@
 {
   "name": "dashboard-bcm",
-  "version": "2.34.51",
+  "version": "2.34.52",
   "private": true,
   "scripts": {
     "test:wa-intake": "php tests/wa-quote-intake.test.php",
