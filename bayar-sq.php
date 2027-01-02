@@ -174,13 +174,13 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
             <button type="button" id="share">Bagikan QRIS</button>
         </div>
         <div id="shareStatus" role="status"></div>
-        <script src="/assets/js/job-qris.js?v=2.34.53"></script>
+        <script src="/assets/js/job-qris.js?v=2.34.58"></script>
         <script>
         // Satu gambar untuk tampilan, simpan dan bagikan. Siapkan berkas sebelum ketukan agar izin berbagi tetap aktif.
         const box = document.getElementById('code');
         const qr = <?= json_encode($qr, JSON_HEX_TAG) ?>;
         async function showPayment() {
-            const blob = await JobQris.paymentPng(qr, document.querySelector('header img'));
+            const blob = await JobQris.paymentPng(qr);
             const image = new Image();
             image.alt = 'QRIS Barokah CNC Madura';
             image.src = URL.createObjectURL(blob);

@@ -2308,7 +2308,8 @@ var qrcode = function() {
 
   /** Sisakan empat modul putih di tiap sisi agar hasil cetak dan JPG dapat dipindai. */
   function qrCanvas(payload, level, scale) {
-    const code = qrcode(0, level);
+    // Mulai dari versi 14 agar logo berada di antara pola penyelaras.
+    const code = qrcode(payload.length <= 194 ? 14 : 0, level);
     code.addData(payload, 'Byte');
     code.make();
     const n = code.getModuleCount();
@@ -2324,36 +2325,40 @@ var qrcode = function() {
     return canvas;
   }
 
-  function qrPng(payload) {
-    return qrCanvas(payload, 'M', 6).toDataURL();
+  /** Simbol dari logo-original.png digambar langsung agar ikut tercetak tanpa menunggu berkas gambar. */
+  function drawBcm(ctx, x, y, width) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(width / 1600, width / 1600);
+    ctx.fillStyle = '#224da2';
+    ctx.fill(new Path2D('M0 259L76 167H760L817 216V259Z M1084 81Q1105 170 1043 198L1216 505Q1270 555 1322 505L1430 305L1488 522H1598L1510 218C1490 150 1415 140 1385 194L1270 405Z'));
+    ctx.fillStyle = '#f21e21';
+    ctx.fill(new Path2D('M2 305H442Q430 325 406 338C505 385 467 522 350 522H2Z M111 381V432H325C360 432 360 381 325 381Z M475 305H594C562 366 611 431 676 431H837V445Q780 460 815 522H661Q463 503 475 305Z'), 'evenodd');
+    ctx.fillStyle = '#322c2c';
+    ctx.fill(new Path2D('M790 22Q800 -10 921 1Q1035 0 1052 22V140Q1050 192 973 198L991 208V294Q990 321 960 331V377Q958 400 933 405L920 500L908 405Q882 400 882 377V331Q851 320 851 294V208L869 198Q790 187 790 140Z'));
+    ctx.restore();
   }
 
-  /** Gambar khusus halaman bayar. Koreksi H memberi ruang untuk logo kecil di antara pola penyelaras. */
-  async function paymentPng(payment, logo) {
+  /** Logo dan nominal menyatu dengan QRIS di layar maupun berkas cetak. */
+  function paymentCanvas(payment) {
     const scale = 12;
     const canvas = qrCanvas(payment.payload, 'H', scale);
-    const n = canvas.width / scale - 8;
-    // Versi 14–20 memiliki empat baris pola. Hindari menutup pola tengah pada versi lain.
-    if (n >= 73 && n <= 97) {
-      const ctx = canvas.getContext('2d');
-      const center = canvas.width / 2;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(center - 8.5 * scale, center - 6.5 * scale, 17 * scale, 13 * scale);
-      // Logo yang gagal dimuat tidak boleh menghalangi pelanggan menyimpan QRIS.
-      try {
-        await Promise.race([logo.decode(), new Promise(resolve => setTimeout(resolve, 1800))]);
-      } catch {}
-      const ready = logo.complete && logo.naturalWidth > 0;
-      if (ready) {
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(logo, center - 7 * scale, center - 5.7 * scale, 14 * scale, 7.1 * scale);
-      }
-      ctx.fillStyle = '#101d32';
-      ctx.font = 'bold ' + (2.85 * scale) + 'px Arial';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('Rp' + payment.amount.toLocaleString('id-ID'), center, center + (ready ? 4 * scale : 0), 15.7 * scale);
-    }
+    const ctx = canvas.getContext('2d');
+    const center = canvas.width / 2;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(center - 9.5 * scale, center - 6.5 * scale, 19 * scale, 13 * scale);
+    drawBcm(ctx, center - 8 * scale, center - 5.5 * scale, 16 * scale);
+    ctx.fillStyle = '#101d32';
+    ctx.font = 'bold ' + (3.65 * scale) + 'px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Rp' + payment.amount.toLocaleString('id-ID'), center, center + 3.2 * scale, 17.6 * scale);
+    return canvas;
+  }
+
+  /** Gunakan gambar yang sama untuk disimpan dan dibagikan. */
+  function paymentPng(payment) {
+    const canvas = paymentCanvas(payment);
     return new Promise((resolve, reject) => canvas.toBlob(
       blob => blob ? resolve(blob) : reject(new Error('Gambar QRIS tidak tersedia')), 'image/png'));
   }
@@ -2373,7 +2378,7 @@ var qrcode = function() {
     if (!payment?.payload || payment.amount !== expected || expected <= 0) return '';
     return `<div style="text-align:center;break-inside:avoid;margin:8px auto;color:#172033;font:13px/1.4 Arial">
       <strong>QRIS · Barokah CNC Madura</strong>
-      <img src="${qrPng(payment.payload)}" style="display:block;width:207px;max-width:100%;height:auto;margin:auto" alt="QRIS Barokah CNC Madura">
+      <img src="${paymentCanvas(payment).toDataURL()}" style="display:block;width:255px;max-width:100%;height:auto;margin:auto" alt="QRIS Barokah CNC Madura">
       ${label} <strong>Rp ${expected.toLocaleString('id-ID')}</strong></div>`;
   }
 

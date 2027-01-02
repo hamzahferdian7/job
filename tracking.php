@@ -424,7 +424,12 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
             <?php endif; ?>
         </table>
         </div>
-        <?= JobQris::html($payment['qr']) ?>
+        <?php if ($payment['qr']): ?>
+        <p style="margin:12px 0;padding:10px 12px;background:#f1f5f9;border-radius:8px;font-size:13px;line-height:1.6;color:#334155">
+            Pindai QRIS di bawah ini untuk melunasi pesanan. Setelah membayar, <strong>kirim bukti pembayaran ke WhatsApp tempat Anda menerima tautan ini.</strong>
+        </p>
+        <div style="margin-inline:-8px"><?= JobQris::html($payment['qr']) ?></div>
+        <?php endif; ?>
     </div>
 
     <!-- Timeline -->

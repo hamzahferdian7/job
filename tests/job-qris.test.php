@@ -47,3 +47,11 @@ foreach (['JobQris.paymentPng', 'save.href = image.src', 'new File([blob]', 'nav
     checkQr(str_contains($checkout,$feature));
 }
 checkQr(str_contains($qrisScript,"qrCanvas(payment.payload, 'H'"));
+
+// Tracking hanya meminta bukti saat QRIS tersedia. Nota dan unduhan memakai gambar yang sama.
+$tracking = file_get_contents(dirname(__DIR__).'/tracking.php');
+checkQr(str_contains($tracking, "if (\$payment['qr']):"));
+checkQr(str_contains($tracking,'Pindai QRIS di bawah ini') && str_contains($tracking,'kirim bukti pembayaran ke WhatsApp'));
+checkQr(str_contains($qrisScript,'drawBcm(ctx, center'));
+checkQr(str_contains($qrisScript,'paymentCanvas(payment).toDataURL()'));
+checkQr(str_contains($qrisScript,'const canvas = paymentCanvas(payment);'));

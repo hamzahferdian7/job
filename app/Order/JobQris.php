@@ -54,7 +54,7 @@ final class JobQris
     public static function html(?array $qr): string
     {
         if (!$qr) return '';
-        return '<div data-job-qris></div><script src="/assets/js/job-qris.js?v=2.34.35"></script>'
+        return '<div data-job-qris></div><script src="/assets/js/job-qris.js?v=2.34.58"></script>'
             . '<script>document.currentScript.previousElementSibling.previousElementSibling.innerHTML=JobQris.image('
             . json_encode($qr, JSON_HEX_TAG) . ');</script>';
     }
