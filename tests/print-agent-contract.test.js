@@ -189,10 +189,13 @@ assert.match(installer, /-Arguments \(@\(\$baseArguments\) \+ "--minimized"\)/);
 assert.match(installer, /Stop-BcmLocalProcesses -AgentPath \$scriptPath -WatchdogPath \$watchdogPath/);
 
 // FiberData bisa memuat paket publik tanpa kredensial agent.
-assert.match(installer, /if \(Test-Path -LiteralPath \$tokenPath -PathType Leaf\) \{ return \}/);
+assert.match(installer, /if \(\(Test-Path -LiteralPath \$tokenPath -PathType Leaf\) -and -not \$ReplaceRejected\) \{ return \}/);
 assert.match(installer, /bcm-print-agent\.example\.json/);
 assert.match(installer, /Read-Host "Token aktivasi" -AsSecureString/);
-assert.match(installer, /icacls\.exe.*\/inheritance:r.*[\s\S]*WriteAllText\(\$tokenPath/);
+assert.match(installer, /icacls\.exe.*\/inheritance:r.*[\s\S]*WriteAllText\(\$stagedPath/);
+assert.match(installer, /Invoke-RestMethod .*action=health[\s\S]*File\]::Replace\(\$stagedPath, \$tokenPath/);
+assert.match(installer, /\$checkOutput -match 'HTTP 401: Token Print Agent tidak valid\\\.'/);
+assert.match(installer, /-ReplaceRejected\s+\$checkOutput = \(& \$checkPythonExe @checkArguments/);
 assert.match(installer, /--check/);
 assert.match(installer, /checkPythonExe/);
 assert.match(installer, /ConvertFrom-Json -ErrorAction Stop/);

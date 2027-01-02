@@ -8,15 +8,15 @@ $ErrorActionPreference = "Stop"
 
 # Token lama dipakai kembali agar pembaruan tidak meminta aktivasi ulang.
 function Initialize-BcmToken {
-    param([string]$SourceRoot, [string]$TargetRoot)
+    param([string]$SourceRoot, [string]$TargetRoot, [switch]$ReplaceRejected)
     $tokenPath = Join-Path $TargetRoot ".bcm-print-agent-token"
-    if (Test-Path -LiteralPath $tokenPath -PathType Leaf) { return }
+    if ((Test-Path -LiteralPath $tokenPath -PathType Leaf) -and -not $ReplaceRejected) { return }
 
     $sourceToken = Join-Path $SourceRoot ".bcm-print-agent-token"
-    if (Test-Path -LiteralPath $sourceToken -PathType Leaf) {
+    if (-not $ReplaceRejected -and (Test-Path -LiteralPath $sourceToken -PathType Leaf)) {
         $token = [System.IO.File]::ReadAllText($sourceToken).Trim()
     } else {
-        Write-Host "Pemasangan pertama memerlukan token aktivasi dari admin Job."
+        Write-Host "Masukkan token aktivasi yang diberikan secara privat oleh admin Job."
         $secureToken = Read-Host "Token aktivasi" -AsSecureString
         $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
         try {
@@ -30,15 +30,45 @@ function Initialize-BcmToken {
         throw "Token aktivasi tidak valid. Minta token Print Agent dari admin Job."
     }
 
+    # Token pengganti harus lolos pemeriksaan baca-saja sebelum token sebelumnya ditimpa.
+    $stagedPath = $tokenPath
+    if ($ReplaceRejected) {
+        $api = "https://job.barokahcncmadura.my.id/japi/print-agent.php"
+        $settings = Get-Content -Raw -LiteralPath (Join-Path $TargetRoot "bcm-print-agent.json") | ConvertFrom-Json
+        if ($settings.api_url -cne $api -or $settings.agent_key -cne "printer-kantor" -or
+            $settings.token_file -cne ".bcm-print-agent-token") {
+            throw "Konfigurasi lokal bukan konfigurasi standar Printer Kantor. Minta admin memeriksanya."
+        }
+        try {
+            $health = Invoke-RestMethod -Uri "$api`?agent=1&action=health" -TimeoutSec 15 -MaximumRedirection 0 `
+                -UserAgent "BCM Print Agent/1.3.2" -Headers @{
+                    "Accept" = "application/json"
+                    "X-Print-Agent-Key" = "printer-kantor"
+                    "X-Print-Agent-Token" = $token
+                }
+        } catch {
+            throw "Token baru gagal diverifikasi. Cek token dan koneksi Dashboard, lalu jalankan installer lagi."
+        }
+        if ($health.success -ne $true -or $health.agent.agent_key -cne "printer-kantor") {
+            throw "Dashboard tidak mengonfirmasi token Printer Kantor."
+        }
+        $stagedPath = "$tokenPath.$([Guid]::NewGuid().ToString('N')).tmp"
+    }
+
     # Izin dibatasi sebelum isi token ditulis ke disk lokal.
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    New-Item -ItemType File -Path $tokenPath | Out-Null
+    New-Item -ItemType File -Path $stagedPath | Out-Null
     try {
-        & icacls.exe $tokenPath /inheritance:r /grant:r "*S-1-5-18:(R)" "*S-1-5-32-544:(R)" "*${identity}:(F)" | Out-Null
+        & icacls.exe $stagedPath /inheritance:r /grant:r "*S-1-5-18:(R)" "*S-1-5-32-544:(R)" "*${identity}:(F)" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Izin token BCM Print Agent gagal dikunci." }
-        [System.IO.File]::WriteAllText($tokenPath, $token, [System.Text.Encoding]::ASCII)
+        [System.IO.File]::WriteAllText($stagedPath, $token, [System.Text.Encoding]::ASCII)
+        if ($ReplaceRejected) {
+            & icacls.exe $tokenPath /grant:r "*${identity}:(F)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Izin token lama tidak dapat diperbarui." }
+            [System.IO.File]::Replace($stagedPath, $tokenPath, [NullString]::Value)
+        }
     } catch {
-        Remove-Item -LiteralPath $tokenPath -Force
+        if (Test-Path -LiteralPath $stagedPath -PathType Leaf) { Remove-Item -LiteralPath $stagedPath -Force }
         throw
     }
 }
@@ -248,6 +278,13 @@ try {
     }
     $checkOutput = (& $checkPythonExe @checkArguments 2>&1 | Out-String).Trim()
     $checkExitCode = $LASTEXITCODE
+    if ($checkExitCode -ne 0 -and $SyncToLocal -and -not $Check -and
+        $checkOutput -match 'HTTP 401: Token Print Agent tidak valid\.') {
+        Write-Host "Token yang tersimpan ditolak. Perlu aktivasi ulang." -ForegroundColor Yellow
+        Initialize-BcmToken -SourceRoot $sourceRoot -TargetRoot $runtimeRoot -ReplaceRejected
+        $checkOutput = (& $checkPythonExe @checkArguments 2>&1 | Out-String).Trim()
+        $checkExitCode = $LASTEXITCODE
+    }
     if ($checkExitCode -ne 0) {
         $checkDetail = $checkOutput
         try {

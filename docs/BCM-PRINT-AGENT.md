@@ -183,6 +183,13 @@ API mengulang aturan role, bukan hanya mempercayai tombol browser:
 - Periksa juga bahwa aksi Dashboard pada endpoint yang sama tetap meminta
   autentikasi Dashboard.
 
+### Dashboard menolak token aktivasi
+
+Jalankan kembali installer dari FiberData. Jika API menyatakan token lama tidak
+valid, installer meminta token Printer Kantor secara tersembunyi dan
+memeriksanya sebelum mengganti token lama. Admin server mengambil token dari
+folder paket privat di server dan menyerahkannya langsung kepada operator.
+
 ### Printer tidak ditemukan
 
 - Pastikan printer tampil di **Printers & scanners** dan dapat mencetak test page.
