@@ -175,11 +175,20 @@ if ($method === 'GET' && isset($_GET['stats'])) {
     exit;
 }
 
+require_once dirname(__DIR__).'/app/Order/SqPaymentLink.php';
 // ── Auto-expire: PENAWARAN > 7 hari → EXPIRED ──────────────────────────────
 try {
     $pdo->exec("UPDATE SalesQuotations SET status = 'EXPIRED', updatedAt = NOW()
         WHERE status = 'PENAWARAN' AND createdAt < DATE_SUB(NOW(), INTERVAL 7 DAY)");
 } catch (Exception $e) { /* silent */ }
+
+// Lepas kaitan saat penawaran berakhir. Pembayaran publik tetap memeriksa status langsung.
+if ($method === 'GET' && !$id) {
+    $pdo->exec("UPDATE SqPaymentLinks l LEFT JOIN SalesQuotations s ON s.id=l.sq_id
+        LEFT JOIN JobDetails j ON j.id=s.converted_jo_id SET l.sq_id=NULL,l.binding=NULL
+        WHERE l.sq_id IS NOT NULL AND (s.id IS NULL OR s.status IN ('DELETE','EXPIRED')
+        OR (s.status='DEAL' AND (j.status IN ('SELESAI','DELETE','BATAL') OR j.is_paid=1)))");
+}
 
 // ─── GET ──────────────────────────────────────────────────────────────────────
 if ($method === 'GET') {
@@ -207,10 +216,10 @@ if ($method === 'GET') {
         // Gunakan pemilik rekening SQ dan cegah tagihan ulang saat bukti DP diproses.
         require_once dirname(__DIR__) . '/app/Order/JobQris.php';
         $sq['job_payment'] = ['settled' => false, 'qr' => null];
-        if ($offer = JobQris::offer($pdo, $sq)) {
+        if (($offer = JobQris::offer($pdo, $sq)) && ($url = SqPaymentLink::url($pdo, (int)$sq['id']))) {
             // QR pada RAB membuka pemilih nominal. Kode pembayaran dibuat setelah pelanggan memilih.
             $sq['job_payment']['checkout'] = [
-                'url' => 'https://job.barokahcncmadura.my.id/bayar-sq.php#' . $offer['token'],
+                'url' => $url,
                 'net' => $offer['net'], 'min' => $offer['min'], 'max' => $offer['max'],
             ];
             header('Cache-Control: private, no-store');
@@ -496,6 +505,7 @@ if ($method === 'PUT') {
         if (($sqRow['status'] ?? '') !== 'DELETE') jsonErr('SQ ini tidak sedang berada di Trash', 422);
         try {
             $pdo->beginTransaction();
+            SqPaymentLink::retire($pdo,(int)$id);
             // Caption pemulihan: SQ kembali menjadi penawaran tanpa mengubah ledger pengajuan DP yang sudah tersimpan.
             $pdo->prepare("UPDATE SalesQuotations SET status='PENAWARAN', updatedAt=NOW() WHERE id=? AND status='DELETE'")
                 ->execute([$id]);
@@ -526,6 +536,7 @@ if ($method === 'PUT') {
     validateSqDelivery($pdo, array_merge($fullSqRow, $body));
     $reactivatingExpired = ($sqRow['status'] ?? '') === 'EXPIRED' && (($body['status'] ?? '') === 'PENAWARAN');
     // Asisten tidak boleh edit SQ yang sudah DEAL, tapi boleh mengaktifkan lagi SQ expired miliknya.
+    if ($reactivatingExpired) SqPaymentLink::retire($pdo,(int)$id);
     if ($isAsisten && ($sqRow['status'] ?? '') !== 'PENAWARAN' && !$reactivatingExpired) {
         jsonErr('SQ sudah DEAL/diproses, tidak bisa diedit', 403);
     }
@@ -601,6 +612,7 @@ if ($method === 'DELETE') {
             throw new DomainException("SQ memiliki pengajuan DP {$dpLabel}. Selesaikan pengajuan terlebih dahulu; SQ tidak dihapus.", 409);
         }
         $pdo->prepare("UPDATE SalesQuotations SET status='DELETE', updatedAt=NOW() WHERE id=?")->execute([$id]);
+        SqPaymentLink::retire($pdo,(int)$id);
         $pdo->commit();
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();

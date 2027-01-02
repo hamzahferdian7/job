@@ -17,6 +17,13 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.43
+
+### Tautan pembayaran RAB terpisah di WhatsApp
+
+- Pesan QRIS dikirim terpisah setelah gambar RAB. Kode pendek memakai tiga huruf konsonan kapital dan tiga angka terakhir nomor pelanggan.
+- Pelanggan dapat memilih nominal saat SQ aktif dan melihat sisa saat menjadi JO. Pembayaran ditutup saat SQ kedaluwarsa atau dihapus, serta saat JO lunas atau selesai.
+
 ## 2.34.42
 
 2027-01-02

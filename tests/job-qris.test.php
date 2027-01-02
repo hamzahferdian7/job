@@ -17,7 +17,7 @@ checkQr(JobQris::detail($job) === ['settled'=>false,'qr'=>null]);
 echo "Kontrak QRIS lulus\n";
 /** Kontrak operasional menjaga pemisahan arsip dan jalur pemulihan saat rilis. */
 checkQr(str_contains(file_get_contents(dirname(__DIR__).'/docs/BACKUP-RECOVERY.md'), 'qris/backup/source'));
-checkQr(str_contains(file_get_contents(dirname(__DIR__).'/send-sq.php'), 'bayar-sq.php#'));
+checkQr(str_contains(file_get_contents(dirname(__DIR__).'/send-sq.php'), 'SqPaymentLink::url'));
 
 /** Pastikan cap cetak dan tracking tidak kembali terpotong di batas tabel. */
 checkQr(JobQris::stamp(false,true) === '');

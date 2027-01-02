@@ -146,3 +146,7 @@ Pemasangan terkoordinasi (fitur mati secara bawaan):
 4. Untuk rollback, nonaktifkan `JOB_WA_STAGE_UNDO`. Pertahankan tabel, laporan riwayat, dan permintaan penarikan. Antrean Dashboard tetap tersimpan, dan worker terjadwal berhenti sebelum mengirim paket yang membutuhkan bridge.
 
 Tes terisolasi: `php tests/wa-stage-undo.test.php` memakai tabel MySQL sementara. Di direktori gateway, `node --test test/job-stage-undo.test.js` memakai transport WA simulasi. Saat mengubah indeks atau panel Dashboard, jalankan tes kontrak audio TV dan lakukan verifikasi bel serta voice note pada perangkat TV setelah deployment sesuai aturan proyek.
+
+### Pembayaran RAB
+
+Pesan berisi tautan QRIS menyusul gambar setelah gateway menerima gambar atau memasukkannya ke antrean. Sesi dan tujuan sama dengan gambar, termasuk saat dititipkan ke sales. Bila sesi belum tersedia atau teks belum terkonfirmasi, periksa chat sebelum mengirim ulang. QR pemilih nominal juga ada pada RAB yang memenuhi syarat.

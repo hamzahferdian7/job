@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.42">
+<html lang="id" data-release="2.34.43">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -29,7 +29,7 @@
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.34.17">
 <link rel="stylesheet" href="/assets/css/wa-quote-intake.css?v=1.0.5">
-<script src="/assets/js/job-qris.js?v=2.34.36"></script>
+<script src="/assets/js/job-qris.js?v=2.34.43"></script>
 <script src="/assets/js/wa-quote-intake.js?v=1.0.3"></script>
 <!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
 <link rel="stylesheet" href="/assets/css/dashboard-passkeys.css?v=1.2.1">
@@ -18767,7 +18767,7 @@ async function kirimSQkePelanggan(sqId) {
     toast('Mengirim ke WhatsApp pelanggan...', 'info');
     const r = await fetch('/send-sq.php', { method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN }, body: fd });
     const d = await _readSendJson(r);
-    if (d.manualForward) {
+    if (d.manualForward || d.paymentWarning || d.buffered) {
       toast('⚠️ ' + (d.message || 'WA sales offline. Surat penawaran dititipkan ke sales untuk dikirim manual.'), 'warning');
     } else {
       toast(d.message || 'Surat penawaran berhasil dikirim!', 'success');

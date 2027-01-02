@@ -2329,7 +2329,7 @@ var qrcode = function() {
     const link = payment?.checkout;
     if (payment?.settled || !link || link.net !== net || link.min !== Math.ceil(net / 2)
         || link.max !== Math.min(net, 10000000) || link.min < 1 || link.min > link.max
-        || !/^https:\/\/job\.barokahcncmadura\.my\.id\/bayar-sq\.php#[1-9]\d{0,12}\.[a-f0-9]{64}$/.test(link.url)) return '';
+        || !/^https:\/\/job\.barokahcncmadura\.my\.id\/(?:p\/[BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3}|bayar-sq\.php#[1-9]\d{0,12}\.[a-f0-9]{64})$/.test(link.url)) return '';
     const rp = value => 'Rp' + value.toLocaleString('id-ID');
     return `<a href="${link.url}" style="display:flex;align-items:center;gap:8px;margin-top:6px;break-inside:avoid;color:#172033;text-decoration:none;font:12px/1.45 Arial">
       <img src="${qrPng(link.url)}" width="128" height="128" alt="Pilih nominal pembayaran RAB">

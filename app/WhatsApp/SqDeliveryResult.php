@@ -3,7 +3,8 @@
 /** Caption: status 424 menjaga rincian kegagalan dari gateway agar tetap tampil sebagai JSON di Dashboard. */
 function waSqDeliveryResult(int $status, array $reply, string $session): array
 {
-    $accepted = in_array($status, [200, 202], true) && ($reply['success'] ?? true) !== false;
+    $accepted = ($reply['session'] ?? $reply['sessionId'] ?? $session) === $session
+        && in_array($status, [200, 202], true) && ($reply['success'] ?? true) !== false;
     if ($accepted && ($status === 202 || ($reply['status'] ?? '') === 'queued')) {
         return ['state' => 'queued'];
     }
@@ -26,4 +27,18 @@ function waSqDeliveryResult(int $status, array $reply, string $session): array
         default => 'Pengiriman surat penawaran belum terkonfirmasi. Periksa chat di sesi pengirim sebelum mencoba lagi.',
     };
     return ['state' => 'failed', 'status' => 424, 'message' => $message];
+}
+
+/** Pesan kedua selalu mengikuti penerima dan sesi media. Kegagalan teks tidak mengulang gambar. */
+function waSqPaymentState(array $media, ?string $text, string $phone, string $session, callable $send): string
+{
+    if (!$text || !in_array($media['state'], ['sent','queued'], true)) return 'skipped';
+    if ($session === '') return 'failed';
+    try {
+        $reply = $send(['number'=>$phone, 'message'=>$text, 'session'=>$session, 'fromSession'=>$session]);
+        $body = json_decode((string)$reply['body'], true);
+        return waSqDeliveryResult((int)$reply['code'], is_array($body) ? $body : [], $session)['state'];
+    } catch (Throwable $error) {
+        return 'failed';
+    }
 }

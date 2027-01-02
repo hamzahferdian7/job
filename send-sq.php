@@ -206,12 +206,16 @@ $caption = getMsgTemplate('kirim_sq', [
     'total_penawaran'  => $grandFmt,
 ]);
 
-// Tautan pilihan nominal hanya untuk penawaran aktif milik pemilik QRIS.
-require_once __DIR__ . '/app/Order/JobQris.php';
-if ($offer = JobQris::offer($pdo, $sq)) {
-    $caption .= "\n\nPilih nominal pembayaran QRIS mulai dari DP 50% lewat tautan ini\n"
-        . 'https://job.barokahcncmadura.my.id/bayar-sq.php#' . $offer['token'];
+// Pisahkan teks pembayaran agar pelanggan mudah membuka tautan dari chat.
+require_once __DIR__.'/app/Order/SqPaymentLink.php';
+try {
+    $link = SqPaymentLink::url($pdo, $sqId, $sq);
+} catch (Throwable $error) {
+    @unlink($fpath);
+    jsonErr('Tautan pembayaran belum siap. Muat ulang penawaran sebelum mengirim.', 409);
 }
+$paymentText = $link ? "*Pembayaran QRIS · {$sq['quote_number']}*\nPilih nominal dari DP 50% hingga lunas.\n".$link : null;
+$sendPayment = static fn(array $payload) => curlPost($WA_BOT_URL.'/send-message', ['api_key'=>$WA_API_KEY] + $payload);
 
 // Kirim gambar ke nomor pelanggan
 $imgUrl = $BOT_LOCAL . '/designs/sq-images/' . $fname;
@@ -255,10 +259,16 @@ if ($isFallback) {
         jsonErr('WA sales offline dan tidak ada WA aktif untuk menitipkan surat penawaran. Surat penawaran belum dikirim ke pelanggan.', 502);
     }
 
+    // Titipan hanya menuju nomor sales yang menerima gambar, tanpa berpindah sesi.
+    $paymentState = waSqPaymentState(['state'=>($handoff['buffered'] ?? false) ? 'queued' : 'sent'],
+        $paymentText, $salesPhoneNorm, $handoff['session'] ?? '', $sendPayment);
     jsonOk([
-        'message' => ($handoff['buffered'] ?? false)
+        'paymentWarning' => $paymentState === 'failed',
+        'message' => $paymentState === 'failed'
+            ? 'RAB dititipkan untuk diteruskan manual. Pesan QRIS belum terkonfirmasi. Periksa chat sales.'
+            : (($handoff['buffered'] ?? false)
             ? 'WA sales offline. Surat penawaran belum dikirim ke pelanggan; instruksi manual disimpan di antrian WA.'
-            : 'WA sales offline. Surat penawaran belum dikirim ke pelanggan; instruksi manual sudah dikirim ke sales.',
+            : 'WA sales offline. Surat penawaran belum dikirim ke pelanggan; instruksi manual sudah dikirim ke sales.'),
         'usedSession' => $handoff['session'] ?? '',
         'fallback' => true,
         'manualForward' => true,
@@ -279,9 +289,12 @@ $r = curlPost($WA_BOT_URL . '/send-media', [
 
 $sendBody = json_decode((string)$r['body'], true);
 $delivery = waSqDeliveryResult((int)$r['code'], is_array($sendBody) ? $sendBody : [], $usedSession);
+$paymentState = waSqPaymentState($delivery, $paymentText, $phone, $usedSession, $sendPayment);
 if ($delivery['state'] === 'queued') {
     jsonOk([
-        'message' => 'WA sedang tertunda. Surat penawaran disimpan di antrean WA dan akan dikirim otomatis.',
+        'paymentWarning' => $paymentState === 'failed',
+        'message' => $paymentState === 'failed' ? 'RAB masuk antrean. Pesan QRIS belum terkonfirmasi. Periksa chat pengirim.'
+            : 'WA sedang tertunda. Surat penawaran disimpan di antrean WA dan akan dikirim otomatis.',
         'usedSession' => $usedSession,
         'fallback' => false,
         'manualForward' => false,
@@ -296,4 +309,9 @@ if ($delivery['state'] === 'failed') {
     jsonErr($delivery['message'], $delivery['status']);
 }
 
-jsonOk(['message' => 'Surat penawaran berhasil dikirim ke pelanggan.', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'phone' => $phone]);
+$message = match ($paymentState) {
+    'failed' => 'RAB terkirim. Pesan QRIS belum terkonfirmasi. Periksa chat pengirim.',
+    'queued' => 'RAB terkirim. Pesan QRIS masuk antrean.',
+    default => 'Surat penawaran berhasil dikirim ke pelanggan.',
+};
+jsonOk(['message' => $message, 'paymentWarning' => $paymentState === 'failed', 'buffered' => $paymentState === 'queued', 'usedSession' => $usedSession, 'fallback' => false, 'manualForward' => false, 'phone' => $phone]);

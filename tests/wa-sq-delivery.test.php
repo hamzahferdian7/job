@@ -25,3 +25,19 @@ if (!str_contains($result['message'], 'mengambil gambar surat penawaran')) {
     throw new RuntimeException('Kegagalan mengambil gambar harus dapat dibedakan dari hasil kirim yang belum pasti.');
 }
 echo "wa-sq-delivery: ID pesan, antrean, dan kegagalan gateway tervalidasi.\n";
+
+// Pesan teks memakai sesi dan tujuan yang sama, termasuk saat gambar masuk antrean.
+$calls = [];
+$send = static function(array $payload) use (&$calls): array {
+    $calls[] = $payload;
+    return ['code'=>200,'body'=>'{"messageId":"simulasi","session":"main"}'];
+};
+foreach (['failed'=>'skipped','queued'=>'sent','sent'=>'sent'] as $state=>$expected) {
+    if (waSqPaymentState(['state'=>$state],'tautan','tujuan','main',$send) !== $expected) throw new RuntimeException('Urutan QRIS salah');
+}
+waSqPaymentState(['state'=>'sent'],null,'tujuan','main',$send);
+if ($calls !== array_fill(0,2,['number'=>'tujuan','message'=>'tautan','session'=>'main','fromSession'=>'main'])) {
+    throw new RuntimeException('Sesi atau tujuan pesan QRIS salah');
+}
+if (waSqPaymentState(['state'=>'sent'],'tautan','tujuan','main',fn()=>['code'=>503,'body'=>'']) !== 'failed'
+    || waSqDeliveryResult(202,['session'=>'lain'],'main')['state'] !== 'failed') throw new RuntimeException('Status QRIS salah');
