@@ -5,6 +5,8 @@
  * Or:     /tracking.php  (manual search form)
  */
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/app/Order/JobQris.php';
+header('Cache-Control: private, no-store');
 $pdo = getDB();
 
 $key = $_GET['key'] ?? '';
@@ -400,12 +402,15 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
         $dp     = (float)($job['dp_amount'] ?? 0);
         $grand  = $total - $diskon;
         $sisa   = max(0, $grand - $dp);
-        $isPaid = (bool)($job['is_paid'] ?? false);
+        $payment = JobQris::detail($job);
+        $isPaid = $payment['settled'];
         $fmtRp  = function($v) { return 'Rp ' . number_format((float)$v, 0, ',', '.'); };
     ?>
     <div class="card">
         <h3 style="font-size:13px; font-weight:700; color:var(--primary); margin-bottom:10px;">Pembayaran</h3>
-        <table style="width:100%;font-size:13px;border:none">
+        <div style="position:relative">
+        <?= JobQris::stamp($isPaid) ?>
+        <table style="position:relative;width:100%;font-size:13px;border:none">
             <tr><td style="padding:4px 0;color:#666">Total Harga</td><td style="padding:4px 0;text-align:right;font-weight:600"><?= $fmtRp($total) ?></td></tr>
             <?php if ($diskon > 0): ?>
             <tr><td style="padding:4px 0;color:#16a34a">Diskon</td><td style="padding:4px 0;text-align:right;font-weight:600;color:#16a34a">-<?= $fmtRp($diskon) ?></td></tr>
@@ -418,6 +423,8 @@ $currentPct = $statusFlow[$currentStatus]['pct'] ?? 0;
             <tr><td style="padding:6px 0;font-weight:700;font-size:14px">Sisa Pelunasan</td><td style="padding:6px 0;text-align:right;font-weight:800;font-size:14px;color:#f59e0b"><?= $fmtRp($sisa > 0 ? $sisa : 0) ?></td></tr>
             <?php endif; ?>
         </table>
+        </div>
+        <?= JobQris::html($payment['qr']) ?>
     </div>
 
     <!-- Timeline -->

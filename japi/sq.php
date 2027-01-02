@@ -204,6 +204,18 @@ if ($method === 'GET') {
         $assistForSales = trim((string)($sq['assist_for_sales'] ?? ''));
         $bankSalesName = $assistForSales !== '' ? $assistForSales : ($sq['sales_name'] ?? '');
         $sq['bank'] = findSalesBankInfo($pdo, $bankSalesName);
+        // Gunakan pemilik rekening SQ dan cegah tagihan ulang saat bukti DP diproses.
+        require_once dirname(__DIR__) . '/app/Order/JobQris.php';
+        $sq['job_payment'] = ['settled' => false, 'qr' => null];
+        if ($offer = JobQris::offer($pdo, $sq)) {
+            $sq['job_payment']['qr'] = $offer['qr'];
+        } elseif ($sq['status'] === 'DEAL' && !empty($sq['converted_jo_id'])) {
+            $linked = $pdo->prepare("SELECT total_price, diskon, dp_amount, is_paid, sales_name, status FROM JobDetails WHERE id=? AND status <> 'DELETE'");
+            $linked->execute([$sq['converted_jo_id']]);
+            if ($nota = $linked->fetch()) {
+                $sq['job_payment']['settled'] = JobQris::detail($nota)['settled'];
+            }
+        }
         echo json_encode($sq);
     } else {
         $statusFilter = trim((string)($_GET['status'] ?? ''));

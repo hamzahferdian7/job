@@ -266,6 +266,9 @@ if ($method === 'GET') {
         if (jobWaStageCanManage($jwt,(string)$job['sales_name']) && ($undoView = jobWaStageUndo($pdo))) {
             $job['wa_stage_history'] = $undoView->publicRows($id);
         }
+        // Hanya detail tunggal yang menyiapkan QRIS untuk cetak dan pengiriman nota.
+        require_once dirname(__DIR__) . '/app/Order/JobQris.php';
+        $job['job_payment'] = JobQris::detail($job);
         echo json_encode(redactDeliveryLocation($job, $jwt));
     } else {
         $limit          = max(1, min((int)($_GET['limit'] ?? 500), 1000));

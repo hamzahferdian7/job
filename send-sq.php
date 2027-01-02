@@ -206,6 +206,13 @@ $caption = getMsgTemplate('kirim_sq', [
     'total_penawaran'  => $grandFmt,
 ]);
 
+// Tautan pilihan nominal hanya untuk penawaran aktif milik pemilik QRIS.
+require_once __DIR__ . '/app/Order/JobQris.php';
+if ($offer = JobQris::offer($pdo, $sq)) {
+    $caption .= "\n\nQRIS di gambar untuk DP 50%. Pilih nominal lain hingga lunas di sini\n"
+        . 'https://job.barokahcncmadura.my.id/bayar-sq.php#' . $offer['token'];
+}
+
 // Kirim gambar ke nomor pelanggan
 $imgUrl = $BOT_LOCAL . '/designs/sq-images/' . $fname;
 if ($isFallback) {

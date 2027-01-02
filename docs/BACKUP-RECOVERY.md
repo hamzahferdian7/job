@@ -347,3 +347,9 @@ Minimal sebulan sekali, lakukan drill pada VM/folder/database terpisah:
 ## Aturan perubahan
 
 Katalog resmi berada di `app/Backup/BackupCatalog.php`. Setiap lokasi upload, database, atau token baru wajib ditambahkan di sana, di dokumen ini, dan di `tools/check-backup-contract.php`. CI dan pre-commit harus tetap aktif. Dilarang mengubah kegagalan menjadi sukses, menghapus checksum, atau mengganti copy menjadi sync.
+
+## QRIS Job
+
+Aplikasi pendamping berada di ~/qris-new. Cadangkan dengan `python3 -I ~/qris-new/backup.py`. Sumber terpilih dan konfigurasi terenkripsi disimpan terpisah di ~/.local/state/bcm-secrets/qris. Unggah ke BCM Backup Drive/qris/backup/source dan config melalui API Drive. Pastikan ukuran serta SHA-256 sesuai dan jangan hapus generasi terdahulu. Kunci pemulihan pengguna BCM harus disimpan terpisah. Cadangan ini merupakan tambahan manual, seluruh jadwal lama tetap berlaku.
+
+Pulihkan di direktori privat terpisah. Ekstrak sumber, dekripsi arsip konfigurasi, pulihkan ~/.config/bcm/secrets/qris.env dengan mode 0600, lalu tautkan ~/qris-new/.env. Jalankan `php ~/qris-new/test.php` dan `php tests/job-qris.test.php` sebelum memasang Qris.php dan checkout.php di /opt/bcm-qris dengan .env mode 0660 khusus proses Job. Periksa satu SQ sintetis, nota lunas dan nota pemilik lain tanpa mengirim pesan atau membayar.
