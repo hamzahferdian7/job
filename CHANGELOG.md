@@ -19,6 +19,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.62
+
+### Pelunasan dari rekap lama Mitra
+
+- Job membaca alokasi pada rincian cutting dan desain yang sudah dipasangkan dengan nota lama. Pembatalan rekap membuka kembali tagihan terkait tanpa membuat penerimaan kas tambahan.
+
 ## 2.34.61
 
 ### Pembayaran tempo melalui Mitra

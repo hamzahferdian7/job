@@ -16,6 +16,7 @@ $db = new TempoFixture('mysql:host=localhost;dbname=Dashboard_BCM;charset=utf8mb
 foreach ([
     'JobDetails'=>'id INT, order_number VARCHAR(50),customer_phone VARCHAR(30),date_in DATE,status VARCHAR(30),total_price INT,diskon INT,dp_amount INT,is_paid INT,updatedAt DATETIME',
     'Payments'=>'job_id INT',
+    'mitra.HelmiJobArchive'=>'job_id INT,user_id INT,order_number VARCHAR(50),cutting_id INT,design_id INT,reference_total INT,harga_total INT',
     'mitra.helmi'=>'source_type VARCHAR(30),id INT, job_id INT,user_id INT,order_number VARCHAR(50),harga_total INT,status VARCHAR(30)',
     'mitra.mitra_tables'=>'user_id INT,table_name VARCHAR(20)',
     'mitra.rekap_items'=>'id INT,user_id INT,source_table VARCHAR(20),source_id INT,order_number VARCHAR(50),harga_total INT,rekap_id INT',
@@ -45,3 +46,21 @@ foreach ([50,100,151,100,0] as $amount) {
     tempoCheck($r['status']==='SELESAI' && (int)$r['dp_amount']===($amount>150?0:$amount) && (int)$r['is_paid']===(int)($amount===100));
 }
 echo "MySQL tempo parsial, penuh, alokasi berlebih, pengulangan dan pembatalan lulus.\n";
+
+// Caption: satu JO arsip berasal dari dua baris Mitra tanpa nomor order di rekap.
+$db->exec("INSERT INTO mitra.HelmiJobArchive VALUES(1,4,'TEST',2,3,100,80)");
+$db->exec("INSERT INTO mitra.helmi VALUES('dxf',2,NULL,4,NULL,81,'selesai'),('dxf',3,NULL,4,NULL,19,'selesai')");
+$db->exec("INSERT INTO mitra.rekap_items VALUES(2,4,'helmi',2,NULL,81,2),(3,4,'helmi',3,NULL,19,2)");
+$db->exec("UPDATE JobDetails SET date_in='2026-06-21'");
+foreach ([50,100,0] as $amount) {
+    $db->exec('DELETE FROM mitra.rekap_payment_allocations');
+    $db->exec('DELETE FROM mitra.test_alloc');
+    if ($amount) {
+        $db->exec("INSERT INTO mitra.rekap_payment_allocations VALUES(2,4,7,$amount)");
+        $db->exec("INSERT INTO mitra.test_alloc VALUES(7,$amount)");
+    }
+    tempoCheck(MitraTempoSync::run($db)===1 && MitraTempoSync::run($db)===0);
+    $r=$db->query('SELECT * FROM JobDetails')->fetch(PDO::FETCH_ASSOC);
+    tempoCheck((int)$r['dp_amount']===$amount && (int)$r['is_paid']===(int)($amount===100));
+}
+echo "Rekap cutting dan desain, pembulatan, pembatalan dan sinkronisasi ulang lulus.\n";

@@ -3,10 +3,10 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/WhatsApp/CustomerMessagePolicy.php';
 
-/** Pembayaran tempo hanya berlaku setelah tanggal tutup buku dan pada nomor terdaftar. */
+/** Pembayaran tempo hanya berlaku sejak nota tertaut pertama dan pada nomor terdaftar. */
 final class MitraTempo
 {
-    public const START = '2026-08-31';
+    public const START = '2026-06-10';
     public const MESSAGE = 'Pembayaran tempo mengikuti pencocokan deposit di Mitra.';
 
     public static function applies(array $job): bool
