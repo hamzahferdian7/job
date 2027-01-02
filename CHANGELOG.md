@@ -17,6 +17,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.51
+
+### Cara pembayaran RAB
+
+- RAB menampilkan keterangan pembayaran melalui QRIS tanpa gambar QR, petunjuk pindai atau rentang nominal. Tautan pembayaran tetap dikirim lewat WhatsApp.
+
 ## 2.34.50
 
 ### Grand Total RAB

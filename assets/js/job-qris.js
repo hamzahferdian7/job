@@ -2324,16 +2324,14 @@ var qrcode = function() {
     return canvas.toDataURL();
   }
 
-  /** RAB dapat dipindai dengan kamera atau diketuk di PDF untuk memilih nominal. */
-  function quotation(payment, net) {
+  /** Di RAB cukup tampilkan keterangan. Tautan pemilihan nominal menyusul lewat WhatsApp. */
+  function quotation(payment, net, hasBank = false) {
     const link = payment?.checkout;
     if (payment?.settled || !link || link.net !== net || link.min !== Math.ceil(net / 2)
         || link.max !== Math.min(net, 10000000) || link.min < 1 || link.min > link.max
         || !/^https:\/\/job\.barokahcncmadura\.my\.id\/(?:p\/[BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3}|bayar-sq\.php#[1-9]\d{0,12}\.[a-f0-9]{64})$/.test(link.url)) return '';
-    const rp = value => 'Rp' + value.toLocaleString('id-ID');
-    return `<a href="${link.url}" style="display:flex;align-items:center;gap:8px;margin-top:6px;break-inside:avoid;color:#172033;text-decoration:none;font:12px/1.45 Arial">
-      <img src="${qrPng(link.url)}" width="128" height="128" alt="Pilih nominal pembayaran RAB">
-      <span><strong>Bayar dengan QRIS</strong><br>Pindai dengan kamera HP untuk memilih nominal.<br><strong>${rp(link.min)} – ${rp(link.max)}</strong></span></a>`;
+    const text = hasBank ? 'atau Pembayaran melalui QRIS' : 'Pembayaran melalui QRIS';
+    return `<div style="font-size:11.5px;color:#475569;line-height:1.6;break-inside:avoid">${text}</div>`;
   }
 
   /** Nota dan halaman pembayaran tetap memakai QRIS sesuai nominal yang sudah ditentukan. */

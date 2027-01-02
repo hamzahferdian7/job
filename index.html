@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.50">
+<html lang="id" data-release="2.34.51">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -29,7 +29,7 @@
 <!-- Caption: panel antrean WA dipisah agar isi kiriman dan state responsif mudah ditelusuri. -->
 <link rel="stylesheet" href="/assets/css/wa-pending.css?v=2.34.17">
 <link rel="stylesheet" href="/assets/css/wa-quote-intake.css?v=1.0.5">
-<script src="/assets/js/job-qris.js?v=2.34.43"></script>
+<script src="/assets/js/job-qris.js?v=2.34.51"></script>
 <script src="/assets/js/wa-quote-intake.js?v=1.0.3"></script>
 <!-- Caption: pilihan passkey dan sandi memakai kartu login yang sama pada desktop dan HP. -->
 <link rel="stylesheet" href="/assets/css/dashboard-passkeys.css?v=1.2.1">
@@ -19239,7 +19239,8 @@ const BUILTIN_TEMPLATES = {
       const bankName = d.bank?.bank_name || '';
       const bankAcc = d.bank?.bank_account || '';
       const bankHolder = d.bank?.bank_holder || '';
-      const checkout = JobQris.quotation(d.job_payment, grand);
+      const hasBank = Boolean(bankName && bankAcc && bankHolder);
+      const checkout = JobQris.quotation(d.job_payment, grand, hasBank);
       return `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>RAB - ${esc(d.name)}</title>
         <style>*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}html,body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#222;width:210mm;min-height:297mm;margin:0 auto;background:#fff}.sq-summary-rows{break-inside:avoid;page-break-inside:avoid}@media print{@page{size:A4;margin:0}html,body{width:210mm;min-height:297mm;margin:0}.sq-summary-rows{break-inside:avoid;page-break-inside:avoid}}</style>
       </head><body style="display:flex;flex-direction:column">
@@ -19287,7 +19288,7 @@ const BUILTIN_TEMPLATES = {
           <table style="width:100%;border:none;margin-bottom:20px"><tr>
             <td style="vertical-align:top;width:50%">
               <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px">Cara Pembayaran</div>
-              ${bankName && bankAcc && bankHolder ? `<div style="font-size:11.5px;color:#475569;line-height:1.6">Rekening ${esc(bankName)} ${esc(bankAcc)}<br>A.N "${esc(bankHolder)}"</div>` : checkout ? '' : 'Hubungi sales untuk informasi rekening.'}
+              ${hasBank ? `<div style="font-size:11.5px;color:#475569;line-height:1.6">Rekening ${esc(bankName)} ${esc(bankAcc)}<br>A.N "${esc(bankHolder)}"</div>` : checkout ? '' : 'Hubungi sales untuk informasi rekening.'}
               ${checkout}
             </td>
             <td style="vertical-align:top">

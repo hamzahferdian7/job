@@ -34,3 +34,9 @@ checkQr(substr_count($desktop,'JobQris.quotation(d.job_payment,') === 2);
 checkQr(str_contains($desktop,'bank: sq.bank || null'));
 checkQr(!str_contains($desktop,'bank: sq.bank || currentUser'));
 checkQr(str_contains(file_get_contents(dirname(__DIR__).'/japi/sq.php'), "['job_payment']['checkout']"));
+
+// Keterangan QRIS pada RAB tidak menyisipkan gambar atau petunjuk pindai.
+$qrisScript = file_get_contents(dirname(__DIR__).'/assets/js/job-qris.js');
+checkQr(str_contains($qrisScript,'atau Pembayaran melalui QRIS'));
+checkQr(!str_contains($qrisScript,'qrPng(link.url)'));
+checkQr(!str_contains($qrisScript,'Pindai dengan kamera HP'));
