@@ -5,7 +5,7 @@ require_once __DIR__ . '/app/Order/JobQris.php';
 header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
-header("Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if (!JobQris::available()) {
     http_response_code(503);
     exit('Pembayaran sedang tidak tersedia.');
@@ -30,25 +30,32 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
     <html lang="id"><head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Pembayaran QRIS · Barokah CNC Madura</title>
-    <meta property="og:title" content="Pembayaran QRIS · Barokah CNC Madura">
+    <title>Pembayaran Melalui QRIS · Barokah CNC Madura</title>
+    <meta property="og:title" content="Pembayaran Melalui QRIS · Barokah CNC Madura">
     <meta property="og:description" content="Pilih nominal pembayaran untuk pesanan Anda.">
     <style>
     *{box-sizing:border-box}
     body{margin:0;background:#f1f5f9;color:#172033;font:1rem/1.5 system-ui,sans-serif}
     main{margin:4vh auto;background:white;padding:clamp(16px,5vw,32px);max-width:28rem;border-radius:16px;overflow-wrap:anywhere}
-    header{color:#475569;font-weight:600;font-size:.9rem}
-    h1{font-size:1.45rem;line-height:1.25;margin:8px 0}
+    header{display:flex;align-items:center;gap:14px;color:#33455f;font-weight:650;font-size:.95rem;margin-bottom:18px}
+    header img{width:24%;max-width:90px;height:auto;flex:none}header span{min-width:0}
+    h1{text-wrap:balance;font-size:clamp(1.15rem,5.6vw,1.45rem);line-height:1.25;margin:8px 0}
     p{margin:8px 0 20px}button,summary,input,a{font:inherit;display:block;width:100%;min-height:50px;padding:13px 16px;border:1px solid #bccbd9;border-radius:10px;color:#18385b;background:white;margin:10px 0}
     button,summary,a{cursor:pointer;font-weight:650;text-decoration:none;text-align:center}
     button,summary{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
-    button:first-of-type,.save{background:#18385b;color:white;border-color:#18385b}
+    button,summary,.save{border-color:transparent;color:white;background:#155dc1}
+    .dp{background:#ff981f;color:#301900}.full{background:#087849}
+    button:enabled:hover,summary:hover,.save:hover{filter:brightness(.95)}
+    button span:last-child{font-variant-numeric:tabular-nums}
     summary::-webkit-details-marker{display:none}summary::after{content:'+';font-size:1.3rem;line-height:1}
     details[open] summary::after{content:'−'}details form{padding-top:4px}details button{justify-content:center}
     :focus-visible{outline:3px solid #007db5;outline-offset:2px}
     .notice{padding:12px 14px;border-left:4px solid #bd7806;background:#fff7df;color:#654000;font-size:.94rem;margin:18px 0 0;border-radius:5px}
     .amount-field{border:1px solid #889db2;border-radius:10px;margin:8px 0}
-    .amount-field input{border:0;margin:0;background:transparent;font-variant-numeric:tabular-nums}
+    .currency{display:flex;align-items:center;padding-left:16px;color:#18385b;font-weight:650}
+    .currency span{white-space:nowrap;flex:none}
+    .amount-field input{flex:1;border:0;min-width:0;margin:0;background:transparent;font-variant-numeric:tabular-nums;padding-left:6px}
+    .amount-field input::placeholder{font-weight:400;color:#63718a}
     .amount-field:focus-within{outline:2px solid #007db5}
     .amount-field input:focus-visible{outline:none}
     .amount-field.invalid{background:#fff5f5;border-color:#b42318;outline:2px solid #b42318}
@@ -56,18 +63,18 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
     #amountHint{color:#475569}details button:disabled{background:#e2e8f0;color:#526276;border-color:#e2e8f0;cursor:not-allowed}
     [role=alert]{color:#a32a22}.back{border:0;text-decoration:underline}
     </style></head><body><main>
-    <header>Barokah CNC Madura</header>
+    <header><img src="/icons/logo-original.png" alt="BCM" width="1600" height="812"><span>Barokah CNC Madura</span></header>
     <?php if (!$offer): ?>
         <h1>Tautan tidak aktif</h1>
         <p>Hubungi sales untuk memeriksa tagihan sebelum membayar.</p>
     <?php elseif ($quotation && !$qr): ?>
-        <h1>Pilih nominal QRIS</h1>
+        <h1>Pembayaran Melalui QRIS</h1>
         <p>Total setelah diskon <strong><?= $rp($offer['net']) ?></strong></p>
         <form method="post">
             <input type="hidden" name="token" value="<?= $offer['token'] ?>">
-            <button name="amount" value="<?= $offer['min'] ?>"><span>DP 50%</span><span><?= $rp($offer['min']) ?></span></button>
+            <button class="dp" name="amount" value="<?= $offer['min'] ?>"><span>DP 50%</span><span><?= $rp($offer['min']) ?></span></button>
             <?php if ($offer['net'] <= $offer['max']): ?>
-                <button name="amount" value="<?= $offer['net'] ?>"><span>Bayar penuh</span><span><?= $rp($offer['net']) ?></span></button>
+                <button class="full" name="amount" value="<?= $offer['net'] ?>"><span>Lunasi</span><span><?= $rp($offer['net']) ?></span></button>
             <?php endif; ?>
         </form>
         <?php if ($offer['max'] > $offer['min']): ?>
@@ -75,15 +82,18 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
             <summary>Nominal lain</summary>
             <form method="post">
                 <input type="hidden" name="token" value="<?= $offer['token'] ?>">
-                <label for="amount">Nominal pembayaran (Rp)</label>
-                <div class="amount-field">
-                    <input id="amount" name="amount" type="text" inputmode="numeric" autocomplete="off"
-                        required pattern="[1-9][0-9]{0,7}" aria-describedby="amountHint amountError"
-                        placeholder="<?= number_format($offer['min'],0,',','.') ?> – <?= number_format($offer['max'],0,',','.') ?>"
-                        data-min="<?= $offer['min'] ?>" data-max="<?= $offer['max'] ?>">
-                    <div id="amountError" role="alert"><?= $submitted ? 'Periksa nominal dan masukkan angka tanpa titik.' : '' ?></div>
+                <label for="amount">Nominal pembayaran</label>
+                <div class="amount-field" id="amountField">
+                    <div class="currency">
+                        <span>Rp</span>
+                        <input id="amount" type="text" inputmode="numeric" autocomplete="off"
+                            required aria-describedby="amountHint amountError" placeholder="<?= number_format($offer['min'],0,',','.') ?> – <?= number_format($offer['max'],0,',','.') ?>"
+                            data-min="<?= $offer['min'] ?>" data-max="<?= $offer['max'] ?>">
+                    </div>
+                    <input id="amountValue" type="hidden" name="amount">
+                    <div id="amountError" role="alert"><?= $submitted ? 'Periksa kembali nominal pembayaran.' : '' ?></div>
                 </div>
-                <small id="amountHint">Masukkan angka tanpa titik, dari <?= $rp($offer['min']) ?> hingga <?= $rp($offer['max']) ?>.</small>
+                <small id="amountHint">Minimal <?= $rp($offer['min']) ?> dan maksimal <?= $rp($offer['max']) ?>.</small>
                 <button disabled>Buat QRIS</button>
             </form>
         </details>
@@ -95,20 +105,50 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
         const min = Number(amount.dataset.min);
         const max = Number(amount.dataset.max);
         const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
-        function validateAmount() {
-            const raw = amount.value;
+        const amountValue = document.getElementById('amountValue');
+        let previous = '';
+        // Titik hanya untuk tampilan. Tolak tempelan ambigu agar desimal tidak berubah menjadi ribuan.
+        function validateAmount(event) {
+            const value = amount.value.trim().replace(/^Rp\s*/i, '');
+            const grouped = /^[1-9]\d{0,2}(?:\.\d{3})+$/.test(value);
+            const editing = previous.includes('.') && (event?.inputType?.startsWith('delete')
+                || (event?.inputType === 'insertText' && /^\d$/.test(event.data)));
+            const raw = grouped || editing ? value.replaceAll('.', '') : value;
+            if (raw && /^\d{1,8}$/.test(raw) && !/^0\d/.test(raw)) {
+                // Pertahankan posisi kursor ketika menyisipkan digit di tengah nominal.
+                const right = amount.value.slice(amount.selectionStart).replace(/\D/g, '').length;
+                const formatted = Number(raw).toLocaleString('id-ID');
+                if (amount.value !== formatted) {
+                    amount.value = formatted;
+                    let caret = formatted.length;
+                    for (let n = right; n && caret; ) if (formatted[--caret] !== '.') n--;
+                    amount.setSelectionRange(caret, caret);
+                }
+            }
             let reason = '';
             if (raw !== '') {
-                if (!/^[1-9][0-9]*$/.test(raw)) reason = 'Gunakan angka tanpa titik atau spasi.';
+                if (!/^[1-9][0-9]*$/.test(raw)) reason = 'Gunakan angka rupiah dengan titik ribuan yang benar.';
                 else if (Number(raw) < min) reason = 'Minimal ' + rupiah(min) + '.';
                 else if (Number(raw) > max) reason = 'Maksimal ' + rupiah(max) + '.';
             }
+            previous = reason && !/^\d+$/.test(raw) ? '' : amount.value;
             error.textContent = reason;
             amount.setAttribute('aria-invalid', reason ? 'true' : 'false');
-            amount.parentElement.classList.toggle('invalid', Boolean(reason));
+            document.getElementById('amountField').classList.toggle('invalid', Boolean(reason));
             submit.disabled = !raw || Boolean(reason);
+            amountValue.value = submit.disabled ? '' : raw;
             return !submit.disabled;
         }
+        // Lewati pemisah ribuan agar Backspace dan Delete selalu menghapus satu digit.
+        amount.addEventListener('beforeinput', event => {
+            const pos = amount.selectionStart;
+            if (pos !== amount.selectionEnd) return;
+            if (event.inputType === 'deleteContentBackward' && amount.value[pos - 1] === '.') {
+                amount.setSelectionRange(pos - 1, pos - 1);
+            } else if (event.inputType === 'deleteContentForward' && amount.value[pos] === '.') {
+                amount.setSelectionRange(pos + 1, pos + 1);
+            }
+        });
         amount.addEventListener('input', validateAmount);
         amount.addEventListener('change', validateAmount);
         amount.form.addEventListener('submit', event => {
@@ -120,7 +160,7 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
         </script>
         <?php endif; ?>
     <?php else: ?>
-        <h1><?= $quotation ? 'Bayar dengan QRIS' : 'Sisa pembayaran' ?></h1>
+        <h1><?= $quotation ? 'Pembayaran Melalui QRIS' : 'Sisa pembayaran' ?></h1>
         <div id="code">QRIS belum tampil. Muat ulang halaman atau hubungi sales.</div>
         <script src="/assets/js/job-qris.js?v=2.34.43"></script>
         <script>

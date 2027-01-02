@@ -17,6 +17,13 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.49
+
+### Pembayaran Melalui QRIS
+
+- Halaman menampilkan logo BCM, tombol DP 50% oranye, Lunasi hijau dan Nominal lain biru.
+- Kolom nominal memakai satuan Rp dan titik ribuan otomatis. QRIS tetap menerima nilai rupiah utuh.
+
 ## 2.34.48
 
 ### Validasi langsung nominal QRIS

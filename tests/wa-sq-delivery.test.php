@@ -50,7 +50,7 @@ if (str_contains($source, 'sqQrisCode') || str_contains($page, 'Buka pembayaran'
     || !str_contains($source, '$phone, $usedSession, $sendPayment)')) {
     throw new RuntimeException('RAB harus langsung membuka pilihan nominal dari tautan.');
 }
-foreach (['DP 50%', 'Bayar penuh', 'Nominal lain', 'BcmQris::choose'] as $part) {
+foreach (['Pembayaran Melalui QRIS', 'logo-original.png', 'DP 50%', 'Lunasi', 'Nominal lain', 'amountValue.value', 'toLocaleString', 'BcmQris::choose'] as $part) {
     if (!str_contains($page, $part)) throw new RuntimeException('Pilihan nominal QRIS tidak lengkap.');
 }
 foreach ([$source, $page] as $text) {
