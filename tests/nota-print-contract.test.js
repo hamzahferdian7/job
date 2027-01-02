@@ -122,8 +122,11 @@ assert.match(sendNota, /NotaPriceGuard::missingPriceRows/);
 assert.match(sendNota, /Lengkapi harga sebelum mengirim Nota/);
 assert.match(readyTemplate, /NotaPriceGuard::missingPriceRows/);
 
-// Caption: semua pintu Nota wajib menghormati pengecualian pelanggan sebelum kiriman atau render otomatis.
-assert.match(sendNota, /customerMessageAllowed\(\$job, CUSTOMER_MESSAGE_KIND_NOTA\)/);
+// Caption: asal kiriman harus konsisten dari tombol sampai antrean langsung dan titipan sales.
+assert.match(desktop, /if \(automatic\) fd.append\('onlyIfUnsent', '1'\)/);
+assert.match(sendNota, /\$notaKind = \$onlyIfUnsent \? CUSTOMER_MESSAGE_KIND_NOTA : CUSTOMER_MESSAGE_KIND_NOTA_MANUAL;/);
+assert.match(sendNota, /if \(!customerMessageAllowed\(\$job, \$notaKind\)\)/);
+assert.equal((sendNota.match(/'_customer_message_kind' => \$notaKind,/g) || []).length, 4);
 assert.match(readyWorker, /customerMessageAllowed\(\$job, CUSTOMER_MESSAGE_KIND_NOTA\)/);
 assert.match(qcUpload, /\$notaAutoSkipped = !customerMessageAllowed\(\$job, CUSTOMER_MESSAGE_KIND_NOTA\)/);
 

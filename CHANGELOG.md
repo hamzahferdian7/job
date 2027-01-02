@@ -19,6 +19,12 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.60
+
+### Kirim nota manual untuk Helmi
+
+- Tombol Kirim Nota bisa digunakan untuk Helmi, termasuk saat WhatsApp harus mencoba ulang. Job tetap melewati nota otomatis saat Siap Jemput.
+
 ## 2.34.59
 
 ### Nota otomatis setelah foto Siap Jemput

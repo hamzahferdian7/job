@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 const CUSTOMER_MESSAGE_HELMI_PHONE = '6281999017895';
+// Caption: nota lama tanpa penanda manual tetap mengikuti pembatasan otomatis saat dicoba ulang.
 const CUSTOMER_MESSAGE_KIND_NOTA = 'nota';
+const CUSTOMER_MESSAGE_KIND_NOTA_MANUAL = 'nota_manual';
 const CUSTOMER_MESSAGE_KIND_REVIEW = 'review';
 
 /** Caption: nomor pelanggan diseragamkan agar aturan khusus tidak bergantung pada tanda baca. */

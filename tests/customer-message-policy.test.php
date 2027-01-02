@@ -13,7 +13,20 @@ $helmi = ['customer_name' => 'Helmi', 'customer_phone' => '+62 819-9901-7895'];
 $namesake = ['customer_name' => 'Helmi', 'customer_phone' => '0812-1111-2222'];
 
 assertCustomerMessagePolicy(customerMessageIsHelmi($helmi), 'Nomor resmi Helmi harus dikenali.');
-assertCustomerMessagePolicy(!customerMessageAllowed($helmi, CUSTOMER_MESSAGE_KIND_NOTA), 'Nota Helmi harus diblokir.');
+assertCustomerMessagePolicy(!customerMessageAllowed($helmi, CUSTOMER_MESSAGE_KIND_NOTA), 'Nota otomatis Helmi harus diblokir.');
+assertCustomerMessagePolicy(customerMessageAllowed($helmi, CUSTOMER_MESSAGE_KIND_NOTA_MANUAL), 'Tombol Kirim Nota harus tersedia untuk Helmi.');
+
+// Caption: saat sesi kembali aktif, kiriman manual dan titipan ke sales boleh dilanjutkan.
+foreach ([$helmi['customer_phone'], $namesake['customer_phone']] as $target) {
+    assertCustomerMessagePolicy(!customerMessagePendingBlocked(
+        ['context' => 'Nota manual JO-1'],
+        ['number' => $target, 'caption' => 'Nota ' . $helmi['customer_phone'], '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA_MANUAL]
+    ), 'Nota manual Helmi harus bisa dicoba ulang.');
+}
+assertCustomerMessagePolicy(customerMessagePendingBlocked(
+    ['context' => 'Siap Jemput'],
+    ['number' => $helmi['customer_phone'], '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA]
+), 'Antrean otomatis Helmi tetap diblokir.');
 assertCustomerMessagePolicy(!customerMessageAllowed($helmi, CUSTOMER_MESSAGE_KIND_REVIEW), 'Pesan ulasan Helmi harus diblokir.');
 assertCustomerMessagePolicy(customerMessageAllowed($helmi, 'status_qc'), 'Notifikasi operasional Helmi harus tetap diizinkan.');
 assertCustomerMessagePolicy(!customerMessageIsHelmi($namesake), 'Nama sama dengan nomor lain tidak boleh ikut diblokir.');

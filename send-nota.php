@@ -209,10 +209,11 @@ $stmt = $pdo->prepare("SELECT * FROM JobDetails WHERE id = ? AND status != 'DELE
 $stmt->execute([$jobId]);
 $job = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$job) jsonErr('Job tidak ditemukan', 404);
-// Caption: permintaan pemilik mengecualikan Helmi sebelum gambar disimpan atau WA diantrikan.
-if (!customerMessageAllowed($job, CUSTOMER_MESSAGE_KIND_NOTA)) {
+// Caption: tombol Kirim Nota tetap tersedia meski nota otomatis Siap Jemput dikecualikan.
+$notaKind = $onlyIfUnsent ? CUSTOMER_MESSAGE_KIND_NOTA : CUSTOMER_MESSAGE_KIND_NOTA_MANUAL;
+if (!customerMessageAllowed($job, $notaKind)) {
     jsonOk([
-        'message' => 'Nota tidak dikirim karena pelanggan Helmi dikecualikan.',
+        'message' => 'Nota otomatis Siap Jemput dilewati untuk Helmi.',
         'skipped' => true,
         'reason' => 'customer_excluded',
     ]);
@@ -325,7 +326,7 @@ if ($isFallback) {
             'mediaUrl' => $imgUrl,
             'caption' => $caption,
             '_strict_session' => true,
-            '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
+            '_customer_message_kind' => $notaKind,
         ], 'Nota otomatis pelanggan ' . $job['order_number'], $targetSession);
 
         if ($queued['ok'] ?? false) {
@@ -358,7 +359,7 @@ if ($isFallback) {
             'mediaUrl' => $imgUrl,
             'caption' => $caption,
             '_strict_session' => true,
-            '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
+            '_customer_message_kind' => $notaKind,
         ], 'Nota pelanggan ' . $job['order_number'], $sessionId ?: 'main');
 
         if (($queued['buffered'] ?? false)) {
@@ -399,6 +400,7 @@ if ($isFallback) {
         'number'   => $salesPhoneNorm,
         'mediaUrl' => $imgUrl,
         'caption'  => $manualCaption,
+        '_customer_message_kind' => $notaKind,
     ], 'Handoff nota manual ' . $job['order_number']);
 
     if (!($handoff['ok'] ?? false) && !($handoff['buffered'] ?? false)) {
@@ -424,7 +426,7 @@ $send = sendWaToGrup($WA_BOT_URL, $WA_API_KEY, '/send-media', [
     'mediaUrl' => $imgUrl,
     'caption' => $caption,
     '_strict_session' => true,
-    '_customer_message_kind' => CUSTOMER_MESSAGE_KIND_NOTA,
+    '_customer_message_kind' => $notaKind,
 ], 'Nota pelanggan ' . $job['order_number'], $usedSession);
 
 if (($send['ok'] ?? false)) {

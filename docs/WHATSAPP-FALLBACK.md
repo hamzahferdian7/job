@@ -4,7 +4,7 @@ Dokumen ini adalah sumber aturan wajib untuk pengiriman WhatsApp yang membawa id
 
 ## Pengecualian Pelanggan
 
-Nomor Helmi `6281999017895` tidak menerima Nota maupun pesan ulasan/voucher. Pengecualian ini berlaku sebelum kiriman langsung, fallback, dan retry antrean lama, tetapi tidak memblokir foto QC, bukti pengantaran, atau notifikasi operasional lain.
+Untuk nomor resmi Helmi, Job melewati nota otomatis Siap Jemput dan pesan ulasan/voucher. Tombol **Kirim Nota** tetap tersedia. Kiriman manual dan titipan ke sales memakai penanda `nota_manual` agar bisa dicoba ulang saat sesi kembali aktif. Nota otomatis dan antrean nota lama tanpa penanda manual tetap diblokir. Foto QC, bukti pengantaran, dan notifikasi operasional tetap berjalan.
 
 ## Urutan yang Wajib
 
