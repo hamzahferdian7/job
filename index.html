@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-release="2.34.41">
+<html lang="id" data-release="2.34.42">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1016,6 +1016,13 @@ html.light .backup-scheduler-row select { color-scheme:light; }
 .quotation-form-modal > :is(.modal-header, .modal-footer) { flex: none; }
 .quotation-form-modal > .modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; }
 .quotation-form-modal .form-grid > .form-group { min-width: 0; }
+/* Kelompok material bergoyang bersama dan tetap mudah dipilih pada layar sempit. */
+.sq-material-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.sq-material-fields > .form-group { min-width: 0; }
+.sq-material-fields select { min-height: 44px; }
+@media (max-width: 600px) {
+  .sq-material-fields { grid-template-columns: minmax(0, 1fr); }
+}
 /* Caption referensi SQ: foto terakhir dan tombol tambah pindah baris bersama saat ruang habis. */
 .qt-reference-strip, .qt-reference-tail { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .qt-reference-strip { padding: 10px; border-radius: 6px; background: var(--bg3); }
@@ -17447,10 +17454,12 @@ function openQuotationModal(sq, options = {}) {
           <div class="form-group" style="grid-column:1/-1"><label>Pilih Titik Tujuan pada Peta <span class="req-star">*</span></label><div id="qtDeliveryMap" class="delivery-map"></div><div id="qtDeliveryMapHint" class="delivery-map-hint">Ketuk titik tujuan pada peta.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"><button type="button" class="btn btn-ghost btn-xs" onclick="captureDeliveryLocation('qt')">📍 Gunakan lokasi perangkat</button><a id="qtDeliveryGoogleLink" class="btn btn-ghost btn-xs" href="${attrEsc(sq?.delivery_maps_url || '#')}" target="_blank" rel="noopener" style="${sq?.delivery_maps_url?'':'display:none'}">Buka Maps</a></div></div>
           <input type="hidden" id="qtDeliveryOriginalAddress" value="${esc(sq?.delivery_address || sq?.customer_address || '')}"><input type="hidden" id="qtDeliveryMaps" value="${esc(sq?.delivery_maps_url || '')}"><input type="hidden" id="qtDeliveryLat" value="${esc(sq?.delivery_lat ?? '')}"><input type="hidden" id="qtDeliveryLng" value="${esc(sq?.delivery_lng ?? '')}"><input type="hidden" id="qtDeliveryScheduleValue" value="${esc(sq?.delivery_scheduled_date || '')}">
         </div>
-        <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px"><label style="font-weight:700">Detail Material & Ukuran</label></div>
-        <div class="form-group"><label>Material</label><select id="qtMaterial" onchange="onQtMaterialChange()"><option value="">-- Pilih --</option>${matOpts}</select></div>
-        <div class="form-group"><label>Bahan Dari</label><select id="qtBahan" onchange="onQtBahanChange()"><option value="">-- Pilih --</option><option value="perusahaan" ${bahanVal==='perusahaan'?'selected':''}>Dari Perusahaan</option><option value="pelanggan" ${bahanVal==='pelanggan'?'selected':''}>Dari Pelanggan</option><option value="campuran" ${bahanVal==='campuran'?'selected':''}>Campuran</option></select></div>
-        <div class="form-group"><label>Jenis Motif</label><select id="qtMotifLevel" onchange="onMotifChange()"><option value="standar" ${qtMotif === 'standar' ? 'selected' : ''}>Standar</option><option value="rumit" ${qtMotif === 'rumit' ? 'selected' : ''}>Rumit</option></select></div>
+        <div class="form-group full" style="border-top:1px solid var(--bg3);padding-top:12px"><label id="qtMaterialHeading" style="font-weight:700">Detail Material & Ukuran</label></div>
+        <div id="qtMaterialFields" class="sq-material-fields" role="group" aria-labelledby="qtMaterialHeading">
+          <div class="form-group"><label for="qtMaterial">Material</label><select id="qtMaterial" onchange="onQtMaterialChange()"><option value="">-- Pilih --</option>${matOpts}</select></div>
+          <div class="form-group"><label for="qtBahan">Bahan Dari</label><select id="qtBahan" onchange="onQtBahanChange()"><option value="">-- Pilih --</option><option value="perusahaan" ${bahanVal==='perusahaan'?'selected':''}>Dari Perusahaan</option><option value="pelanggan" ${bahanVal==='pelanggan'?'selected':''}>Dari Pelanggan</option><option value="campuran" ${bahanVal==='campuran'?'selected':''}>Campuran</option></select></div>
+          <div class="form-group"><label for="qtMotifLevel">Jenis Motif</label><select id="qtMotifLevel" onchange="onMotifChange()"><option value="standar" ${qtMotif === 'standar' ? 'selected' : ''}>Standar</option><option value="rumit" ${qtMotif === 'rumit' ? 'selected' : ''}>Rumit</option></select></div>
+        </div>
 
         <div class="form-group full">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -17681,7 +17690,7 @@ function renderQtRows() {
       <td class="col-fixed col-actions"><div class="row-actions">${stairDetailButton('sq', i, item)}${polygonDetailButton('sq', i, item)}${perspectiveReferenceButton('sq', i, item)}${itemNoteButton('sq', i, item)}<button type="button" class="btn-rm" onclick="removeQtRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></div></td>
     </tr>`;
   }).join('');
-  AssistantQuotation.priceNotice(tbody, qtItems, _priceDBLoaded);
+  signalQtMissingPrice();
   calcQtTotal();
   attachHeaderFillEvents(tbody.closest('table'), 'sq');
   initSwapDrag();
@@ -17698,6 +17707,27 @@ function renderQtRows() {
       wrap.style.setProperty('--tbl-scale', Math.max(0.5, containerW / tableW).toFixed(3));
     } else { wrap.style.setProperty('--tbl-scale', '1'); }
   });
+}
+
+/** Goyangkan pilihan material sekali saat kombinasi ukuran atau tarif yang belum tersedia berubah. */
+function signalQtMissingPrice() {
+  const group = document.getElementById('qtMaterialFields');
+  if (!group) return;
+  const missing = qtItems.flatMap((item, index) =>
+    item.tebal && !(item.harga_m2 > 0) ? [[index, String(item.tebal)]] : []);
+  const selections = Array.from(group.querySelectorAll('select'), select => select.value);
+  const signature = missing.length ? JSON.stringify([selections, missing]) : '';
+  if (signature === (group.dataset.missingPrice || '')) return;
+  group.dataset.missingPrice = signature;
+  group.getAnimations().forEach(animation => animation.cancel());
+  if (!signature) return;
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const highlight = { outline: '2px solid var(--red)', outlineOffset: '3px' };
+    group.animate([highlight, highlight], 650);
+    return;
+  }
+  group.animate({ transform: [0, -4, 4, -3, 3, 0].map(offset => `translateX(${offset}px)`) }, 320);
 }
 
 function updateQtItem(i, field, val) {

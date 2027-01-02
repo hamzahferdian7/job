@@ -17,6 +17,13 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.42
+
+2027-01-02
+
+### Penanda harga di Surat Penawaran
+Bagian Material, Bahan Dari, dan Jenis Motif bergoyang singkat saat ada ukuran yang belum mendapat tarif. Pengaturan kurangi gerakan menampilkan sorotan singkat.
+
 ## 2.34.41
 
 ### Pencatatan otomatis pembayaran QRIS DANA
