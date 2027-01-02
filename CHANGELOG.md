@@ -19,6 +19,15 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.67
+
+2 Januari 2027
+
+### Pratinjau tracking dan pembayaran di WhatsApp
+
+- Pratinjau tracking menampilkan mesin laser cutting di bengkel. Pratinjau pembayaran menampilkan ponsel yang memindai kode.
+- Kedua gambar memakai logo BCM langsung pada latar, judul bergaya teknologi, dan petunjuk singkat.
+
 ## 2.34.66
 
 2 Januari 2027

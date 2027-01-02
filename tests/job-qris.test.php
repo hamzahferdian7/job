@@ -58,8 +58,8 @@ checkQr(str_contains($qrisScript,'const canvas = paymentCanvas(payment);'));
 
 /** Preview WA hanya menunjuk ke dua JPEG ilustrasi yang ditinjau untuk rilis ini. */
 $previewFiles = [
-    'tracking-laser-2.34.66.jpg' => $tracking,
-    'pembayaran-qris-2.34.66.jpg' => $checkout,
+    'tracking-laser-2.34.67.jpg' => $tracking,
+    'pembayaran-qris-2.34.67.jpg' => $checkout,
 ];
 $directory = dirname(__DIR__) . '/assets/link-previews';
 checkQr(!is_link($directory));

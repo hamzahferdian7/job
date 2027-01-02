@@ -36,7 +36,7 @@ if (preg_match('~^/p/([BCDFGHJKLMNPQRSTVWXYZ]{3}[0-9]{3})$~D', $_SERVER['REQUEST
     <meta property="og:site_name" content="Barokah CNC Madura">
     <meta property="og:title" content="Pembayaran Melalui QRIS · Barokah CNC Madura">
     <meta property="og:description" content="Buka tautan, pilih nominal, lalu pindai QRIS.">
-    <meta property="og:image" content="https://job.barokahcncmadura.my.id/assets/link-previews/pembayaran-qris-2.34.66.jpg">
+    <meta property="og:image" content="https://job.barokahcncmadura.my.id/assets/link-previews/pembayaran-qris-2.34.67.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
