@@ -2328,9 +2328,9 @@ var qrcode = function() {
       ${label} <strong>Rp ${expected.toLocaleString('id-ID')}</strong></div>`;
   }
 
-  /** Tandai dokumen lunas tanpa menutup angka di tabel. */
-  function stamp(paid, items = false) {
-    return paid ? '<span aria-hidden="true" style="position:absolute;inset:' + (items ? '36px' : '0') + ' 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 56px Arial;color:rgba(22,163,74,.19);transform:rotate(-10deg);letter-spacing:6px">LUNAS</span></span>' : '';
+  /** Cap melintang mengikuti nota siap jemput, termasuk saat dicetak sebagai gambar. */
+  function stamp(paid) {
+    return paid ? '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;left:58px;top:34px;"><span style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none;border:5px solid rgba(0,140,68,.44);border-radius:9px;color:rgba(0,145,68,.31);font:900 98px/1 Arial,sans-serif;letter-spacing:8px;width:458px;height:132px;transform:rotate(35deg);print-color-adjust:exact;-webkit-print-color-adjust:exact">LUNAS</span></span>' : '';
   }
   return { image, stamp };
 })();

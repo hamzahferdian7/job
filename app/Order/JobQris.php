@@ -54,15 +54,17 @@ final class JobQris
     public static function html(?array $qr): string
     {
         if (!$qr) return '';
-        return '<div data-job-qris></div><script src="/assets/js/job-qris.js?v=2.34.34"></script>'
+        return '<div data-job-qris></div><script src="/assets/js/job-qris.js?v=2.34.35"></script>'
             . '<script>document.currentScript.previousElementSibling.previousElementSibling.innerHTML=JobQris.image('
             . json_encode($qr, JSON_HEX_TAG) . ');</script>';
     }
 
-    /** Lapisan di belakang teks tetap terbaca ketika nota disimpan sebagai gambar. */
+    /** Cap besar melintasi batas tabel nota. Pada tracking, sesuaikan dengan lebar kartu. */
     public static function stamp(bool $paid, bool $items = false): string
     {
-        $top = $items ? '36px' : '0';
-        return $paid ? '<span aria-hidden="true" style="position:absolute;inset:' . $top . ' 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none"><span style="font:900 48px Arial;color:rgba(22,163,74,.19);transform:rotate(-10deg);letter-spacing:4px">LUNAS</span></span>' : '';
+        if (!$paid) return '';
+        $style = $items ? 'left:58px;top:34px;' : 'overflow:hidden;';
+        $compact = $items ? '' : 'width:180px;height:54px;font-size:36px;letter-spacing:3px;border-width:3px;border-radius:5px;';
+        return '<span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;' . $style . '"><span style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none;border:5px solid rgba(0,140,68,.44);border-radius:9px;color:rgba(0,145,68,.31);font:900 98px/1 Arial,sans-serif;letter-spacing:8px;width:458px;height:132px;transform:rotate(35deg);print-color-adjust:exact;-webkit-print-color-adjust:exact;' . $compact . '">LUNAS</span></span>';
     }
 }

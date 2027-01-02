@@ -17,6 +17,11 @@
 - Caption foto QC titipan ke grup tetap utuh. Instruksi penerusan menyusul sebagai chat teks terpisah.
 - Surat Penawaran menampilkan alasan saat gateway gagal dan meminta pemeriksaan chat jika WhatsApp belum mengonfirmasi pengiriman.
 
+## 2.34.35
+
+### Cap LUNAS diagonal
+Cap LUNAS pada nota dan SQ kini berbingkai hijau dan melintang dari kiri atas ke kanan bawah. Tracking memakai ukuran lebih kecil agar nominal tetap terbaca di ponsel.
+
 ## 2.34.34
 
 ### QRIS pada tracking dan nota
